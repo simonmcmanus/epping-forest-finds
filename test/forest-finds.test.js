@@ -26583,3 +26583,36 @@ test("the footprints of a dense patch never overlap each other or another cluste
     }
   }
 });
+
+test("a tap on a group that is mostly one heap on a single spot zooms to where the rest first peels off, not to the ceiling", () => {
+  const heap = Array.from({ length: 70 }, (_, i) => markerItem("tree", `h${i}`, 0, 0));
+  const spread = Array.from({ length: 30 }, (_, i) => markerItem("tree", `s${i}`, 3 + i * 3, 0));
+  const items = [...heap, ...spread];
+  const group = { itemsByType: { tree: items.map(({ item }) => item) }, items: items.map(({ item }) => item) };
+  const ceiling = 2000;
+  const scale = app.clusterTapScale(group, 1, ceiling);
+  assert.ok(scale !== null && scale < ceiling * 0.5, `lands where the spread places separate from the heap (${scale}), not at the ceiling`);
+  app.resetMarkerGroupMemory();
+  const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * scale, y: p.y * scale }));
+  assert.ok(markers.length > 1, "at that scale the group is no longer one marker");
+});
+
+test("a GPS glide of a few metres reuses the Nearby lookup instead of rebuilding it and regrouping the map every frame", () => {
+  const glideApp = loadAppForTests();
+  loadRealScanData(glideApp);
+  glideApp.state.overviewFilters = ["trees"];
+  glideApp.state.walkingDistanceMinutes = 10;
+  const at = (metresNorth) => {
+    const latitude = 51.66 + metresNorth / 111320;
+    glideApp.state.userLocation = { latitude, longitude: 0.05, point: glideApp.projectLonLat(0.05, latitude) };
+  };
+  at(0);
+  const first = glideApp.buildFullNearbyIconLookup();
+  assert.ok(first.tree.size > 0, "fixture: the ring holds trees");
+  for (const metres of [1, 2, 3, 5, 8, 10]) {
+    at(metres);
+    assert.equal(glideApp.buildFullNearbyIconLookup(), first, `${metres} m into the glide: the same lookup, so the same grouping`);
+  }
+  at(60);
+  assert.notEqual(glideApp.buildFullNearbyIconLookup(), first, "a real move rescans");
+});

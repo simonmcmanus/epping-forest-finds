@@ -3553,20 +3553,26 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
   const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
   const top = probe(maxScale);
   if (top >= 1) return null;
-  let firstSplit = maxScale;
   let scale = maxScale;
   if (top <= largestShare) {
     let low = Math.log(minScale), high = Math.log(maxScale);
     for (let i = 0; i < CLUSTER_TAP_SEARCH_STEPS; i += 1) {
       const mid = (low + high) / 2;
       const share = probe(Math.exp(mid));
-      if (share < 1) firstSplit = Math.min(firstSplit, Math.exp(mid));
       if (share > largestShare) low = mid; else high = mid;
     }
     scale = Math.exp(high);
   } else {
-    scale = firstSplit;
+    // Most of the group stays one marker even at the ceiling (a heap on one spot, the rest spread): the best a tap can
+    // do is the first scale where it stops being one marker at all.
+    let low = Math.log(minScale), high = Math.log(maxScale);
+    for (let i = 0; i < CLUSTER_TAP_SEARCH_STEPS; i += 1) {
+      const mid = (low + high) / 2;
+      if (probe(Math.exp(mid)) < 1) high = mid; else low = mid;
+    }
+    scale = Math.exp(high);
   }
+  const goal = top <= largestShare ? largestShare : 1 - 1e-9;
   if (sample !== full) {
     const checked = clusterTapSample(full, CLUSTER_TAP_VERIFY_LIMIT);
     // A thinner sample separates earlier than the group does: on an even spread the spacing between members shrinks
@@ -3574,7 +3580,7 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
     const sampled = Object.values(sample).reduce((sum, list) => sum + list.length, 0);
     scale = Math.min(maxScale, scale * Math.sqrt(total / sampled) * margin);
     for (let i = 0; i < CLUSTER_TAP_VERIFY_STEPS && scale < maxScale; i += 1) {
-      if (shareAt(checked, scale, () => { clusterTapStats.verifies += 1; }) <= largestShare) break;
+      if (shareAt(checked, scale, () => { clusterTapStats.verifies += 1; }) <= goal) break;
       scale = Math.min(maxScale, scale * CLUSTER_TAP_VERIFY_BUMP);
     }
   } else {
@@ -4880,7 +4886,11 @@ function panReachActive() {
 }
 
 function nearbyIconLookupCacheKey(reachesPastRing) {
-  const origin = typeof nearbyOrigin === "function" ? nearbyOrigin() : state.userLocation;
+  // The scan itself runs from the stable origin (a few metres of GPS wobble or glide changes nothing in it), so that is
+  // what keys it: a glide frame then reuses the lookup, and the grouping built on it, instead of rebuilding both. A
+  // free-panned map also measures its ring from the live origin, so it keys on that.
+  const origin = typeof nearbyOrigin !== "function" ? state.userLocation
+    : (typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin());
   if (!origin) {
     // No origin to scan from -- but on a /nearby/<slug> arrival (subfilter or group page alike)
     // buildFullNearbyIconLookup's fallback below still shows every match for the active

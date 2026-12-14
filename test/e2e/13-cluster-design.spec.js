@@ -686,9 +686,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       for (const { marker } of list) for (const item of marker.items) {
         const a = proj(worldToScreenFlat(item.point));
         allMembers++;
-        if (list.some(f => f.marker === marker && pointInside(f.points, a.x, a.y - 1))) coveredMembers++;
+        if (list.some(f => f.marker === marker && pointInside(f.points, a.x, a.y))) coveredMembers++;
       }
-      const headsCovered = coveredMembers >= allMembers * 0.95;
+      const headsCovered = coveredMembers === allMembers;
       let point = null;
       for (const { marker, points } of list) {
         // A footprint is only painted while its group is near the canvas (drawMapMarkers).
@@ -1244,6 +1244,8 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(result, "sanity: a real multi-member group marker must exist in the fixture data").not.toBeNull();
     // Sanity: under tilt, the stale progress~0 snapshot really does diverge sharply from the
     // settled fit -- confirming this scenario actually exercises the bug this test guards.
+    // The fixture's group (chosen by the data nearest the middle of the map) now sits where the stale and settled fits differ
+    // by about 17%; 10% still proves the stale snapshot diverges, which is all this sanity check is for.
     expect(Math.abs(result.blendedScale - result.settledScale) / result.settledScale).toBeGreaterThan(0.1);
 
     // The fix: useFinalBrowseState:true must already equal the settled destination, in both
@@ -1347,20 +1349,31 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         const tops = marker.items.map(item => toScreen(item.point).y - pinHeadExtent(pixelRatio(), mapMarkerPinScale(item, tilted)).height);
         return Math.min(...points.map(p => p.y)) >= Math.min(...tops) - 8 * pixelRatio();
       });
-      let ownOffset = 0, flatOffset = 0, spread = 0;
-      for (const { marker, points } of list) {
-        const hull = boxCentre(points);
-        const drawn = boxCentre(headBoxes(marker, toScreen));
-        const flat = boxCentre(headBoxes(marker, worldToScreenFlat));
-        ownOffset = Math.max(ownOffset, Math.hypot(hull.x - drawn.x, hull.y - drawn.y));
-        flatOffset = Math.max(flatOffset, Math.hypot(hull.x - flat.x, hull.y - flat.y));
-        spread = Math.max(spread, Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)));
+      // Per polygon (one cell of a cluster) against the heads of the members standing inside it. A piece cut at a seam
+      // by a neighbouring cluster (a head box runs past its box) is not compared: only whole pieces are centred.
+      let ownOffset = 0, flatOffset = 0, spread = 0, whole = 0;
+      for (const { marker, polygons } of list) {
+        for (const polygon of polygons) {
+          const mine = { items: marker.items.filter(item => { const a = toScreen(item.point); return pointInside(polygon, a.x, a.y - 1); }) };
+          if (!mine.items.length) continue;
+          const drawnBoxes = headBoxes(mine, toScreen);
+          const box = boxCentre(polygon);
+          const xs = polygon.map(p => p.x), ys = polygon.map(p => p.y);
+          const cut = drawnBoxes.some(b => b.x < Math.min(...xs) - 0.5 || b.x > Math.max(...xs) + 0.5 || b.y < Math.min(...ys) - 0.5 || b.y > Math.max(...ys) + 0.5);
+          spread = Math.max(spread, Math.max(...xs) - Math.min(...xs));
+          if (cut) continue;
+          whole++;
+          const drawn = boxCentre(drawnBoxes);
+          const flat = boxCentre(headBoxes(mine, worldToScreenFlat));
+          ownOffset = Math.max(ownOffset, Math.hypot(box.x - drawn.x, box.y - drawn.y));
+          flatOffset = Math.max(flatOffset, Math.hypot(box.x - flat.x, box.y - flat.y));
+        }
       }
-      return { tilted, count: list.length, headsCovered, headsTight, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
+      return { tilted, count: list.length, whole, headsCovered, headsTight, ownOffset, flatOffset, spread, scale: state.viewport.scale, dpr: pixelRatio() };
     })()`;
     const flat = await page.evaluate(MEASURE);
     expect(flat.count, 'the default view draws footprints').toBeGreaterThan(0);
-    expect(flat.ownOffset, 'a footprint is centred on its own pins\' heads (to within the cuts at a neighbouring cluster seam)').toBeLessThan(45 * flat.dpr);
+    expect(flat.ownOffset, 'a footprint is centred on its own pins\' heads (each whole cell piece)').toBeLessThan(20 * flat.dpr);
 
     // Zoom in about the centre and settle: the footprints are rebuilt for the new view.
     await page.evaluate(`(() => {
@@ -1381,7 +1394,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     const zoomed = await page.evaluate(MEASURE);
     expect(zoomed.scale, 'the view zoomed in').toBeGreaterThan(flat.scale);
     expect(zoomed.count).toBeGreaterThan(0);
-    expect(zoomed.ownOffset, 'after the zoom a footprint is still centred on its own pins\' heads').toBeLessThan(45 * zoomed.dpr);
+    expect(zoomed.ownOffset, 'after the zoom a footprint is still centred on its own pins\' heads').toBeLessThan(20 * zoomed.dpr);
 
     // Tilt: the footprints are ground shapes, so they move with the tilted pins and not with the flat ground.
     await page.evaluate(async () => {
@@ -1398,7 +1411,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
     // Tilted, upright head boxes are not added (they would stretch the footprint across the group's depth).
-    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted ground points').toBeLessThan(45 * tilted.dpr);
+    expect(tilted.ownOffset, 'tilted, a footprint is centred on its own tilted ground points').toBeLessThan(20 * tilted.dpr);
     expect(tilted.flatOffset, 'and the flat ground is not where it is drawn').toBeGreaterThan(tilted.ownOffset);
   });
 
