@@ -61,6 +61,8 @@ test.describe("town sheet header", () => {
         for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
           await page.setViewportSize(size);
           await waitForUiToSettle(page);
+          // The sheet's own height eases (420ms) after a resize: measure it once it has stopped.
+          await page.waitForFunction(() => new Promise((resolve) => { const h = () => document.getElementById("inspector").getBoundingClientRect().height; const a = h(); setTimeout(() => resolve(h() === a), 150); }));
           if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
           await expect(page.locator("#inspectorType .town-explore-btn")).toBeVisible();
           await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
