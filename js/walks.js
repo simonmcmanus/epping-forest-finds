@@ -294,7 +294,7 @@ function walkMapPreviewSvg(walk, backdrop, project) {
   return `<svg class="walk-map-svg" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">` +
     `<rect width="${WALK_PREVIEW_W}" height="${WALK_PREVIEW_H}" class="walk-map-ground"/><g class="walk-map-back">${back}</g>` +
     `<path d="${pathOf(pts)}" class="walk-map-route-casing" fill="none"/><path d="${pathOf(pts)}" class="walk-map-route" fill="none"/>` +
-    `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="5" class="walk-map-start"/></svg>`;
+    `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="4" class="walk-map-start"/></svg>`;
 }
 
 /**

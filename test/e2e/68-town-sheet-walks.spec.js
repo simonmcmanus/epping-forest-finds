@@ -341,6 +341,18 @@ test.describe("town sheet and walks", () => {
     expect(await lines()).not.toContain("start-only");
   });
 
+  test("a walk card's preview draws a thin route over a faded map backdrop", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    const style = await page.locator("#inspectorBody .walk-card").first().evaluate((card) => {
+      const route = getComputedStyle(card.querySelector(".walk-map-route"));
+      const casing = getComputedStyle(card.querySelector(".walk-map-route-casing"));
+      return { routeWidth: parseFloat(route.strokeWidth), casingWidth: parseFloat(casing.strokeWidth), backdrop: parseFloat(getComputedStyle(card.querySelector(".walk-map-back")).opacity) };
+    });
+    expect(style.routeWidth, "the route line is thin: narrower than its casing").toBeLessThan(style.casingWidth);
+    expect(style.routeWidth, "and thinner than the old heavy line").toBeLessThan(3);
+    expect(style.backdrop, "the backdrop is faded").toBeLessThan(0.6);
+  });
+
   test("snapshot: walks list, More walks to explore open", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/epping/walks/");
