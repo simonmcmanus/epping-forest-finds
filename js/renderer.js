@@ -2858,6 +2858,18 @@ function markerCellKey(cx, cy) {
   return cx * 4194304 + cy;
 }
 
+// One number per (kind, world cell), exact: a cell index inside +/-2^20 packs into 21 bits, so two distinct cells (or kinds)
+// never share a key (the grouping and the footprints test cell ownership for every member, and a template string per
+// member was the main cost of that at 25k places). A cell outside the range, a kind this table does not list or a
+// non-finite index falls back to the string the packing replaces, which never equals a number.
+const CLUSTER_KIND_INDEX = { tree: 0, food: 1, shop: 2, transport: 3, history: 4, nature: 5, other: 6, community: 7, _mixed: 8 };
+const CLUSTER_CELL_HALF_RANGE = 1048576;
+function clusterWorldCellKey(kind, cx, cy) {
+  const k = CLUSTER_KIND_INDEX[kind];
+  if (k === undefined || !(cx > -CLUSTER_CELL_HALF_RANGE && cx < CLUSTER_CELL_HALF_RANGE && cy > -CLUSTER_CELL_HALF_RANGE && cy < CLUSTER_CELL_HALF_RANGE)) return `${kind}|${cx},${cy}`;
+  return (k * 2097152 + cx + CLUSTER_CELL_HALF_RANGE) * 2097152 + cy + CLUSTER_CELL_HALF_RANGE;
+}
+
 // The world cell width (a power of two, in world units) that a chain of overlapping pins is cut along: at least
 // CLUSTER_CELL_FACES painted faces wide on screen in both directions (the ground can be foreshortened by tilt), taken
 // from the local projection of a few of the scan's own points. `previous` is the level used last time in this context.
@@ -3046,6 +3058,13 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   let live = groups.filter((group) => group.members.length);
   const budget = { left: CLUSTER_REANCHOR_BUDGET };
+  // The ownership and member-cell tables outlive the rounds: a round only changes the groups that merged (a new group object
+  // each, the groups they replaced marked `dead`), so only those are added again. Two groups that were both unchanged were
+  // already tested against each other the round before and found clear, so the result is the one a rebuild from scratch gives.
+  // Entries of a dead group are ignored where they are read.
+  const owner = new Map();
+  const memberCell = new Map();
+  let fresh = live;
   for (let round = 0; ; round++) {
     const sweep = round >= _markerMergeRoundLimit;
     // Ordered by first member (lookup order), not rank: rank leans on grid-cell occupancy, which a pan can change.
@@ -3064,35 +3083,36 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     const touched = new Uint8Array(live.length);
     let merged = false;
     const kindOfGroup = live.map((group) => clusterDominantKind(nodes, group.members));
+    live.forEach((group, gi) => { group.gi = gi; });
     // Two clusters never share a world cell: their footprints are drawn cell by cell, so one cell has one owner.
     if (Number.isFinite(cellWidth) && cellWidth > 0) {
-      const owner = new Map();
-      live.forEach((group, gi) => {
-        if (group.members.length < 2) return;
+      for (const group of fresh) {
+        if (group.members.length < 2) continue;
+        const gi = group.gi;
+        const kind = kindOfGroup[gi];
         for (const i of group.members) {
           const point = nodes[i].item.point;
           // One owner per kind and cell: clusters of different kinds share ground, two of one kind never do.
-          const key = `${kindOfGroup[gi]}|${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth)}`;
+          const key = clusterWorldCellKey(kind, Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth), Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth));
           const other = owner.get(key);
-          if (other === undefined) owner.set(key, gi);
-          else if (find(other) !== find(gi)) { parent[find(gi)] = find(other); merged = true; }
+          if (other === undefined || other.dead) owner.set(key, group);
+          else if (other !== group && find(other.gi) !== find(gi)) { parent[find(gi)] = find(other.gi); merged = true; }
         }
-      });
+      }
     }
     // A cluster whose face would cover a place that belongs to another cluster takes it in: that place's footprint
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
     {
       const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
-      const memberCell = new Map();
-      live.forEach((group, gi) => {
-        if (group.members.length < 2) return;
+      for (const group of fresh) {
+        if (group.members.length < 2) continue;
         for (const i of group.members) {
           const key = markerCellKey(Math.floor(nodes[i].sp.x / cell), Math.floor(nodes[i].sp.y / cell));
           const list = memberCell.get(key);
-          if (list) list.push(i, gi); else memberCell.set(key, [i, gi]);
+          if (list) list.push(i, group); else memberCell.set(key, [i, group]);
         }
-      });
+      }
       live.forEach((group, gi) => {
         if (group.members.length < 2) return;
         const seedNode = nodes[group.seed];
@@ -3105,8 +3125,12 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
             if (!list) continue;
             for (let k = 0; k < list.length; k += 2) {
               const sp = nodes[list[k]].sp;
-              if (sp.x > left && sp.x < right && sp.y > top && sp.y < bottom && find(list[k + 1]) !== find(gi) && kindsConflict(list[k + 1], gi)) {
-                parent[find(list[k + 1])] = find(gi);
+              if (!(sp.x > left && sp.x < right && sp.y > top && sp.y < bottom)) continue;
+              const other = list[k + 1];
+              if (other.dead) continue;
+              const oi = other.gi;
+              if (find(oi) !== find(gi) && kindsConflict(oi, gi)) {
+                parent[find(oi)] = find(gi);
                 merged = true;
               }
             }
@@ -3147,18 +3171,32 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     live.forEach((group, gi) => {
       const root = find(gi);
       const into = byRoot.get(root);
-      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0, key: group.key }); return; }
+      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0, key: group.key, parts: [group] }); return; }
       for (const m of group.members) into.members.push(m);
       into.moves = Math.max(into.moves || 0, group.moves || 0);
       if (group.members.length > into.size) { into.seed = group.seed; into.aim = group.aim; into.key = group.key; }
       into.size = Math.max(into.size, group.members.length);
       into.cut = true;
+      into.parts.push(group);
     });
     live = [];
+    fresh = [];
     for (const group of byRoot.values()) {
+      const parts = group.parts;
+      if (parts.length === 1) {
+        // Nothing merged into this group: it carries over as it stands, and its table entries stay valid.
+        const kept = parts[0];
+        kept.moves = group.moves;
+        if (kept.members.length > 1) kept.cut = true;
+        live.push(kept);
+        continue;
+      }
+      for (const part of parts) part.dead = true;
+      delete group.parts;
       if (group.members.length > 1) group.cut = true;
       group.members.sort((x, y) => x - y);
       live.push(group);
+      fresh.push(group);
     }
   }
 }
@@ -3654,17 +3692,17 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     const byCell = new Map();
     for (const i of members) {
       const point = nodes[i].item.point;
-      const key = `${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width)},${nodes[i].kind}`;
-      const list = byCell.get(key);
-      if (list) list.push(i); else byCell.set(key, [i]);
+      const cx = Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width);
+      const key = clusterWorldCellKey(nodes[i].kind, cx, cy);
+      const cell = byCell.get(key);
+      if (cell) cell.part.push(i); else byCell.set(key, { cx, cy, kind: nodes[i].kind, part: [i] });
     }
-    for (const [key, part] of byCell) {
+    for (const { cx, cy, kind, part } of byCell.values()) {
       if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
-      const [cx, cy, kind] = key.split(",");
       const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
-      const centreX = CLUSTER_GRID_ORIGIN + (Number(cx) + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (Number(cy) + (slot[1] + 0.5) / 3) * width;
+      const centreX = CLUSTER_GRID_ORIGIN + (cx + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + (slot[1] + 0.5) / 3) * width;
       // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
-      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${key}#${part[0]}` });
+      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${cx},${cy},${kind}#${part[0]}` });
     }
   }
   // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
