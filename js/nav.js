@@ -80,7 +80,7 @@ function nearbyOrigin() {
   if (state.nearbyAnchor) return state.nearbyAnchor;
   // A town category measures from the town centre until the reader shares a real location (and always when
   // they are far from the forest): the same stand-in idea as High Beach, with the town as the centre.
-  const townScope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  const townScope = typeof townFrameScope === "function" ? townFrameScope() : null;
   if (townScope && (!hasRealLocation() || isFarFromForest())) return townStandIn(townScope.town);
   return isFarFromForest() ? highBeachStandIn() : state.userLocation;
 }

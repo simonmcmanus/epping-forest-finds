@@ -255,7 +255,13 @@ async function loadMapData() {
     .catch(() => null);
   const applyTowns = (doc) => {
     setLoadedTowns(doc);
+    // A ?town= arrival waiting for the towns takes its default view now (the Walks chip) and frames the town.
+    const arriving = state.townArrivalPending && Boolean(doc);
+    settleTownArrival();
     notifyInteractiveDataChange();
+    if (arriving && state.townSlug && state.dataLoaded && typeof ensureOverviewTargetsVisible === "function") {
+      ensureOverviewTargetsVisible({ animate: false });
+    }
     return doc;
   };
   let townsRetryPending = false;
@@ -273,6 +279,28 @@ async function loadMapData() {
       retryTowns(60000);
       window.addEventListener("online", () => retryTowns(60000));
     }
+  });
+
+  // The walks (data/walks.json) are an optional extra like the towns: one bounded attempt, never part of placesPromise, and
+  // a later arrival (the browser coming back online) is applied the moment it lands. Without them the Walks chip lists nothing.
+  const fetchWalks = (timeoutMs) => fetchMapData(WALKS_URL, undefined, timeoutMs)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  const applyWalks = (doc) => {
+    setLoadedWalks(doc);
+    notifyInteractiveDataChange();
+  };
+  fetchWalks(4000).then((doc) => {
+    if (doc) {
+      applyWalks(doc);
+      return;
+    }
+    // Settled without the file: the Walks list says so rather than waiting for ever.
+    setLoadedWalks(null);
+    notifyInteractiveDataChange();
+    window.addEventListener("online", () => {
+      if (!loadedWalks()) fetchWalks(60000).then((later) => later && !loadedWalks() && applyWalks(later));
+    });
   });
 
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {

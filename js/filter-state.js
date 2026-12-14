@@ -42,7 +42,7 @@ function getActivePlaceFilterKeys(currentSet = activeOverviewFilterSet()) {
 }
 
 function getActivePointFilterKeys(currentSet = activeOverviewFilterSet()) {
-  return Array.from(currentSet).filter((key) => !LAYER_FILTER_KEYS.has(key));
+  return Array.from(currentSet).filter((key) => !LAYER_FILTER_KEYS.has(key) && !WALK_FILTER_KEYS.has(key));
 }
 
 function pointFilterKeysForNearestFallback() {
@@ -50,7 +50,7 @@ function pointFilterKeysForNearestFallback() {
   if (state.overviewFilters.length > 0) return activePointFilters;
   return FILTER_SUBFILTERS
     .map((subfilter) => subfilter.key)
-    .filter((key) => !LAYER_FILTER_KEYS.has(key));
+    .filter((key) => !LAYER_FILTER_KEYS.has(key) && !WALK_FILTER_KEYS.has(key));
 }
 
 function saveFilterState() {

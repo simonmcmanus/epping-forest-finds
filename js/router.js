@@ -234,9 +234,13 @@ function searchStringForPath(pathname) {
   const realRadius = state.clusterExpanded && state.preClusterWalkingDistanceMinutes != null
     ? state.preClusterWalkingDistanceMinutes
     : state.walkingDistanceMinutes;
+  // The town sheet's town (?town=<slug>) travels on Nearby's own paths, like the radius.
+  if (onNearbyFamily && state.townSlug) parts.push(`town=${encodeURIComponent(state.townSlug)}`);
   if (onNearbyFamily && realRadius !== DEFAULT_WALKING_DISTANCE_MINUTES) {
     parts.push(`radius=${realRadius}`);
   }
+  // A town's default view is the Walks chip alone: the address names the town, not the chip, so it carries no ?show=.
+  const townWalksView = Boolean(state.townSlug) && state.overviewFilters.length === 1 && state.overviewFilters[0] === "walks";
   // A shared /nearby?show= link is an ephemeral landing lens just like /nearby/<slug>.
   // Keep its query visible while that lens is active; otherwise the first selectOverview() during
   // a cold/nuke refresh rewrites the URL to bare /nearby before the caller can verify the refresh.
@@ -245,7 +249,7 @@ function searchStringForPath(pathname) {
   if (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && railSelection().length === 0) {
     parts.push("filters=false");
   } else if ((pathname === ROUTE_PATHS[ROUTE_FILTERS]
-    || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral)) && state.overviewFilters.length) {
+    || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && !townWalksView)) && state.overviewFilters.length) {
     parts.push(`show=${state.overviewFilters.join(",")}`);
   }
   if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchSpecies) {
@@ -868,6 +872,21 @@ function isLandingPageArrival() {
 // the same data loads behind the map and static content, which stay visible and interactive the
 // whole time.
 function applyShowFilterFromQuery({ render = true } = {}) {
+  // ?town=<slug> names the town sheet's town on every Nearby path. A town that is new to this entry is an arrival: its
+  // default view (the Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own
+  // ?show=. Re-applying the town already in force (a retraced entry on the same town) changes nothing.
+  const townSlug = townSlugFromSearch(window.location.search);
+  if (townSlug !== state.townSlug) {
+    state.townSlug = townSlug;
+    state.townArrivalPending = Boolean(townSlug) && filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
+  }
+  if (state.townArrivalPending && loadedTowns()) {
+    settleTownArrival();
+    if (state.townSlug) {
+      if (render) selectOverview();
+      return;
+    }
+  }
   if (showsEverythingFromQuery(window.location.search)) {
     setOverviewFilters(Array.from(ALL_OVERVIEW_FILTER_KEYS), { persist: false, render });
     return;

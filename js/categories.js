@@ -75,6 +75,15 @@ const FILTER_GROUPS = [
       { key: "events", label: "Events", icon: "event", title: "events" },
     ],
   },
+  // Walks are a list, not places on the map: this chip lists the walk cards (js/walks.js) and puts no pins out.
+  {
+    key: "walks",
+    label: "Walks",
+    icon: "walks-waymarked",
+    subfilters: [
+      { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks" },
+    ],
+  },
 ];
 
 const FILTER_GROUPS_BY_KEY = new Map(FILTER_GROUPS.map((group) => [group.key, group]));
@@ -85,13 +94,15 @@ const FILTER_SUBFILTERS_BY_KEY = new Map(FILTER_SUBFILTERS.map((subfilter) => [s
 const ALL_OVERVIEW_FILTER_KEYS = new Set(FILTER_SUBFILTERS.map((subfilter) => subfilter.key));
 // Base layers (paths, hydrology, nature designations, buildings) are always visible
 const LAYER_FILTER_KEYS = new Set([]);
+// The chips that list walks rather than places, trees, cows or water: never a point filter (no map pins, no nearest entry).
+const WALK_FILTER_KEYS = new Set(["walks"]);
 const TREE_FILTER_KEYS = new Set(["trees"]);
 const COW_FILTER_KEYS = new Set(["cows"]);
 const PATH_FILTER_KEYS = new Set([]);
 const WATER_FILTER_KEYS = new Set(["ponds_streams"]);
 const PLACE_FILTER_KEYS = new Set(
   FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter(
-    (key) => !LAYER_FILTER_KEYS.has(key) && !TREE_FILTER_KEYS.has(key) &&
+    (key) => !LAYER_FILTER_KEYS.has(key) && !WALK_FILTER_KEYS.has(key) && !TREE_FILTER_KEYS.has(key) &&
              !COW_FILTER_KEYS.has(key) && !PATH_FILTER_KEYS.has(key) && !WATER_FILTER_KEYS.has(key)
   )
 );

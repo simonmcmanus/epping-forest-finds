@@ -941,7 +941,7 @@ function townBorderWorld(border) {
 }
 
 function drawTownBorder(ctx) {
-  const scope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
   if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 2) return;
   const ring = townBorderWorld(scope.town.border);
   const view = environmentViewWorldBounds();

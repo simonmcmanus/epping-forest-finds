@@ -18,6 +18,8 @@ const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
 const NAMED_TREES_URL = "data/named-trees.json";
 const TOWNS_URL = "data/towns.json";
+const WALKS_URL = "data/walks.json";
+const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
@@ -313,6 +315,10 @@ const state = {
   overviewFilters: loadStoredOverviewFilters(),
   // Set by setOverviewFilters(persist:false) -- see its comment -- never true on first load.
   overviewFiltersEphemeral: false,
+  // The town the reader is looking at from ?town=<slug> (the town sheet), or null. The slug is validated against the loaded
+  // towns only when they arrive (settleTownArrival); townArrivalPending says that has not happened yet for this arrival.
+  townSlug: null,
+  townArrivalPending: false,
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
   // the level it was displayed at, in memory only: a reload starts the rail at its top level.
   nearbyRailGroupKey: undefined,
@@ -3495,8 +3501,8 @@ function activeFiltersShowFullListWithoutLocation() {
 // The generated town category pages (scripts/generate-find-pages.js) are this app page with a real list; booted,
 // the path itself names a town and a category. The town context is read from the URL in one place
 // (townCategoryContext) so every part of the app asks the same question. Pure rules live in js/towns.js; the
-// towns themselves arrive from data/towns.json (js/loader.js). A later stage's ?town=<slug> arrival will resolve
-// to the same { town, def } shape here.
+// towns themselves arrive from data/towns.json (js/loader.js). A ?town=<slug> arrival (the town sheet) resolves to the
+// same { town, def, filterKeys } shape with def null.
 //
 // While the context is in force the list is every place of the category inside the town's border (the rule the
 // static list uses: townCategoryPlaces), measured from the town centre until the reader shares a real location,
@@ -3509,12 +3515,45 @@ let _townContext = null;
 function townCategoryContext() {
   const pathname = window.location.pathname;
   const towns = loadedTowns();
-  if (_townContext && _townContext.pathname === pathname && _townContext.towns === towns) return _townContext.context;
+  const slug = state.townSlug;
+  if (_townContext && _townContext.pathname === pathname && _townContext.towns === towns && _townContext.slug === slug) return _townContext.context;
   const route = townCategoryRoute(pathname);
   const town = route ? loadedTownBySlug(route.townSlug) : null;
-  const context = town ? { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) } : null;
-  _townContext = { pathname, towns, context };
+  let context = town ? { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) } : null;
+  // The town sheet: ?town=<slug> names a town with no category (def null, no category filter keys). An unknown slug is no context.
+  if (!context && !route && slug) {
+    const named = loadedTownBySlug(slug);
+    if (named) context = { town: named, def: null, filterKeys: [] };
+  }
+  _townContext = { pathname, towns, slug, context };
   return context;
+}
+
+// The town sheet's context ({ town, def: null }): a town named by ?town= or the picker, no category on screen.
+function townSheetContext() {
+  const context = townCategoryContext();
+  return context && !context.def ? context : null;
+}
+
+// What frames the map: the town of a town category while its chips are on, and the town of the town sheet. Both measure
+// from the town centre until a real location is shared, draw the town's border and frame its bounds.
+function townFrameScope() {
+  const context = townCategoryContext();
+  if (!context) return null;
+  return context.def ? townCategoryScope() : context;
+}
+
+// A reader's town choice: ?town=<slug> on a fresh arrival, or the picker. Validated against the towns when they have
+// arrived; the Walks chip is the default view of a town (an ephemeral view, like a category landing), and an unknown
+// slug is dropped, leaving the ordinary Nearby.
+function settleTownArrival() {
+  if (!state.townArrivalPending || !loadedTowns()) return;
+  state.townArrivalPending = false;
+  if (!loadedTownBySlug(state.townSlug)) {
+    state.townSlug = null;
+    return;
+  }
+  setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
 }
 
 // Whether this landing's own server-rendered list is on the page to keep. Every /nearby/<slug>/ landing has one; a
@@ -3559,7 +3598,7 @@ function townCategoryLoadingText() {
 // The context while the rail still shows exactly its category.
 function townCategoryScope() {
   const context = townCategoryContext();
-  if (!context) return null;
+  if (!context || !context.def) return null;
   const active = state.overviewFilters;
   if (active.length !== context.filterKeys.length || !context.filterKeys.every((key) => active.includes(key))) return null;
   return context;
@@ -6656,7 +6695,7 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
-  const townScope = townCategoryScope();
+  const townScope = townFrameScope();
   if (townScope) return townFitPoints(townScope);
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append
