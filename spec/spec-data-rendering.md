@@ -1341,6 +1341,8 @@ Behavior:
 
 ## Camera Behavior
 
+**3D view preference.** `tiltActive()` follows `state.tiltBetaSmoothed`, which eases toward `state.tiltBetaTarget`. The target is the phone pitch (`state.tiltBetaSensor`, written by `onDeviceOrientation`) while the Settings "3D view" switch is on (default) and 0 while it is off (`map3dPreferenceOn`/`setMap3dPreference` in `js/tilt.js`, key `ff-3d-off-v1`). Flipping the switch at runtime restarts the compass loop and redraws, so the camera eases flat or back to the phone's pitch rather than snapping.
+
 ### Fit to Bounds
 
 - On load: fit all data in view

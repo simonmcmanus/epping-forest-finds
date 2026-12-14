@@ -1098,7 +1098,7 @@ test.describe("permission card copy and the way back from a decline", () => {
     await gotoAndWaitForMap(page, "/nearby/search");
     await expect(page.locator("#consentBanner")).toBeHidden();
     await page.locator("#settingsToggle").click();
-    await expect(page.locator("#settingsMotionRow")).toContainText("Tilt your phone up to see the forest in 3D.");
+    await expect(page.locator("#settingsMotionRow")).toContainText("Allow it so tilting your phone shows the forest in 3D.");
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await stored(page, "ff-motion-v1")).toBeNull();

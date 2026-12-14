@@ -11,6 +11,24 @@ function tiltAllowedForCurrentScreen() {
   return true;
 }
 
+// The Settings "3D view" switch (default on). Off holds the pitch target at 0, so the camera eases flat and
+// stays flat however the phone is held; tiltActive() and everything keyed to the pitch then follow.
+let _map3dPreference = null;
+function map3dPreferenceOn() {
+  if (_map3dPreference === null) {
+    try { _map3dPreference = localStorage.getItem(MAP_3D_OFF_KEY) !== "1"; } catch { _map3dPreference = true; }
+  }
+  return _map3dPreference;
+}
+
+function setMap3dPreference(on) {
+  _map3dPreference = Boolean(on);
+  try { localStorage.setItem(MAP_3D_OFF_KEY, on ? "0" : "1"); } catch {}
+  state.tiltBetaTarget = on ? state.tiltBetaSensor : 0;
+  startCompassSmoothing();
+  requestDraw();
+}
+
 function tiltActive() {
   // Pitch is an independent motion axis. A browser may provide beta while its compass is
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay

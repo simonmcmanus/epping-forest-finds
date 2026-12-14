@@ -231,6 +231,7 @@ function settingsFormHtml() {
         <div class="settings-segments">${appearanceOptionsHtml()}</div>
       </fieldset>
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
+      <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Map setup</h3>
@@ -307,9 +308,9 @@ function setupSettingsAppearanceRow() {
 // browser is closed, so that case says to reopen it, and the button asks again.
 function settingsMotionRowHtml() {
   if (!compassPermissionCanBeRequested() || state.compassPermission === "granted") return "";
-  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Tilt your phone up to see the forest in 3D.";
-  return `<div id="settingsMotionRow">
-        <p id="settingsMotionText" class="settings-description"><strong>3D view</strong>. ${text}</p>
+  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Allow it so tilting your phone shows the forest in 3D.";
+  return `<div id="settingsMotionRow"${map3dPreferenceOn() ? "" : " hidden"}>
+        <p id="settingsMotionText" class="settings-description"><strong>Motion access</strong>. ${text}</p>
         <p id="settingsMotionStatus" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
         <button id="settingsMotionButton" class="settings-btn" type="button">Turn on 3D view</button>
       </div>`;
@@ -423,6 +424,15 @@ async function fillTesterId() {
 
 function bindSettingsHandlers() {
   refreshSettingsVersionDisplay();
+  const map3dToggle = document.getElementById("settingsMap3dToggle");
+  if (map3dToggle) {
+    map3dToggle.addEventListener("change", () => {
+      setMap3dPreference(map3dToggle.checked);
+      // The iPhone motion row only makes sense while 3D view is on.
+      const motionRow = document.getElementById("settingsMotionRow");
+      if (motionRow) motionRow.hidden = !map3dToggle.checked;
+    });
+  }
   const mapSetupButton = document.getElementById("settingsMapSetupButton");
   if (mapSetupButton) mapSetupButton.addEventListener("click", () => openFiltersScreen());
   const range = document.getElementById("settingsWalkMins");
