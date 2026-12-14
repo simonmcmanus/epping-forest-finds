@@ -282,7 +282,10 @@ test.describe("town category pages", () => {
       await openEarly(page, PUBS, { located: true });
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
-      await expect(page.locator("#inspectorBody [role=status]")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody [role=status]:not(.town-notice)")).toHaveCount(0);
+      // The list says why it is the whole forest's, with a way to try again.
+      await expect(page.locator("#inspectorBody .town-notice")).toContainText("Couldn't load town details. Showing the whole forest.");
+      await expect(page.locator("#inspectorBody .town-notice").getByRole("button", { name: "Retry" })).toBeVisible();
       // The ordinary list for the category: the breadcrumb and chips need the town, so they are not there.
       await expect(page.locator(CRUMB)).toHaveCount(0);
     });
@@ -292,7 +295,7 @@ test.describe("town category pages", () => {
       await openEarly(page, PUBS, { located: true });
       // Once the bound has passed the ordinary list for the category takes over.
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator("#inspectorBody [role=status]")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody [role=status]:not(.town-notice)")).toHaveCount(0);
       await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
     });
 
