@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Repeatable measurement of the map's grouping and footprint cost at synthetic scale (issues #1207, #1175).
 // Usage: node scripts/bench-map-grouping.js [--json]
+// BENCH_RENDERER=<path> times another copy of renderer.js (for a before/after comparison, e.g. `git show main:js/renderer.js`).
 // Loads js/renderer.js in a vm sandbox (as test/renderer-frame.test.js does) and times, with deterministic data:
 //   - groupMapMarkers over 25,000 places (cold build), plus 3,000 all-separate on-screen pointers
 //   - clusterSplitScale probes for a 300-member group
@@ -24,7 +25,8 @@ function load() {
   };
   vm.createContext(context);
   for (const f of ["categories.js", "renderer.js"]) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", f), "utf8"), context, { filename: `js/${f}` });
+    const file = f === "renderer.js" && process.env.BENCH_RENDERER ? process.env.BENCH_RENDERER : path.join(__dirname, "..", "js", f);
+    vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: file });
   }
   return context;
 }
@@ -37,12 +39,12 @@ function places(n, spread, seed = 7, types = ["tree", "landmark"]) {
   for (let i = 0; i < n; i++) lookup[types[i % types.length]].add({ id: `p${i}`, commonName: "Oak", point: { x: next() * spread, y: next() * spread } });
   return lookup;
 }
-function time(fn, runs = 5) {
+function time(fn, runs = 9) {
   fn(); // warm up
   const t = [];
   for (let i = 0; i < runs; i++) { const s = performance.now(); fn(); t.push(performance.now() - s); }
   t.sort((a, b) => a - b);
-  return t[Math.floor(t.length / 2)];
+  return t[0]; // the fastest run: least disturbed by whatever else the machine is doing
 }
 
 const ctx = load();

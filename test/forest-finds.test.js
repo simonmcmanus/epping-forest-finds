@@ -2209,6 +2209,90 @@ test("the final merge sweep still leaves no painted pointer covered and nothing 
   }
 });
 
+// A fingerprint of everything the map shows from one grouping: which places form each marker, its kind, where it is anchored
+// and how wide its cell is. The values below were recorded from the grouping before its per-build cost was cut (#1207, #1175),
+// so a faster implementation must reproduce them exactly.
+function groupingFingerprint(markers) {
+  const text = markers.map((m) => [m.items.map((i) => i.id).join(","), m.kind, m.itemType, m.cellWidth, m.screenPt.x, m.screenPt.y,
+    Object.keys(m.itemsByType).map((k) => `${k}${m.itemsByType[k].length}`).join("/")].join(";")).join("|");
+  return `${markers.length}:${require("node:crypto").createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
+}
+const GROUPING_GOLDEN = {
+  "dense-mixed@0.2/limit24": "3:b0e1c4fda0a3f817 3:83f5a2a9ee0de762 3:f53b0f50dc4dc608",
+  "dense-mixed@0.2/limit1": "1:b013ada3c07c727c 1:c5cd6b8ae75380a7 1:045c028655e8b8c3",
+  "dense-mixed@1/limit24": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
+  "dense-mixed@1/limit1": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
+  "dense-mixed@3/limit24": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
+  "dense-mixed@3/limit1": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
+  "town-trees@0.2/limit24": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
+  "town-trees@0.2/limit1": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
+  "town-trees@1/limit24": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
+  "town-trees@1/limit1": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
+  "town-trees@3/limit24": "1183:a253ba2228853a49 1183:646f7de5bb76fef0 1183:e5275763e6ec0672",
+  "town-trees@3/limit1": "1177:84f485f3a38da46d 1177:ad3f907e4fac47c0 1177:66b3a30e738f3bc2",
+  "one-spot-heaps@0.2/limit24": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
+  "one-spot-heaps@0.2/limit1": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
+  "one-spot-heaps@1/limit24": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
+  "one-spot-heaps@1/limit1": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
+  "one-spot-heaps@3/limit24": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
+  "one-spot-heaps@3/limit1": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
+  "sparse-trees@0.2/limit24": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
+  "sparse-trees@0.2/limit1": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
+  "sparse-trees@1/limit24": "672:031d66fd802f3519 672:a85a68a8775bf9b7 672:a6b341d469a024a7",
+  "sparse-trees@1/limit1": "672:031d66fd802f3519 672:a85a68a8775bf9b7 672:a6b341d469a024a7",
+  "sparse-trees@3/limit24": "697:beb430c97ea6e0af 697:2bb9bb3a44510bd3 697:f1f3e633ae1a9bea",
+  "sparse-trees@3/limit1": "697:beb430c97ea6e0af 697:2bb9bb3a44510bd3 697:f1f3e633ae1a9bea",
+};
+test("the map groups places into exactly the same clusters as before its cost was cut, flat, zoomed, panned and at every merge-round limit", () => {
+  const previous = app.state.emojiScaleAnimated;
+  const seen = {};
+  try {
+    app.state.emojiScaleAnimated = 1;
+    for (const [name, count, spread, types] of [
+      ["dense-mixed", 1500, 500, ["tree", "landmark", "cow", "path", "water"]],
+      ["town-trees", 4000, 1500, ["tree", "landmark"]],
+      ["one-spot-heaps", 900, 60, ["tree", "tree", "landmark"]],
+      ["sparse-trees", 700, 9000, ["tree"]],
+    ]) {
+      const items = markerScatter(count, spread, types);
+      // Real places carry a category, which is what splits a pub from a shop in a cluster's kind.
+      const categories = ["pub", "cafe", "shop", "bus", "plaque", "history", "convenience", "other"];
+      items.forEach(({ type, item }, i) => { if (type === "landmark") item.category = categories[i % categories.length]; });
+      const lookup = markerLookup(items);
+      for (const scale of [0.2, 1, 3]) {
+        for (const limit of [24, 1]) {
+          app.setMarkerMergeRoundLimit(limit);
+          app.resetMarkerGroupMemory();
+          const steps = [0, 1, 2].map((step) => groupingFingerprint(app.groupMapMarkers(lookup, (p) => ({ x: p.x * scale + step * 37, y: p.y * scale + step * 11 }), "golden", false)));
+          seen[`${name}@${scale}/limit${limit}`] = steps.join(" ");
+        }
+      }
+    }
+  } finally {
+    app.setMarkerMergeRoundLimit();
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
+  if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(seen, null, 2));
+  assert.deepEqual(seen, GROUPING_GOLDEN);
+});
+
+test("probing how far a group must zoom to fall apart answers exactly as before, and leaves the live map's grouping memory alone", () => {
+  const answers = {};
+  for (const [name, count, spread, types] of [["trees", 300, 400, ["tree"]], ["mixed", 600, 300, ["tree", "landmark", "cow"]], ["spread", 100, 25, ["tree"]]]) {
+    const items = markerScatter(count, spread, types);
+    const group = { items: items.map(({ item }) => item), itemsByType: {} };
+    for (const { type, item } of items) (group.itemsByType[type] || (group.itemsByType[type] = [])).push(item);
+    app.resetMarkerGroupMemory();
+    const live = app.buildMapMarkers(markerLookup(items), markerScreen);
+    answers[name] = [app.clusterSplitScale(group, 0.05, 40), app.clusterSplitScale(group, 0.3, 10, null, { largestShare: 0.6 }), app.clusterTapScale(group, 0.05, 40)];
+    assert.deepEqual(app.buildMapMarkers(markerLookup(items), markerScreen).map((m) => m.items.length), live.map((m) => m.items.length), `${name}: the probes did not disturb the live grouping`);
+  }
+  if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(answers));
+  assert.deepEqual(answers, SPLIT_GOLDEN);
+});
+const SPLIT_GOLDEN = {"trees":  [0.9795881028715668, 0.9802027332603777, 1.1371698584075833], "mixed":  [0.16755708541801237, 0.4100407340208021, 0.4931046426290805], "spread":  [14.075122419816351, null, 40]};
+
 test("in a tilted view, group faces and pins drawn at their tilt scales never cover one another", () => {
   const items = markerScatter(300, 600, ["tree", "landmark", "cow"]);
   const tiltAt = (point) => (point.x < 300 ? 0.4 : point.x < 450 ? 0.7 : 1);
@@ -20201,6 +20285,29 @@ test("a map group glows when any tree inside it is high value, and not otherwise
   });
 });
 
+test("a map group's glow is not worked out again for every tree on every frame, and still follows the overlay and this walker's reports", () => {
+  const trees = Array.from({ length: 40 }, (_, i) => hvTree(String(960000 + i), 100 + i));
+  const marker = { itemsByType: { tree: trees } };
+  const confirmed = Object.fromEntries(trees.map((t, i) => [`tree:${960000 + i}`, { s: "confirmed", n: 2, t: 1 }]));
+  withWalker(() => {
+    setCommunityOverlay(5, confirmed);
+    let asked = 0;
+    const real = app.swapGlobalFunction("communityTreeHighValue", null);
+    app.swapGlobalFunction("communityTreeHighValue", (tree) => { asked += 1; return real(tree); });
+    try {
+      for (let frame = 0; frame < 5; frame += 1) assert.equal(app.clusterHasHighValueTree(marker), false, "every tree is confirmed");
+      assert.ok(asked <= trees.length, `five frames ask about each tree at most once (asked ${asked})`);
+      setCommunityOverlay(6, { ...confirmed, "tree:960003": { s: "verified", n: 1, t: 1 } });
+      assert.equal(app.clusterHasHighValueTree(marker), true, "a changed overlay is read at once");
+      app.communityWriteLocal({ "tree:960003": { id: "mine", status: "VERIFIED", ts: 1 } });
+      assert.equal(app.clusterHasHighValueTree(marker), false, "so is this walker's own report");
+    } finally {
+      app.swapGlobalFunction("communityTreeHighValue", real);
+      app.communityWriteLocal({});
+    }
+  });
+});
+
 test("the map asks which trees are high value without re-reading the saved reports for every tree on every frame", () => {
   const trees = Array.from({ length: 60 }, (_, i) => hvTree(String(920000 + i), 100 + i));
   const original = app.localStorage.getItem;
@@ -26981,6 +27088,34 @@ test("the selection-exit grouping is reused while the camera rests and rebuilt a
     app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
     Object.assign(view, { tx: saved.tx, ty: saved.ty, scale: saved.scale });
     app.state.canvasLogicalWidth = saved.width;
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.resetMarkerGroupMemory();
+  }
+});
+
+test("once the selection-exit reveal is over its grouping is let go, so a later reveal at the same camera groups afresh", () => {
+  const items = markerScatter(30, 300, ["tree"]);
+  const lookup = markerLookup(items);
+  let builds = 0;
+  const realBuild = app.swapGlobalFunction("buildMapMarkers", (...args) => { builds += 1; return realBuild(...args); });
+  const near = app.swapGlobalFunction("isNearCanvas", () => false);
+  let revealing = true;
+  const reveal = app.swapGlobalFunction("selectionOutgoingRevealInProgress", () => revealing);
+  const view = app.state.viewport;
+  try {
+    app.state.selectionTransition.outgoingIconLookup = lookup;
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const frame = () => app.drawSelectionExitMarkers(ctx, (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty }), false);
+    frame(); frame();
+    const during = builds;
+    assert.ok(during >= 1);
+    revealing = false; frame();
+    revealing = true; frame();
+    assert.ok(builds > during, "the reveal groups again rather than reusing the finished one");
+  } finally {
+    app.swapGlobalFunction("buildMapMarkers", realBuild);
+    app.swapGlobalFunction("isNearCanvas", near);
+    app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
     app.state.selectionTransition.outgoingIconLookup = null;
     app.resetMarkerGroupMemory();
   }

@@ -3243,7 +3243,9 @@ function setMarkerMergeRoundLimit(limit = MARKER_MERGE_ROUND_LIMIT) {
 
 // The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
 // confused with the live map regrouping (which the camera flight must not do).
-function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
+// With `countOnly` it returns just how many members each marker would hold (what clusterSplitScale and clusterTapScale read), and
+// builds neither the markers, nor their item lists, nor the memory the next build would start from.
+function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countOnly = false) {
   let memory = _markerMemory.get(memoryKey);
   const memoryEntry = memory;
   const dpr = pixelRatio();
@@ -3257,6 +3259,8 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   const screenRect = canvasRect && canvasRect.width > 0 && canvasRect.height > 0
     ? { left: canvasRect.x - badgePad, top: canvasRect.y - badgePad, right: canvasRect.x + canvasRect.width + badgePad, bottom: canvasRect.y + canvasRect.height + badgePad }
     : null;
+  // Without a tilt every lone pin draws at the map's own pin scale, which is the same number for the whole build.
+  const flatLoneScale = hasTiltScale ? 1 : markerLoneScale(null, false);
   const nodes = [];
   const nodeOfItem = new Map();
   let minWidth = Infinity, minHeight = Infinity, maxWidth = 0, maxHeight = 0;
@@ -3267,7 +3271,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       if (!item.point) continue;
       const sp = toScreen(item.point);
       if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
-      const loneUnit = dpr * markerLoneScale(item, tilted);
+      const loneUnit = dpr * (hasTiltScale ? markerLoneScale(item, tilted) : flatLoneScale);
       const index = nodes.length;
       // A group's face is drawn at the seed's tilt scale, floored (drawMapMarkers).
       const faceUnit = dpr * (hasTiltScale ? Math.max(0.65, tiltPinScale(item.point)) : 1);
@@ -3677,7 +3681,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   for (const root of roots) {
     const members = [];
     for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
-    nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
+    if (!countOnly) nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
     if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
     const width = levelOf();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -3715,6 +3719,11 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
+  if (countOnly) {
+    const sizes = [];
+    for (const group of groups) if (group.members.length) sizes.push(group.members.length);
+    return sizes;
+  }
   const markers = [];
   for (const group of groups) {
     if (!group.members.length) continue;
@@ -3764,15 +3773,15 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
-    let markers;
+    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted, true);
+    let sizes;
     try {
-      markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
+      sizes = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     } finally {
       _markerMemory.delete(key);
     }
     // largestShare < 1: a group that only sheds a place or two at its edge is still, for a tap's purposes, one marker.
-    return markers.length === 1 || (largestShare < 1 && markers.some((marker) => marker.items.length > count * largestShare));
+    return sizes.length === 1 || (largestShare < 1 && sizes.some((size) => size > count * largestShare));
   };
   if (!stillOneMarker(minScale)) return minScale;
   if (stillOneMarker(maxScale)) return null;
@@ -3852,12 +3861,12 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
     _markerMemory.delete(key);
     let markers;
     try {
-      markers = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false);
+      markers = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false, true);
     } finally {
       _markerMemory.delete(key);
     }
     const count = Object.values(members).reduce((sum, list) => sum + list.length, 0);
-    return markers.reduce((most, marker) => Math.max(most, marker.items.length), 0) / count;
+    return markers.reduce((most, size) => Math.max(most, size), 0) / count;
   };
   const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
   const top = probe(maxScale);
@@ -4871,29 +4880,23 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
 // A group carries the cue when any tree inside it is high value (other kinds never do). Memo hits only.
 // Remembered per marker (by its list of trees, which a build never changes) for as long as nothing the answer reads has
 // changed: the high-value memo itself (communityHighValueChanged replaces it), its per-tree answers (replaced when the walker
-// moves or the radius changes) and the overlay. A tree with a moved-spot entry is judged from the walker's fix every time, so a
-// group holding one is never remembered.
+// moves or the radius changes) and the overlay. A tree with a moved-spot entry is judged from the walker's fix every time, but
+// never carries the cue (communityTreeHighValue reads it as none), so it cannot change the answer.
 const _clusterHighValueMemo = new WeakMap();
 function clusterHasHighValueTree(marker) {
   if (typeof communityTreeHighValue !== "function") return false;
   const trees = marker.itemsByType && marker.itemsByType.tree;
   if (!trees) return false;
-  const known = typeof communityHighValueMemo === "object" && typeof communityHighValueSyncReach === "function" && typeof communityIsMovedEntry === "function"
-    && typeof communityTreeTarget === "function" && typeof communityOverlay === "object" && communityOverlay !== null;
-  if (known) {
+  const keyed = typeof communityHighValueMemo === "object" && communityHighValueMemo !== null
+    && typeof communityHighValueSyncReach === "function" && typeof communityOverlay === "object";
+  if (keyed) {
     communityHighValueSyncReach(communityHighValueMemo);
     const hit = _clusterHighValueMemo.get(trees);
     if (hit && hit.memo === communityHighValueMemo && hit.kinds === communityHighValueMemo.kinds && hit.overlay === communityOverlay) return hit.value;
   }
-  let value = false, volatile = false;
-  for (const tree of trees) {
-    if (known && !volatile) {
-      const entries = communityOverlay.entries;
-      if (entries && communityIsMovedEntry(entries[communityTreeTarget(tree)])) volatile = true;
-    }
-    if (communityTreeHighValue(tree)) { value = true; break; }
-  }
-  if (known && !volatile) _clusterHighValueMemo.set(trees, { memo: communityHighValueMemo, kinds: communityHighValueMemo.kinds, overlay: communityOverlay, value });
+  let value = false;
+  for (const tree of trees) if (communityTreeHighValue(tree)) { value = true; break; }
+  if (keyed) _clusterHighValueMemo.set(trees, { memo: communityHighValueMemo, kinds: communityHighValueMemo.kinds, overlay: communityOverlay, value });
   return value;
 }
 
@@ -5310,8 +5313,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
-  if (!lookup) _selectionExitCache = null;
-  if (!lookup || !selectionOutgoingRevealInProgress()) return;
+  // Nothing left to reveal: let go of the grouping (and the old lookup it holds) instead of keeping it until the next exit.
+  if (!lookup || !selectionOutgoingRevealInProgress()) { _selectionExitCache = null; return; }
   // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused while everything the
   // projection and the grouping read is unchanged (the fields buildRotatedOrTiltedMarkers keys on, plus the tilt and heading).
   const view = state.viewport, rect = bestVisibleCanvasRect();
