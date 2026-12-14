@@ -516,7 +516,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(order.tilted).toEqual(['dot', 'pins', 'label']);
   });
 
-  test('tapping a mixed group opens exactly its members, and the badge count matches the list and map', async ({ page }) => {
+  test('tapping a kind cluster opens exactly its own kind\'s members, and the badge count matches the list and map', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -524,23 +524,24 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       stopViewportAnimation();
       const dpr = pixelRatio();
       for (const marker of buildMapMarkers(activeIconLookup(), worldToScreen)) {
-        if (marker.itemType !== '_mega') continue;
+        // Clusters are per kind: pick a single-kind one, so what opens is that kind alone.
+        if (marker.items.length < 2 || marker.kind === '_mixed') continue;
         const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
         // Neighbouring clusters may overlap at the seam: find a spot on this face that opens it.
         for (let x = box.left + 8 * dpr; x < box.left + box.width - 4 * dpr; x += 4 * dpr) {
           const point = { x, y: box.top + box.height / 2 };
           const hit = findClusterHit(point);
           if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]) {
-            return { point, count: marker.items.length, categories: Object.keys(marker.itemsByType).length };
+            return { point, count: marker.items.length, kind: marker.kind };
           }
         }
       }
       return null;
     });
-    expect(target, 'a mixed-category group is on screen at the default view').not.toBeNull();
-    expect(target.categories).toBeGreaterThan(1);
+    expect(target, 'a single-kind cluster is on screen at the default view').not.toBeNull();
     await tapCanvasPoint(page, target.point);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
+    expect(await page.evaluate((kind) => Object.entries(state.clusterExpanded.itemsByType).every(([type, items]) => items.every((item) => clusterKindOf(type, item) === kind)), target.kind), 'every opened member is of the cluster\'s kind').toBe(true);
     await waitForUiToSettle(page);
     const shown = await page.evaluate(() => {
       const lookup = activeIconLookup();
@@ -734,7 +735,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const proto = CanvasRenderingContext2D.prototype;
       const fill = proto.fill, face = drawClusterMarker, real = markerFootprints;
       proto.fill = function (...args) {
-        if (this.fillStyle === '#233d30' && this.globalAlpha > 0 && this.globalAlpha < 0.2) events.push('footprint');
+        if ((this.fillStyle === MP.footprint || Object.values(CLUSTER_KIND_COLOURS).includes(this.fillStyle)) && this.globalAlpha > 0 && this.globalAlpha < 0.2) events.push('footprint');
         return fill.apply(this, args);
       };
       drawClusterMarker = (...args) => { events.push('face'); return face(...args); };
@@ -761,8 +762,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(firstFace).toBeGreaterThan(-1);
     expect(painted.order.lastIndexOf('footprint'), 'every footprint is painted before the first face').toBeLessThan(firstFace);
     const channelSum = px => px[0] + px[1] + px[2];
-    expect(channelSum(painted.withFootprint), 'the ground inside the footprint is slightly darker').toBeLessThan(channelSum(painted.without));
-    expect(channelSum(painted.without) - channelSum(painted.withFootprint), 'only very slightly').toBeLessThan(120);
+    // Each kind is tinted in its own hue, so the ground changes colour rather than only darkening: it must change, and only a little.
+    expect(Math.abs(channelSum(painted.without) - channelSum(painted.withFootprint)), 'the ground inside the footprint is tinted').toBeGreaterThan(0);
+    expect(Math.abs(channelSum(painted.without) - channelSum(painted.withFootprint)), 'only very slightly').toBeLessThan(120);
 
     await page.evaluate(() => draw());
     await tapCanvasPoint(page, scene.point);

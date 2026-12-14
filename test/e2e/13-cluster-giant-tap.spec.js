@@ -50,10 +50,12 @@ test.describe("Tapping a huge cluster", () => {
     expect(first.clusters, "the real forest's dense patch is a grid of several clusters").toBeGreaterThanOrEqual(3);
     let previous = first;
     const trail = [first.largest];
+    const tapped = [];
     for (let round = 0; round < 12 && previous.largest > 1; round += 1) {
       const target = await page.evaluate(FIND_LARGEST);
       if (!target) break;
       await tapCanvasPoint(page, target.point);
+      tapped.push(target.count);
       await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length), { timeout: 8000 }).toBe(target.count);
       await waitForUiToSettle(page);
       await page.waitForFunction(() => !mapPinFadeInProgress());
@@ -68,7 +70,8 @@ test.describe("Tapping a huge cluster", () => {
     expect(previous.largest, `the taps keep going until lone pins remain (${trail.join(" > ")})`).toBe(0);
     // Back steps out of the last cluster opened, to the cluster that was open before it, restored with its own members
     // (exactly, while it holds at most CLUSTER_HISTORY_MAX_MEMBERS, 200, places; a bigger one is reopened at its plain anchor).
-    const expandedSizes = trail.slice(0, -1);
+    // (The tapped clusters are those the taps found, which are not always the layout's largest marker: each opens one kind.)
+    const expandedSizes = tapped;
     expect(expandedSizes.length, "fixture: at least two groups were opened in a row").toBeGreaterThan(1);
     const before = expandedSizes[expandedSizes.length - 2];
     await page.goBack();
