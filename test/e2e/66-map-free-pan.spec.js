@@ -3080,7 +3080,7 @@ test.describe("Map reach", () => {
     test.use({ permissions: [] });
     test("a forest outline that lands after the roads cuts them at once, and the next painted frame has no road beyond the reach", async ({ page }) => {
       const release = await openWithFarData(page, { delayOutline: true });
-      await expect.poll(() => page.evaluate(() => state.roads.length > 27000), { timeout: 60000 }).toBe(true);
+      await expect.poll(() => page.evaluate(() => loadStepStatus.get("roads") === "done" && state.roads.length > 0), { timeout: 60000 }).toBe(true);
       // Records what each draw is handed as the roads: whether it is the live array, and how many roads reach beyond.
       await page.evaluate(() => {
         window.__roadDraws = [];
@@ -3184,6 +3184,23 @@ test.describe("Map reach", () => {
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
     expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
     expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
+  });
+
+  test("a selected pond or stream that is dropped is left for Nearby", async ({ page }) => {
+    await openWithFarData(page);
+    await expect.poll(() => page.evaluate(() => state.waterFeatures.length > 0), { timeout: 60000 }).toBe(true);
+    const historyLength = await page.evaluate(() => history.length);
+    await page.evaluate(() => {
+      const water = state.waterFeatures[0];
+      state.selected = { type: "water", item: water };
+      showWaterDetails(water, 0);
+      water.point = projectLonLat(0.5, 51.66);
+      pruneBeyondMapReach();
+      pruneBeyondMapReach({ lines: true });
+    });
+    await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`)).toBe("/nearby");
+    expect(await page.evaluate(() => history.length), "no history entry").toBe(historyLength);
   });
 
   test("a selected tree or place that is dropped is left for Nearby", async ({ page }) => {

@@ -2762,7 +2762,7 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, line
     // Roads, paths and the rest of the drawn ground are cut at the reach too, so little is drawn beyond what the pan
     // limit lets the view reach (a river or building with any vertex in reach stays whole). They are not counted in
     // `changed`: a road is only ever selected by a tap. Water features are, since one can be the open selection (it
-    // has a point, like a place) and then Nearby is shown instead. The caller redraws (notifyInteractiveDataChange).
+    // has a point, like a place; leaveSelectionBeyondMapReach handles it) and then Nearby is shown instead. The caller redraws (notifyInteractiveDataChange).
     state.roads = clipLineItemsToMapReach(state.roads);
     state.paths = clipLineItemsToMapReach(state.paths);
     state.waterFeatures = keep(state.waterFeatures, (water) => pointWithinReachShape(shape, water.point));
@@ -2778,7 +2778,7 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, line
 function leaveSelectionBeyondMapReach() {
   const selected = state.selected;
   if (!selected || !selected.item || !selected.item.point) return;
-  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow") return;
+  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow" && selected.type !== "water") return;
   if (withinMapReach(selected.item.point)) return;
   if (typeof applyRoute !== "function") return;
   if (mapSetupModalActive()) {
