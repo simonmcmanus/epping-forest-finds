@@ -272,6 +272,16 @@ test.describe("walks as quests", () => {
     await focusInside("Next walk");
   });
 
+  test("Escape cancels the Start again question: nothing is erased and focus returns to Start again", async ({ page }) => {
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
+    await page.getByRole("button", { name: "Start again" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Start this walk again?" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start again" })).toBeFocused();
+    expect((await storedProgress(page))[FOREST]).toBeDefined();
+  });
+
   test("keyboard: Start again and Back from a walk keep focus in the sheet", async ({ page }) => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
     await page.getByRole("button", { name: "Start again" }).focus();

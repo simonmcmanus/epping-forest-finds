@@ -4012,12 +4012,22 @@ function walkAskRestart(button) {
   button.hidden = true;
   const ask = document.createElement("div");
   ask.className = "walk-confirm";
-  ask.setAttribute("role", "group");
+  // A small inline confirm: an alert dialog (announced when it appears), named and described, Escape cancels it.
+  ask.setAttribute("role", "alertdialog");
   ask.setAttribute("aria-label", "Start this walk again?");
-  ask.innerHTML = `<p class="walk-confirm-text">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
+  ask.setAttribute("aria-describedby", "walkConfirmText");
+  ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
     `<button class="walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
     `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
   actions.appendChild(ask);
+  ask.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    ask.remove();
+    button.hidden = false;
+    button.focus();
+  });
   ask.querySelector("[data-walk-restart-cancel]").focus({ preventScroll: false });
 }
 

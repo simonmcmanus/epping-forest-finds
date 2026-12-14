@@ -999,12 +999,12 @@ function townHubGettingThereHtml(town, transport) {
   return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h3 id="townTransportHeading">Getting there</h3><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
 }
 
-/** The town pages' one h1 is the panel title the live app keeps in place (css/inspector.css styles #inspectorTitle by id too). */
 /** Marks a town hub or walks page so the booted app keeps its content until the town sheet can render (js/inspector.js). */
 function markServerRenderedTown(html, town) {
   return replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', `<div id="inspectorBody" class="inspector-body" data-server-rendered-town="${escapeHtml(town.slug)}">`, "inspector body marker");
 }
 
+/** The town pages' one h1 is the panel title the live app keeps in place (css/inspector.css styles #inspectorTitle by id too). */
 function titleAsH1(html) {
   const pattern = /<h2 id="inspectorTitle">([^]*?)<\/h2>/g;
   if ((html.match(pattern) || []).length !== 1) throw new Error("[generate-find-pages] expected exactly one inspector title to make the page's h1");
