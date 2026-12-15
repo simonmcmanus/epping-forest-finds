@@ -5336,7 +5336,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-end-back { font-size: 1.4rem; line-height: 1; }
 .walk-segments { display: flex; gap: 6px; }
 .walk-segment { flex: 1; height: 5px; border-radius: 3px; background: #dedbd2; }
-.walk-segment.is-reached { background: #806100; }
+.walk-segment.is-reached { background: var(--gold-ink, #806100); }
 .walk-segment.is-here:not(.is-reached) { background: #8f7d35; }
 .walk-fact { margin: 0; padding: 8px 12px; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.9rem; }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
