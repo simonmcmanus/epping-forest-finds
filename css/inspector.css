@@ -5172,6 +5172,8 @@ body.nearby-missing-open { overflow: hidden; }
   grid-template-rows: auto auto minmax(2.2rem, auto);
 }
 .inspector.nearby-overview .inspector-title-section > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
+/* The tab strip's upward cover (its box-shadow) reaches the header here too: the header paints over it, so the count line is whole. */
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) { position: relative; z-index: 4; }
 .inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-title-emoji { grid-row: 2 / span 2; }
 .inspector.nearby-overview .inspector-title-section:has(> .town-crumb) #inspectorTitle { grid-row: 2; }
 .inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .type { grid-row: 3; }
