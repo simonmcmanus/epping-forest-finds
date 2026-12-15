@@ -400,7 +400,7 @@ Each of the nine first towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Ch
 
 The 1024px masters are kept in `data/icons/src/` as `town-<slug>.png`, `town-<slug>-sign.png` and `town-<slug>-sign-no-post.png` (480 to 690 KB each), and `npm run gen:icons -- town-` rebuilds the 256px files from them; the generator fits each master's visible artwork to the 0.48 radius, which shrinks the landmark artwork a little (the masters fill 0.56 of their half-width). The artwork supplier's 48px copies are plain downscales of the same masters; no surface needs a 48px form, so they are not in the repo. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry, the generator sources or the service worker's list until those towns launch.
 
-`epping-forest-sign` is the City of London's sign (the with-post version, 1024px master `data/icons/src/epping-forest-sign.png`, served at 256px like the town signs). It is the title icon of the forest-wide Nearby, Places and Walks panels in place of the nearby pin; town sheets keep their own town sign. Registered in `ICON_PATHS` and listed in `sw.js`.
+`epping-forest-sign` is the City of London's sign (the with-post version, 1024px master `data/icons/src/epping-forest-sign.png`, served at 256px like the town signs). It is the title icon of the forest-wide Nearby, Places and Walks panels in place of the nearby pin; town sheets keep their own town sign. In the header it uses the town-sheet header sign size (a fixed 75px box and 75px image, class `title-sign`). Registered in `ICON_PATHS` and listed in `sw.js`.
 
 A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`; a `null` draws the generator's generic fallback icon.
 

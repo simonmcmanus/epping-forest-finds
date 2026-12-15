@@ -15,5 +15,13 @@ test.describe("forest-wide panel title icon", () => {
       await expect(img).toHaveAttribute("src", /epping-forest-sign\.png/);
       await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)).toBeGreaterThan(0);
     });
+
+    test(`the ${label} panel's Epping Forest sign is the 75px header sign size`, async ({ page }) => {
+      await setup(page, path);
+      const img = page.locator("#inspectorTitleEmoji img.title-sign").first();
+      await expect(img).toBeVisible();
+      await expect.poll(async () => Math.round((await img.boundingBox())?.width || 0)).toBe(75);
+      expect(Math.round((await img.boundingBox())?.height || 0)).toBe(75);
+    });
   }
 });

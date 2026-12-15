@@ -5197,6 +5197,9 @@ body.nearby-missing-open { overflow: hidden; }
 /* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image or the tagline), so the header does not grow when the story and picture arrive. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { flex: none; overflow: visible; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji .app-icon { width: 75px; height: 75px; aspect-ratio: 1; }
+/* The City of London sign (Nearby, Places and Walks) takes the same fixed 75px header sign box as the town sheet's sign. */
+.inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; flex: none; overflow: visible; }
+.inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji .title-sign { width: 75px; height: 75px; aspect-ratio: 1; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) #inspectorTitle { margin-bottom: 0; }
 /* The tab strip's upward cover (its box-shadow) reaches the header now that the two touch: the header paints over it. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) { position: relative; z-index: 4; }

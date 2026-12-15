@@ -1203,7 +1203,7 @@ function selectOverview(animate = false) {
   // The forest-wide towns view is the Epping Forest panel, not a town sheet and not the places list.
   const forestView = Boolean(state.townChoosing);
   const townSheet = forestView ? null : townSheetContext();
-  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("epping-forest-sign", "app-icon title-icon"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
