@@ -532,6 +532,24 @@ test.describe("the /walks page", () => {
     expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
   });
 
+  test("the Walks page frames the whole forest, not a walking-radius area, while the walks are still loading", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    const points = await page.evaluate(() => {
+      const real = walksRegistry.walks;
+      walksRegistry.walks = null;
+      try {
+        const box = (list) => ({ minX: Math.min(...list.map((p) => p.x)), maxX: Math.max(...list.map((p) => p.x)), minY: Math.min(...list.map((p) => p.y)), maxY: Math.max(...list.map((p) => p.y)) });
+        return { loading: box(nearbyCameraFitPoints()), towns: box(allTownsFitPoints()), ringOff: walkingRadiusOff() };
+      } finally { walksRegistry.walks = real; }
+    });
+    expect(points.ringOff).toBe(true);
+    for (const side of ["minX", "maxX", "minY", "maxY"]) {
+      expect(points.loading[side], `the forest's towns frame the map (${side}) until the walks arrive`).toBeCloseTo(points.towns[side], 6);
+    }
+  });
+
   test("choosing another chip on the Walks page brings the walking radius back", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());

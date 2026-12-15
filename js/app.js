@@ -5600,7 +5600,8 @@ function walksPageSurvey() {
 let _walksFitCache = null;
 function walksPageFitPoints() {
   const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
-  if (!walks) return [];
+  // Until the walks arrive, frame the whole forest (the towns' bounds) rather than a walking-radius area with no ring.
+  if (!walks) return allTownsFitPoints();
   if (_walksFitCache && _walksFitCache.walks === walks) return _walksFitCache.points;
   const points = [];
   for (const walk of walks) {
