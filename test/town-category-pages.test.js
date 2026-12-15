@@ -11,7 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const { generateTownHubPages: generateTownPages, listTownPagePaths } = require("../scripts/generate-find-pages.js");
-const { generateTownCategoryPages, generateTownWalksPages } = require("../scripts/generate-find-pages.js");
+const { generateTownCategoryPages } = require("../scripts/generate-find-pages.js");
 const { collectUrls } = require("../scripts/generate-sitemap.js");
 const { loadTowns, townForPoint } = require("../scripts/lib/towns.js");
 const { townCategories } = require("../scripts/lib/town-categories.js");
@@ -31,7 +31,6 @@ fs.writeFileSync(path.join(SITE, "index.html"), "<html></html>");
 fs.mkdirSync(path.join(SITE, "reports"));
 generateTownPages(SITE);
 const WRITTEN = generateTownCategoryPages(SITE);
-const WALK_PAGES = generateTownWalksPages(SITE);
 
 const pageFile = (town, category) => path.join(SITE, "towns", town.slug, category.slug, "index.html");
 const readPage = (town, category) => fs.readFileSync(pageFile(town, category), "utf8");
@@ -254,7 +253,6 @@ test("empty town category paths are outside the alpha gate, like the generated /
 });
 
 test("walks are beta only: no town has a generated walks page, and the sitemap lists none", () => {
-  assert.deepEqual(WALK_PAGES, []);
   const sitemap = collectUrls(SITE).map((url) => url.loc);
   for (const town of TOWNS) {
     assert.ok(!fs.existsSync(path.join(SITE, "towns", town.slug, "walks")), `${town.slug}: no walks page on disk`);

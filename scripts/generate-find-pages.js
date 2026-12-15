@@ -84,6 +84,8 @@ const APP_CANONICAL = '<link rel="canonical" href="https://www.eppingforestfinds
 const APP_OG_TITLE = '<meta property="og:title" content="Epping Forest Finds — offline map of Epping Forest">';
 const APP_OG_DESCRIPTION =
   '<meta property="og:description" content="A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest\'s grazing cattle — working with no phone signal.">';
+const APP_OG_IMAGE = '<meta property="og:image" content="https://www.eppingforestfinds.uk/data/icons/icon-512.png">';
+const TOWN_OG_IMAGE_ALT = "The Epping Forest Finds app icon: a green oak leaf on a gold tile";
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
   '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
@@ -807,6 +809,11 @@ function townCategoryEntries(town, category, towns, places, rules) {
     .sort((a, b) => a.metres - b.metres || townPlaceName(a.place).localeCompare(townPlaceName(b.place)));
 }
 
+/** Town pages share app.html's og:image (the app icon): this adds the alt text spec-marketing section 10 requires beside it. */
+function withOgImageAlt(html) {
+  return replaceOnce(html, APP_OG_IMAGE, `${APP_OG_IMAGE}\n  <meta property="og:image:alt" content="${escapeHtml(TOWN_OG_IMAGE_ALT)}">`, "og:image");
+}
+
 /** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
 function renderTownCategoryPage(appHtml, context) {
   const { town, category, links, entries, rules, businessesById = new Map(), nearby = false, totalCount = null } = context;
@@ -861,6 +868,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
   // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
@@ -941,17 +949,6 @@ function jsonLdText(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-/**
- * Walks are a beta feature, so no public page lists them: /towns/<town>/walks/ is answered by the app (it shows the town page
- * without the beta). This removes any walks page an earlier build wrote and returns nothing.
- */
-function generateTownWalksPages(siteRoot = path.join(__dirname, "..")) {
-  for (const town of loadTowns(siteRoot)) {
-    fs.rmSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "walks"), { recursive: true, force: true });
-  }
-  return [];
-}
-
 // --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
 // The app page itself under the town's address. The static content is for search engines and the moment before boot:
 // the town's story (when it has a sourced one), a count per category as in-app links, the walks starting here, how to
@@ -1011,7 +1008,13 @@ function renderTownHubPage(appHtml, context) {
   // The static page and the app's About tab show places, the town's story and its neighbours: no transport (that claim is not made); every town has a royal fact, so "history" is true.
   const titleTag = `${town.name}: places and history | ${SITE_NAME}`;
   const list = counts.length ? counts.join(", ") : "the map";
-  const description = fitDescription(`${town.name} near Epping Forest: ${list}${walks.length ? `, ${walkText} starting here` : ""}, and a way on to each category and neighbouring town.`, `${town.name} near Epping Forest: places, history and neighbouring towns.`);
+  // The town's own counts, as many as fit in 160 characters: a town with many categories (Buckhurst Hill, Leytonstone) names the first few and "more" rather than falling back to wording every town shares.
+  const walkSuffix = walks.length ? `, ${walkText} starting here` : "";
+  let description = `${town.name} near Epping Forest: ${list}${walkSuffix}, and a way on to each category and neighbouring town.`;
+  for (let shown = counts.length - 1; description.length > 160 && shown >= 1; shown--) {
+    description = `${town.name} near Epping Forest: ${counts.slice(0, shown).join(", ")} and more, with its history and neighbouring towns.`;
+  }
+  description = fitDescription(description, `${town.name} near Epping Forest: places, history and neighbouring towns.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -1033,6 +1036,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   // The line under the name is the live town sheet's: the tagline of a sourced story, then the way out to the towns map.
@@ -1092,6 +1096,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Towns", `${towns.length} towns around Epping Forest`, "Towns");
@@ -1181,7 +1186,6 @@ module.exports = {
   renderNearbyIndexPage,
   generate,
   generateTownCategoryPages,
-  generateTownWalksPages,
   generateTownNearbyPages,
   generateTownHubPages,
   generateTownsIndexPage,
@@ -1211,8 +1215,6 @@ if (require.main === module) {
   console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
   const nearbyPages = generateTownNearbyPages();
   console.log(`[generate-find-pages] wrote ${nearbyPages.length} town nearby page(s) under towns/.`);
-  const walkPages = generateTownWalksPages();
-  console.log(`[generate-find-pages] wrote ${walkPages.length} town walks page(s) under towns/.`);
   const hubPages = generateTownHubPages();
   console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under towns/.`);
   console.log(`[generate-find-pages] wrote the towns page listing ${generateTownsIndexPage()} towns.`);

@@ -81,11 +81,10 @@ test("listTownPagePaths lists the hub, category and indexable walks pages on dis
 });
 
 test("every generated town page has exactly one h1, its panel title, and a title of at most 60 characters", () => {
-  const { generateTownCategoryPages, generateTownWalksPages } = require("../scripts/generate-find-pages.js");
+  const { generateTownCategoryPages } = require("../scripts/generate-find-pages.js");
   const root = siteRoot();
   generateTownHubPages(root);
   generateTownCategoryPages(root);
-  generateTownWalksPages(root);
   const files = [];
   const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (entry.name === "index.html") files.push(full); } };
   walk(path.join(root, "towns"));
@@ -130,4 +129,38 @@ test("the towns page description is a whole sentence that fits", () => {
   const html = fs.readFileSync(path.join(root, "towns", "index.html"), "utf8");
   const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
   assert.ok(description.length <= 160 && /[.!]$/.test(description), description);
+});
+
+test("every town hub page has its own description that names the town's places, never the generic fallback", () => {
+  const root = siteRoot();
+  generateTownHubPages(root);
+  const seen = new Set();
+  for (const town of TOWNS) {
+    const html = fs.readFileSync(path.join(root, "towns", town.slug, "index.html"), "utf8");
+    const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
+    assert.ok(description.length <= 160 && /[.!]$/.test(description), `${town.slug}: a whole sentence within 160 characters: ${description}`);
+    assert.match(description, /\b\d+ [a-z]/, `${town.slug}: names how many places it lists: ${description}`);
+    assert.doesNotMatch(description, /: places, history and neighbouring towns\.$/, `${town.slug}: not the generic fallback`);
+    assert.ok(!seen.has(description), `${town.slug}: description is unique`);
+    seen.add(description);
+  }
+});
+
+test("every generated town page describes its social image for assistive technology and link previews", () => {
+  const root = siteRoot();
+  const gen = require("../scripts/generate-find-pages.js");
+  generateTownHubPages(root);
+  gen.generateTownCategoryPages(root);
+  gen.generateTownNearbyPages(root);
+  gen.generateTownsIndexPage(root);
+  const files = [];
+  const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (entry.name === "index.html") files.push(full); } };
+  walk(path.join(root, "towns"));
+  assert.ok(files.length >= 50, `${files.length} town pages`);
+  for (const file of files) {
+    const html = fs.readFileSync(file, "utf8");
+    assert.equal((html.match(/<meta property="og:image"/g) || []).length, 1, `${file}: one og:image`);
+    const alt = /<meta property="og:image:alt" content="([^"]+)">/.exec(html);
+    assert.ok(alt && alt[1].length > 10, `${file}: og:image:alt`);
+  }
 });

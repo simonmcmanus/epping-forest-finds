@@ -1029,16 +1029,17 @@ use for the homepage's counts.
 
 **Town Nearby page (`/towns/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the town centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks pages (`/walks`, `/towns/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`).
 
-Every v1 town in `data/towns.json` has three public address kinds, all of them the **app page itself** (the real
-`app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/towns/<slug>/`, a category page
-`/towns/<slug>/<category>/` and the walks page `/towns/<slug>/walks/`. There is no standalone town page, stylesheet or
+Every v1 town in `data/towns.json` has public address kinds that are the **app page itself** (the real
+`app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/towns/<slug>/`, its Nearby tab
+`/towns/<slug>/nearby/` and a category page `/towns/<slug>/<category>/`, plus the forest-wide `/towns/`. A town's
+`/towns/<slug>/walks/` address is **not** a generated page: walks are a beta feature, so the app answers it
+(the town page without the beta, the walks view with it), no file is written, and it is neither in the sitemap nor indexable. There is no standalone town page, stylesheet or
 generator any more. `scripts/generate-find-pages.js` (run in `npm run build` before `generate-sitemap.js`; the output is
 gitignored and the e2e `global-setup.js` generates it once) writes each one with the town's content as static markup in
 the inspector for search engines and the moment before boot, and the live app takes over at boot (the town panel, which
 reads the town from the path). The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the tab strip (About current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story and its sources when a town has one, the facts line (the town's count per category) and "See what is nearby" to `/towns/<slug>/nearby/`. The header matches the live town sheet too (the town's icon, its name, the tagline and "Explore the forest"), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/towns/`, not from the hub. Every link stays inside the app. The pages are public and indexable
-(`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and history | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts, a
-canonical, Open Graph tags and a `WebPage` JSON-LD block with every `<` escaped. A walks page for a town with no walks is
-`noindex` and not in the sitemap. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
+(`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and history | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts (a town with many categories names the first few and "more", so Buckhurst Hill and Leytonstone read differently from every other page; the generic wording is only a last resort), a
+canonical, Open Graph tags (`og:image` is the 512px app icon for now, with `og:image:alt` set on every `/towns/**` page; the dedicated 1200x630 town card of section 10 still needs an asset and is a follow-up) and a `WebPage` JSON-LD block with every `<` escaped. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
 `town-transport.js`, `category-slug.js`).
 
 Tests: `test/town-category-pages.test.js` (the category pages: which pairs exist, who is listed, order and distance
