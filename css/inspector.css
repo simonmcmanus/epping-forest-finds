@@ -3831,6 +3831,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   gap: 14px;
 }
 
+/* The panel itself is the dark/near-white body colour too, so no soft header tone shows at the bottom edge. */
+.inspector:has(.search-screen) { background: var(--surface-panel-body); }
+
 .search-field {
   padding: 4px;
   border: 2px solid var(--border-accent);

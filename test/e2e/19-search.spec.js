@@ -30,6 +30,29 @@ test.describe("Searching the map", () => {
     await expect(page.locator("#mapSearchInput")).toBeVisible();
   });
 
+  test("a walk's name finds the walk: the walk's icon and its walking time in a place row's badge", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    const row = page.locator("#mapSearchResults .search-walk").first();
+    await expect(row).toContainText("Walk");
+    await expect(row.locator(".town-link-icon img")).toHaveCount(1);
+    await expect(row.locator(".walk-chip .walk-chip-values")).toHaveText(/\d+ (min|hr)/);
+    await expect(row.locator(".walk-chip img.walk-icon")).toHaveCount(1);
+  });
+
+  test("the search panel is one dark colour to its bottom edge, with no grey showing under the results", async ({ page }) => {
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "zzzzq");
+    await expect(page.locator("#mapSearchResults")).toContainText("Nothing on the map");
+    const colours = await page.evaluate(() => {
+      const bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor;
+      return { panel: bg("aside.inspector"), body: bg(".inspector-body") };
+    });
+    expect(colours.panel).toBe(colours.body);
+  });
+
   test("snapshot: search results with a town", async ({ page }) => {
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
     await page.click("#searchToggle");
