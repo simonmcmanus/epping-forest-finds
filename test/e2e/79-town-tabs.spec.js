@@ -593,3 +593,39 @@ test.describe("the town About tab's content", () => {
     expect(gaps.bottom, "tight below").toBeLessThanOrEqual(20);
   });
 });
+
+test.describe("tapping a neighbouring town on the About tab", () => {
+  test("opens that town at the top of its panel, with the map on that town", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/towns/loughton/");
+    await page.waitForTimeout(1200);
+    const before = await page.evaluate(() => ({ ...state.viewport }));
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
+    expect(await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "scrolled down to the neighbours").toBeGreaterThan(200);
+    await page.locator("#inspectorBody .town-neighbours a", { hasText: "High Beach" }).click();
+    await expect(page.locator(TITLE)).toContainText("High Beach");
+    await expect(page).toHaveURL(/\/towns\/high-beach\/$/);
+    await expect.poll(() => page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "the panel starts at the top").toBe(0);
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    // The map follows: framed on High Beach (as choosing it from the towns map does), the town's own border and places in view.
+    await expect.poll(async () => {
+      const now = await page.evaluate(() => ({ ...state.viewport }));
+      return Math.abs(now.tx - before.tx) + Math.abs(now.ty - before.ty) + Math.abs(now.scale - before.scale);
+    }, "the camera moved to the new town").toBeGreaterThan(1);
+    await waitForUiToSettle(page);
+    await page.waitForTimeout(1200);
+    const framed = await page.evaluate(() => {
+      const town = loadedTownBySlug("high-beach");
+      const box = els.canvas.getBoundingClientRect();
+      const f = box.width / state.canvasLogicalWidth;
+      const sheet = els.inspector.getBoundingClientRect();
+      const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+      const x = box.left + at.x * f;
+      const y = box.top + at.y * f;
+      return { inView: x > 0 && x < window.innerWidth && y > 0 && y < sheet.top, scope: townFrameScope() && townFrameScope().town.slug, filters: state.overviewFilters.length };
+    });
+    expect(framed.inView, "High Beach's centre is on the visible map").toBe(true);
+    expect(framed.scope, "the map is framed on High Beach").toBe("high-beach");
+    expect(framed.filters, "its places are the ones highlighted").toBeGreaterThan(1);
+  });
+});

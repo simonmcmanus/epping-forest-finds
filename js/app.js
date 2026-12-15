@@ -4656,7 +4656,7 @@ document.addEventListener("click", (event) => {
   if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
   const forestTown = event.target.closest && event.target.closest("[data-forest-town]");
-  if (forestTown) { event.preventDefault(); chooseTown(forestTown.dataset.forestTown); return; }
+  if (forestTown && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) { event.preventDefault(); chooseTown(forestTown.dataset.forestTown); return; }
   if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openTownPicker(explore); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
   if (opener) openTownPicker(opener);
@@ -4685,6 +4685,9 @@ function chooseTown(slug) {
   else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
   if (!isOverviewScreenActive()) goToInitialView();
   selectOverview();
+  // A different town starts at the top of its own panel, not part-way down the last one (a neighbouring town tapped at the foot of About).
+  const scroller = document.querySelector(".inspector-scroll");
+  if (scroller && next) scroller.scrollTop = 0;
   const overviewPath = nearbyOverviewPath();
   const url = `${overviewPath}${searchStringForPath(overviewPath)}`;
   if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
