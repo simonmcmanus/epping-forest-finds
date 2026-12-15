@@ -563,6 +563,7 @@ const state = {
 };
 
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
+// null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
@@ -715,11 +716,11 @@ const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
 // Declared above the top-level boot() call: boot draws synchronously and reads this.
+let watchFirstFixMotionSetupDone = false;
 // { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
-let watchFirstFixMotionSetupDone = false;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
@@ -4582,8 +4583,7 @@ function walksPageGroupsHtml(walks) {
   const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
-    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
-    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
+    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 
@@ -4618,6 +4618,8 @@ function forestSectionTabsHtml(current) {
     walks: walksEnabled() || walksAnswerPending(),
     walksAttrs: "data-all-walks",
     nearbyAttrs: "data-forest-nearby",
+    // The forest Places tab opens the places view (the towns map and list) like the Explore button; a plain link would only change the address.
+    placesAttrs: "data-explore-forest",
     escape: escapeHtml,
   });
 }
@@ -4634,7 +4636,7 @@ function forestPanelHtml() {
 // With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
-  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
@@ -4715,11 +4717,11 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, townLinkHtml: walkStopTownLinkHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), townLinkHtml: walkStopTownLinkHtml(walk.stops[screen.stopIndex]), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, mapsLinkHtml: openInMapsHtml((walk.start || walk.stops[0]).lat, (walk.start || walk.stops[0]).lon, walk.title), checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
@@ -4866,7 +4868,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = walk.title;
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
-  // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
+  // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
   els.inspector.classList.toggle("is-walk-stop", (Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
@@ -4885,7 +4887,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
-  // At a stop out of range there is no primary button (I'm here waits for a fix), and the title block is hidden: use the stop's heading.
+  // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
   const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
   if (!target) return;
   if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
@@ -5415,7 +5417,13 @@ document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
   // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
   const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
-  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); els.nearbyToggle.click(); return; }
+  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    // The places view is open (the Nearby button would only refit it): leave it first, which draws Nearby at its own address.
+    if (state.townChoosing) { dismissTownPicker(); if (!state.walksPage) return; }
+    els.nearbyToggle.click();
+    return;
+  }
   const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
   if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");

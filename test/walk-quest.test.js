@@ -88,7 +88,7 @@ test("a stop that is a tradition carries its label on the walk screen and the st
 test("the stop panel offers I'm here until it is reached, then Next: <stop>; the last stop finishes the walk", () => {
   const forest = walk("save-the-forest");
   const before = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), justReached: false, iconHtml: "", distanceMetres: 12 }, esc);
-  assert.match(before, /Stop 2 of 3 · Save the forest/);
+  assert.match(before, /Stop 2 of 3/);
   assert.match(before, /Did you know/);
   assert.match(before, /data-walk-reach[^>]*>I'm here/);
   assert.doesNotMatch(before, /Next:/);

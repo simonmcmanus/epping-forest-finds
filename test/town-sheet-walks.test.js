@@ -85,7 +85,7 @@ test("walk cards: a coin chip with the checkpoint coin count, nothing when the w
   const summary = "5 stops · 3 km · about 40 min";
   const tree = (order, recordNumber) => ({ order, feature: { type: "veteran-tree", recordNumber } });
   const checkpoints = [tree(1, "A1"), { order: 2, feature: { type: "corner" } }, tree(3, "A3"), tree(4, null)];
-  const count = walksLib.checkpointCoinsTotal(checkpoints);
+  const count = walksLib.walkCheckpointCoinTotal(checkpoints);
   assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
   assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
   const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: count, coinIconHtml: "<img>" });
@@ -178,6 +178,29 @@ test("setLoadedWalks drops malformed walks instead of letting the list throw", (
   assert.equal(walksLib.loadedWalks(), null);
   walksLib.setLoadedWalks({ walks: WALKS });
   assert.equal(walksLib.loadedWalks().length, WALKS.length, "every shipped walk is usable");
+});
+
+test("a walk's card and thumbnail never draw a line across a leg with no walkable route", () => {
+  const stops = [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.052, lat: 51.652 }, { name: "C", lon: 0.07, lat: 51.67 }];
+  const gapped = { id: "g", title: "G", town: "loughton", stops, route: [[0.05, 51.65], [0.051, 51.651], [0.052, 51.652], [0.07, 51.67]], routeGaps: [3], km: 0.3 };
+  const routeD = (svg, cls) => (svg.match(new RegExp(`<path d="([^"]*)" class="${cls}"`)) || [])[1];
+  const drawn = routeD(walksLib.walkMapPreviewSvg(gapped), "walk-map-route");
+  assert.equal((drawn.match(/M/g) || []).length, 1, "one drawn piece");
+  assert.equal((drawn.match(/L/g) || []).length, 2, "A to B only, the leg to C is not drawn");
+  assert.ok(routeD(walksLib.walkThumbnailSvg(gapped), "walk-thumb-route"), "the thumbnail draws the piece");
+  assert.deepEqual(walksLib.walkRoutePieces(gapped), [[[0.05, 51.65], [0.051, 51.651], [0.052, 51.652]]]);
+  assert.equal(walksLib.walkSummaryText(gapped, distanceMetres, 80), "3 stops \u00b7 0.3 km \u00b7 about 4 min", "the km is the drawn length");
+});
+
+test("a walk with no route at all shows its stops and start only, no line and no length", () => {
+  const plain = { id: "p", title: "P", town: "loughton", stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.07, lat: 51.67 }] };
+  const preview = walksLib.walkMapPreviewSvg(plain);
+  assert.ok(!preview.includes("walk-map-route"), "no route line in the map preview");
+  assert.ok(preview.includes("walk-map-start") && preview.includes("walk-map-end"), "start and end markers stay");
+  const thumb = walksLib.walkThumbnailSvg(plain);
+  assert.ok(!thumb.includes("walk-thumb-route") && thumb.includes("walk-thumb-start"));
+  assert.deepEqual(walksLib.walkRoutePieces(plain), []);
+  assert.equal(walksLib.walkSummaryText(plain, distanceMetres, 80), "2 stops", "no invented km");
 });
 
 test("category headings and walk captions say where the list is measured from", () => {
@@ -320,4 +343,7 @@ test("walk stage page shows the same coin total as the tile", () => {
   assert.match(tile, /3 coins/);
   assert.match(stage, /walk-coins-badge[^]*3 coins/);
   assert.equal(walksLib.walkCheckpointCoinTotal([]), 0);
+  const withDifficulty = walksLib.walkDetailMarkup({ walk: { ...walk, difficulty: "Moderate" }, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
+  assert.match(withDifficulty, /Moderate/, "the walk page shows its difficulty");
+  assert.match(withDifficulty, /walk-chip[^>]*>[^]*Moderate/, "the difficulty is the place page's square stat chip");
 });

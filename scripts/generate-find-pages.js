@@ -109,7 +109,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, 
   html = replaceOnce(
     html,
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN,
-    APP_INSPECTOR_TITLE_EMOJI_HIDDEN.replace(" hidden></span>", `>${rules.appIconHtml("town-epping-forest-sign", "app-icon title-icon")}</span>`),
+    APP_INSPECTOR_TITLE_EMOJI_HIDDEN.replace(" hidden></span>", `>${rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign")}</span>`),
     "inspector title icon default-hidden state"
   );
   // The live Nearby screen sets nearby-overview on #inspector (selectOverview); matching it here keeps the
@@ -1031,7 +1031,7 @@ function renderTownHubPage(appHtml, context) {
   // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
   // class, so the header is the same height before and after boot.
-  html = replaceOnce(html, rules.appIconHtml("town-epping-forest-sign", "app-icon title-icon"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(town.signpost || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
+  html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(town.signpost || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
   html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
@@ -1133,8 +1133,8 @@ function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = 
 }
 
 function walkFacts(walk) {
-  const { walkDistanceKm, walkingMetresPerMinute } = require("./lib/walks.js");
-  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : walkDistanceKm(walk.route && walk.route.length >= 2 ? walk.route : walk.stops.map((stop) => [stop.lon, stop.lat]));
+  const { walkDistanceKm, routePieces, walkingMetresPerMinute } = require("./lib/walks.js");
+  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : routePieces(walk.route, walk.routeGaps).reduce((sum, piece) => sum + walkDistanceKm(piece), 0);
   const kmText = km > 0 ? `${Math.round(km * 10) / 10} km` : "";
   const duration = walk.durationText || (km > 0 ? `About ${Math.max(1, Math.round((km * 1000) / walkingMetresPerMinute()))} min` : "");
   return { kmText, duration };
