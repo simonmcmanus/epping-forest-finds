@@ -1468,6 +1468,15 @@ function handleNearestListArrowKey(event) {
 // covers the browsers that honour it; cancelling these two events covers the rest.
 function setupRailPressGuards() {
   const railControlSelector = ".filter-rail button";
+  // Hovering a walk card (mouse) fades the other walks' lines on the map so that walk stands out; leaving the card restores them.
+  els.inspectorBody.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse" || typeof setWalkFocus !== "function") return;
+    const card = event.target.closest && event.target.closest(".walk-card[data-walk-id]");
+    setWalkFocus(card ? card.dataset.walkId : null);
+  });
+  els.inspectorBody.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse" && typeof setWalkFocus === "function") setWalkFocus(null);
+  });
   els.inspectorBody.addEventListener("contextmenu", (event) => {
     if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
