@@ -4440,7 +4440,7 @@ function walkCardsHtml(entries) {
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
-      coinHtml: pointsCurrencyFaceHtml("front", "walk-card-coin-img", 28),
+      coinHtml: pointsCurrencyFaceHtml("front", "walk-card-coin-img", 24),
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       backdropKey: walkBackdropKey(),
