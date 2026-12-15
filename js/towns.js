@@ -174,9 +174,9 @@ function townWalksPathFor(townSlug) {
   return `/places/${townSlug}/walks/`;
 }
 
-/** The town page's tabs in order, and the address of each: About is the town's own address, the others sit under it. */
+/** The tabs in order, shared by every place, town and walk page: Places, Nearby, Walks. */
 const TOWN_TABS = [
-  { key: "about", label: "About" },
+  { key: "places", label: "Places" },
   { key: "nearby", label: "Nearby" },
   { key: "walks", label: "Walks" },
 ];
@@ -184,13 +184,24 @@ function townTabPathFor(townSlug, tab) {
   return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
-/** The town page's tab strip: links (a tab is an address), the current one marked. `walks` false leaves the Walks tab out. */
-function townTabsMarkup(town, current, escape, { walks = true } = {}) {
+/**
+ * The one tab strip (Places | Nearby | Walks): links (a tab is an address), the current one marked. `hrefs` is the address of each
+ * tab; `walks` false leaves the Walks tab out; `allWalks` marks the Walks link as the forest-wide walks page (opened in the app).
+ */
+function sectionTabsMarkup(label, current, hrefs, escape, { walks = true, allWalks = false } = {}) {
   const tabs = TOWN_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
     const on = tab.key === current;
-    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(townTabPathFor(town.slug, tab.key))}" data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.label)}</a>`;
+    const extra = tab.key === "walks" && allWalks ? " data-all-walks" : "";
+    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(hrefs[tab.key])}"${extra} data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.label)}</a>`;
   });
-  return `<nav class="town-tabs" aria-label="${escape(`${town.name} sections`)}">${tabs.join("")}</nav>`;
+  return `<nav class="town-tabs" aria-label="${escape(label)}">${tabs.join("")}</nav>`;
+}
+
+/** A town's strip. `current` is "places" (the town's own page; "about" is accepted for it), "nearby" or "walks". */
+function townTabsMarkup(town, current, escape, options = {}) {
+  const hrefs = {};
+  for (const tab of TOWN_TABS) hrefs[tab.key] = townTabPathFor(town.slug, tab.key);
+  return sectionTabsMarkup(`${town.name} sections`, current === "about" ? "places" : current, hrefs, escape, options);
 }
 
 /**
@@ -398,6 +409,7 @@ if (typeof module !== "undefined" && module.exports) {
     TOWN_TABS,
     townTabPathFor,
     townTabsMarkup,
+    sectionTabsMarkup,
     townAboutMarkup,
     townExploreMarkup,
     townNeighbours,

@@ -265,7 +265,7 @@ test.describe("town category pages", () => {
     await expect(page.locator(CRUMB)).toBeVisible();
     // The Nearby tab is a tab link: it keeps the app (no reload).
     await page.evaluate(() => { window.__noReload = true; });
-    await page.locator("#inspectorBody .town-tab[data-town-tab='about']").click();
+    await page.locator("#inspectorBody .town-tab[data-town-tab='places']").click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
