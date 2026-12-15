@@ -39,6 +39,14 @@ test("a walk page is the app page itself and shows no coins", () => {
   assert.ok(!/coin/i.test(html.match(/<aside id="inspector"[^]*?<\/aside>/)[0]), "no coins on a public walk page");
 });
 
+test("no generated walk page carries a walk card's checkpoint coin chip (coins are live-app only)", () => {
+  const { pages } = collectWalkPages(ROOT);
+  for (const entry of pages) {
+    const html = renderWalkPage(APP_HTML, { ...entry, rules: loadAppRules() });
+    assert.ok(!/walk-card-coin-total/.test(html), `${entry.walk.id} has no coin chip`);
+  }
+});
+
 test("a trail walk (one start stop) also has a page with its km, duration and start", () => {
   const { entry, html } = pageFor("golden-hill-trail");
   assert.ok(html.includes("2.6 km"));

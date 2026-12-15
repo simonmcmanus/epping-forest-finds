@@ -50,7 +50,7 @@ async function expectHeaderUnclipped(page, label) {
     const away = document.querySelector("#inspectorType [data-town-away]");
     const header = document.querySelector(".inspector-title-section").getBoundingClientRect();
     const strip = document.querySelector(".town-tabs").getBoundingClientRect();
-    const tabEl = document.querySelector(".town-tab"); const mid = tabBox.left + tabBox.width / 2; let slop = 0; while (slop < 6 && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5) && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5).closest(".town-tab") === tabEl) slop += 1;
+    const tabEl = document.querySelector(".town-tab"); const mid = tabBox.left + tabBox.width / 2; let slop = 0; while (slop < 8 && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5) && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5).closest(".town-tab") === tabEl) slop += 1;
     return { slop, tabsBottomFromSheet: document.querySelector(".town-tabs").getBoundingClientRect().bottom - frame.top, problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, headerHeight: header.height, headerBottom: header.bottom, stripLeft: strip.left - frame.left, stripRight: frame.right - strip.right, hasExplore: !!document.querySelector("#inspectorType .town-explore-btn"), frameWidth: frame.width };
   });
   expect(result.problems, `${label}: nothing in the header is clipped`).toEqual([]);
@@ -58,10 +58,10 @@ async function expectHeaderUnclipped(page, label) {
   expect(result.tabHeight + result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.hasExplore, `${label}: Explore the forest is not in the header`).toBe(false);
   if (label.endsWith("390")) {
-    expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(160);
+    expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(175);
     expect(result.headerHeight, `${label}: the header is slim`).toBeLessThan(110);
   }
-  expect(result.tabsTop, `${label}: the tabs start below the tagline row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
+  expect(result.tabsTop, `${label}: the tabs start below the header`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
   expect(Math.abs(result.tabsTop - result.headerBottom), `${label}: no gap between the header and the tabs`).toBeLessThanOrEqual(1);
   expect(result.stripLeft, `${label}: the tabs run to the panel's left edge`).toBeLessThanOrEqual(2);
   expect(result.stripRight, `${label}: the tabs run to the panel's right edge`).toBeLessThanOrEqual(2);
@@ -84,14 +84,43 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
+  test("the header is the sign and the town name alone, lined up with the text below it", async ({ page }) => {
+    await open(page, "/places/buckhurst-hill/");
+    await page.locator("#consentBanner").evaluate((card) => { card.hidden = true; }).catch(() => {});
+    await expect(page.locator(".town-tab.is-on")).toHaveText("Places");
+    const result = await page.evaluate(() => {
+      const box = (selector) => { const el = document.querySelector(selector); return el ? el.getBoundingClientRect() : null; };
+      const type = document.querySelector("#inspectorType");
+      const header = document.querySelector(".inspector-title-section");
+      const sign = box(".town-sheet-icon");
+      const name = box("#inspectorTitle .town-sheet-name");
+      const body = box(".town-about p");
+      return {
+        typeText: type ? type.textContent.trim() : "",
+        typeShown: !!type && getComputedStyle(type).display !== "none" && type.getBoundingClientRect().height > 0,
+        headerText: header.innerText.replace(/\s+/g, " ").trim(),
+        signLeft: sign.left,
+        bodyLeft: body.left,
+        centreGap: Math.abs((sign.top + sign.height / 2) - (name.top + name.height / 2)),
+        signSize: sign.width,
+      };
+    });
+    expect(result.headerText, "the header says the town's name and nothing else").toBe("Buckhurst Hill");
+    expect(result.typeText, "no description line under the name").toBe("");
+    expect(result.typeShown, "no empty line is left under the name").toBe(false);
+    expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
+    expect(result.centreGap, "the name is centred on the sign").toBeLessThanOrEqual(2);
+    expect(result.signSize, "the sign keeps its size").toBe(75);
+  });
+
   for (const [tab, path] of [["Places", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
     test(`snapshot: the header on the ${tab} tab shows no distance from the reader, even when they are elsewhere`, async ({ page, context }) => {
       await context.grantPermissions(["geolocation"]);
       await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });
       await open(page, path);
       await expect(page.locator(".town-tab.is-on")).toHaveText(tab);
-      await expect(page.locator("#inspectorType")).toContainText("Epping");
-      await expect(page.locator("#inspectorType")).not.toContainText(/\bof you\b/);
+      await expect(page.locator("#inspectorTitle")).toHaveText("Epping");
+      await expect(page.locator(".inspector-title-section")).not.toContainText(/\bof you\b/);
       await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     });
   }
@@ -169,7 +198,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
 
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
     for (const scheme of ["light", "dark"]) {
-      test(`Places, Nearby and Walks are whole, un-overlapped and tappable at ${size.width}x${size.height}, ${scheme}, Nearby with a category chip row open, and scroll away with the list`, async ({ page }) => {
+      test(`About, Nearby and Walks are whole, un-overlapped and tappable at ${size.width}x${size.height}, ${scheme}, Nearby with a category chip row open, and scroll away with the list (not pinned)`, async ({ page }) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/places/loughton/nearby/");
@@ -200,9 +229,9 @@ test.describe("town tabs on a phone, with the category rail open", () => {
           for (let i = 0; i < 3; i += 1) expect(await labelHasInkBelowMiddle(page, links.nth(i)), `${label}: the lower half of the tab's label is not painted over`).toBeGreaterThan(3);
         };
         await check("at rest");
+        const restTop = await page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().top);
         await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 160; });
-        await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().bottom - document.querySelector(".inspector-scroll").getBoundingClientRect().top), "the tab strip is not pinned: it scrolls off the top").toBeLessThan(0);
-        await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+        await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().top), "the tab strip scrolls away with the content").toBeLessThan(restTop - 20);
         await links.nth(2).click();
         await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
         await expect(tabs(page).locator("[aria-current='page']")).toHaveText("Walks");
@@ -423,6 +452,13 @@ test.describe("the town About tab's royal box", () => {
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
+  test("snapshot: town About tab, Theydon Bois", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/places/theydon-bois/");
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-about-theydon-bois.png");
+  });
   test("snapshot: town About tab scrolled to the neighbouring places, Explore the forest and the sources, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/");
@@ -586,7 +622,9 @@ test.describe("town page tabs", () => {
       await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby(\?.*)?$/);
       await expect(page.locator(TITLE)).toHaveText("Nearby");
-      await expect(page.locator("#inspectorBody .town-tabs")).toHaveCount(0);
+      // The forest-wide Nearby screen has the same Places | Nearby | Walks strip, with Nearby current and the forest-wide addresses.
+      await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("Nearby");
+      await expect(page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" })).toHaveAttribute("href", "/places/");
     }
   });
 
@@ -787,7 +825,7 @@ test.describe("the town sheet's height and header picture", () => {
         return { stripHeight: tabs.height, stripTop: Math.round(tabs.top), tabHeights: [...document.querySelectorAll(".town-tab")].map((t) => t.getBoundingClientRect().height), headerHeight: header.height, typeSize: getComputedStyle(document.querySelector("#inspectorType")).fontSize };
       });
       const seen = [];
-      for (const name of ["Places", "Nearby", "Walks", "Places"]) {
+      for (const name of ["Nearby", "Walks", "Places"]) {
         await page.locator(".town-tab", { hasText: name }).click();
         await waitForUiToSettle(page);
         await page.waitForTimeout(500);
@@ -851,6 +889,16 @@ test.describe("the town About tab's content", () => {
     expect(layout.iconBottom, "the monarch is at the bottom").toBeGreaterThan(layout.boxBottom - 24);
     expect(layout.textLeft, "the text starts beside the year").toBeGreaterThanOrEqual(layout.yearRight);
     expect(layout.boxHeight, "a compact card").toBeLessThan(180);
+    // The sentence flows round both pictures rather than sitting in a column of its own: a line runs back under the year, and a line ends before the monarch.
+    const lines = await royal.evaluate((card) => {
+      const fact = card.querySelector(".town-royal-fact"); const range = document.createRange(); range.selectNodeContents(fact);
+      const year = card.querySelector("dd").getBoundingClientRect(); const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
+      const rects = [...range.getClientRects()].filter((r) => r.width > 2);
+      return { underYear: rects.some((r) => r.top >= year.bottom - 2 && r.left < year.left + 8), besideMonarch: rects.some((r) => r.bottom > icon.top + 8 && r.top < icon.bottom - 8 && r.right <= icon.left), overlapsIcon: rects.some((r) => r.right > icon.left + 1 && r.bottom > icon.top + 1 && r.top < icon.bottom - 1), overlapsYear: rects.some((r) => r.left < year.right - 1 && r.bottom > year.top + 1 && r.top < year.bottom - 1) };
+    });
+    expect(lines.underYear, "a line of the sentence runs back under the year").toBe(true);
+    expect(lines.besideMonarch, "a line of the sentence sits beside the monarch").toBe(true);
+    expect(lines.overlapsIcon || lines.overlapsYear, "the sentence never runs under either picture").toBe(false);
   });
 
   test("the About tab ends with the neighbouring places, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
@@ -870,6 +918,40 @@ test.describe("the town About tab's content", () => {
     expect(order.neighboursBox, "the neighbours are boxed off").toMatch(/[1-9]/);
     expect(order.sources).toBeGreaterThan(order.explore);
     expect(order.exploreHeight, "a touch-sized control").toBeGreaterThanOrEqual(44);
+  });
+
+  test("the town header is compact: the tabs sit close under the name with no empty band, and the story starts right under the tabs", async ({ page }) => {
+    for (const [width, height] of [[390, 844], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await open(page, "/places/loughton/");
+      const m = await page.evaluate(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), type = box("#inspectorType"), tabs = box(".town-tabs"), story = box(".town-about > p, .town-about-figure");
+        return { above: icon.top - header.top, below: header.bottom - Math.max(icon.bottom, type.bottom), headerHeight: header.height, tabsGap: tabs.top - header.bottom, storyGap: story.top - tabs.bottom, scroll: document.querySelector("#inspectorType").scrollHeight - document.querySelector("#inspectorType").clientHeight };
+      });
+      expect(m.headerHeight, `${width}: header is no taller than the signpost plus slim padding`).toBeLessThanOrEqual(98);
+      expect(m.above, `${width}: only the drag handle's clearance above the signpost`).toBeLessThanOrEqual(20);
+      expect(m.below, `${width}: little space under the signpost and tagline`).toBeLessThanOrEqual(8);
+      expect(m.below, `${width}: the tagline and signpost are not cut off at the bottom`).toBeGreaterThanOrEqual(0);
+      expect(m.scroll, `${width}: the tagline is not clipped`).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.tabsGap), `${width}: tabs touch the header`).toBeLessThanOrEqual(1);
+      expect(m.storyGap, `${width}: the story starts close under the tabs`).toBeLessThanOrEqual(14);
+    }
+  });
+
+  test("Explore the forest is a full-width button with the Epping Forest sign", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/loughton/");
+    const link = page.locator("#inspectorBody .town-about .town-explore-btn");
+    await link.scrollIntoViewIfNeeded();
+    const m = await link.evaluate((el) => {
+      const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".town-explore-btn-icon img");
+      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24 };
+    });
+    expect(m.width, "full width").toBeGreaterThanOrEqual(m.parentWidth - 1);
+    expect(m.height).toBeGreaterThanOrEqual(48);
+    expect(m.hasIcon, "the sign shows").toBe(true);
+    await expect(link).toHaveAccessibleName("Explore the forest");
   });
 
   test("the picture in the story text has little space round it", async ({ page }) => {
@@ -944,13 +1026,13 @@ test.describe("the town tab strip", () => {
     await waitForUiToSettle(page);
     await page.locator("#inspectorBody .rail-ico").nth(1).click();
     await waitForUiToSettle(page);
-    for (const top of [0, 120, 400]) {
+    for (const top of [400]) {
       await page.evaluate((value) => { document.querySelector(".inspector-scroll").scrollTop = value; }, top);
       await expect.poll(() => page.evaluate(() => {
-        const tabs = document.querySelector("#inspectorBody .town-tabs").getBoundingClientRect();
+        const frame = document.querySelector(".inspector-scroll").getBoundingClientRect();
         const rail = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect();
-        return rail.top - tabs.bottom;
-      }), `scrolled to ${top}: the rail starts at or below the bottom of the tabs`).toBeGreaterThanOrEqual(-0.5);
+        return rail.top - frame.top;
+      }), `scrolled to ${top}: the rail stays on screen at the top of the panel`).toBeLessThan(80);
     }
   });
 

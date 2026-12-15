@@ -256,6 +256,9 @@ A grey stone church tower with a clock, crenellated top and cross, with the pitc
 town-epping-sign
 A text-free pub-style signpost showing the Epping church tower with an oak leaf, on a green board with a gold ball finial, on a cream and gold post
 
+town-epping-forest-sign
+A dark noticeboard on two posts with a pedimented roof, carrying the City of London arms (a red cross shield held by two grey dragons) over a green band: the generic Epping Forest sign that heads the forest-wide Places screen (top left) and is reusable wherever the forest as a whole needs an icon
+
 town-buckhurst-hill
 A terrace of red-brick Edwardian shopfronts with bay windows and chimneys, stepping up a sloping street under a wooded hillside
 
@@ -400,9 +403,9 @@ The walk map "you are here" arrow (`map-you-are-here`, `#townUserArrow`), the ex
 
 Each of the nine first towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Chingford, Woodford, Wanstead, Leytonstone, High Beach) has three registry icons: a landmark, `town-<slug>`, and a text-free pub-style signpost, `town-<slug>-sign`, where `<slug>` is the town's slug in `data/towns.json` (so `town-high-beach` and `town-high-beach-sign`). The signpost repeats the landmark's subject on a hanging board and carries no lettering, so the town name always comes from page text and a screen reader never depends on the image. A town names them by registry name in its `icon` and `signpost` fields; `loadTowns()` rejects a name with no file behind it, and `test/towns.test.js` requires all nine towns to have both. `town-<slug>-sign-no-post` is the same sign without the post, for buttons and list rows. `townButtonIconName(signpost)` (`js/categories.js`) derives it from the town's `signpost` (falling back to the signpost), so `data/towns.json` is unchanged. The sign with its post heads panels (the town sheet header and the towns map labels). The no-post sign is used by the places list, the walks-by-town rows, walk-card town chips, the walks empty state, the town crumb, the Part of and Neighbouring places rows and the search town results. All 27 are 256x256 RGBA PNGs, fitted to the 0.48 content radius like every other registered icon, so the map-icon fit check (`test/map-icons.test.js`, `npm run audit:icons`) covers them and none needed an exemption in `UI_ONLY_ICONS`. Each is listed in `sw.js`'s opportunistic data-cache icon list.
 
-The 1024px masters are kept in `data/icons/src/` as `town-<slug>.png`, `town-<slug>-sign.png` and `town-<slug>-sign-no-post.png` (480 to 690 KB each), and `npm run gen:icons -- town-` rebuilds the 256px files from them; the generator fits each master's visible artwork to the 0.48 radius, which shrinks the landmark artwork a little (the masters fill 0.56 of their half-width). The artwork supplier's 48px copies are plain downscales of the same masters; no surface needs a 48px form, so they are not in the repo. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry, the generator sources or the service worker's list until those towns launch.
+The 1024px masters are kept in `data/icons/src/` as `town-<slug>.png`, `town-<slug>-sign.png` and `town-<slug>-sign-no-post.png` (480 to 690 KB each), and `npm run gen:icons -- town-` rebuilds the 256px files from them; the generator fits each master's visible artwork to the 0.48 radius, which shrinks the landmark artwork a little (the masters fill 0.56 of their half-width). The artwork supplier's 48px copies are plain downscales of the same masters; no surface needs a 48px form, so they are not in the repo. `town-epping-forest-sign` is the one forest-wide sign, not a town: its master is `data/icons/src/town-epping-forest-sign.png` and it has no landmark twin. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry, the generator sources or the service worker's list until those towns launch.
 
-`epping-forest-sign` is the City of London's sign (the with-post version, 1024px master `data/icons/src/epping-forest-sign.png`, served at 256px like the town signs). It is the title icon of the forest-wide Nearby, Places and Walks panels in place of the nearby pin; town sheets keep their own town sign. In the header it uses the town-sheet header sign size (a fixed 75px box and 75px image, class `title-sign`). Registered in `ICON_PATHS` and listed in `sw.js`.
+`epping-forest-sign` is the City of London's sign (the with-post version, 1024px master `data/icons/src/epping-forest-sign.png`, served at 256px like the town signs). It is the title icon of the forest-wide Nearby, Places and Walks panels in place of the nearby pin; town sheets keep their own town sign. In the header it uses the town-sheet header sign size (a fixed 75px box and 75px image, class `title-sign`). Registered in `ICON_PATHS` and listed in `sw.js`. The statically generated pages draw the same icon with the same classes (`app-icon title-icon title-sign`) before boot, and a town page's header shows the town's with-post sign (`town.signpost`) as the live town sheet does, so the handoff to the live app does not change the header.
 
 A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`; a `null` draws the generator's generic fallback icon.
 
@@ -612,13 +615,11 @@ top-left to #e2a13c bottom-right) and writes:
   92% of the height so it still reads at 16px in a browser tab.
   Linked from `app.html`, `terms.html` and the generated reports index.
 - `admin-favicon.png` (128px, rounded) and `admin-apple-touch-icon.png` (180px,
-  square and opaque) — the same oak, sizing and rounding as the two above on a
-  teal gradient tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of
-  gold. Measured at 16px (128px icon downscaled with LANCZOS, each leaf pixel
-  against the bare tile pixel, WCAG relative luminance): the leaf body is about
-  2.7:1 median (1.4:1 minimum, at its pale highlights) and the dark outline
-  about 5.3:1 median; the gold app icon measures 3.5:1 and 6.8:1. No 3:1 claim
-  is made for the body; the dark outline carries the shape. `admin.html` uses them as its
+  square and opaque) — the app's current mark (the flat upright leaf of
+  `favicon.png` and `apple-touch-icon.png`) recoloured onto a teal gradient
+  tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of gold, with the
+  same sizing and rounding as the two above. The leaf has no oak-style dark
+  outline. `admin.html` uses them as its
   browser-tab favicon and iOS "Add to Home Screen" icon, so the admin is told
   apart from the app at a glance in a tab strip or on a home screen. The admin
   page has no manifest, so only iOS (via the Apple touch icon) uses the second

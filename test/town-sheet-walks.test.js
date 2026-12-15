@@ -80,6 +80,20 @@ test("walk cards: summary wording, no progress until started, progress ring, and
   assert.doesNotMatch(started, /walk-card-coin|for finishing/, "finishing a walk pays nothing, so the card shows no coin chip");
 });
 
+test("walk cards: a coin chip with the checkpoint coin count, nothing when the walk has no coin checkpoints", () => {
+  const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
+  const summary = "5 stops · 3 km · about 40 min";
+  const tree = (order, recordNumber) => ({ order, feature: { type: "veteran-tree", recordNumber } });
+  const checkpoints = [tree(1, "A1"), { order: 2, feature: { type: "corner" } }, tree(3, "A3"), tree(4, null)];
+  const count = walksLib.walkCheckpointCoinTotal(checkpoints);
+  assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
+  assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
+  const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: count, coinIconHtml: "<img>" });
+  assert.match(withCoins, /walk-card-coin-total[^]*?2 coins/, "the chip reads the coin total as text");
+  assert.doesNotMatch(withCoins, /aria-label/);
+  for (const none of [0, undefined]) assert.doesNotMatch(walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: none, coinIconHtml: "<img>" }), /coin-total|>0 coin/, "no chip, never a 0");
+});
+
 test("a place that is a stop of a walk is found by name and position; tradition stops carry their label", () => {
   const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
   const stop = walk.stops[3];
@@ -115,14 +129,6 @@ test("Part of: a point inside a town resolves to it, a point outside every town 
   assert.match(row, /href="\/places\/loughton\/"/);
   assert.doesNotMatch(row, /data-full-nav/, "an in-app link");
   assert.match(row, />Part of</);
-});
-
-test("the town sheet line has no link out: nothing without a story, the tagline with one", () => {
-  const plain = townsLib.townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: null }, esc);
-  assert.equal(plain, "");
-  const storied = townsLib.townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: { text: "Where it was won. More follows.", sources: [{}] } }, esc);
-  assert.match(storied, /Where it was won\./);
-  assert.doesNotMatch(storied, /Read the story|<a /);
 });
 
 test("townPlaceIndex tests the border before classifying, so a place in no town is never classified", () => {
@@ -314,4 +320,7 @@ test("walk stage page shows the same coin total as the tile", () => {
   assert.match(tile, /3 coins/);
   assert.match(stage, /walk-coins-badge[^]*3 coins/);
   assert.equal(walksLib.walkCheckpointCoinTotal([]), 0);
+  const withDifficulty = walksLib.walkDetailMarkup({ walk: { ...walk, difficulty: "Moderate" }, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
+  assert.match(withDifficulty, /Moderate/, "the walk page shows its difficulty");
+  assert.match(withDifficulty, /walk-chip[^>]*>[^]*Moderate/, "the difficulty is the place page's square stat chip");
 });

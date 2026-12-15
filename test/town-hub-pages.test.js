@@ -85,7 +85,7 @@ test("a town hub page has no Places-in list, keeps Explore the forest and the so
   assert.ok(at('class="town-neighbours"') < at('data-explore-forest'), "Explore the forest follows the neighbouring places");
   assert.ok(at('data-explore-forest') < at('class="town-about-sources"'), "the sources are last");
   assert.ok(body.indexOf('class="town-about-sources"') > body.indexOf("<p>"), "the sources are not under the story any more");
-  assert.match(body, /<a class="town-explore-btn" href="\/places\/" data-explore-forest>Explore the forest<\/a>/);
+  assert.match(body, /<a class="town-explore-btn" href="\/places\/" data-explore-forest><span class="town-explore-btn-icon" aria-hidden="true"><img[^>]*town-epping-forest-sign[^>]*><\/span><span>Explore the forest<\/span><\/a>/, "a full-width button with the Epping Forest sign and the label");
 });
 
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {
@@ -239,7 +239,8 @@ test("every generated town page describes its social image for assistive technol
 });
 
 test("the shared tab strip lists Places, Nearby, Walks in that order for a town and for the forest, and marks the current one", () => {
-  const { townTabsMarkup, sectionTabsMarkup } = require("../js/towns.js");
+  const { townTabsMarkup } = require("../js/towns.js");
+  const { sectionTabsMarkup } = require("../js/section-tabs.js");
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   const labels = (html) => [...html.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
   const town = { slug: "loughton", name: "Loughton" };
@@ -249,7 +250,20 @@ test("the shared tab strip lists Places, Nearby, Walks in that order for a town 
   assert.match(on, /<a class="town-tab is-on" href="\/places\/loughton\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
   assert.equal((on.match(/aria-current/g) || []).length, 1);
   assert.match(townTabsMarkup(town, "places", esc), /href="\/places\/loughton\/" data-town-tab="places" aria-current="page">Places</);
-  const forest = sectionTabsMarkup("Epping Forest sections", "places", { places: "/places/", nearby: "/nearby", walks: "/walks" }, esc);
+  const forest = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", escape: esc });
   assert.deepEqual(labels(forest), ["Places", "Nearby", "Walks"]);
   assert.match(forest, /href="\/places\/"[^>]*aria-current="page">Places</);
+});
+
+test("a town hub page's header shows the town's signpost with its post, not the no-post sign, as the live town sheet does", () => {
+  const root = siteRoot();
+  generateTownHubPages(root);
+  for (const town of TOWNS) {
+    const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
+    const header = html.slice(html.indexOf('id="inspectorTitle"') - 600, html.indexOf('id="inspectorTitle"'));
+    const icon = /town-sheet-icon[^>]*><img[^>]*src="([^"]+)"/.exec(header);
+    assert.ok(icon, `${town.slug} has a header sign`);
+    assert.ok(icon[1].endsWith(`${town.signpost}.png`), `${town.slug} header sign is ${town.signpost}`);
+    assert.ok(!icon[1].includes("no-post"));
+  }
 });

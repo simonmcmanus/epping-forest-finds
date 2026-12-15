@@ -939,6 +939,8 @@ function townSheetReadyToRender() {
   return townsKnown && placesKnown && (!walksEnabled() || walksRegistry.settled || Boolean(loadedWalks()));
 }
 function serverRenderedNearbyListStillValid() {
+  // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
+  if (state.townChoosing || state.walksPage) return false;
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
@@ -1243,7 +1245,8 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
-  if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
+  // The town sheet's header is the sign and the name alone: nothing under the name (the line stays as an empty layout hook).
+  if (townSheet && !categoryScope) els.inspectorType.textContent = "";
   else if (forestView) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
