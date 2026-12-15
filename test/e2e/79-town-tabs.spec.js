@@ -1076,6 +1076,28 @@ test.describe("the town About tab's content", () => {
     await expect(link).toHaveAccessibleName("Explore the forest");
   });
 
+  for (const scheme of ["light", "dark"]) {
+    test(`Explore the forest label reads clearly on its button in ${scheme} mode and matches the tile radius`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, "/places/loughton/");
+      const link = page.locator("#inspectorBody .town-about .town-explore-btn");
+      await link.scrollIntoViewIfNeeded();
+      const m = await page.evaluate(() => {
+        // Resolve any CSS colour to sRGB through a canvas pixel, so lab()/color-mix() values are measured as drawn.
+        const rgb = (css) => { const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); c.fillStyle = "#000"; c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const el = document.querySelector("#inspectorBody .town-about .town-explore-btn");
+        const cs = getComputedStyle(el), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
+        const a = lum(rgb(cs.color)), b = lum(rgb(cs.backgroundColor));
+        return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, height: el.getBoundingClientRect().height };
+      });
+      expect(m.ratio, `label contrast in ${scheme}`).toBeGreaterThanOrEqual(4.5);
+      expect(m.radius, "same corner radius as the Nearby tiles").toBe(m.tileRadius);
+      expect(m.height).toBeGreaterThanOrEqual(48);
+    });
+  }
+
   test("the picture in the story text has little space round it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
