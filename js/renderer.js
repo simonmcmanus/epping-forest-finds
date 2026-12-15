@@ -972,11 +972,11 @@ function drawWalkRoute(ctx, toScreen) {
   };
   line();
   ctx.strokeStyle = MP.walkLineCasing;
-  ctx.lineWidth = 8 * dpr;
+  ctx.lineWidth = 4.5 * dpr;
   ctx.stroke();
   line();
   ctx.strokeStyle = MP.walkLine;
-  ctx.lineWidth = 5 * dpr;
+  ctx.lineWidth = 2.5 * dpr;
   ctx.stroke();
   // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
   // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
@@ -984,7 +984,7 @@ function drawWalkRoute(ctx, toScreen) {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const done = reached.includes(index);
-    const radius = (index === screen.stopIndex ? 14 : 11) * dpr;
+    const radius = (index === screen.stopIndex ? 15 : 11) * dpr;
     const cy = point.y - radius * 1.55;
     ctx.beginPath();
     ctx.moveTo(point.x, point.y);
@@ -997,7 +997,7 @@ function drawWalkRoute(ctx, toScreen) {
     ctx.lineWidth = 2 * dpr;
     ctx.strokeStyle = MP.walkStopRim;
     ctx.stroke();
-    ctx.font = `800 ${(index === screen.stopIndex ? 14 : 12) * dpr}px system-ui, sans-serif`;
+    ctx.font = `800 ${(index === screen.stopIndex ? 14 : 12) * dpr}px system-ui`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = MP.walkStopInk;
