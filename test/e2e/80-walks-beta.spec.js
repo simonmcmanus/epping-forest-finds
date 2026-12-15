@@ -503,6 +503,35 @@ test.describe("a walk's map once the reader has moved it", () => {
 });
 
 test.describe("the /walks page", () => {
+  test("the top-level Walks page zooms the map out to every walk's route and draws no walking radius", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await settleCamera(page);
+    const view = await page.evaluate(() => {
+      const box = els.canvas.getBoundingClientRect();
+      const f = box.width / state.canvasLogicalWidth;
+      const sheet = els.inspector.getBoundingClientRect();
+      const bottom = isBottomSheetLayout();
+      let outside = 0;
+      let total = 0;
+      for (const walk of loadedWalks()) {
+        for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
+          const at = worldToScreen(projectLonLat(lon, lat));
+          const x = box.left + at.x * f;
+          const y = box.top + at.y * f;
+          total += 1;
+          const covered = bottom ? y > sheet.top : x > sheet.left;
+          if (x < box.left || x > box.right || y < box.top || y > box.bottom || covered) outside += 1;
+        }
+      }
+      return { outside, total, ringOff: walkingRadiusOff() };
+    });
+    expect(view.total).toBeGreaterThan(0);
+    expect(view.outside, "every walk's route and stop is on the visible map").toBe(0);
+    expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
+  });
+
   test("All walks from a walk opened on /walks does not stack a second /walks entry; Back goes to the walk's page before", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
