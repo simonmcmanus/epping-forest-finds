@@ -4471,6 +4471,8 @@ function walkCardsHtml(entries) {
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      coinTotal: walkCheckpointCoinTotalFor(walk),
+      coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
@@ -4707,7 +4709,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() }, escapeHtml);
 }
 
 // "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
@@ -4730,6 +4732,7 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
+    else if (data && typeof notifyInteractiveDataChange === "function") notifyInteractiveDataChange();
   }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
@@ -4739,6 +4742,11 @@ function walkCheckpointCoinsNow(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   return checkpointCoinsEarned(list, reached, walk.id);
+}
+// The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
+function walkCheckpointCoinTotalFor(walk) {
+  ensureWalkCheckpointsLoaded();
+  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";

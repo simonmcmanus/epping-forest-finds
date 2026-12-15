@@ -5279,9 +5279,11 @@ body.nearby-missing-open { overflow: hidden; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
 .walk-card-towns, .walk-card-difficulty { padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
-/* The difficulty is a tinted chip, set apart from the town chips. */
-.walk-card-difficulty { display: inline-flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; min-width: 96px; background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
-/* Every difficulty tag is the same width, with the same small icon (.walk-difficulty-icon) before its label. */
+/* The difficulty and coin chips are town chips (.walk-card-towns, same height and padding), only tinted. */
+.walk-card-difficulty, .walk-card-coin-total { background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
+.walk-card-town-badge .walk-coin-img { width: 22px; height: 22px; margin: auto; }
+.walk-card-town-badge .walk-difficulty-icon { margin: auto; }
+/* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
 .walk-difficulty-icon { flex: none; width: 14px; height: 14px; display: block; }
 /* A walk list's first render only (.walk-list--enter, added once per list by walkCardsHtml): the map fades in, then the badge pops out
    with a small overshoot, then the text fades up out of a slight blur, ~140ms apart (under ~700ms in all). Later renders (a GPS

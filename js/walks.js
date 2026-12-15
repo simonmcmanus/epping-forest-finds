@@ -334,7 +334,12 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const townIcons = extra.townIcons || [];
   const townChips = towns.slice(0, 2).map((name, i) => `<span class="walk-card-towns">${townIcons[i] ? `<span class="walk-card-town-badge" aria-hidden="true">${townIcons[i]}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span></span>`).join("") +
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
-  const chips = townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
+  // The difficulty and the coin total are the same chip as a town (.walk-card-towns: badge slot, then label), only tinted.
+  const chipBadge = (html) => `<span class="walk-card-town-badge" aria-hidden="true">${html}</span>`;
+  const coinTotal = Number(extra.coinTotal) || 0;
+  const chips = townChips +
+    (walk.difficulty ? `<span class="walk-card-towns walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-card-town-name">${escape(walk.difficulty)}</span></span>` : "") +
+    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-card-towns walk-card-coin-total">${chipBadge(extra.coinIconHtml)}<span class="walk-card-town-name">${escape(walkCoinsPhrase(coinTotal))}</span></span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -358,7 +363,8 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     summary,
     (extra.townNames || []).join("\u0001"),
     extra.iconHtml || "",
-    extra.coinHtml || "",
+    extra.coinTotal || 0,
+    extra.coinIconHtml || "",
     extra.colour ? extra.colour.light : "",
   ].join("\u0002");
   const hit = walkCardMemo.get(walk.id);
@@ -491,15 +497,15 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "" }, escape) {
-  const coins = walkCoins(walk);
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "" }, escape) {
   const complete = progress.status === "complete";
+  // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
-  if (coins) {
-    const earned = walkCoinsEarned(walk, progress);
-    const main = complete ? `${walkCoinsPhrase(coins.total)} earned` : `${walkCoinsPhrase(coins.total)} to earn`;
-    const side = complete ? "Walk complete" : earned ? `${earned} earned so far` : "Reach every stop";
-    badge = `<div class="walk-coins-badge">${walkCoinIconMarkup(coinIconHtml)}<strong>${escape(main)}</strong><span class="walk-coins-note">${escape(side)}</span></div>`;
+  if (checkpointCoinTotal > 0) {
+    const all = coinsEarned >= checkpointCoinTotal;
+    const main = all ? `${walkCoinsPhrase(checkpointCoinTotal)} earned` : `${walkCoinsPhrase(checkpointCoinTotal)} to earn`;
+    const side = !all && coinsEarned ? `${coinsEarned} earned so far` : "";
+    badge = `<div class="walk-coins-badge">${walkCoinIconMarkup(coinIconHtml)}<strong>${escape(main)}</strong>${side ? `<span class="walk-coins-note">${escape(side)}</span>` : ""}</div>`;
   }
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);
@@ -560,6 +566,11 @@ function checkpointEarnsCoin(cp) {
 function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
   if (!Array.isArray(checkpoints)) return 0;
   return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
+}
+
+/** How many coins a walk's checkpoints can pay in all: the tile and the stage page both show this one number. */
+function walkCheckpointCoinTotal(checkpoints) {
+  return Array.isArray(checkpoints) ? checkpoints.filter(checkpointEarnsCoin).length : 0;
 }
 
 // The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.
@@ -842,6 +853,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkCheckpointsMarkup,
     walkCheckpointPanelMarkup,
     checkpointCoinsEarned,
+    walkCheckpointCoinTotal,
     checkpointFactText,
     walkStatTiles,
     walkStopPanelMarkup,

@@ -77,7 +77,7 @@ test("walk cards: summary wording, no progress until started, progress ring, and
   progress.markStopReached(walk.id, 0, 5, storage);
   const started = walksLib.walkCardMarkup(walk, progress.progressFor(walk.id, 5, storage), summary, esc);
   assert.match(started, />1\/5</);
-  assert.doesNotMatch(started, /walk-card-coins|for finishing/, "finishing a walk pays nothing, so the card shows no coin chip");
+  assert.doesNotMatch(started, /walk-card-coin|for finishing/, "finishing a walk pays nothing, so the card shows no coin chip");
 });
 
 test("a place that is a stop of a walk is found by name and position; tradition stops carry their label", () => {
@@ -288,4 +288,30 @@ test("a stop past the 20 plaques that exist shows the blank plaque with its numb
   assert.match(html, />21</);
   assert.match(html, /aria-label="Stop 21"/);
   assert.match(walksLib.walkStopBadgeMarkup(20, false, esc, "walk-stop-num"), /stop-20\.png/);
+});
+
+test("walk tile: the difficulty chip is the same chip as a town chip, and the coin total shows with the coin image", () => {
+  const walk = { ...WALKS.find((candidate) => candidate.id === "loughton-pub-crawl"), difficulty: "Challenging" };
+  const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
+  const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
+  const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { townNames: ["Loughton"], townIcons: ["<i></i>"], coinTotal: 3, coinIconHtml: coinHtml });
+  const chips = card.match(/<span class="walk-card-towns[^"]*">.*?<\/span><\/span>/g) || [];
+  assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a town-chip sized chip");
+  assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 coins/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
+  const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { townNames: ["Loughton"], coinTotal: 0, coinIconHtml: coinHtml });
+  assert.doesNotMatch(none, /coin/i, "no coins on offer, no coin chip");
+});
+
+test("walk stage page shows the same coin total as the tile", () => {
+  const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
+  const cps = [1, 2, 3].map((order) => ({ walk: walk.id, order, feature: { type: "veteran-tree", recordNumber: 100 + order } })).concat([{ walk: walk.id, order: 4, feature: { type: "corner" } }]);
+  const total = walksLib.walkCheckpointCoinTotal(cps);
+  assert.equal(total, 3);
+  const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
+  const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
+  const tile = walksLib.walkCardMarkup(walk, prog, "s", esc, { coinTotal: total, coinIconHtml: coinHtml });
+  const stage = walksLib.walkDetailMarkup({ walk, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
+  assert.match(tile, /3 coins/);
+  assert.match(stage, /walk-coins-badge[^]*3 coins/);
+  assert.equal(walksLib.walkCheckpointCoinTotal([]), 0);
 });
