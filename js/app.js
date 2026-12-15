@@ -6610,11 +6610,11 @@ function headingUpActive() {
 // inconsistency in reverse: boot would use one fit and a later GPS update would use
 // another, before a heading ever arrived.
 function cameraHeldOffReader() {
-  return Boolean((walkScreen() && !state.selected.navTarget) || townFrameScope() || state.townChoosing);
+  return Boolean((walkScreen() && !state.selected.navTarget));
 }
 
 function nearbyNavigationAnchorActive() {
-  // A walk (not navigated to a stop) or a town on the sheet holds the camera on itself: no fix, compass tick or drag release
+  // A walk (not navigated to a stop) holds the camera on itself: no fix, compass tick or drag release
   // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
   if (cameraHeldOffReader()) return false;
   return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly());
