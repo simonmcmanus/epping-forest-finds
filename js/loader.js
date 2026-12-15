@@ -339,6 +339,7 @@ async function loadMapData() {
     });
   };
   let walksStarted = false;
+  let walksOnlineListening = false;
   const startWalks = () => {
     if (walksStarted || !walksEnabled()) return;
     walksStarted = true;
@@ -351,7 +352,11 @@ async function loadMapData() {
       walksStarted = false; // a later gate reopening tries again
       notifyInteractiveDataChange();
       retryWalks(60000);
-      window.addEventListener("online", () => retryWalks(60000));
+      // Once, however many times the gate reopens and the first attempt fails again.
+      if (!walksOnlineListening) {
+        walksOnlineListening = true;
+        window.addEventListener("online", () => retryWalks(60000));
+      }
     });
   };
   // The feature answer (js/community.js) can arrive after boot: it starts the walks then, and a walks list already on screen is
