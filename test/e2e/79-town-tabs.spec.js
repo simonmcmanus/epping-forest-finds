@@ -84,6 +84,18 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
+  for (const [tab, path] of [["About", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
+    test(`snapshot: the header on the ${tab} tab shows no distance from the reader, even when they are elsewhere`, async ({ page, context }) => {
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });
+      await open(page, path);
+      await expect(page.locator(".town-tab.is-on")).toHaveText(tab);
+      await expect(page.locator("#inspectorType")).toContainText("Epping");
+      await expect(page.locator("#inspectorType")).not.toContainText(/\bof you\b/);
+      await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
+    });
+  }
+
   for (const located of [true, false]) {
     test(`the header and the tab labels are fully visible and flush at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, async ({ page, context }) => {
       if (located) {
@@ -98,7 +110,7 @@ test.describe("town sheet header", () => {
           await waitForUiToSettle(page);
           // The sheet's own height eases (420ms) after a resize: measure it once it has stopped.
           await waitForSheetStill(page);
-          if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+          await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
           await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
           await expect(page.locator(".town-tab.is-on")).toHaveCount(1);
         }
@@ -106,13 +118,13 @@ test.describe("town sheet header", () => {
     });
   }
 
-  test("snapshot: town sheet header, light, with the distance chip", async ({ page, context }) => {
+  test("snapshot: town sheet header, light, located reader, no distance", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.emulateMedia({ colorScheme: "light" });
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/epping/nearby/");
-    await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-header-light.png");
   });
@@ -127,13 +139,13 @@ test.describe("town sheet header", () => {
     await expect(page).toHaveScreenshot("town-sheet-nearby-loughton.png");
   });
 
-  test("snapshot: town sheet header, dark, with the distance chip", async ({ page, context }) => {
+  test("snapshot: town sheet header, dark, located reader, no distance", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/epping/nearby/");
-    await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-header-dark.png");
   });

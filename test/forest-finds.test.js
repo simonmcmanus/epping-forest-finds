@@ -688,6 +688,8 @@ globalThis.__forestFindsTest = {
   nearbyUserCone,
   selectOverview,
   ensureOverviewTargetsVisible,
+  townFrameScope,
+  townSheetLineHtml,
   alignHeadingUpNavigationViewport,
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
@@ -28036,5 +28038,20 @@ test("the 2D map on the Leytonstone town page frames the whole town, its centre 
     };
     inside([leytonstone.centre.lon, leytonstone.centre.lat], "the centre of Leytonstone");
     for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) inside([lon, lat], "a corner of Leytonstone");
+  }
+});
+
+test("the town page header never says how far the reader is from the town, on any tab", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  withRealFix(app, 51.508, -0.1281);
+  assert.equal(app.hasRealLocation(), true, "fixture: the reader has shared a real location, well outside the town");
+  app.state.townSlug = "epping";
+  for (const tab of ["about", "nearby", "walks"]) {
+    app.state.townTab = tab;
+    const html = app.townSheetLineHtml(app.townFrameScope());
+    assert.doesNotMatch(html, /of you|data-town-away/, `the ${tab} tab's header line has no distance from the reader`);
   }
 });
