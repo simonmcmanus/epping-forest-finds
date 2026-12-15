@@ -71,16 +71,16 @@ function ceilWalkingMinutes(minutes) {
   return Math.ceil(minutes / step - 1e-9) * step;
 }
 
-// The effective centre for everything the Nearby view shows (walking-radius circle, nearest-
-// item list, overview camera fit): state.nearbyAnchor when the user has tapped outside the
-// radius to browse another spot, otherwise the real GPS fix. Deliberately NOT used by the
-// "You" dot, the compass, or real navigation-to-a-selection -- those always reflect where the
-// user actually is.
 // True while the town's centre stands in for the reader: no real location shared yet, or too far from the forest to walk it.
 function townCentreStandInInForce() {
   return !hasRealLocation() || isFarFromForest();
 }
 
+// The effective centre for everything the Nearby view shows (walking-radius circle, nearest-
+// item list, overview camera fit): state.nearbyAnchor when the user has tapped outside the
+// radius to browse another spot, otherwise the real GPS fix. Deliberately NOT used by the
+// "You" dot, the compass, or real navigation-to-a-selection -- those always reflect where the
+// user actually is.
 function nearbyOrigin() {
   if (state.nearbyAnchor) return state.nearbyAnchor;
   // A town category measures from the town centre until the reader shares a real location (and always when

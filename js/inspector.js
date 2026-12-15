@@ -47,9 +47,11 @@ function handleMapClick(event) {
     return;
   }
 
-  // The Walks filter's start pins: a tap on one opens that walk.
-  const walkStart = typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
-  if (walkStart) { openWalk(walkStart.id); return; }
+  // On a walk, a tap on one of its numbered pins opens that stop (its route, its pin highlighted), never the place beside it.
+  if (typeof walkScreen === "function" && walkScreen() && typeof walkStopAtScreenPoint === "function") {
+    const stopHit = walkStopAtScreenPoint(screen);
+    if (stopHit >= 0) { walkSelectStop(stopHit); return; }
+  }
 
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
@@ -134,6 +136,9 @@ function handleMapClick(event) {
   // ring does not decide what is worth opening: every location on screen is selectable there.
   const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
+  // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
+  const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+  if (walkOnLine) { openWalk(walkOnLine.id); return; }
   const onHighlightedLocation = isPinHit || (isLocationHit
     && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit)));
   if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {

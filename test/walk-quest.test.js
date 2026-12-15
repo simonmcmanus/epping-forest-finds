@@ -55,7 +55,7 @@ test("the walk screen shows one gold coins badge, the stops, and Start; Continue
   assert.match(fresh, /80 coins to earn/);
   assert.equal((fresh.replace(/<[^>]*>/g, " ").match(/coins/g) || []).length, 1, "one badge in the text a reader sees, not a coin pill per stop");
   assert.equal((fresh.match(/data-walk-stop="/g) || []).length, 3);
-  assert.match(fresh, /data-walk-start[^>]*>Start the walk</);
+  assert.match(fresh, /data-walk-start[\s\S]*?<span>Start the walk<\/span>/);
   assert.match(walksLib.walkDetailMarkup({ ...base, progress: partway(forest, [0]) }, esc), />Continue the walk</);
   const finished = walksLib.walkDetailMarkup({ ...base, progress: done(forest) }, esc);
   assert.match(finished, /80 coins earned/);
@@ -220,4 +220,13 @@ test("a walk's screen figures are Stops, Distance and Time, and a trail walk sho
   assert.match(stats[2].value, /^\d+ (min|hr)/);
   const start = { ...forest, routeKind: "start-only", km: 0, distanceText: "", durationText: "" };
   assert.ok(!walksLib.walkStatTiles(start, distanceMetres, 5000 / 60).some((tile) => /Stop/.test(tile.label)));
+});
+
+test("the stop panel's step bars are buttons for every stop, the open one marked, and the walk screen offers a way to the start", () => {
+  const forest = walk("save-the-forest");
+  const panel = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), distanceMetres: 12 }, esc);
+  assert.equal((panel.match(/<button class="walk-segment[^"]*" type="button" data-walk-segment="/g) || []).length, forest.stops.length);
+  assert.match(panel, /data-walk-segment="1"[^>]*aria-current="step"/);
+  const detail = walksLib.walkDetailMarkup({ walk: forest, progress: none(forest), summary: "", startLine: "" }, esc);
+  assert.match(detail, /Getting to the start[\s\S]*data-walk-nav-start[\s\S]*Navigate to the start/);
 });
