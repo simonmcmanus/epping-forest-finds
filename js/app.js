@@ -564,6 +564,8 @@ const state = {
 
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
+// Declared up here: the first draw (tiltFlatScreenActive -> townFrameScope) reads it before the town section below is reached.
+let _townContext = null;
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
@@ -4102,7 +4104,6 @@ function activeFiltersShowFullListWithoutLocation() {
 // { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
-let _townContext = null;
 // The loaded town named by `slug` when the sheet's frame applies right now: the Nearby overview is showing, or a place
 // open inside that town is. Anything else (Search, Settings, map setup, a place elsewhere) is outside it.
 function townSheetFrameTown(slug) {
