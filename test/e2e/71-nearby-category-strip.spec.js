@@ -3159,3 +3159,189 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     }
   });
 }
+
+test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chip press", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+  });
+
+  /** The row's own overflow and scroll position next to what the reader sees of the fade (its painted opacity). */
+  const readFade = (page) => page.evaluate(() => {
+    const row = document.querySelector("#inspectorBody .rail-peek-chips:not(.is-leaving)");
+    const peek = document.querySelector("#inspectorBody .rail-peek");
+    // The same tolerance as the rail: overflowing by more than 1px, and not within 2px of the end.
+    return {
+      overflows: row.scrollWidth - row.clientWidth > 1,
+      atEnd: row.scrollLeft + row.clientWidth >= row.scrollWidth - 2,
+      fade: Number(getComputedStyle(peek, "::after").opacity),
+    };
+  });
+
+  /** Opens every group in turn; each row's fade matches its own overflow and scroll position, and the sheet has rows of both kinds. */
+  async function groupsByOverflow(page) {
+    const keys = await page.locator("#inspectorBody .rail-ico").evaluateAll((els) => els.map((el) => el.dataset.railKey));
+    const overflowing = [];
+    const fitting = [];
+    for (const key of keys) {
+      await openCardSettled(page, key);
+      const read = await readFade(page);
+      await expect.poll(async () => (await readFade(page)).fade, { message: `${key}: the fade follows the row` }).toBe(read.overflows && !read.atEnd ? 1 : 0);
+      (read.overflows ? overflowing : fitting).push(key);
+    }
+    return { overflowing, fitting };
+  }
+
+  for (const scale of [100, 115, 130]) test(`the right-edge fade shows only while the chip row overflows and is not at its end, at ${scale}% text`, async ({ page }) => {
+    await setup(page, "/nearby");
+    if (scale !== 100) await page.addStyleTag({ content: `html { font-size: ${scale}% !important; }` });
+    await waitForUiToSettle(page);
+    const { overflowing, fitting } = await groupsByOverflow(page);
+    expect(overflowing.length, "some group's chips do not fit this sheet").toBeGreaterThan(0);
+    expect(fitting.length, "some group's chips fit this sheet").toBeGreaterThan(0);
+    await openCardSettled(page, overflowing[0]);
+    expect((await readFade(page)).fade, "more chips lie to the right").toBe(1);
+    await page.locator("#inspectorBody .rail-peek-chips").evaluate((row) => { row.scrollLeft = row.scrollWidth; });
+    await expect.poll(async () => (await readFade(page)).fade, { message: "the fade goes at the end of the row" }).toBe(0);
+    expect((await readFade(page)).atEnd).toBe(true);
+    await page.locator("#inspectorBody .rail-peek-chips").evaluate((row) => { row.scrollLeft = 0; });
+    await expect.poll(async () => (await readFade(page)).fade, { message: "and returns when scrolled back" }).toBe(1);
+    await openCardSettled(page, fitting[0]);
+    await expect.poll(async () => (await readFade(page)).fade, { message: "a row that fits has no fade over its last chip" }).toBe(0);
+  });
+
+  test("in forced colours a selected group disc has a border and an unselected one has none", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await seedFilters(page, ["cafes"]);
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    const border = (key) => icon(page, key).locator(".rail-ico-disc").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { width: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle, box: el.getBoundingClientRect().width };
+    });
+    await expect(icon(page, "food")).toHaveClass(/is-on/);
+    const on = await border("food");
+    const off = await border("nature");
+    expect(on.style).toBe("solid");
+    expect(on.width, "the selected disc is ringed by a border").toBeGreaterThanOrEqual(3);
+    expect(off.width, "an unselected disc has none").toBe(0);
+    expect(on.box, "the border does not change the disc's size").toBeCloseTo(off.box, 0);
+    const badge = icon(page, "food").locator(".rail-ico-n");
+    await expect(badge).toBeVisible();
+    expect(await badge.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth)), "the badge keeps an outline of its own").toBeGreaterThan(0);
+    // An open group that is not narrowed has no ring: the bar under its icon is its cue, drawn in a system colour.
+    await openCardSettled(page, "transport");
+    await expect(icon(page, "transport")).not.toHaveClass(/is-on/);
+    const bar = await page.locator("#inspectorBody .rail-ind").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { opacity: cs.opacity, bg: cs.backgroundColor, width: el.getBoundingClientRect().width };
+    });
+    expect(bar.opacity).toBe("1");
+    expect(bar.width).toBeGreaterThan(0);
+    expect(bar.bg, "the open icon's bar is painted").not.toMatch(/, 0\)$|transparent/);
+  });
+
+  test.describe("with motion", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    test("narrowing a group swaps the badge digit with the short 130ms slide", async ({ page }) => {
+      await setup(page, "/nearby");
+      await waitForUiToSettle(page);
+      await openCardSettled(page, "nature");
+      await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
+      const swap = await page.evaluate(async () => {
+        document.querySelector('#inspectorBody .rail-chip[data-rail-sub="cows"]').click();
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const badge = document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"] .rail-ico-n');
+        return {
+          text: badge.querySelector(".rail-n-val:not(.is-ghost)").textContent,
+          durations: badge.getAnimations({ subtree: true }).map((anim) => anim.effect.getTiming().duration),
+        };
+      });
+      expect(swap.text, "the badge shows the new count").toBe("1");
+      expect(swap.durations.length, "the old digit leaves as the new one arrives").toBe(2);
+      expect(swap.durations.every((ms) => ms === 130)).toBe(true);
+    });
+
+    test("a row that overflows by a few pixels keeps its fade while the chips are still sliding in", async ({ page }) => {
+      await setup(page, "/nearby");
+      await waitForUiToSettle(page);
+      await openCardSettled(page, "events");
+      // Narrow the sheet so Events' row overflows by 10px, well inside the 28px the chips slide in from.
+      await page.addStyleTag({ content: `#inspectorBody .rail-peek-wrap { max-width: ${await page.evaluate(() => {
+        const row = document.querySelector("#inspectorBody .rail-peek-chips:not(.is-leaving)");
+        const style = getComputedStyle(row);
+        const first = row.firstElementChild;
+        const last = row.lastElementChild;
+        return Math.floor(last.offsetLeft - first.offsetLeft + last.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)) - 10;
+      })}px; }` });
+      await waitForUiToSettle(page);
+      expect((await readFade(page)).overflows).toBe(true);
+      await expect.poll(async () => (await readFade(page)).fade, { message: "settled: more chips lie to the right" }).toBe(1);
+      await icon(page, "events").click();
+      await expect(card(page)).toHaveCount(0);
+      await waitForUiToSettle(page);
+      const held = await page.evaluate(async () => {
+        document.querySelector('#inspectorBody .rail-ico[data-rail-key="events"]').click();
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // Hold the chips at the start of their slide, so the rail's move ends while they are still displaced.
+        const slides = Array.from(document.querySelectorAll("#inspectorBody .rail-peek-chips:not(.is-leaving) .rail-chip"), (el) => el.getAnimations()).flat();
+        slides.forEach((anim) => { anim.playbackRate = 0.0001; });
+        return slides.length;
+      });
+      expect(held, "the chips are sliding in").toBeGreaterThan(0);
+      await waitForRailMoveEnd(page);
+      const read = await readFade(page);
+      expect(read.overflows).toBe(true);
+      expect(read.fade, "the fade is there at the end of the move, chips still displaced").toBe(1);
+    });
+
+    test("pressing a chip shrinks it slightly and releasing it restores its size", async ({ page }) => {
+      await setup(page, "/nearby");
+      await waitForUiToSettle(page);
+      await openCardSettled(page, "food");
+      const target = chip(page, "pubs");
+      const box = await target.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect(target).toHaveCSS("transform", "matrix(0.97, 0, 0, 0.97, 0, 0)");
+      await page.mouse.move(box.x + box.width / 2, box.y - 60); // slide off so releasing does not toggle it
+      await page.mouse.up();
+      await expect(target).toHaveCSS("transform", "none");
+    });
+  });
+
+  test("snapshot: Nearby category strip, forced colours, one group narrowed", async ({ page }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await seedFilters(page, ["cafes"]);
+    await setup(page, "/nearby");
+    await icon(page, "food").click();
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches), "forced colours are on").toBe(true);
+    await expect(icon(page, "food").locator(".rail-ico-disc")).toBeVisible();
+    expect(await icon(page, "food").locator(".rail-ico-disc").evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth)), "the selected disc is ringed").toBeGreaterThanOrEqual(3);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-forced-colours.png");
+  });
+
+  test("snapshot: Nearby category strip, chips scrolled to the end", async ({ page }) => {
+    await setup(page, "/nearby");
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "food");
+    expect((await readFade(page)).overflows, "Food's chips overflow this sheet").toBe(true);
+    await page.locator("#inspectorBody .rail-peek-chips").evaluate((row) => { row.scrollLeft = row.scrollWidth; });
+    await expect.poll(async () => (await readFade(page)).fade, { message: "the fade is gone at the end" }).toBe(0);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-chips-at-end.png");
+  });
+
+  test("snapshot: Nearby category strip, chips fit with no fade", async ({ page }) => {
+    await setup(page, "/nearby");
+    await icon(page, "events").click();
+    await waitForUiToSettle(page);
+    await expectCardOpen(page, "events");
+    expect((await readFade(page)).overflows, "Events' chips fit this sheet").toBe(false);
+    await expect.poll(async () => (await readFade(page)).fade).toBe(0);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-chips-fit.png");
+  });
+});
