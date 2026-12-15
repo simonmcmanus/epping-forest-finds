@@ -48,7 +48,7 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
   assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring towns");
-  assert.match(inspector, /<h4 id="neighboursHeading">Neighbouring towns<\/h4><ul>(<li><a class="place-part-of" href="\/towns\/[a-z-]+\/">.*?<\/li>){3}<\/ul>/);
+  assert.match(inspector, /<h4 id="neighboursHeading">Neighbouring towns<\/h4><ul>(<li><a class="place-part-of" href="\/towns\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
   assert.doesNotMatch(inspector, /data-full-nav|Town page|walks? start/);
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
