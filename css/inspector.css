@@ -3761,8 +3761,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* A little more air under each Nearby row than the shared tile gap (5px + 4px). */
 .inspector.nearby-overview .nearest-list {
-  gap: calc(var(--tile-gap) + 4px);
+  gap: var(--tile-gap);
 }
+/* Tighter Nearby rows: a 38px icon (was 44px), 7px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
+.inspector.nearby-overview .nearest-item { padding: 7px 10px; column-gap: 8px; }
+.inspector.nearby-overview .nearest-item .nearest-icon { width: 38px; height: 38px; }
+.inspector.nearby-overview .nearest-item .nearest-icon .app-icon { width: 38px; height: 38px; }
 
 .inspector-title-section {
   background: var(--surface-soft);
@@ -5220,7 +5224,7 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-walks .walks-search { margin-top: 16px; margin-bottom: 16px; }
 /* One corner radius for every walk surface, and one soft shadow like the place rows. */
 :root { --walk-card-radius: 16px; --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
-.walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .walk-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
   border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer;
   box-shadow: var(--walk-card-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease; }
@@ -5254,14 +5258,14 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: var(--walk-colour-dark, #6fb4e6); }
 :root[data-theme="dark"] .walk-map-end { fill: var(--walk-colour-dark, #6fb4e6); stroke: #10161c; }
 /* The walk's badge is bare (no frame), on the right, its centre exactly on the map's bottom edge (half over the map, half in the foot), so the title and summary below run full width. */
-.walk-card-icon { position: absolute; right: 14px; bottom: -44px; z-index: 2; display: grid; place-items: center; width: 88px; height: 88px; pointer-events: none; }
-.walk-card-icon .app-icon { width: 88px; height: 88px; }
+.walk-card-icon { position: absolute; right: 14px; bottom: -36px; z-index: 2; display: grid; place-items: center; width: 72px; height: 72px; pointer-events: none; }
+.walk-card-icon .app-icon { width: 72px; height: 72px; }
 /* Progress shows once a walk is started: a ring in the map's top-right corner. */
 .walk-card-progress { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; padding: 3px; border-radius: 50%;
   background: var(--surface, #fff); border: 1px solid var(--border-soft); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
 .walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: color-mix(in srgb, #000 5%, var(--surface-soft, #fff)); }
 :root[data-theme="dark"] .walk-card-foot { background: color-mix(in srgb, #000 16%, var(--surface-soft, #1b2128)); }
-.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 6px; padding-right: 92px; }
+.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 6px; padding-right: 76px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
 .walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
@@ -5574,7 +5578,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about p { margin: 0 0 14px; line-height: 1.65; font-size: 1.05rem; font-weight: 450; letter-spacing: 0.01em; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: auto; max-width: 62ch; }
 .town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 10px; }
 .town-about p.town-about-facts { margin-bottom: 14px; }
-.town-about-figure { float: right; width: min(38%, 150px); margin: 2px 0 2px 0; padding: 0; display: grid; justify-items: center; gap: 2px; }
+.town-about-figure { float: right; width: min(34%, 124px); margin: 2px 0 2px 0; padding: 0; display: grid; justify-items: center; gap: 2px; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto 4px; } }
