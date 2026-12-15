@@ -218,7 +218,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
 }
 
 /**
@@ -267,8 +267,10 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 }
 
 /** "Explore the forest": the way on to the towns map, at the foot of the About tab (it used to sit in the sheet's header). */
-function townExploreLinkMarkup() {
-  return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>Explore the forest</a></p>`;
+const EXPLORE_BUTTON_ICON = "town-epping-forest-sign"; // the generic Epping Forest sign; swap the id here for a different icon
+function townExploreLinkMarkup(iconHtml) {
+  const icon = typeof iconHtml === "function" ? `<span class="town-explore-btn-icon" aria-hidden="true">${iconHtml(EXPLORE_BUTTON_ICON, "app-icon")}</span>` : "";
+  return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>${icon}<span>Explore the forest</span></a></p>`;
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
@@ -305,8 +307,8 @@ function townRoyalMarkup(town, escape, iconHtml) {
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
   const year = royal.figure ? `<div class="town-royal-year"><div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div></div>` : "";
-  // The year floats top left and the monarch bottom right (the picture ends the sentence, so it floats on the last line); the text wraps round both.
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story">${year}<p class="town-royal-fact">${escape(royal.fact)}<span class="town-royal-aside">${picture}</span></p></div></div>`;
+  // The year floats top left and the monarch bottom right (css/inspector.css pushes it down to the box's bottom edge); the sentence wraps round both.
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-body">${year}<span class="town-royal-aside">${picture}</span><p class="town-royal-fact">${escape(royal.fact)}</p></div></div></div>`;
 }
 
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */
@@ -367,6 +369,88 @@ function setLoadedTowns(doc) {
   townsRegistry.failed = !townsRegistry.towns;
 }
 
+// Places the plaques that name each town on the towns map so none covers another. Pure geometry, in whatever unit the caller uses
+// (canvas px). Each plaque is { slug, x, y, width, height, current } with (x, y) its wanted centre. A plaque goes where it is wanted
+// when that is clear (clamped inside `view`), otherwise to the nearest free spot on a `step` grid, so it stays beside its town. The
+// current town is placed first; several fixed greedy orders are tried and the one that clears every plaque with the least total movement wins, so the result never depends
+// on the order given. Returns
+// { slug: { x, y } } as top-left corners. A plaque with no free spot within `reach` keeps its clamped wanted spot.
+const _placeSpotCache = new Map();
+// The last placement, kept for the next frame: the map redraws every animation frame, most with nothing moved. The key is every input the
+// placement reads (each plaque's slug, wanted centre, size and current flag; the view; the options), so a pan, zoom, resize, new name width
+// or a different open town is a miss and the result is always what a fresh run would give. The returned object is shared: callers read it only.
+let _placedPlaques = null;
+function townPlaquesKey(plaques, view, options) {
+  return [view.x, view.y, view.width, view.height, options.margin, options.gap, options.step, options.reach,
+    ...plaques.map((p) => `${p.slug}:${p.x}:${p.y}:${p.width}:${p.height}:${p.current ? 1 : 0}`)].join("|");
+}
+function placeTownPlaques(plaques, view, options = {}) {
+  const { margin = 0, gap = 0, step = 8, reach = 220 } = options;
+  const key = townPlaquesKey(plaques, view, { margin, gap, step, reach });
+  if (_placedPlaques && _placedPlaques.key === key) return _placedPlaques.result;
+  const result = placeTownPlaquesUncached(plaques, view, { margin, gap, step, reach });
+  _placedPlaques = { key, result };
+  return result;
+}
+function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220 } = {}) {
+  const rings = Math.ceil(reach / step);
+  const spotKey = `${rings}|${step}`;
+  let spots = _placeSpotCache.get(spotKey);
+  if (!spots) {
+    spots = [];
+    for (let ix = -rings; ix <= rings; ix += 1) {
+      for (let iy = -rings; iy <= rings; iy += 1) {
+        const d = Math.hypot(ix, iy);
+        if (d <= rings) spots.push({ dx: ix * step, dy: iy * step, d, ix, iy });
+      }
+    }
+    spots.sort((a, b) => a.d - b.d || a.iy - b.iy || a.ix - b.ix);
+    _placeSpotCache.clear();
+    _placeSpotCache.set(spotKey, spots);
+  }
+  const bySlug = (a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  // One greedy pass in a given order; counts the plaques it could not clear.
+  const attempt = (order) => {
+    const placed = [];
+    const out = {};
+    let stuck = 0, moved = 0;
+    for (const plaque of order) {
+      const { width, height } = plaque;
+      const fits = (left, top) => left >= view.x + margin - 0.01 && top >= view.y + margin - 0.01
+        && left + width <= view.x + view.width - margin + 0.01 && top + height <= view.y + view.height - margin + 0.01
+        && !placed.some((o) => left < o.x + o.width + gap && o.x < left + width + gap && top < o.y + o.height + gap && o.y < top + height + gap);
+      const wantLeft = clamp(plaque.x - width / 2, view.x + margin, view.x + view.width - width - margin);
+      const wantTop = clamp(plaque.y - height / 2, view.y + margin, view.y + view.height - height - margin);
+      let left = wantLeft, top = wantTop, found = false;
+      for (const spot of spots) {
+        if (fits(wantLeft + spot.dx, wantTop + spot.dy)) { left = wantLeft + spot.dx; top = wantTop + spot.dy; found = true; break; }
+      }
+      if (!found) stuck += 1;
+      moved += Math.hypot(left - wantLeft, top - wantTop) ** 2;
+      placed.push({ x: left, y: top, width, height });
+      out[plaque.slug] = { x: left, y: top };
+    }
+    return { out, stuck, moved };
+  };
+  const first = (a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0);
+  const orders = [
+    (a, b) => first(a, b) || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || b.y - a.y || bySlug(a, b),
+    (a, b) => first(a, b) || b.width - a.width || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || a.x - b.x || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || b.x - a.x || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || a.width - b.width || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || Math.abs(a.y - view.y - view.height / 2) - Math.abs(b.y - view.y - view.height / 2) || bySlug(a, b),
+  ];
+  let best = null;
+  for (const compare of orders) {
+    const result = attempt(plaques.slice().sort(compare));
+    if (!best || result.stuck < best.stuck || (result.stuck === best.stuck && result.moved < best.moved)) best = result;
+  }
+  return best.out;
+}
+
 function loadedTowns() {
   return townsRegistry.towns;
 }
@@ -388,6 +472,7 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryHeading,
     pointInRing,
     pointInTown,
+    placeTownPlaques,
     townForPoint,
     townPlaceIndex,
     townIndexPlaces,

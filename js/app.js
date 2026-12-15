@@ -563,7 +563,6 @@ const state = {
 };
 
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
-// null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
@@ -4720,23 +4719,23 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml());
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, mapsLinkHtml: openInMapsHtml((walk.start || walk.stops[0]).lat, (walk.start || walk.stops[0]).lon, walk.title), checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
 
 // The town shield at the end of a stop's row: a link to the town page the stop is in (nothing until towns have loaded, or for a
 // stop outside every town).
-function walkStopTownLinkHtml(point) {
+function walkStopTownLinkHtml(point, stopName = "") {
   const towns = loadedTowns();
   const town = towns && point ? townForPoint(towns, point.lon, point.lat) : null;
   if (!town) return "";
   const icon = appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon");
-  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(town.name)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
+  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(stopName ? `${stopName}, ${town.name} town page` : `${town.name} town page`)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -4746,11 +4745,11 @@ function walkNearbyHtml(walk) {
   return nearbySectionsHtml({ latitude: start.lat, longitude: start.lon, name: start.name });
 }
 
-// "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
+// The walk screen's "Places" chips: the towns the walk goes through, the starting town first, each linking to that town's place page.
 function walkPartOfHtml(walk) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
-  return slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => townPartOfMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml)).join("");
+  return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
+    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -4766,7 +4765,7 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
-    else if (data && typeof notifyInteractiveDataChange === "function") notifyInteractiveDataChange();
+    else if (data) refreshAfterLateData();
   }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
@@ -4872,7 +4871,9 @@ function renderWalkScreen({ inPlace = false } = {}) {
   els.inspectorTitle.textContent = walk.title;
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
   // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
-  els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
+  // A checkpoint's panel is the same compact card.
+  const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
+  els.inspector.classList.toggle("is-walk-stop", (Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
   // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
   const walkColour = walkColourFor(walk);
   els.inspector.style.setProperty("--walk-colour", walkColour.light);

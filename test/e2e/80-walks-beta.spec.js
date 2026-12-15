@@ -121,6 +121,22 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
+  test("a first visit straight to a town's Walks tab shows the coin chip on a walk with tree checkpoints", async ({ page }) => {
+    // The checkpoints arrive after the list has drawn and everything else has settled, as on a slow connection.
+    let releaseCheckpoints;
+    const checkpointsHeld = new Promise((resolve) => { releaseCheckpoints = resolve; });
+    await page.route("**/data/walk-checkpoints.json", async (route) => { await checkpointsHeld; await route.continue(); });
+    await open(page, "/places/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const card = page.locator("#inspectorBody .walk-card", { hasText: "Golden Hill" }).first();
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(card.locator(".walk-card-coin-total"), "nothing to show until the checkpoints have loaded").toHaveCount(0);
+    releaseCheckpoints();
+    // The chip must appear when they land, with no other prompt.
+    await expect(card.locator(".walk-card-coin-total")).toBeVisible();
+    await expect(card.locator(".walk-card-coin-total")).toContainText(/\d+ coins?/);
+  });
   test("searching the walks list by name finds a walk from part of its name, in any case, and says so when nothing matches", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());

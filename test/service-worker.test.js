@@ -188,10 +188,10 @@ test.describe("installing", () => {
     await sw.dispatchLifecycle("activate");
     await sw.message({ type: "SYNC_DATA" });
     await sw.settle();
-    const walks = sw.requested.filter((r) => /data\/walks/.test(r.url));
+    const walks = sw.requested.filter((r) => /data\/walk/.test(r.url));
     assert.deepEqual(walks, [], "a device without the beta never fetches the walks files");
     for (const list of ["DATA_SHELL", "DATA_CACHE_OPPORTUNISTIC"]) {
-      assert.ok(!sw.constant(list).some((u) => /data\/walks/.test(u)), `${list} holds no walks file`);
+      assert.ok(!sw.constant(list).some((u) => /data\/walk/.test(u)), `${list} holds no walks file`);
     }
   });
 

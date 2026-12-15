@@ -80,6 +80,20 @@ test("walk cards: summary wording, no progress until started, progress ring, and
   assert.doesNotMatch(started, /walk-card-coin|for finishing/, "finishing a walk pays nothing, so the card shows no coin chip");
 });
 
+test("walk cards: a coin chip with the checkpoint coin count, nothing when the walk has no coin checkpoints", () => {
+  const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
+  const summary = "5 stops · 3 km · about 40 min";
+  const tree = (order, recordNumber) => ({ order, feature: { type: "veteran-tree", recordNumber } });
+  const checkpoints = [tree(1, "A1"), { order: 2, feature: { type: "corner" } }, tree(3, "A3"), tree(4, null)];
+  const count = walksLib.checkpointCoinsTotal(checkpoints);
+  assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
+  assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
+  const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: count, coinIconHtml: "<img>" });
+  assert.match(withCoins, /walk-card-coin-total[^]*?2 coins/, "the chip reads the coin total as text");
+  assert.doesNotMatch(withCoins, /aria-label/);
+  for (const none of [0, undefined]) assert.doesNotMatch(walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: none, coinIconHtml: "<img>" }), /coin-total|>0 coin/, "no chip, never a 0");
+});
+
 test("a place that is a stop of a walk is found by name and position; tradition stops carry their label", () => {
   const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
   const stop = walk.stops[3];
