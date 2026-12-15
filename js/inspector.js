@@ -658,8 +658,11 @@ function showLandmarkDetails(place, distance) {
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
   // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
-  const townWalkRows = isEvent ? "" : `${placePartOfHtml(place)}${placeWalkRowsHtml(place)}`;
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${townWalkRows}</article>`;
+  const townPartOf = isEvent ? "" : placePartOfHtml(place);
+  const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
+  // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.
+  const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${townWalkRows}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
   transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
@@ -2255,7 +2258,7 @@ function _cleanupTransition() {
   // Only the outgoing screen animation is owned by this transition. Cancelling every animation
   // on the screen also cancels child animations (walk chips, icons, etc.) that entered with the
   // replacement markup, cutting their reveal off when the parent slide finishes.
-  if (screen) screen.style.willChange = "";
+  if (screen) { screen.style.willChange = ""; const body = screen.querySelector(".walk-stop-body"); if (body) body.style.willChange = ""; }
   if (scroll) { scroll.style.overflow = ""; scroll.style.height = ""; }
 }
 
@@ -2283,7 +2286,13 @@ function applyScreenTransition(direction, onDone) {
   ghost.classList.add("inspector-screen-ghost");
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
-  ghost.style.cssText = "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
+  // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
+  const slideTarget = screen.querySelector(".walk-stop-panel > .walk-segments") && ghost.querySelector(".walk-stop-panel > .walk-segments")
+    ? screen.querySelector(".walk-stop-body") : null;
+  ghost.style.cssText = slideTarget
+    ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
+    : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
+  if (slideTarget) ghost.querySelector(".walk-stop-panel > .walk-segments").style.visibility = "hidden";
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";
@@ -2295,14 +2304,16 @@ function applyScreenTransition(direction, onDone) {
   const outX   = direction === "forward" ? "-62%" : "62%";
   const inX    = direction === "forward" ?  "62%" : "-62%";
 
-  screen.style.willChange = "transform, opacity";
+  const incoming = slideTarget || screen;
+  incoming.style.willChange = "transform, opacity";
 
-  ghost.animate([
+  const ghostSlide = slideTarget ? ghost.querySelector(".walk-stop-body") : ghost;
+  ghostSlide.animate([
     { transform: "translateX(0)",   opacity: 1 },
     { transform: `translateX(${outX})`, opacity: 0 },
   ], { duration: dur, easing: ease });
 
-  const inAnim = screen.animate([
+  const inAnim = incoming.animate([
     { transform: `translateX(${inX})`, opacity: 0 },
     { transform: "translateX(0)",      opacity: 1 },
   ], { duration: dur, easing: ease, fill: "backwards" });

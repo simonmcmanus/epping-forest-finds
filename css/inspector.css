@@ -4605,6 +4605,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   margin-top: 0;
 }
 
+.place-detail > .place-part-of + [data-live-nearby] > :first-child .detail-section-heading { margin-top: var(--place-panel-gap); }
+.place-detail > .detail-section-heading + .place-walk-row { margin-top: 8px; }
+
 @media (max-width: 340px) {
   .place-detail > dl > .row {
     grid-template-columns: minmax(78px, 0.65fr) minmax(0, 1.35fr);
@@ -5301,8 +5304,11 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-coins-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-coins-badge strong { font-size: 1.05rem; }
 .walk-coins-note { margin-left: auto; min-width: 0; color: var(--muted); font-size: 0.9rem; text-align: right; }
-.walk-coin-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
-.walk-coin-img { width: 24px; height: 24px; display: block; }
+.walk-coin-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; }
+.walk-coin-img { width: 28px; height: 28px; display: block; }
+.walk-card-coins { display: inline-flex; align-items: center; gap: 4px; padding: 1px 10px 1px 4px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: 999px; background: var(--gold-tint); font-size: 0.85rem; font-weight: 800; color: var(--gold-ink, inherit); }
+.walk-card-coin-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; }
+.walk-card-coin-img { width: 28px; height: 28px; display: block; }
 .walk-coin-dot { border-radius: 50%; background: #d9a21b; border: 2px solid var(--gold-ink); box-sizing: border-box; }
 .walk-detail-note { margin: 0; color: var(--ink); }
 /* "Getting to the start" is plain information, so a neutral card; gold stays with the coins. */
@@ -5349,8 +5355,8 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-btn { min-height: 44px; padding: 6px 18px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface, #fff); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
 .walk-btn-primary { flex: 1; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; }
 .walk-stop-head { display: flex; align-items: center; gap: 10px; }
-.walk-stop-head .app-icon { width: 32px; height: 32px; flex: none; }
-.walk-stop-badge { width: 36px; height: 36px; }
+.walk-stop-head .app-icon { width: 64px; height: 64px; flex: none; }
+.walk-stop-badge { width: 72px; height: 72px; }
 .walk-btn-icon .detail-map-icon-glyph { width: 20px; height: 20px; }
 .walk-stop-heading { flex: 1; min-width: 0; }
 .walk-stop-title { margin: 0; font-size: 1.05rem; line-height: 1.2; }
@@ -5419,6 +5425,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-btn-icon { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
 .walk-stop-panel { gap: 10px; }
+.walk-stop-body { display: grid; gap: 10px; min-width: 0; }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }

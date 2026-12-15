@@ -319,12 +319,19 @@ function walkMapPreviewSvg(walk, backdrop, project) {
  * N min", the towns it passes and its difficulty, and the progress. A button, so the whole card is the target. `summary` is
  * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, townNames, backdrop, project }. No coins here.
  */
+function pointsCurrencyWordSafe(n) {
+  return typeof pointsCurrencyWord === "function" ? pointsCurrencyWord(n) : Number(n) === 1 ? "coin" : "coins";
+}
+
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
   // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
   const townChips = towns.slice(0, 2).map((name) => `<span class="walk-card-towns">${escape(name)}</span>`).join("") +
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
-  const chips = townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
+  // What the walk pays just for doing it (its completion reward), on the app's coin picture for the walker's level.
+  const reward = walkCoins(walk);
+  const coinChip = reward && reward.completion > 0 ? `<span class="walk-card-coins" data-walk-card-coins><span class="walk-card-coin-icon" aria-hidden="true">${extra.coinHtml || ""}</span>+${reward.completion}<span class="sr-only"> ${escape(pointsCurrencyWordSafe(reward.completion))} for finishing</span></span>` : "";
+  const chips = coinChip + townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -348,6 +355,7 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     summary,
     (extra.townNames || []).join("\u0001"),
     extra.iconHtml || "",
+    extra.coinHtml || "",
     extra.colour ? extra.colour.light : "",
   ].join("\u0002");
   const hit = walkCardMemo.get(walk.id);
@@ -626,15 +634,15 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   const shareIcon = shareIconHtml || `<span aria-hidden="true">Share</span>`;
-  return `<article class="walk-stop-panel"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
+  // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
+  return `<article class="walk-stop-panel"><div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}</div><div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end><span class="walk-end-back" aria-hidden="true">\u2039</span> All stops</button></div>` +
-    `<div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}</div>` +
     `${reached ? "" : `<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
-    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</article>`;
+    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
 }
 
 /** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */

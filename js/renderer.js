@@ -649,6 +649,12 @@ function drawOverlay() {
     drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
     _drawnMarkerSpecs = mainPassSpecs;
   }
+  // Walk lines sit under the location pins: drawn before the pins when the overlay draws them, else the pins (on the canvas below) are repainted over the lines.
+  const walkLinesOn = walkMapLines().length > 0 || Boolean(state.selected && state.selected.type === "walk");
+  if (useOverlayForPins) {
+    drawWalkStarts(ctx, toScreen);
+    drawWalkRoute(ctx, toScreen);
+  }
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
@@ -662,8 +668,15 @@ function drawOverlay() {
   drawNearbyAnchorMarker(ctx, toScreen);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
-  drawWalkStarts(ctx, toScreen);
-  drawWalkRoute(ctx, toScreen);
+  if (!useOverlayForPins) {
+    drawWalkStarts(ctx, toScreen);
+    drawWalkRoute(ctx, toScreen);
+    if (walkLinesOn && framePinFade() >= 1 && !mapPinFadeInProgress() && !filterPinTransitionActive()) {
+      const mainPassSpecs = _drawnMarkerSpecs;
+      drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), toScreen, false);
+      _drawnMarkerSpecs = mainPassSpecs;
+    }
+  }
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
     _selectedIconMotionTimer = setTimeout(drawOverlay, SELECTED_ICON_FRAME_MS);
