@@ -2828,11 +2828,27 @@ test.describe("Free pan, limits", () => {
     }
   };
 
+  // Drags the same long drag again and again until the map stops moving: it has reached the clamp, and two more drags
+  // then push against it. Each move redraws the map, so a drag is two moves, not eight, and a stuck map ends the loop
+  // instead of spending the rest of a fixed count on drags that cannot move it.
+  const dragIntoTheEdge = async (page, box, dx, dy, limit) => {
+    const position = () => page.evaluate(() => `${state.viewport.tx.toFixed(3)},${state.viewport.ty.toFixed(3)}`);
+    let still = 0;
+    let before = await position();
+    for (let i = 0; i < limit && still < 2; i += 1) {
+      await dragMap(page, box, dx, dy, { steps: 2 });
+      const after = await position();
+      still = after === before ? still + 1 : 0;
+      before = after;
+    }
+    expect(still, "the long drags end up against the edge, where the map no longer moves").toBe(2);
+  };
+
   test("dragging the map a long way off in any direction stops at the edge of the data plus a small margin", async ({ page }) => {
     test.setTimeout(180000);
     const box = await openNearby(page);
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]]) {
-      for (let i = 0; i < 40; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.5);
+      await dragIntoTheEdge(page, box, dx * box.width * 0.9, dy * box.height * 0.5, 80);
       expectWithinMargin(await viewAgainstExtent(page), `dragged ${dx},${dy}`);
     }
   });
@@ -2843,7 +2859,7 @@ test.describe("Free pan, limits", () => {
     const close = await viewAgainstExtent(page);
     expect(close.x.fits || close.y.fits, "this is a close zoom, not a zoomed-out one").toBe(false);
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, 1], [1, -1]]) {
-      for (let i = 0; i < 60; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.9);
+      await dragIntoTheEdge(page, box, dx * box.width * 0.9, dy * box.height * 0.9, 60);
       const view = await viewAgainstExtent(page);
       for (const name of ["x", "y"]) {
         expect(view[name].allowed, "the margin is 8% of the view").toBeCloseTo(0.08, 6);
