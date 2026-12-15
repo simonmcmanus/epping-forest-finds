@@ -10158,18 +10158,20 @@ test("refreshing while offline does nothing, so the app is never left without a 
   }
 });
 
-test("filter groups are the seven categories, with Events and Walks in one \"Events & walks\" group on the Walks icon", () => {
+test("filter groups are the seven categories, with Events on the Events icon and no walks entry in the category navigation", () => {
   const { FILTER_GROUPS: groups } = app;
-  assert.equal(groups.length, 7, "Events and Walks are one group");
-  const merged = groups.find((g) => g.key === "events");
-  assert.equal(merged.label, "Events & walks");
-  assert.equal(merged.icon, "walks-waymarked");
-  assert.deepEqual(Array.from(merged.subfilters.map((sub) => sub.key)), ["events", "walks"]);
+  assert.equal(groups.length, 7);
+  const events = groups.find((g) => g.key === "events");
+  assert.equal(events.label, "Events");
+  assert.equal(events.icon, "event");
+  assert.deepEqual(Array.from(events.subfilters.map((sub) => sub.key)), ["events"]);
   assert.ok(!groups.some((g) => g.key === "walks"), "no separate Walks group");
+  assert.ok(!groups.some((g) => g.subfilters.some((sub) => sub.key === "walks")), "no group lists a walks chip");
   const labels = groups.map((g) => g.label);
-  for (const expected of ["Nature", "Food", "Transport", "History", "Locations", "Stories", "Events & walks"]) {
+  for (const expected of ["Nature", "Food", "Transport", "History", "Locations", "Stories", "Events"]) {
     assert.ok(labels.includes(expected), `missing filter group: ${expected}`);
   }
+  assert.ok(!labels.some((label) => /walk/i.test(label)), "no group is named for walks");
 });
 
 test("settings form is a continuous slider with no preset buttons or tick marks when there's no floor constraint", () => {

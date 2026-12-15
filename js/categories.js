@@ -67,16 +67,14 @@ const FILTER_GROUPS = [
       { key: "art", label: "Art", icon: "art", title: "art" },
     ],
   },
-  // Events and walks each held one thing, so they share one group, shown on the Walks icon while the Walks chip is there (the
-  // Events icon without it: setWalksFilterAvailable). Walks are a list, not places on
-  // the map: the Walks chip lists the walk cards (js/walks.js) and puts no pins out (WALK_FILTER_KEYS below).
+  // Events is its own group on the Events icon. Walks are not a category: they are a list (js/walks.js) on the walks page and a
+  // town's Walks tab, never a chip in the rail (the "walks" filter key below is internal state for those views only).
   {
     key: "events",
-    label: "Events & walks",
-    icon: "walks-waymarked",
+    label: "Events",
+    icon: "event",
     subfilters: [
       { key: "events", label: "Events", icon: "event", title: "events" },
-      { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks" },
     ],
   },
 ];
@@ -87,32 +85,23 @@ const FILTER_SUBFILTERS = FILTER_GROUPS.flatMap((group) =>
 );
 const FILTER_SUBFILTERS_BY_KEY = new Map(FILTER_SUBFILTERS.map((subfilter) => [subfilter.key, subfilter]));
 const ALL_OVERVIEW_FILTER_KEYS = new Set(FILTER_SUBFILTERS.map((subfilter) => subfilter.key));
-// The Walks chip is a beta feature: setWalksFilterAvailable(false) takes it (and the group's "& walks") out of every list built
-// from the groups, setWalksFilterAvailable(true) puts it back. It starts available so the file works alone (unit tests).
-const WALKS_SUBFILTER = FILTER_GROUPS.find((group) => group.key === "events").subfilters.find((subfilter) => subfilter.key === "walks");
-const EVENTS_GROUP = FILTER_GROUPS.find((group) => group.key === "events");
-const EVENTS_SUBFILTER_ICON = EVENTS_GROUP.subfilters.find((subfilter) => subfilter.key === "events").icon;
+// The internal "walks" filter key (the walks page and a town's Walks tab) is a beta feature: setWalksFilterAvailable(false) takes it
+// out of the key lookups, setWalksFilterAvailable(true) puts it back. It is never listed in a group, so no rail shows it.
+const WALKS_SUBFILTER = { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks" };
+const WALKS_FLAT_SUBFILTER = { ...WALKS_SUBFILTER, groupKey: "events", groupLabel: "Events" };
 function setWalksFilterAvailable(on) {
-  const has = EVENTS_GROUP.subfilters.includes(WALKS_SUBFILTER);
+  const has = FILTER_SUBFILTERS_BY_KEY.has("walks");
   if (on === has) return false;
-  const flat = { ...WALKS_SUBFILTER, groupKey: EVENTS_GROUP.key, groupLabel: EVENTS_GROUP.label };
   if (on) {
-    EVENTS_GROUP.subfilters.push(WALKS_SUBFILTER);
-    EVENTS_GROUP.label = "Events & walks";
-    EVENTS_GROUP.icon = WALKS_SUBFILTER.icon;
-    FILTER_SUBFILTERS.push(flat);
-    FILTER_SUBFILTERS_BY_KEY.set("walks", flat);
+    FILTER_SUBFILTERS_BY_KEY.set("walks", WALKS_FLAT_SUBFILTER);
     ALL_OVERVIEW_FILTER_KEYS.add("walks");
   } else {
-    EVENTS_GROUP.subfilters.splice(EVENTS_GROUP.subfilters.indexOf(WALKS_SUBFILTER), 1);
-    EVENTS_GROUP.label = "Events";
-    EVENTS_GROUP.icon = EVENTS_SUBFILTER_ICON;
-    FILTER_SUBFILTERS.splice(FILTER_SUBFILTERS.findIndex((subfilter) => subfilter.key === "walks"), 1);
     FILTER_SUBFILTERS_BY_KEY.delete("walks");
     ALL_OVERVIEW_FILTER_KEYS.delete("walks");
   }
   return true;
 }
+setWalksFilterAvailable(true);
 
 // Base layers (paths, hydrology, nature designations, buildings) are always visible
 const LAYER_FILTER_KEYS = new Set([]);

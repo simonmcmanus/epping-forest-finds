@@ -4267,8 +4267,27 @@ function townPageTab() {
 // The tab strip along the top of the town page: About | Nearby | Walks, each its own address.
 function townTabsHtml() {
   const context = townCategoryContext();
-  return context ? townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() }) : "";
+  if (!context) return "";
+  const html = townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
+  const enter = townEntranceAttrs("tabs", context.town.slug);
+  return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
 }
+
+// The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
+// animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
+// class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set() };
+function townEntranceAttrs(part, slug, extraClass = "") {
+  if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
+  return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
+}
+document.addEventListener("animationend", (event) => {
+  const el = event.target && event.target.closest ? event.target.closest("[data-enter]") : null;
+  const mark = el && el.getAttribute("data-enter");
+  if (!mark) return;
+  const at = mark.indexOf(":");
+  if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
+}, true);
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
@@ -4408,7 +4427,9 @@ function walkBackdropFor(walk) {
 function walkCardsHtml(entries) {
   const pace = walkingDistanceToMetres(1);
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const cards = real.length ? `<ul class="walk-list">${real.map(({ walk }) => walkCardMarkupMemoised(
+  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  const enter = townEntranceAttrs("walks", listKey);
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
     walkSummaryText(walk, distanceMetres, pace),
@@ -4550,7 +4571,8 @@ function forestPanelHtml() {
 // The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
 // (a sourced story) or a plain "Town page" link. With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
-  return `<span class="town-sheet-icon" data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  const enter = townEntranceAttrs("sign", context.town.slug, "");
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;

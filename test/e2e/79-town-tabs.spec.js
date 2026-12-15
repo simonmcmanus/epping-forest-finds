@@ -518,6 +518,41 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
+  test("the town page animates in once: the sign and tab strip on first load, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
+    const animationOf = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName);
+    await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
+    await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
+    await open(page, "/towns/loughton/");
+    await expect.poll(() => page.evaluate(() => window.__played.filter((name) => /^town-(sign|tabs)-in$/.test(name)).sort())).toEqual(["town-sign-in", "town-tabs-in"]);
+    await waitForUiToSettle(page);
+    expect(await animationOf(".town-sheet-icon")).toBe("none");
+    expect(await animationOf(".town-tabs")).toBe("none");
+
+    await tabs(page).getByRole("link", { name: "Walks" }).click();
+    await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
+    expect(await animationOf(".town-tabs")).toBe("none");
+    expect(await animationOf(".walk-card-map > svg")).toBe("walk-map-in");
+    expect(await animationOf(".walk-card-icon")).toBe("walk-icon-pop");
+    expect(await animationOf(".walk-card-foot")).toBe("walk-text-in");
+    await expect.poll(() => page.evaluate(() => window.__played.includes("walk-text-in"))).toBe(true);
+
+    await tabs(page).getByRole("link", { name: "Nearby" }).click();
+    await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
+    await tabs(page).getByRole("link", { name: "Walks" }).click();
+    await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
+    expect(await animationOf(".walk-card-icon")).toBe("none");
+    expect(await animationOf(".town-tabs")).toBe("none");
+  });
+
+  test("with reduced motion the town page and walk cards do not animate in", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/towns/loughton/walks/");
+    await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
+    for (const selector of [".town-sheet-icon", ".town-tabs", ".walk-card-icon", ".walk-card-foot"]) {
+      expect(await page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName), selector).toBe("none");
+    }
+  });
+
   test("the Nearby button always goes to /nearby, from every tab of a town", async ({ page }) => {
     for (const path of ["/towns/loughton/", "/towns/loughton/nearby/", "/towns/loughton/walks/", "/towns/loughton/pubs/"]) {
       await open(page, path);

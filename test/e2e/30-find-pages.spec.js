@@ -93,7 +93,7 @@ test.describe("generated find/nearby pages", () => {
         expect(staticRender.cards.length).toBeGreaterThan(0);
 
         // The generated page is the page for someone without the walks beta (the beta answer is per person, so it cannot know), so the live
-        // screen it is compared with has the beta off too: "Events", not "Events & walks".
+        // screen it is compared with has the beta off too.
         await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
         await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
         await gotoAndWaitForMap(page, landing);

@@ -5255,12 +5255,22 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-towns, .walk-card-difficulty { padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
 /* The difficulty is a tinted chip, set apart from the town chips. */
 .walk-card-difficulty { background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
-@keyframes walk-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.walk-list > li { animation: walk-card-in 320ms ease-out both; }
-.walk-list > li:nth-child(2) { animation-delay: 60ms; }
-.walk-list > li:nth-child(3) { animation-delay: 120ms; }
-.walk-list > li:nth-child(n+4) { animation-delay: 180ms; }
-@media (prefers-reduced-motion: reduce) { .walk-list > li { animation: none; } }
+/* A walk list's first render only (.walk-list--enter, added once per list by walkCardsHtml): the map fades in, then the badge pops out
+   with a small overshoot, then the text fades up out of a slight blur, ~140ms apart (under ~700ms in all). Later renders (a GPS
+   fix, a refresh) draw the settled list. */
+@keyframes walk-map-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes walk-icon-pop { 0% { opacity: 0; transform: scale(0.9); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
+@keyframes walk-text-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
+.walk-list--enter > li { --walk-seq: 0ms; }
+.walk-list--enter > li:nth-child(2) { --walk-seq: 40ms; }
+.walk-list--enter > li:nth-child(3) { --walk-seq: 80ms; }
+.walk-list--enter > li:nth-child(n+4) { --walk-seq: 100ms; }
+.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in 280ms ease-out var(--walk-seq) both; }
+.walk-list--enter .walk-card-icon { animation: walk-icon-pop 260ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; }
+.walk-list--enter .walk-card-foot { animation: walk-text-in 300ms ease-out calc(var(--walk-seq) + 280ms) both; }
+@media (prefers-reduced-motion: reduce) {
+  .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
+}
 .walk-thumb { flex: none; width: 56px; height: 56px; }
 .walk-thumb-svg { width: 100%; height: 100%; display: block; }
 .walk-thumb-bg { fill: #e6efe0; }
@@ -5512,6 +5522,13 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   display: flex; gap: 4px; margin: -14px -16px 0; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
 }
+/* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
+   the tab strip drops in from just above. Not replayed by a GPS fix, a refresh or a tab change. */
+@keyframes town-sign-in { from { opacity: 0; transform: translateY(6px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes town-tabs-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.town-sheet-icon.town-enter { animation: town-sign-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.town-tabs.town-enter { animation: town-tabs-in 340ms ease-out 80ms both; }
+@media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
 .town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: 10px; }
 .town-tab {
