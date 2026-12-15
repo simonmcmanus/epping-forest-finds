@@ -483,7 +483,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "" }, escape) {
   const coins = walkCoins(walk);
   const complete = progress.status === "complete";
   let badge = "";
@@ -514,6 +514,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
   return `<article class="walk-detail">${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    `${filterChipsHtml || ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
     `${trail ? trail : `<ol class="walk-stops">${stops}</ol>`}${checkpointsHtml || ""}</article>`;
 }

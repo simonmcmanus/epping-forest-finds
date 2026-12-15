@@ -4659,7 +4659,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), filterChipsHtml: walkPageFilterChipsHtml() }, escapeHtml);
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -4850,6 +4850,8 @@ function tiltFlatScreenActive() {
 function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
+  // Each walk opens with every category off on its page.
+  walkPageFilterKeys = [];
   if (typeof trackGaScreenView === "function") trackGaScreenView("Walk");
   exitClusterExpansion();
   clearSelectionClusterRecord();
@@ -5123,6 +5125,25 @@ function walkNavigateToStop() {
   requestDraw();
 }
 
+// The categories the reader has turned on for the walk on screen. Kept apart from the overview filters, and all off by default.
+let walkPageFilterKeys = [];
+// The category chips on a walk's page: one per sub-filter, each pressed when on. Turning one on draws its pins on the map.
+function walkPageFilterChipsHtml() {
+  const chips = FILTER_GROUPS.flatMap((group) => group.subfilters || []).map((sub) => {
+    const on = walkPageFilterKeys.includes(sub.key);
+    return `<button class="walk-filter-chip${on ? " is-on" : ""}" type="button" data-walk-filter="${escapeHtml(sub.key)}" aria-pressed="${on ? "true" : "false"}">${escapeHtml(sub.label)}</button>`;
+  }).join("");
+  return `<section class="walk-page-filters" aria-label="Show on the map"><h3>Show on the map</h3>` +
+    `<p class="walk-page-filters-note">Pick what to show alongside this walk. All are off to start.</p>` +
+    `<div class="walk-filter-chips">${chips}</div></section>`;
+}
+function toggleWalkPageFilter(key) {
+  if (!key) return;
+  walkPageFilterKeys = walkPageFilterKeys.includes(key) ? walkPageFilterKeys.filter((k) => k !== key) : walkPageFilterKeys.concat(key);
+  renderWalkScreen();
+  requestDraw();
+}
+
 // The clicks inside the walk screen (the inspector body's own listener in js/nav.js hands them here).
 function handleWalkScreenClick(event) {
   const target = event.target;
@@ -5130,6 +5151,8 @@ function handleWalkScreenClick(event) {
   const stop = open("[data-walk-stop], [data-walk-segment]");
   if (stop) { walkSelectStop(Number(stop.dataset.walkStop ?? stop.dataset.walkSegment)); return true; }
   if (open("[data-walk-nav-start]")) { walkSelectStop(0, { askLocation: true }); return true; }
+  const filterChip = open("[data-walk-filter]");
+  if (filterChip) { toggleWalkPageFilter(filterChip.dataset.walkFilter); return true; }
   if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-navigate]")) { walkNavigateToStop(); return true; }

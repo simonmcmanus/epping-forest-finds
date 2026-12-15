@@ -3018,9 +3018,14 @@ function revealMapPinsAfterZoom() {
 function mapMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
   if (state.townChoosing) return [];
-  // A walk's own page shows only that walk (its route and checkpoints, drawn by drawWalkRoute). Category pins stay off until the
-  // reader turns a category on there; they are not drawn by default.
-  if (state.selected && state.selected.type === "walk") return [];
+  // A walk's own page shows its route and checkpoints (drawn by drawWalkRoute), plus only the categories the reader has turned on
+  // there. Those are kept apart from the overview filters: none is on by default, and the overview filters are restored after.
+  if (state.selected && state.selected.type === "walk") {
+    if (!walkPageFilterKeys.length) return [];
+    const saved = state.overviewFilters;
+    state.overviewFilters = walkPageFilterKeys.slice();
+    try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+  }
   if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
   if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) {
