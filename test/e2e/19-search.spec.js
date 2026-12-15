@@ -306,6 +306,17 @@ test.describe("Searching the map", () => {
     await expect(page.locator("#mapSearchResults .nearest-item")).toHaveCount(0);
   });
 
+  test("a query that matches nothing offers Browse by town, which opens the places list", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "zzzqqqnothinghere");
+
+    const link = page.locator("#mapSearchResults").getByRole("link", { name: "Browse by town" });
+    await expect(link).toBeVisible();
+    await expect(page.locator("#mapSearchResults .town-sheet-row, #mapSearchResults [data-town-slug]")).toHaveCount(0);
+    await link.click();
+    await expect(page).toHaveURL(/\/places\/?$/);
+  });
+
   test("the empty search screen offers example searches that can be tapped", async ({ page }) => {
     await page.click("#searchToggle");
 

@@ -105,6 +105,17 @@
   to = "/nearby-index.html"
   status = 200
 
+# The old /towns URLs now live under /places (a 301 applies whatever files exist; /towns has none).
+[[redirects]]
+  from = "/towns/*"
+  to = "/places/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/towns"
+  to = "/places/"
+  status = 301
+
 # /places is the generated towns page (scripts/generate-find-pages.js, generateTownsIndexPage).
 [[redirects]]
   from = "/places"

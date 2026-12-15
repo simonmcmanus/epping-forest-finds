@@ -510,7 +510,7 @@ function searchResultsHtml(query) {
   if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
-    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
+    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p><p class="search-browse-towns"><a href="/places/" data-explore-forest data-browse-towns>Browse by town</a></p>`;
   }
 
   const itemsHtml = searchResultItemsHtml(results);

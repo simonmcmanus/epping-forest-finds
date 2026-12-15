@@ -34,7 +34,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
-  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)", townLabelChip: "rgba(255, 255, 255, 0.95)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
@@ -72,7 +72,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
-  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)", townLabelChip: "rgba(24, 29, 35, 0.95)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
@@ -1069,8 +1069,9 @@ function drawWalkRoute(ctx, toScreen) {
   const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
     ? checkpointsFor(walk.id, walkCheckpointsData) : null;
   const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
+  const storeReached = trailCheckpoints ? readWalkCheckpoints()[walk.id] || [] : [];
   const reached = trailCheckpoints
-    ? trailCheckpoints.map((cp, index) => (readWalkCheckpoints()[walk.id] || []).includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
+    ? trailCheckpoints.map((cp, index) => storeReached.includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
     : progressFor(walk.id, walk.stops.length).reached;
   ctx.save();
   ctx.lineJoin = "round";
@@ -1213,18 +1214,56 @@ function townBorderWorld(border) {
 }
 
 // While a town is being chosen every town's area is drawn and named (an approximate boundary dashed), the current one bolder.
+// Each name sits on a rounded chip (theme surface colour) at the middle of the town's area, with its signpost beside it. The chip is
+// clamped inside the visible map, so a town at the edge keeps a readable label that hangs off its area rather than off the screen.
 // The signpost beside each town's name on the towns map, in CSS px (about 1.7x what it was, so the towns are the map's subject).
 const TOWN_MARKER_ICON_CSS_PX = 52;
+// The same face the app uses everywhere (Inter, falling back to the system UI font), so the map's names match the places list.
+const TOWN_NAME_FONT_STACK = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const _townNameWidths = new Map();
+function townNameWidth(ctx, name) {
+  const key = `${ctx.font}|${name}`;
+  let width = _townNameWidths.get(key);
+  if (width === undefined) { width = ctx.measureText(name).width; _townNameWidths.set(key, width); }
+  return width;
+}
+// The middle of a town's area in world coordinates (the polygon's centroid, or its centre point when the centroid falls outside a
+// concave outline), found once per ring.
+function townLabelAnchorWorld(town, ring) {
+  if (ring.anchor) return ring.anchor;
+  const { flat, count } = ring;
+  let area = 0, cx = 0, cy = 0;
+  for (let i = 0; i < count; i += 1) {
+    const j = (i + 1) % count;
+    const x0 = flat[i * 2], y0 = flat[i * 2 + 1], x1 = flat[j * 2], y1 = flat[j * 2 + 1];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross; cx += (x0 + x1) * cross; cy += (y0 + y1) * cross;
+  }
+  let anchor = projectLonLat(town.centre.lon, town.centre.lat);
+  if (Math.abs(area) > 1e-12) {
+    const candidate = { x: cx / (3 * area), y: cy / (3 * area) };
+    let inside = false;
+    for (let i = 0, j = count - 1; i < count; j = i, i += 1) {
+      const xi = flat[i * 2], yi = flat[i * 2 + 1], xj = flat[j * 2], yj = flat[j * 2 + 1];
+      if ((yi > candidate.y) !== (yj > candidate.y) && candidate.x < ((xj - xi) * (candidate.y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    if (inside) anchor = candidate;
+  }
+  ring.anchor = anchor;
+  return anchor;
+}
 function drawTownChoiceAreas(ctx) {
   if (!state.townChoosing) return;
   const towns = loadedTowns();
   if (!towns) return;
   const dpr = pixelRatio();
+  const view = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
   ctx.save();
   ctx.lineJoin = "round";
-  ctx.textAlign = "center";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `800 ${15 * dpr}px system-ui, sans-serif`;
+  ctx.font = `800 ${16 * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  const labels = [];
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
     const ring = townBorderWorld(town.border);
@@ -1245,25 +1284,32 @@ function drawTownChoiceAreas(ctx) {
     ctx.lineWidth = (town.slug === state.townSlug ? 4 : 2.5) * dpr;
     ctx.stroke();
     ctx.setLineDash([]);
-    const centre = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
-    // The town's sign-post icon sits beside its name; the name has a theme-aware ink and halo so it reads on light and dark maps.
+    labels.push(town);
+  }
+  // Names go over every area (not under a neighbour's fill), each on its chip.
+  const padX = 10 * dpr, padY = 6 * dpr, gap = 6 * dpr, margin = 6 * dpr;
+  const iconSize = TOWN_MARKER_ICON_CSS_PX * dpr;
+  for (const town of labels) {
+    const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
     const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
     const image = iconSrc ? getMapImage(iconSrc) : null;
     const hasIcon = Boolean(image && image.complete && image.naturalWidth);
-    const iconSize = TOWN_MARKER_ICON_CSS_PX * dpr;
-    const gap = 4 * dpr;
-    const textWidth = ctx.measureText(town.name).width;
-    const total = textWidth + (hasIcon ? iconSize + gap : 0);
-    const left = centre.x - total / 2;
-    if (hasIcon) ctx.drawImage(image, left, centre.y - iconSize / 2, iconSize, iconSize);
-    ctx.textAlign = "left";
-    const textX = left + (hasIcon ? iconSize + gap : 0);
-    ctx.lineWidth = 5 * dpr;
-    ctx.strokeStyle = MP.townLabelHalo;
-    ctx.strokeText(town.name, textX, centre.y);
+    const textWidth = townNameWidth(ctx, town.name);
+    const width = padX * 2 + textWidth + (hasIcon ? iconSize + gap : 0);
+    const height = Math.max(iconSize * (hasIcon ? 1 : 0), 16 * dpr) + padY * 2;
+    const x = Math.min(Math.max(anchor.x - width / 2, view.x + margin), Math.max(view.x + margin, view.x + view.width - width - margin));
+    const y = Math.min(Math.max(anchor.y - height / 2, view.y + margin), Math.max(view.y + margin, view.y + view.height - height - margin));
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, Math.min(height / 2, 14 * dpr));
+    ctx.fillStyle = MP.townLabelChip;
+    ctx.fill();
+    ctx.lineWidth = (town.slug === state.townSlug ? 2.5 : 1.25) * dpr;
+    ctx.strokeStyle = MP.townBorder;
+    ctx.stroke();
+    let textX = x + padX;
+    if (hasIcon) { ctx.drawImage(image, textX, y + (height - iconSize) / 2, iconSize, iconSize); textX += iconSize + gap; }
     ctx.fillStyle = MP.townLabelInk;
-    ctx.fillText(town.name, textX, centre.y);
-    ctx.textAlign = "center";
+    ctx.fillText(town.name, textX, y + height / 2);
   }
   ctx.restore();
 }

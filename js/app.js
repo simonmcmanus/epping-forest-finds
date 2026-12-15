@@ -4439,7 +4439,6 @@ function walkCardsHtml(entries) {
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
-      coinHtml: pointsCurrencyFaceHtml("front", "walk-card-coin-img", 24),
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
@@ -4498,7 +4497,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
@@ -4506,7 +4505,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
 }
 
 // The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.
@@ -4678,7 +4677,14 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), filterChipsHtml: filterRailHtml() + (walkPageFilterKeys.length ? "" : `<p class="empty">No location selected</p>`) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() + (walkPageFilterKeys.length ? "" : `<p class="empty">No location selected</p>`) }, escapeHtml);
+}
+
+// "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
+function walkPartOfHtml(walk) {
+  const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
+  return slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
+    .map((town) => townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml)).join("");
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -4687,10 +4693,14 @@ let walkCheckpointsRequested = false;
 function ensureWalkCheckpointsLoaded() {
   if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
   walkCheckpointsRequested = true;
-  fetch(WALK_CHECKPOINTS_URL).then((response) => (response.ok ? response.json() : null)).then((data) => {
+  // A failed or non-ok fetch clears the flag so the next render that needs checkpoints tries again.
+  fetch(WALK_CHECKPOINTS_URL).then((response) => {
+    if (!response.ok) throw new Error("walk checkpoints unavailable");
+    return response.json();
+  }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
-  }).catch(() => {});
+  }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -5206,7 +5216,7 @@ function handleWalkScreenClick(event) {
 
 // --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------
 // While state.townChoosing is on the camera frames every town, each town's area is drawn and named, and a tap inside one
-// chooses it. The bar is a small Cancel, with the towns as buttons under a "Pick by name" disclosure that shows only when it has keyboard focus. Escape, Cancel
+// chooses it. The bar is a small Cancel (none on /places/); the towns are chosen by a tap on the map or a button in the places list. Escape, Cancel
 // and the device Back leave it, and focus returns to what opened it. Choosing sets the town (state.townSlug, Everything,
 // /places/<slug>/) and frames it.
 const townPickerState = { overlay: null, opener: null, token: null };
@@ -5238,11 +5248,10 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.setAttribute("role", "region");
   overlay.setAttribute("aria-label", "Choose a place");
   const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
-  // Just a small Cancel over the map (a tap on a town chooses it). "Pick by name" is the keyboard and screen-reader route: out of sight until it has focus.
-  // The /places/ page itself has no Cancel (nothing to go back to): Escape and the device Back still leave it.
-  const cancelButton = onTownsPage() ? "" : `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
-  overlay.innerHTML = cancelButton +
-    `<details class="town-choose-list"><summary>Pick by name</summary><ul>${towns.map((town) => `<li><button class="town-picker-chip${town.slug === current ? " is-current" : ""}" type="button" data-town-pick="${escapeHtml(town.slug)}"${town.slug === current ? ' aria-current="true"' : ""}>${escapeHtml(town.name)}</button></li>`).join("")}</ul></details>`;
+  // Just a small Cancel over the map (a tap on a town chooses it; the places list is the other way). The /places/ page itself has no Cancel
+  // (nothing to go back to), so its bar is empty and hidden: Escape and the device Back still leave it.
+  overlay.innerHTML = onTownsPage() ? "" : `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
+  overlay.hidden = !overlay.innerHTML;
   document.body.appendChild(overlay);
   townPickerState.overlay = overlay;
   townPickerState.opener = opener || document.activeElement;
@@ -5259,27 +5268,34 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
   if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
   overlay.addEventListener("click", (event) => {
-    if (event.target.closest("[data-town-picker-close]")) { closeTownPicker({ viaHistory: true }); return; }
-    const pick = event.target.closest("[data-town-pick]");
-    if (pick) chooseTown(pick.dataset.townPick);
+    if (event.target.closest("[data-town-picker-close]")) closeTownPicker({ viaHistory: true });
   });
   overlay.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { event.preventDefault(); closeTownPicker({ viaHistory: true }); return; }
     if (event.key !== "Tab") return;
-    // Cancel, the "Pick by name" summary, and the town buttons only while that disclosure is open (a closed one cannot take focus).
-    const focusable = Array.from(overlay.querySelectorAll("button:not([disabled]), summary")).filter((node) => node.tagName === "SUMMARY" || !node.closest("details:not([open])"));
+    // Only Cancel can take focus here: keep Tab on it.
+    const focusable = Array.from(overlay.querySelectorAll("button:not([disabled])"));
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
-  (overlay.querySelector("[data-town-picker-close]") || overlay.querySelector("summary")).focus({ preventScroll: true });
+  // With no Cancel (the /places/ page) focus is not inside the bar, so Escape is heard on the document while choosing.
+  townPickerState.onEscape = (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
+  };
+  document.addEventListener("keydown", townPickerState.onEscape);
+  const cancel = overlay.querySelector("[data-town-picker-close]");
+  if (cancel) cancel.focus({ preventScroll: true });
 }
 
 // /places/ (the generated towns page) opens as the towns map: the choosing view, with no history entry of its own to retrace.
 function onTownsPage() {
   return window.location.pathname.replace(/\/+$/, "") === "/places";
+}
+function townsPageMapShowing() {
+  return onTownsPage() && Boolean(townPickerState.overlay);
 }
 function openTownsPageMap() {
   if (onTownsPage() && !townPickerState.overlay) openTownPicker(null, { restoreToken: "towns-page" });
@@ -5291,6 +5307,8 @@ function dismissTownPicker({ refit = true, render = true } = {}) {
   if (!overlay) return;
   overlay.remove();
   restorePageBehind(overlay);
+  if (townPickerState.onEscape) document.removeEventListener("keydown", townPickerState.onEscape);
+  townPickerState.onEscape = null;
   if (state.townChoosing) {
     state.townChoosing = false;
     document.body.classList.remove("town-choosing");

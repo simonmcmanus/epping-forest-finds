@@ -141,11 +141,11 @@ test.describe("walks as quests", () => {
     expect(box.y).toBeGreaterThanOrEqual(frame.y);
   });
 
-  test("a walk card opens the walk screen: its title, route stops, one coins badge and Start, and Back returns to the list", async ({ page }) => {
+  test("a walk card opens the walk screen: its title, route stops, no coins badge and Start, and Back returns to the list", async ({ page }) => {
     await openForestWalk(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
     await expect(page.locator("#inspectorType")).toHaveText("Walk · History · Loughton");
-    await expect(page.locator(".walk-coins-badge")).toContainText("80 coins to earn");
+    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
     await expect(page.locator(".walk-stop-row")).toHaveCount(3);
     await expect(page.locator(".walk-stop-row").first()).toContainText("Lopping Hall");
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
@@ -169,10 +169,18 @@ test.describe("walks as quests", () => {
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
     await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
   });
+  test("a walk's page shows Part of its starting town, linking to that town's place page", async ({ page }) => {
+    await openForestWalk(page);
+    const row = page.locator(".walk-detail .place-part-of").first();
+    await expect(row).toContainText("Part of");
+    await expect(row).toContainText("Loughton");
+    await expect(row).toHaveAttribute("href", "/places/loughton/");
+  });
+
   test("a /walks/<id> link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {
     await open(page, `/walks/${FOREST}`);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
-    await expect(page.locator(".walk-coins-badge")).toBeVisible();
+    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
     const other = await page.context().newPage();
     await skipOnboarding(other);
     await mockCowApi(other);
@@ -217,7 +225,7 @@ test.describe("walks as quests", () => {
     const placeUrl = page.url();
     await page.locator(".place-walk-row").click();
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton pub crawl");
-    await expect(page.locator(".walk-coins-badge")).toContainText("100 coins to earn");
+    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
     await page.goBack();
     await expect(page.locator(".place-detail")).toBeVisible();
     expect(page.url()).toBe(placeUrl);
@@ -362,12 +370,12 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#walkLive")).toHaveText("Out of range of Lopping Hall.");
   });
 
-  test("marking a stop reached shows 'Stop reached +10 coins', remembers it on this device, and Next moves to the next stop", async ({ page }) => {
+  test("marking a stop reached shows 'Stop reached' with no coins, remembers it on this device, and Next moves to the next stop", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     await reachStop(page);
-    await expect(page.locator("#walkLive")).toContainText("Stop reached +10 coins");
+    await expect(page.locator("#walkLive")).toHaveText("Stop reached");
     await expect(page.locator(".walk-banner")).toHaveCount(0);
     await expect(page.locator("canvas.walk-confetti")).toHaveCount(1);
     expect((await storedProgress(page))[FOREST].reached).toEqual([0]);
@@ -387,7 +395,7 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#inspector")).not.toHaveClass(/is-walk-stop/);
   });
 
-  test("reaching the last stop completes the walk: 'Walk complete', +50 walk coins, +30, the walk shows Done and the next walk is offered", async ({ page }) => {
+  test("reaching the last stop completes the walk: 'Walk complete' with no walk coins, the walk shows Done and the next walk is offered", async ({ page }) => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1], startedAt: 1, completedAt: null } } });
     await page.getByRole("button", { name: "Continue the walk" }).click();
     await expect(page.locator(".walk-stop-title")).toHaveText("Loughton Camp");
@@ -395,10 +403,8 @@ test.describe("walks as quests", () => {
     const complete = page.locator(".walk-complete");
     await expect(complete).toBeVisible();
     await expect(complete.locator(".walk-complete-title")).toHaveText("Walk complete");
-    await expect(complete).toContainText("+50");
-    await expect(complete).toContainText("walk coins");
-    await expect(complete).toContainText("+30");
-    await expect(complete).toContainText("3 facts found");
+    await expect(complete).not.toContainText("walk coins");
+    await expect(complete.locator(".walk-complete-tile")).toHaveCount(0);
     expect((await storedProgress(page))[FOREST].completedAt).toBeGreaterThan(0);
     await expect(complete.locator(".walk-complete-next .walk-card-title")).not.toHaveText(/Save the forest/);
     await complete.getByRole("button", { name: "Next walk" }).click();
@@ -408,18 +414,18 @@ test.describe("walks as quests", () => {
 
   test("a finished walk says Done in the list, shows what it earned, and Start again clears it", async ({ page }) => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
-    await expect(page.locator(".walk-coins-badge")).toContainText("80 coins earned");
+    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
     await page.getByRole("button", { name: "Start again" }).click();
     // Asked first: nothing is erased until it is confirmed, and "Keep my progress" leaves everything as it was.
     await expect(page.getByRole("button", { name: "Keep my progress" })).toBeFocused();
     expect((await storedProgress(page))[FOREST]).toBeDefined();
     await page.getByRole("button", { name: "Keep my progress" }).click();
-    await expect(page.locator(".walk-coins-badge")).toContainText("80 coins earned");
+    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
     expect((await storedProgress(page))[FOREST]).toBeDefined();
     await page.getByRole("button", { name: "Start again" }).click();
     await page.getByRole("button", { name: "Yes, start again" }).click();
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
-    await expect(page.locator(".walk-coins-badge")).toContainText("80 coins to earn");
+    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
     expect((await storedProgress(page))[FOREST]).toBeUndefined();
   });
 
@@ -434,7 +440,7 @@ test.describe("walks as quests", () => {
     await gotoAndWaitForMap(other, "/places/loughton/walks/");
     await other.waitForFunction(() => loadedWalks());
     await expect(other.locator(".walk-score")).toContainText("Walk progress");
-    await expect(other.locator(".walk-score")).toContainText("100 coins");
+    await expect(other.locator(".walk-score")).toContainText("0 coins");
     await expect(other.locator(".walk-score")).toContainText("1 of");
   });
 
@@ -578,7 +584,7 @@ test.describe("walks as quests", () => {
     await expect(live).toBeEmpty();
     await page.getByRole("button", { name: "Start the walk" }).click();
     await reachStop(page);
-    await expect(live).toContainText("Stop reached +10 coins");
+    await expect(live).toHaveText("Stop reached");
   });
 
   for (const theme of ["light", "dark"]) {

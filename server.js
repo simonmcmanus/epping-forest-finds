@@ -291,6 +291,13 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Old /towns URLs are permanently /places (netlify.toml redirects them the same way).
+  if (url.pathname === "/towns" || url.pathname.startsWith("/towns/")) {
+    res.writeHead(301, { Location: "/places" + url.pathname.slice("/towns".length) + url.search });
+    res.end();
+    return;
+  }
+
   // /places is the generated towns page (netlify.toml rewrites it the same way).
   if (url.pathname === "/places") {
     const townsFile = path.join(ROOT, "places", "index.html");

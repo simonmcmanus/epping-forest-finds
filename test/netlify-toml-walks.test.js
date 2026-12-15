@@ -24,3 +24,10 @@ test("a walk's own page is public: not noindex, and not on the alpha gate's path
   const gate = fs.readFileSync(path.join(__dirname, "..", "netlify", "edge-functions", "alpha-gate.js"), "utf8");
   assert.ok(!/\/walks\/:|\/walks\/\*/.test(gate), "the gate does not cover /walks/<id>");
 });
+
+test("netlify.toml permanently redirects the old /towns URLs to /places", () => {
+  const rules = [...toml.matchAll(/\[\[redirects\]\]\s+from = "([^"]+)"\s+to = "([^"]+)"\s+status = (\d+)/g)];
+  const rule = (from) => rules.find((match) => match[1] === from);
+  assert.deepEqual(rule("/towns/*").slice(2), ["/places/:splat", "301"]);
+  assert.deepEqual(rule("/towns").slice(2), ["/places/", "301"]);
+});

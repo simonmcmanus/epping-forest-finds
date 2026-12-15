@@ -382,6 +382,8 @@ function setHashFromSelection(value, { force = false } = {}) {
     }
     return;
   }
+  // The /places/ map is a view of its own address: a render under it must not push /nearby over the entry Back should leave from.
+  if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
