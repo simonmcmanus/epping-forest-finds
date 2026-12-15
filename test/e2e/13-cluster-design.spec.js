@@ -409,6 +409,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
 
   test('the You label steps aside when a marker stands right beside the user', async ({ page }) => {
     await setup(page);
+    await holdRingFraming(page); // the zoomed-out view, where the markers are the ordinary map's
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
     const view = await page.evaluate(`(() => {
