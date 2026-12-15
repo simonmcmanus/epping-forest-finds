@@ -425,6 +425,27 @@ test.describe("town sheet and walks", () => {
     expect(await lines()).not.toContain("start-only");
   });
 
+  test("the all-walks page ends with 'More walks to explore': each start-point-only walk's name and town, and no section when there are none", async ({ page }) => {
+    await open(page, "/walks");
+    const more = page.locator("#inspectorBody details.walks-more");
+    await expect(more).toHaveCount(1);
+    await more.locator("summary").click();
+    const row = more.locator(".walk-row", { hasText: "Nazeing Country Walk" });
+    await expect(row).toBeVisible();
+    await expect(row.locator(".walk-row-meta")).toContainText("Epping");
+  });
+
+  test("the all-walks page has no 'More walks to explore' section when there are no start-point-only walks", async ({ page }) => {
+    await page.route("**/data/walks-trails.json", async (route) => {
+      const response = await route.fetch();
+      const doc = await response.json();
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ...doc, walks: doc.walks.filter((walk) => walk.routeKind !== "start-only") }) });
+    });
+    await open(page, "/walks");
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody details.walks-more")).toHaveCount(0);
+  });
+
   test("a walk card's preview draws a thin route over a faded map backdrop", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     const style = await page.locator("#inspectorBody .walk-card").first().evaluate((card) => {

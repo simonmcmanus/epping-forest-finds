@@ -3945,7 +3945,9 @@ function walkCardsHtml(entries, { startOnly = true } = {}) {
 function walkStartOnlySectionHtml(walks) {
   if (!walks.length) return "";
   const pace = walkingDistanceToMetres(1);
-  const rows = walks.map((walk) => walkStartOnlyRowMarkup(walk, walkSummaryText(walk, distanceMetres, pace), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
+  const towns = loadedTowns() || [];
+  const townName = (walk) => { const t = towns.find((entry) => entry.slug === (walk.towns && walk.towns[0] || walk.town)); return t ? t.name : ""; };
+  const rows = walks.map((walk) => walkStartOnlyRowMarkup(walk, [townName(walk), walkSummaryText(walk, distanceMetres, pace)].filter(Boolean).join(" \u00b7 "), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
   return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary><span class="walks-more-title">More walks to explore</span><span class="walks-more-chev" aria-hidden="true">\u203a</span><span class="walks-more-note">Start point only, no route \u00b7 ${walks.length}</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
 }
 
