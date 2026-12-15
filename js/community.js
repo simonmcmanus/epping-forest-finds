@@ -127,6 +127,7 @@ const COMMUNITY_STATUS_ICON = {
 
 const COMMUNITY_STATUS_UNCERTAIN = new Set(["NO_TAG_LIKELY_SAME", "NO_TAG_UNSURE", "RENAMED", "DETAILS_CHANGED"]);
 const COMMUNITY_STATUS_DEFINITE_WRONG = new Set(["DIFFERENT_TREE", "NOT_HERE", "CLOSED", "WRONG_CATEGORY"]);
+const COMMUNITY_TREE_STATUSES = new Set(["VERIFIED", "NO_TAG_LIKELY_SAME", "NO_TAG_UNSURE", "DIFFERENT_TREE", "NOT_HERE"]);
 
 function communityStatusKind(status) {
   if (communityStatusIsPositive(status)) return "check";
@@ -140,6 +141,16 @@ function communityStatusIconHtml(status, className = "community-status-icon") {
   const kind = communityStatusKind(status);
   const icon = COMMUNITY_STATUS_ICON[status] || (kind === "check" ? "statusCheck" : "alert");
   return communityIcon(icon, `${className} community-status-icon-${kind}`);
+}
+
+// Tree verification keeps the evidence visible in the status mark: the weathered tag is the base, while the
+// coloured mark says what happened to it. This avoids a generic glyph floating in a circle at small sizes.
+function communityTreeStatusIconHtml(status, className = "community-tree-status-icon") {
+  if (!COMMUNITY_TREE_STATUSES.has(status)) return communityStatusIconHtml(status, className);
+  const kind = communityStatusKind(status);
+  const mark = kind === "check" ? "statusCheck" : kind === "wrong" ? "statusWrong" : "statusQuestion";
+  const classes = [...new Set(["community-tree-status-icon", className, `community-tree-status-${kind}`].filter(Boolean))].join(" ");
+  return `<span class="${classes}" aria-hidden="true">${communityTreeTagIconHtml("community-tree-tag-icon community-tree-status-tag")}${communityIcon(mark, "community-tree-status-mark")}</span>`;
 }
 
 const COMMUNITY_RANKS = [
@@ -1326,14 +1337,14 @@ function communityVerifiedChipHtml(target) {
       ? `You reported a problem with this tree: ${problemText}`
       : `Problem reported by ${problem.n} ${problem.n === 1 ? "person" : "people"}: ${problemText}`;
     const kind = communityStatusKind(problem.st);
-    return `<button type="button" class="community-verified-chip community-status-chip community-status-chip-${kind} community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityStatusIconHtml(problem.st || "NO_TAG_UNSURE")}<strong>${escapeHtml(problem.n)}</strong></button>`;
+    return `<button type="button" class="community-verified-chip community-status-chip community-status-chip-${kind} community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityTreeStatusIconHtml(problem.st || "NO_TAG_UNSURE")}<strong>${escapeHtml(problem.n)}</strong></button>`;
   }
   const entry = communityVerifiedEntry(target);
   if (!entry) return "";
   const label = entry.optimistic
     ? "You verified this tree"
     : `Verified by ${entry.n} ${entry.n === 1 ? "person" : "people"}`;
-  return `<button type="button" class="community-verified-chip community-status-chip community-status-chip-check" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityStatusIconHtml("VERIFIED")}<strong>${escapeHtml(entry.n)}</strong></button>`;
+  return `<button type="button" class="community-verified-chip community-status-chip community-status-chip-check" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityTreeStatusIconHtml("VERIFIED")}<strong>${escapeHtml(entry.n)}</strong></button>`;
 }
 
 function communityVerifiedDetailHtml(target) {
@@ -1749,8 +1760,8 @@ if (typeof document !== "undefined" && document.addEventListener) {
 function communityChoiceHtml(choice, chosen) {
   const attrs = `data-action="community-report" data-status="${choice.status}"${choice.needsPosition ? ' data-needs-position="1"' : ""}`;
   const copy = `<span class="community-verify-copy"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span>`;
-  const icon = choice.status === "VERIFIED"
-    ? communityTreeTagIconHtml("community-tree-tag-icon community-verify-icon")
+  const icon = COMMUNITY_TREE_STATUSES.has(choice.status)
+    ? communityTreeStatusIconHtml(choice.status, `community-tree-status-icon${choice.status === "VERIFIED" ? " community-verify-icon" : ""}`)
     : COMMUNITY_STATUS_ICON[choice.status] ? communityStatusIconHtml(choice.status, "community-status-icon community-icon community-verify-icon") : communityIcon(choice.icon, "community-icon community-verify-icon");
   if (choice.status === "VERIFIED") {
     return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${icon}${copy}</button>`;
@@ -1944,7 +1955,7 @@ function communityMineHtml(title, status, adventure = false) {
     : "";
   const placeConfirmedNote = status === "OPEN_CONFIRMED" ? "You have verified this location" : "";
   return `<div class="community-mine community-mine-compact community-local-status${confirmed ? " community-local-status-confirmed" : " community-local-status-problem"}${statusKind === "wrong" ? " community-local-status-wrong" : ""}${status === "OPEN_CONFIRMED" ? " community-place-confirmed-marker" : ""}">
-      <div class="community-place-status-summary"><span class="community-mine-icon community-status-badge-${statusKind}">${communityStatusIconHtml(status, "community-icon community-status-icon-on-badge")}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${communityPointsPhrase(COMMUNITY_POINTS.adventure)}</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}</span></div>
+      <div class="community-place-status-summary"><span class="community-mine-icon community-status-badge-${statusKind}">${communityTreeStatusIconHtml(status, "community-status-icon-on-badge")}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${communityPointsPhrase(COMMUNITY_POINTS.adventure)}</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}</span></div>
       <button class="community-link" type="button" data-action="community-change">Change</button>
     </div>`;
 }

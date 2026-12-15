@@ -57,11 +57,11 @@ test.describe("Community screen snapshots", () => {
     if (await quiet.isVisible() && (await quiet.getAttribute("aria-expanded")) !== "true") await quiet.click();
     await check.locator(".community-or").click();
     await expect(check.locator(".community-choices")).toBeVisible();
-    await expect(check.locator(".community-status-icon-wrong")).toHaveCount(2);
-    await expect(check.locator(".community-status-icon-wrong").first()).toBeVisible();
-    await expect(check.locator(".community-tree-tag-icon")).toHaveAttribute("src", "/data/icons/tree-tag.png");
+    await expect(check.locator(".community-tree-status-wrong")).toHaveCount(2);
+    await expect(check.locator(".community-tree-status-wrong").first()).toBeVisible();
+    await expect(check.locator(".community-verify .community-tree-tag-icon")).toHaveAttribute("src", "/data/icons/tree-tag.png");
     await expect(check).toHaveScreenshot("tree-verification-card-choices.png", { animations: "disabled" });
-    await check.locator(".community-status-icon-wrong").last().scrollIntoViewIfNeeded();
+    await check.locator(".community-tree-status-wrong").last().scrollIntoViewIfNeeded();
     await expect(check.locator(".community-choices")).toHaveScreenshot("tree-verification-choices.png", { animations: "disabled" });
   });
 

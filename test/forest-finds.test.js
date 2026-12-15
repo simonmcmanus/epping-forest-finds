@@ -16410,17 +16410,17 @@ test("tree verification status badges distinguish confirmed, uncertain, wrong an
   try {
     app.communityWriteLocal({});
     app.communityOverlay.entries[target] = { s: "verified", n: 1 };
-    assert.match(app.communityVerifiedChipHtml(target), /community-status-icon-check/, "confirmed uses the readable check");
+    assert.match(app.communityVerifiedChipHtml(target), /community-tree-status-check/, "confirmed uses a check over the tree tag");
 
     for (const status of ["NO_TAG_LIKELY_SAME", "NO_TAG_UNSURE"]) {
       app.communityOverlay.entries[target] = { s: "questioned", st: status, n: 1 };
-      assert.match(app.communityVerifiedChipHtml(target), /community-status-icon-question/, `${status} uses the amber question`);
+      assert.match(app.communityVerifiedChipHtml(target), /community-tree-status-question/, `${status} uses a question over the tree tag`);
     }
 
     for (const status of ["DIFFERENT_TREE", "NOT_HERE"]) {
       app.communityOverlay.entries[target] = { s: "questioned", st: status, n: 1 };
       const chip = app.communityVerifiedChipHtml(target);
-      assert.match(chip, /community-status-icon-wrong/, `${status} uses the muted red cross`);
+      assert.match(chip, /community-tree-status-wrong/, `${status} uses a red cross over the tree tag`);
       assert.match(chip, /aria-label="Problem reported by 1 person:/, `${status} is named for assistive technology`);
     }
 
