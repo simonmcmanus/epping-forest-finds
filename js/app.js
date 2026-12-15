@@ -4630,18 +4630,14 @@ function forestPanelHtml() {
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="towns-index-list forest-place-list">${items}</ul></section>`;
 }
 
-// The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
-// (a sourced story) or a plain "Place page" link. With no town on the sheet the Nearby header is unchanged.
+// The town sheet's header: the town's icon and name start choosing another town; nothing sits under the name.
+// With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
   return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
-}
-function townSheetLineHtml(context) {
-  // No tab's header says how far the reader is from the town: the page is about the place, not the reader.
-  return townSheetLineMarkup(context.town, escapeHtml);
 }
 
 // "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
