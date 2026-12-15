@@ -185,12 +185,6 @@
   to = "/app.html"
   status = 200
 
-# /walks/<id> is one walk's own page: the app page itself (the app reads the walk from the path).
-[[redirects]]
-  from = "/walks/*"
-  to = "/app.html"
-  status = 200
-
 # The beta sign-in page: a standalone page outside the app (beta.html imports no app CSS or JS),
 # deliberately not on the alpha gate's path list. It redeems the code, then sends the person to /nearby.
 [[redirects]]
@@ -387,11 +381,6 @@
 # The walks pages are the app shell (a beta feature, no generated page): never indexed, in step with robots.txt's Disallow lines.
 [[headers]]
   for = "/walks"
-  [headers.values]
-    X-Robots-Tag = "noindex"
-
-[[headers]]
-  for = "/walks/*"
   [headers.values]
     X-Robots-Tag = "noindex"
 
