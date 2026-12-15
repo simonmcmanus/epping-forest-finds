@@ -87,7 +87,7 @@ test.describe("town sheet header", () => {
   test("the header is the sign and the town name alone, lined up with the text below it", async ({ page }) => {
     await open(page, "/places/buckhurst-hill/");
     await page.locator("#consentBanner").evaluate((card) => { card.hidden = true; }).catch(() => {});
-    await expect(page.locator(".town-tab.is-on")).toHaveText("Places");
+    await expect(page.locator(".town-tab.is-on")).toHaveText("About");
     const result = await page.evaluate(() => {
       const box = (selector) => { const el = document.querySelector(selector); return el ? el.getBoundingClientRect() : null; };
       const type = document.querySelector("#inspectorType");
@@ -209,7 +209,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
         await waitForUiToSettle(page);
         await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
         const links = tabs(page).getByRole("link");
-        await expect(links).toHaveText(["Places", "Nearby", "Walks"]);
+        await expect(links).toHaveText(["About", "Nearby", "Walks"]);
         const check = async (label) => {
           const report = await page.evaluate(() => {
             const sheet = document.getElementById("inspector").getBoundingClientRect();
@@ -551,11 +551,11 @@ test.describe("the forest-wide towns map", () => {
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {
-  test("a town opens on Places; the tabs Places, Nearby and Walks each change the page and the address", async ({ page }) => {
+  test("a town opens on About; the tabs About, Nearby and Walks each change the page and the address", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expect(page.locator(TITLE)).toContainText("Loughton");
-    await expect(tabs(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
-    await expect(tabs(page).locator("[aria-current='page']")).toHaveText("Places");
+    await expect(tabs(page).getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+    await expect(tabs(page).locator("[aria-current='page']")).toHaveText("About");
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
 
@@ -797,7 +797,7 @@ test.describe("the town About tab's layout and stability", () => {
 
 test.describe("the town sheet's height and header picture", () => {
 
-  test("Places, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
+  test("About, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const about = await sheetHeight(page);
@@ -809,7 +809,7 @@ test.describe("the town sheet's height and header picture", () => {
     await page.locator(".town-tab", { hasText: "Walks" }).click();
     await waitForUiToSettle(page);
     const walks = await sheetHeight(page);
-    await page.locator(".town-tab", { hasText: "Places" }).click();
+    await page.locator(".town-tab", { hasText: "About" }).click();
     await waitForUiToSettle(page);
     const aboutAgain = await sheetHeight(page);
     expect([nearby, walks, aboutAgain]).toEqual([about, about, about]);
@@ -825,7 +825,7 @@ test.describe("the town sheet's height and header picture", () => {
         return { stripHeight: tabs.height, stripTop: Math.round(tabs.top), tabHeights: [...document.querySelectorAll(".town-tab")].map((t) => t.getBoundingClientRect().height), headerHeight: header.height, typeSize: getComputedStyle(document.querySelector("#inspectorType")).fontSize };
       });
       const seen = [];
-      for (const name of ["Nearby", "Walks", "Places"]) {
+      for (const name of ["Nearby", "Walks", "About"]) {
         await page.locator(".town-tab", { hasText: name }).click();
         await waitForUiToSettle(page);
         await page.waitForTimeout(500);

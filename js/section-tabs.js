@@ -13,12 +13,12 @@ const SECTION_TABS = [
  * { current: "places" | "nearby" | "walks", hrefs: { places, nearby, walks }, label (the nav's aria-label), walks (false leaves the
  * Walks tab out), escape (escapeHtml), extra (optional attributes for the Walks link) }.
  */
-function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "" }) {
+function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "", placesLabel = "" }) {
   const tabs = SECTION_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
     const on = tab.key === current;
     const attrs = tab.key === "walks" ? walksAttrs : tab.key === "nearby" ? nearbyAttrs : on ? "" : placesAttrs;
     const extra = attrs ? ` ${attrs}` : "";
-    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(hrefs[tab.key])}"${extra} data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.label)}</a>`;
+    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(hrefs[tab.key])}"${extra} data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.key === "places" && placesLabel ? placesLabel : tab.label)}</a>`;
   });
   return `<nav class="town-tabs" aria-label="${escape(label)}">${tabs.join("")}</nav>`;
 }

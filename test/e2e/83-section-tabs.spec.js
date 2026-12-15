@@ -20,13 +20,13 @@ test.describe("the shared section tabs", () => {
     ["/places/", "Places", "/places/"],
     ["/nearby", "Nearby", "/places/"],
     ["/walks", "Walks", "/places/"],
-    ["/places/loughton/", "Places", "/places/loughton/"],
+    ["/places/loughton/", "About", "/places/loughton/"],
   ]) {
     test(`${path} shows Places | Nearby | Walks with ${current} current`, async ({ page }) => {
       await open(page, path);
-      await expect(strip(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText([path === "/places/loughton/" ? "About" : "Places", "Nearby", "Walks"]);
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(current);
-      await expect(strip(page).getByRole("link", { name: "Places" })).toHaveAttribute("href", places);
+      await expect(strip(page).getByRole("link").first()).toHaveAttribute("href", places);
     });
   }
 

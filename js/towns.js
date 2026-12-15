@@ -191,6 +191,8 @@ function townTabsMarkup(town, current, escape, { walks = true } = {}) {
     current: current === "about" ? "places" : current,
     hrefs: { places: townTabPathFor(town.slug, "about"), nearby: townTabPathFor(town.slug, "nearby"), walks: townTabPathFor(town.slug, "walks") },
     label: `${town.name} sections`,
+    // The town's own page is its About tab; the forest-wide strips call the same first tab Places.
+    placesLabel: "About",
     walks,
     escape,
   });
