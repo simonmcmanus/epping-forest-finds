@@ -715,6 +715,11 @@ const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
 
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
+// Declared above the top-level boot() call: boot draws synchronously and reads this.
+// { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
+// towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
+// until the path or the loaded towns change.
+let _townContext = null;
 let watchFirstFixMotionSetupDone = false;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
@@ -4099,10 +4104,6 @@ function activeFiltersShowFullListWithoutLocation() {
 // static list uses: townCategoryPlaces), measured from the town centre until the reader shares a real location,
 // with no walking radius, and the camera frames the town.
 
-// { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
-// towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
-// until the path or the loaded towns change.
-let _townContext = null;
 // The loaded town named by `slug` when the sheet's frame applies right now: the Nearby overview is showing, or a place
 // open inside that town is. Anything else (Search, Settings, map setup, a place elsewhere) is outside it.
 function townSheetFrameTown(slug) {
