@@ -541,7 +541,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and Start sits straight under them so it
   // is never below the fold on a phone.
   const figures = Array.isArray(stats) && stats.length
-    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
+    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   const topActions = `<div class="detail-top-row walk-detail-top"><span class="detail-top-actions">${mapsLinkHtml || ""}<button class="detail-map-link detail-map-link--icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIconHtml || "\u2197"}</button></span></div>`;
   return `<article class="walk-detail">${topActions}${filterChipsHtml || ""}${figures}` +
