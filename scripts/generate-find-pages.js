@@ -38,9 +38,6 @@ const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
-const { gettingThere } = require("./lib/town-transport.js");
-const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
-const walksLib = require("../js/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
   townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townSheetLineMarkup,
@@ -951,33 +948,9 @@ function jsonLdText(value) {
 
 // --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
 // The app page itself under the town's address. The static content is for search engines and the moment before boot:
-// the town's story (when it has a sourced one), a count per category as in-app links, the walks starting here, how to
-// get there and links to the other towns. The live app replaces all of it at boot with the town panel. Every link
-// stays inside the app; none leads to a separate page.
-
-function formatMetres(metres) {
-  return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 10) * 10} m`;
-}
-
-function townHubStoryHtml(town) {
-  if (!town.story) return "";
-  const sources = town.story.sources.map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`).join(", ");
-  return `<section class="town-hub-story" aria-labelledby="townStoryHeading"><h2 id="townStoryHeading">The story of ${escapeHtml(town.name)}</h2><p>${escapeHtml(town.story.text)}</p><p>Sources: ${sources}</p></section>`;
-}
-
-function townHubGettingThereHtml(town, transport) {
-  const { origin, stations, bus, parking, taxis, bicycle } = transport;
-  const from = origin.kind === "station" ? `${origin.name} station` : `the centre of ${town.name}`;
-  const rows = [
-    ...stations.map((item) => `${item.name} (${item.kind}, ${formatMetres(item.metres)})`),
-    ...bus.map((item) => `${item.name} bus stop, ${formatMetres(item.metres)}`),
-    ...parking.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
-    ...taxis.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
-    ...bicycle.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
-  ];
-  if (!rows.length) return "";
-  return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h2 id="townTransportHeading">Getting there</h2><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
-}
+// the town's About tab (a count per category as in-app links, its story when it has a sourced one) and links to the other
+// towns. The live app replaces all of it at boot with the town panel. Every link stays inside the app; none leads to a
+// separate page.
 
 /** Marks a town hub or walks page so the booted app keeps its content until the town sheet can render (js/inspector.js). */
 function markServerRenderedTown(html, town) {
@@ -998,9 +971,9 @@ function fitDescription(full, fallback) {
   return text;
 }
 
-/** One town hub page. `context` is { town, links, walks, transport, allTowns, rules }; walks are already public. */
+/** One town hub page. `context` is { town, links, walks, allTowns, rules }; walks are already public. */
 function renderTownHubPage(appHtml, context) {
-  const { town, links, walks, transport, allTowns, rules } = context;
+  const { town, links, walks, allTowns, rules } = context;
   const canonical = `${SITE_ORIGIN}${townPagePathFor(town.slug)}`;
   const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
   const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
@@ -1060,7 +1033,6 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
   const places = loadPlaces(rules, siteRoot);
   const grouped = placesByTown(towns, places, (place) => rules.placeLabelFilterKey(place));
   const categories = townCategories(rules);
-  const walks = loadWalks(siteRoot).map(publicWalk);
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   return towns.map((town) => {
     const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug);
@@ -1069,7 +1041,6 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
       town, rules,
       links: townCategoryLinks(town.slug, grouped[town.slug], categories),
       walks: [], // walks are a beta feature: the public town page names none
-      transport: gettingThere(town, places, rules),
       allTowns: towns,
     }), "utf8");
     return town.slug;
