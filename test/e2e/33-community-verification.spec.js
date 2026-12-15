@@ -110,6 +110,7 @@ test.describe("Community tree verification", () => {
     const box = page.locator(".community-check");
     await openCheck(page);
     await expect(box.locator("[data-action='community-report'][data-status='VERIFIED']")).toBeVisible();
+    await expect(box.locator(".community-verify .community-tree-tag-icon")).toHaveAttribute("src", "/assets/home/tree-tag.png");
     // "Something not right?" and its choices live inside the same box as the heading and verify action
     await expect(box.locator(".community-or")).toContainText("Something not right?");
     // The verify action stays focused on the decision; the range note explains points separately.

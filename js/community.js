@@ -47,6 +47,10 @@ function communityIcon(name, className = "community-icon") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMMUNITY_ICONS[name] || ""}</svg>`;
 }
 
+function communityTreeTagIconHtml(className = "community-tree-tag-icon") {
+  return `<img class="${className}" src="/assets/home/tree-tag.png" width="48" height="36" alt="" aria-hidden="true" decoding="async">`;
+}
+
 // Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
 // chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
 function communityLevelCoinHtml(rank, className = "community-level-coin", size = 72) {
@@ -1745,7 +1749,9 @@ if (typeof document !== "undefined" && document.addEventListener) {
 function communityChoiceHtml(choice, chosen) {
   const attrs = `data-action="community-report" data-status="${choice.status}"${choice.needsPosition ? ' data-needs-position="1"' : ""}`;
   const copy = `<span class="community-verify-copy"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span>`;
-  const icon = COMMUNITY_STATUS_ICON[choice.status] ? communityStatusIconHtml(choice.status, "community-icon community-verify-icon") : communityIcon(choice.icon, "community-icon community-verify-icon");
+  const icon = choice.status === "VERIFIED"
+    ? communityTreeTagIconHtml("community-tree-tag-icon community-verify-icon")
+    : COMMUNITY_STATUS_ICON[choice.status] ? communityStatusIconHtml(choice.status, "community-icon community-verify-icon") : communityIcon(choice.icon, "community-icon community-verify-icon");
   if (choice.status === "VERIFIED") {
     return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${icon}${copy}</button>`;
   }
