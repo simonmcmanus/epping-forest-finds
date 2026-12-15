@@ -21,10 +21,10 @@ test("the shared tab strip leaves the Walks tab out when walks are off", () => {
   assert.deepEqual(linksOf(html).map(([label]) => label), ["Places", "Nearby"]);
 });
 
-test("a town page's first tab is Places, at the town's own address", () => {
+test("a town page's first tab is About, at the town's own address", () => {
   const html = townTabsMarkup({ slug: "loughton", name: "Loughton" }, "about", escape);
-  assert.deepEqual(linksOf(html), [["Places", "/places/loughton/"], ["Nearby", "/places/loughton/nearby/"], ["Walks", "/places/loughton/walks/"]]);
-  assert.match(html, /aria-current="page">Places</);
+  assert.deepEqual(linksOf(html), [["About", "/places/loughton/"], ["Nearby", "/places/loughton/nearby/"], ["Walks", "/places/loughton/walks/"]]);
+  assert.match(html, /aria-current="page">About</);
 });
 
 test("the homepage tabs carry the same labels and addresses as the shared strip", () => {
