@@ -1367,7 +1367,8 @@ function setupFilterPanelHandlers() {
       // take the full return, which restores the saved filters and clears the view state.
       // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
       // tap leaves it, so it takes the full return rather than the refit.
-      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected) {
+      // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
+      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
         if (!isNearbyCategoryLandingPath()) {
           nearbyRetap();
           return;
@@ -4278,6 +4279,8 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   const arrivingAtLandingPage = routeApplyDepth > 0 && filterKeysFromFindPath(window.location.pathname).length > 0;
   // Likewise Back from a walk (or a place) onto the town sheet's own address (or the all-walks page): the Walks chip is that view's default, not a leftover.
   const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || (state.walksPage && window.location.pathname === WALKS_PAGE_PATH));
+  // The Nearby button leaves the /walks page: the panel is Nearby again (a retraced entry on /walks keeps it).
+  if (state.walksPage && !arrivingAtTownSheet) state.walksPage = false;
   if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters());
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.

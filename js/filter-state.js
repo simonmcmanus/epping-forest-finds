@@ -75,6 +75,9 @@ function loadStoredOverviewFilters() {
     const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
     if (d && Array.isArray(d.filters)) {
       const filters = sanitizeOverviewFilters(d.filters);
+      // The Walks chip on its own is the /walks page's view (and a town's Walks tab), not a Nearby preference: Nearby itself
+      // never opens as a walks list, so a saved walks-only set reads as the default filters.
+      if (filters.length === 1 && filters[0] === WALKS_FILTER_KEY) return DEFAULT_OVERVIEW_FILTER_KEYS.slice();
       // An empty set is never a saved choice: un-pressing the last pill selects Everything, so an
       // empty stored set reads as every category.
       return filters.length > 0 ? filters : everythingFilterKeys();

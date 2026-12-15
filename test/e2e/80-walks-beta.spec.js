@@ -498,6 +498,24 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveURL(/\/walks$/);
   });
 
+  test("a hard load of /nearby shows the Nearby list, not the walks, even when the Walks chip was the saved filter", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: ["walks"], expandedGroups: [] })));
+    await open(page, "/nearby", { beta: true });
+    await expect(page).toHaveURL(/\/nearby/);
+    await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group, #inspectorBody .nearby-walks")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Nearby", level: 2 })).toBeVisible();
+  });
+
+  test("tapping Nearby on the /walks page switches the panel to the Nearby list", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await page.locator("#nearbyToggle").click();
+    await expect(page).toHaveURL(/\/nearby/);
+    await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group, #inspectorBody .nearby-walks")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Nearby", level: 2 })).toBeVisible();
+  });
+
   test("without the beta /walks shows Nearby, not the walks", async ({ page }) => {
     await open(page, "/walks", { beta: false });
     await expect(page).toHaveURL(/\/nearby$/);
