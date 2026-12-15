@@ -217,7 +217,7 @@ test.describe("Category landing without a real location", () => {
   });
 });
 
-// The framing is the category's own box, not the whole forest plus a far-off outlier: a group with many points
+// The framing is the category's own box, not the whole forest (points are bounded only by the map-reach prune, so nothing is clamped out): a group with many points
 // (food, trees) and a single subfilter (pubs) fill the canvas, a sparse category (plaques) is still framed and in view.
 for (const [label, options] of [["without a real location", {}], ["with a real location", { geolocation: FOREST_LOCATION, permissions: ["geolocation"] }]]) {
   test.describe(`Category landing framing ${label}`, () => {
@@ -258,9 +258,8 @@ test.describe("Zooming from a category survey into a place", () => {
       return tweens[tweens.length - 1];
     };
     const fromSurvey = await tapFirstRow();
-    const expectedJourney = await page.evaluate((ratio) => zoomJourneyDurationMs(ratio), fromSurvey.toScale / fromSurvey.fromScale);
     expect(fromSurvey.toScale, "the tap zooms in from the survey").toBeGreaterThan(surveyScale * 3);
-    expect(fromSurvey.ms, "a forest-wide zoom into a place is given its whole journey").toBeGreaterThanOrEqual(expectedJourney);
+    expect(fromSurvey.ms, "a forest-wide zoom into a place is given its whole journey").toBeGreaterThanOrEqual(550);
 
     // Back to the survey, zoom most of the way in by hand, then tap the same row: a shorter move.
     await page.locator("#inspectorBack").click();

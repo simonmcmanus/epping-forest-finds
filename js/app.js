@@ -4001,7 +4001,7 @@ function categorySurveyFitPoints() {
     else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
     else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
   }
-  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water, withForest: null, bounds: null };
+  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water };
   return points;
 }
 

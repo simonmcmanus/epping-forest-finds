@@ -69,4 +69,25 @@ test.describe("picking filters on a category landing", () => {
     await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => Array.from(new Set(await listNames(page)))).toEqual(["Cow"]);
   });
+  test("Ponds & streams on /nearby/trees/ selects its chip, names the set in the URL, shows water on the map, one history entry per pick, and is kept as the reader's set", async ({ page }) => {
+    await open(page, "/nearby/trees/");
+    const before = await page.evaluate(() => history.length);
+    await chip(page, "ponds_streams").click();
+    await waitForUiToSettle(page);
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".rail-ico.is-on .rail-n-val")).toHaveText("2");
+    expect(await path(page)).toMatch(/^\/nearby\?.*show=trees,ponds_streams$/);
+    expect(await filters(page)).toBe("ponds_streams,trees");
+    await expect.poll(() => kindsOnMap(page)).toEqual(expect.arrayContaining(["ponds_streams", "tree"]));
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+    // A rail pick is saved on a landing as on plain Nearby: a reload of plain Nearby keeps it.
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(FILTER_STATE_KEY)).filters.slice().sort().join());
+    expect(saved).toBe("ponds_streams,trees");
+    await page.goBack();
+    await waitForUiToSettle(page);
+    expect(await path(page)).toBe("/nearby/trees/");
+    await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "false");
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
+  });
 });

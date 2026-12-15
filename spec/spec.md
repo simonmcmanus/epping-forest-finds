@@ -328,7 +328,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   Then no walking radius applies (`walkingRadiusOff()`): the camera frames the bounding box of every
   located place of the active filters (`categorySurveyFramePoints`, `js/app.js`) with the default fit padding and no scale
   floor, instead of the 30-minute ring. **Every located point is framed: none is clamped out**, so a shop or station well
-  beyond the forest is still in view (there is no outlier rule; the camera is as tight as that allows). The fit targets the
+  beyond the forest is still in view (there is no outlier rule: points are bounded only by the map-reach prune, 3.5 km from the forest outline, and the camera is as tight as that allows). The fit targets the
   visible map area (the canvas less the inspector panel on desktop or the bottom sheet on a phone, `bestVisibleCanvasRect`
   with the inspector assumed open) with extra room above the points (`SURVEY_PIN_HEADROOM_PX`), because a pin is drawn above
   its point and would otherwise be cut off at the top edge; it is never
