@@ -95,13 +95,13 @@ test("a place that is a stop of a walk is found by name and position; tradition 
   assert.match(row, new RegExp(`Stop ${traditionIndex + 1} of ${turpin.stops.length}`));
 });
 
-test("/towns/<slug>/walks/ names the town sheet; other paths, malformed slugs and ?town= name none", () => {
-  assert.deepEqual(townsLib.townWalksRoute("/towns/loughton/walks/"), { townSlug: "loughton", tab: "walks" });
-  assert.deepEqual(townsLib.townWalksRoute("/towns/theydon-bois/walks"), { townSlug: "theydon-bois", tab: "walks" });
-  assert.equal(townsLib.townWalksPathFor("loughton"), "/towns/loughton/walks/");
-  assert.deepEqual(townsLib.townWalksRoute("/towns/loughton/nearby/"), { townSlug: "loughton", tab: "nearby" });
-  assert.deepEqual(townsLib.townWalksRoute("/towns/loughton/"), { townSlug: "loughton", tab: "about" }, "the town hub address opens the About tab");
-  for (const bad of ["/towns/loughton/pubs/", "/towns//walks/", "/towns/Loughton/walks/", "/towns/../walks/", "/towns/a/b/walks/", `/towns/${"a".repeat(80)}/walks/`, "/nearby?town=loughton", "/nearby", "", null, undefined]) {
+test("/places/<slug>/walks/ names the town sheet; other paths, malformed slugs and ?town= name none", () => {
+  assert.deepEqual(townsLib.townWalksRoute("/places/loughton/walks/"), { townSlug: "loughton", tab: "walks" });
+  assert.deepEqual(townsLib.townWalksRoute("/places/theydon-bois/walks"), { townSlug: "theydon-bois", tab: "walks" });
+  assert.equal(townsLib.townWalksPathFor("loughton"), "/places/loughton/walks/");
+  assert.deepEqual(townsLib.townWalksRoute("/places/loughton/nearby/"), { townSlug: "loughton", tab: "nearby" });
+  assert.deepEqual(townsLib.townWalksRoute("/places/loughton/"), { townSlug: "loughton", tab: "about" }, "the town hub address opens the About tab");
+  for (const bad of ["/places/loughton/pubs/", "/places//walks/", "/places/Loughton/walks/", "/places/../walks/", "/places/a/b/walks/", `/places/${"a".repeat(80)}/walks/`, "/nearby?town=loughton", "/nearby", "", null, undefined]) {
     assert.equal(townsLib.townWalksRoute(bad), null, String(bad));
   }
   assert.equal(townsLib.townSlugFromSearch, undefined, "?town= is gone: the town is in the path");
@@ -114,7 +114,7 @@ test("Part of: a point inside a town resolves to it, a point outside every town 
   assert.equal(inside.slug, "loughton");
   assert.equal(townsLib.townForPoint(TOWNS, -3.0, 55.0), null);
   const row = townsLib.townPartOfMarkup(inside, "", esc);
-  assert.match(row, /href="\/towns\/loughton\/"/);
+  assert.match(row, /href="\/places\/loughton\/"/);
   assert.doesNotMatch(row, /data-full-nav/, "an in-app link");
   assert.match(row, />Part of</);
 });
@@ -196,14 +196,14 @@ test("an approximate boundary says 'in the area', never 'in the parish', whateve
   assert.equal(townsLib.townCategoryCountLine(pubs, 1, loughton), "1 pub in the parish");
 });
 
-test("one category order everywhere, no 'Town page' caption, ", () => {
+test("one category order everywhere, no 'Place page' caption, ", () => {
   assert.deepEqual(townsLib.TOWN_SUBFILTER_CHIP_KEYS, ["pubs", "cafes", "restaurants", "shops"]);
   assert.deepEqual(townsLib.TOWN_CATEGORY_DEFS.map((def) => def.label), ["Pubs", "Cafés", "Restaurants", "Shops", "History and plaques"]);
   const plain = { slug: "x", name: "X" };
   for (const town of [plain, { ...plain, story: { text: "A story." } }]) {
     const crumb = townsLib.townCrumbMarkup(town, "", esc);
-    assert.doesNotMatch(crumb, /Town page|town-crumb-note|data-full-nav/);
-    assert.match(crumb, /href="\/towns\/x\/"/);
+    assert.doesNotMatch(crumb, /Place page|town-crumb-note|data-full-nav/);
+    assert.match(crumb, /href="\/places\/x\/"/);
   }
 });
 

@@ -5470,11 +5470,11 @@ test("filterKeysFromFindPath reads a subfilter's category straight from a /nearb
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("")), []);
 });
 
-test("a /towns/<town>/<category>/ path names its category's chips, and a history path names the whole group", () => {
-  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/pubs/")), ["pubs"]);
-  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/history")), ["historic", "plaques", "monuments", "ww2"]);
-  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/")), [], "the town page is not a category");
-  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/towns/loughton/nonsense/")), []);
+test("a /places/<town>/<category>/ path names its category's chips, and a history path names the whole group", () => {
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/places/loughton/pubs/")), ["pubs"]);
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/places/loughton/history")), ["historic", "plaques", "monuments", "ww2"]);
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/places/loughton/")), [], "the town page is not a category");
+  assert.deepEqual(Array.from(app.filterKeysFromFindPath("/places/loughton/nonsense/")), []);
 });
 
 // Two towns with square borders a long way apart, and pubs placed inside and outside them, for the town category tests.
@@ -5485,8 +5485,8 @@ const TOWN_FIXTURE_TOWNS = () => [
 ];
 const townFixturePlace = (kind, name, latitude, longitude, extra = {}) => ({ id: name, name, latitude, longitude, point: null, categoryTags: [kind], category: kind, amenity: kind, ...extra });
 
-// Runs `body` on /towns/loughton/pubs/ with the fixture towns loaded, then puts everything back.
-function withTownCategory(app, body, { path = "/towns/loughton/pubs/", filters = ["pubs"], places = null } = {}) {
+// Runs `body` on /places/loughton/pubs/ with the fixture towns loaded, then puts everything back.
+function withTownCategory(app, body, { path = "/places/loughton/pubs/", filters = ["pubs"], places = null } = {}) {
   const saved = {
     landmarks: app.state.landmarks, filters: app.state.overviewFilters, userLocation: app.state.userLocation,
     compassHeading: app.state.compassHeading, nearbyListHeading: app.state.nearbyListHeading, showAll: app.state.showAllOutsideRadius,

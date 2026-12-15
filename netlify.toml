@@ -105,52 +105,52 @@
   to = "/nearby-index.html"
   status = 200
 
-# /towns is the generated towns page (scripts/generate-find-pages.js, generateTownsIndexPage).
+# /places is the generated towns page (scripts/generate-find-pages.js, generateTownsIndexPage).
 [[redirects]]
-  from = "/towns"
-  to = "/towns/index.html"
+  from = "/places"
+  to = "/places/index.html"
   status = 200
 
 # A town category with no place in the town has no generated page (scripts/generate-find-pages.js writes only the
 # ones with places); the app itself answers it with its empty state. Netlify applies a non-forced rewrite only when
-# no file exists, so every generated /towns/<town>/<category>/ page is still served as the file. The category slugs
+# no file exists, so every generated /places/<town>/<category>/ page is still served as the file. The category slugs
 # are js/towns.js TOWN_CATEGORY_DEFS.
 [[redirects]]
-  from = "/towns/:town/pubs/"
+  from = "/places/:town/pubs/"
   to = "/app.html"
   status = 200
 
 [[redirects]]
-  from = "/towns/:town/cafes/"
+  from = "/places/:town/cafes/"
   to = "/app.html"
   status = 200
 
 [[redirects]]
-  from = "/towns/:town/restaurants/"
+  from = "/places/:town/restaurants/"
   to = "/app.html"
   status = 200
 
 [[redirects]]
-  from = "/towns/:town/shops/"
+  from = "/places/:town/shops/"
   to = "/app.html"
   status = 200
 
 [[redirects]]
-  from = "/towns/:town/history/"
+  from = "/places/:town/history/"
   to = "/app.html"
   status = 200
 
-# /towns/<town>/walks/ is the app page itself (walks are a beta feature: no generated page). With the beta it is the town's
+# /places/<town>/walks/ is the app page itself (walks are a beta feature: no generated page). With the beta it is the town's
 # Walks tab; without it the app shows the town page.
 [[redirects]]
-  from = "/towns/:town/walks/"
+  from = "/places/:town/walks/"
   to = "/app.html"
   status = 200
 
-# /towns/<town>/nearby/ is the town page's Nearby tab, a generated page (scripts/generate-find-pages.js, generateTownNearbyPages). Netlify applies
+# /places/<town>/nearby/ is the town page's Nearby tab, a generated page (scripts/generate-find-pages.js, generateTownNearbyPages). Netlify applies
 # this non-forced rewrite only when no file exists, so the generated file is served and the app shell is only the fallback.
 [[redirects]]
-  from = "/towns/:town/nearby/"
+  from = "/places/:town/nearby/"
   to = "/app.html"
   status = 200
 
@@ -188,7 +188,7 @@
 # /walks/<id>/ is a walk's own page, generated (scripts/generate-find-pages.js, generateWalkPages) from the app page with the walk as
 # static markup, so a refresh or a shared link shows the walk. Netlify applies these non-forced rewrites only when no file exists, so
 # the generated file is served and the app shell is only the fallback for a walk with no generated page (no stops or no start name).
-# Public like /towns/**: never on the alpha gate's path list, never noindex.
+# Public like /places/**: never on the alpha gate's path list, never noindex.
 [[redirects]]
   from = "/walks/:id"
   to = "/app.html"
@@ -400,7 +400,7 @@
     X-Robots-Tag = "noindex"
 
 [[headers]]
-  for = "/towns/*/walks/"
+  for = "/places/*/walks/"
   [headers.values]
     X-Robots-Tag = "noindex"
 

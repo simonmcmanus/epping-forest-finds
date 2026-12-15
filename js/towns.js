@@ -18,7 +18,7 @@ const TOWN_CATEGORY_DEFS = [
   { kind: "group", key: "history", label: "History and plaques", noun: "historic places and plaques", singular: "historic place or plaque", titleNoun: "history sites", titleSingular: "history site" },
 ];
 
-const TOWN_CATEGORY_PATH_PATTERN = /^\/towns\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/;
+const TOWN_CATEGORY_PATH_PATTERN = /^\/places\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/;
 
 /** The URL slug of a category: its key with underscores as hyphens (the /nearby/<slug>/ scheme). */
 function townCategorySlug(def) {
@@ -37,7 +37,7 @@ function townCategoryFilterKeys(def, filterGroups) {
   return group ? group.subfilters.map((subfilter) => subfilter.key) : [];
 }
 
-/** { townSlug, categorySlug, def } for /towns/<town>/<category>/ (a known category only), else null. */
+/** { townSlug, categorySlug, def } for /places/<town>/<category>/ (a known category only), else null. */
 function townCategoryRoute(pathname) {
   const match = TOWN_CATEGORY_PATH_PATTERN.exec(String(pathname || ""));
   if (!match) return null;
@@ -45,12 +45,12 @@ function townCategoryRoute(pathname) {
   return def ? { townSlug: match[1], categorySlug: match[2], def } : null;
 }
 
-/** "/towns/<town>/" and "/towns/<town>/<category>/": the town page and a category page of it. */
+/** "/places/<town>/" and "/places/<town>/<category>/": the town page and a category page of it. */
 function townPagePathFor(townSlug) {
-  return `/towns/${townSlug}/`;
+  return `/places/${townSlug}/`;
 }
 function townCategoryPathFor(townSlug, def) {
-  return `/towns/${townSlug}/${townCategorySlug(def)}/`;
+  return `/places/${townSlug}/${townCategorySlug(def)}/`;
 }
 
 /**
@@ -150,28 +150,28 @@ function townCrumbMarkup(town, iconHtml, escape) {
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
 const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "cafes", "restaurants", "shops"];
 
-// --- The in-app town context (/towns/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
+// --- The in-app town context (/places/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
 
 const TOWN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const TOWN_WALKS_PATH_PATTERN = /^\/towns\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/(nearby|walks))?\/?$/;
+const TOWN_WALKS_PATH_PATTERN = /^\/places\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/(nearby|walks))?\/?$/;
 
 /**
- * { townSlug, tab } for /towns/<town>/ (About), /towns/<town>/nearby/ and /towns/<town>/walks/ (the town page's three tabs: the
+ * { townSlug, tab } for /places/<town>/ (About), /places/<town>/nearby/ and /places/<town>/walks/ (the town page's three tabs: the
  * app page itself), else null.
  */
 function townWalksRoute(pathname) {
   const match = TOWN_WALKS_PATH_PATTERN.exec(String(pathname || ""));
   if (!match || match[1].length > 40) return null;
-  // Without the walks beta there is no Walks tab: /towns/<town>/walks/ is the town page.
+  // Without the walks beta there is no Walks tab: /places/<town>/walks/ is the town page.
   // While the feature answer is still unknown (a first visit) the Walks tab stays: the answer decides (applyFeatureGates, js/app.js).
   const answered = typeof communityFeaturesKnown !== "function" || communityFeaturesKnown();
   const walksOff = answered && typeof walksEnabled === "function" && !walksEnabled();
   return { townSlug: match[1], tab: match[2] === "walks" && walksOff ? "about" : match[2] || "about" };
 }
 
-/** "/towns/<town>/walks/": the town page's Walks tab. */
+/** "/places/<town>/walks/": the town page's Walks tab. */
 function townWalksPathFor(townSlug) {
-  return `/towns/${townSlug}/walks/`;
+  return `/places/${townSlug}/walks/`;
 }
 
 /** The town page's tabs in order, and the address of each: About is the town's own address, the others sit under it. */
@@ -181,7 +181,7 @@ const TOWN_TABS = [
   { key: "walks", label: "Walks" },
 ];
 function townTabPathFor(townSlug, tab) {
-  return tab === "nearby" ? `/towns/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
+  return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
 /** The town page's tab strip: links (a tab is an address), the current one marked. `walks` false leaves the Walks tab out. */
@@ -207,7 +207,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const story = town.story && town.story.text
     ? `<p>${townStoryHtml(town.story, escape)}</p>`
     : "";
-  // The sources close the page, under the neighbouring towns and the way on to the forest.
+  // The sources close the page, under the neighbouring places and the way on to the forest.
   const sources = town.story && town.story.text && (town.story.sources || []).length
     ? `<p class="town-about-sources">${typeof iconHtml === "function" ? `<span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span>` : ""}<span>Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</span></p>`
     : "";
@@ -250,7 +250,7 @@ function townNeighbours(town, towns) {
 }
 
 /**
- * The About tab's crawl path out: "Neighbouring towns", each a signpost row styled as the place screen's "Part of <Town>" card (the same
+ * The About tab's crawl path out: "Neighbouring places", each a signpost row styled as the place screen's "Part of <Town>" card (the same
  * classes). `explore.neighbours` is [{ slug, name, signpost }]; the live app and the generated page build it with townNeighbours, so
  * the handoff changes nothing on screen. The town's category pages are one tap away on the Nearby tab and in the sitemap.
  */
@@ -265,7 +265,7 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 
 /** "Explore the forest": the way on to the towns map, at the foot of the About tab (it used to sit in the sheet's header). */
 function townExploreLinkMarkup() {
-  return `<p class="town-about-explore"><a class="town-explore-btn" href="/towns/" data-explore-forest>Explore the forest</a></p>`;
+  return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>Explore the forest</a></p>`;
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
@@ -275,7 +275,7 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
     const icon = typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "";
     return `<li><a class="place-part-of" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon ? `<span class="place-part-of-icon" aria-hidden="true">${icon}</span>` : ""}<span class="place-part-of-text"><span class="place-part-of-name">${escape(other.name)}</span></span><span class="place-part-of-chev" aria-hidden="true">›</span></a></li>`;
   }).join("");
-  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${headingLevelOf(explore)} id="neighboursHeading">Neighbouring towns</h${headingLevelOf(explore)}><ul>${rows}</ul></nav>`;
+  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${headingLevelOf(explore)} id="neighboursHeading">Neighbouring places</h${headingLevelOf(explore)}><ul>${rows}</ul></nav>`;
 }
 
 /**

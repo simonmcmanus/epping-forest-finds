@@ -126,7 +126,7 @@ test("a warmed app cold-restarts offline at a town category page and lists the t
     localStorage.setItem("forest-finds-onboarding-v1", "done");
     localStorage.setItem("ff-cookie-consent", "granted");
   });
-  const path = "/towns/loughton/pubs/";
+  const path = "/places/loughton/pubs/";
 
   await page.goto(path);
   await page.waitForFunction(() => state.dataLoaded === true && loadedTowns() && loadStepStatus.get("places") === "done", null, { timeout: 60_000 });

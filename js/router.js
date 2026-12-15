@@ -221,7 +221,7 @@ function urlPartsForRouteValue(value) {
   return { pathname: value ? NEARBY_PATH : nearbyOverviewPath(), hash: value ? `#${value}` : "" };
 }
 
-// Where the Nearby overview lives: /towns/<slug>/walks/ while a town is on the sheet (a known town, once the towns
+// Where the Nearby overview lives: /places/<slug>/walks/ while a town is on the sheet (a known town, once the towns
 // have arrived or while its arrival is pending), else /nearby.
 function nearbyOverviewPath() {
   if (!state.townSlug) return state.walksPage && railSelection().length === 1 && railSelection()[0] === WALKS_FILTER_KEY ? WALKS_PAGE_PATH : NEARBY_PATH;
@@ -881,7 +881,7 @@ function clusterSnapshotsMatch(a, b) {
 // this falls through to [] for /nearby/filter and /nearby/search exactly as it should --
 // those two are screens in their own right, not categories.
 function filterKeysFromFindPath(pathname) {
-  // /towns/<town>/<category>/ is the same kind of landing, scoped to one town (townCategoryContext, js/app.js).
+  // /places/<town>/<category>/ is the same kind of landing, scoped to one town (townCategoryContext, js/app.js).
   const townRoute = townCategoryRoute(pathname);
   if (townRoute) return townCategoryFilterKeys(townRoute.def, FILTER_GROUPS).filter((k) => ALL_OVERVIEW_FILTER_KEYS.has(k));
   const match = /^\/nearby\/([a-z0-9-]+)\/?$/.exec(String(pathname || ""));
@@ -978,7 +978,7 @@ function isLandingPageArrival() {
 // the same data loads behind the map and static content, which stay visible and interactive the
 // whole time.
 function applyShowFilterFromQuery({ render = true } = {}) {
-  // /towns/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
+  // /places/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
   // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
   // the town already in force (a retraced entry on the same town) changes nothing. Plain Nearby and its map-setup screen
   // name no town, so arriving at one clears it; every other path (a place, Search, Settings) leaves the town in force
@@ -1000,7 +1000,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     if (render) selectOverview();
     return;
   }
-  // Without the walks beta /towns/<town>/walks/ is the town page: the address says so too (replaced, so Back is unchanged).
+  // Without the walks beta /places/<town>/walks/ is the town page: the address says so too (replaced, so Back is unchanged).
   if (walksRoute && walksRoute.tab === "about" && /\/walks\/?$/.test(pathname) && typeof townPagePathFor === "function") {
     try { window.history.replaceState(window.history.state, "", `${townPagePathFor(walksRoute.townSlug)}${window.location.search}${window.location.hash}`); } catch {}
   }

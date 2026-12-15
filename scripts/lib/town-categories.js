@@ -1,7 +1,7 @@
 "use strict";
 // The categories a town page offers ("Nearby in <Town>" count buttons) and the URL each one lives at.
 // One definition, shared by the town page generator and the town category pages built on it
-// (/towns/<town>/<category>/, the app page itself, pre-filtered), so the two can never disagree about
+// (/places/<town>/<category>/, the app page itself, pre-filtered), so the two can never disagree about
 // which categories exist, what they are called or where they link.
 //
 // A category is either one filter chip (a "subfilter" in js/categories.js FILTER_GROUPS) or a whole
@@ -10,7 +10,7 @@
 // chips' numbers: a pub that is also listed as historic is in "Pubs" only, never in both.
 //
 // Slugs come from scripts/lib/category-slug.js, the scheme /nearby/<slug>/ already uses, so
-// /towns/loughton/pubs/ and /nearby/pubs/ name the same category the same way.
+// /places/loughton/pubs/ and /nearby/pubs/ name the same category the same way.
 
 const { slugFor } = require("./category-slug.js");
 
@@ -43,9 +43,9 @@ function townCategories(rules, defs = TOWN_CATEGORY_DEFS) {
   });
 }
 
-/** The path of a town category page: /towns/<town>/<category>/ (trailing slash, as Netlify serves it). */
+/** The path of a town category page: /places/<town>/<category>/ (trailing slash, as Netlify serves it). */
 function townCategoryPath(townSlug, category) {
-  return `/towns/${townSlug}/${category.slug}/`;
+  return `/places/${townSlug}/${category.slug}/`;
 }
 
 /**

@@ -24,7 +24,7 @@ async function open(page, urlPath, { progress = null } = {}) {
 }
 
 async function openForestWalk(page, options) {
-  await open(page, "/towns/loughton/walks/", options);
+  await open(page, "/places/loughton/walks/", options);
   await page.locator(`#inspectorBody .walk-card[data-walk-id="${FOREST}"]`).click();
   await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
 }
@@ -204,7 +204,7 @@ test.describe("walks as quests", () => {
   });
 
   test("a tradition stop is labelled wherever its text shows, on the walk screen and at the stop", async ({ page }) => {
-    await open(page, "/towns/high-beach/walks/");
+    await open(page, "/places/high-beach/walks/");
     await page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]').click();
     await expect(page.locator(".walk-stop-row").first()).toContainText("tradition, location approximate");
     await page.locator(".walk-stop-row").first().click();
@@ -212,7 +212,7 @@ test.describe("walks as quests", () => {
   });
 
   test("the place's 'On the walk' row opens that walk's screen, and Back returns to the place", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
     const placeUrl = page.url();
     await page.locator(".place-walk-row").click();
@@ -424,14 +424,14 @@ test.describe("walks as quests", () => {
   });
 
   test("the walks list opens with a Walk progress summary once a walk is started, and not before", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page.locator(".walk-score")).toHaveCount(0);
     const other = await page.context().newPage();
     await skipOnboarding(other);
     await mockCowApi(other);
     await other.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [PROGRESS_KEY, { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 }, "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null } }]);
-    await gotoAndWaitForMap(other, "/towns/loughton/walks/");
+    await gotoAndWaitForMap(other, "/places/loughton/walks/");
     await other.waitForFunction(() => loadedWalks());
     await expect(other.locator(".walk-score")).toContainText("Walk progress");
     await expect(other.locator(".walk-score")).toContainText("100 coins");
@@ -470,7 +470,7 @@ test.describe("walks as quests", () => {
   });
 
   test("walks stay out of point filters, pins and the map's place counts", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const result = await page.evaluate(() => ({
       keys: getActivePointFilterKeys(),
       matches: state.landmarks.filter((place) => matchesPlaceFilter(place, "walks")).length,
@@ -635,7 +635,7 @@ test.describe("walks as quests", () => {
 
   test("snapshot: walk screen, Loughton pub crawl", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.locator('#inspectorBody .walk-card[data-walk-id="loughton-pub-crawl"]').click();
     await expect(page.locator(".walk-detail")).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -708,7 +708,7 @@ test.describe("walks as quests", () => {
 
   test("snapshot: walk screen, tradition stops labelled (Turpin's trail)", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/high-beach/walks/");
+    await open(page, "/places/high-beach/walks/");
     await page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]').click();
     await expect(page.locator(".walk-stop-row").first()).toContainText("tradition, location approximate");
     await settleMapIconsAndDraw(page);
@@ -717,7 +717,7 @@ test.describe("walks as quests", () => {
 
   test("snapshot: at a tradition stop, compact panel (Turpin's trail)", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/high-beach/walks/");
+    await open(page, "/places/high-beach/walks/");
     await page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]').click();
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     await expect(page.locator(".walk-stop-panel")).toContainText("tradition, location approximate");
@@ -751,7 +751,7 @@ test.describe("walks as quests", () => {
 
   test("snapshot: walk progress view", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/", { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 }, "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null } } });
+    await open(page, "/places/loughton/walks/", { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 }, "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null } } });
     await expect(page.locator(".walk-score")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-progress-view.png");
@@ -788,7 +788,7 @@ test.describe("the walk map with a fix and a compass heading", () => {
   });
 
   test("opening a walk from a tilted map eases the pitch flat rather than snapping", async ({ page, context }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
@@ -818,7 +818,7 @@ test.describe("walk screens at phone widths", () => {
       widths = await noSideScroll(page);
       expect(widths.scroll, "completion").toBeLessThanOrEqual(widths.inner);
       for (const over of widths.panel) expect(over, "completion panel").toBeLessThanOrEqual(0);
-      await gotoAndWaitForMap(page, "/towns/loughton/walks/");
+      await gotoAndWaitForMap(page, "/places/loughton/walks/");
       await page.waitForFunction(() => loadedTowns() && loadedWalks());
       await expect(page.locator(".walk-score")).toBeVisible();
       widths = await noSideScroll(page);
@@ -829,7 +829,7 @@ test.describe("walk screens at phone widths", () => {
 
   test("under 400px the place's walk row still has its words as the accessible name", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
     const action = page.locator(".place-walk-action");
     await expect(action).toBeVisible();

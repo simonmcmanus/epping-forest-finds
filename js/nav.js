@@ -3801,7 +3801,9 @@ function setupMapCanvasHandlers() {
       && state.activePointers.has(event.pointerId);
     endMapPointer(event);
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
-    if (wasClick && !isTouchTapBesidePanel(event)) handleMapClick(event);
+    const afterLongPress = state.walkLongPressed;
+    state.walkLongPressed = false;
+    if (wasClick && !afterLongPress && !isTouchTapBesidePanel(event)) handleMapClick(event);
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
@@ -3950,14 +3952,56 @@ function setupMapHoverHandlers() {
     if (event.pointerType !== "mouse") return;
     pendingScreen = null;
     els.canvas.style.cursor = "";
+    setWalkFocus(null);
   });
+
+  // Touch: a press held still on a walk's line fades the other walks (the long-press twin of the mouse hover); lifting the finger,
+  // moving it or the browser taking the touch puts them back. The tap that would follow a long press opens nothing.
+  let pressTimer = null;
+  let pressFrom = null;
+  const endPress = () => {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+    pressFrom = null;
+    setWalkFocus(null);
+  };
+  els.canvas.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") return;
+    endPress();
+    state.walkLongPressed = false;
+    if (typeof walkStartAtScreenPoint !== "function") return;
+    const screen = canvasPoint(event);
+    pressFrom = { x: event.clientX, y: event.clientY };
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      if (state.pinchActive || state.activePointers.size !== 1) return;
+      const walk = walkStartAtScreenPoint(screen);
+      if (!walk) return;
+      state.walkLongPressed = true;
+      setWalkFocus(walk.id);
+    }, WALK_LONG_PRESS_MS);
+  });
+  els.canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse" || !pressFrom) return;
+    if (Math.hypot(event.clientX - pressFrom.x, event.clientY - pressFrom.y) > WALK_LONG_PRESS_SLOP) endPress();
+  });
+  for (const type of ["pointerup", "pointercancel"]) els.canvas.addEventListener(type, (event) => { if (event.pointerType !== "mouse") endPress(); });
+  els.canvas.addEventListener("contextmenu", (event) => { if (state.walkLongPressed) event.preventDefault(); });
 }
+
+const WALK_LONG_PRESS_MS = 450;
+const WALK_LONG_PRESS_SLOP = 10;
 
 function updateMapHoverState(screen) {
   const cluster = findClusterHit(screen);
   const world = screenToWorld(screen.x, screen.y);
   const hit = cluster ? { type: cluster.itemType } : findHit(screen, world);
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
+  // The walking lines (the Walks pages only): hovering one fades the others so it stands out; a pin or group under the pointer wins.
+  const pinUnder = Boolean(cluster) || ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const walk = !pinUnder && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+  if (walk) els.canvas.style.cursor = "pointer";
+  setWalkFocus(walk ? walk.id : null);
 }
 
 // The sheet's real height as a percentage of the map area it sits in, so the handle's aria-valuenow is

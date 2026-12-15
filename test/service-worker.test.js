@@ -418,19 +418,19 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: (url) => new Response(`network ${new URL(url).pathname}`) });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/towns/loughton/", "/towns/loughton", "/towns/buckhurst-hill/pubs/", "/towns/loughton/national-rail"]) {
+    for (const pathname of ["/places/loughton/", "/places/loughton", "/places/buckhurst-hill/pubs/", "/places/loughton/national-rail"]) {
       const { handled, response } = await sw.request(pathname, { mode: "navigate" });
       assert.ok(handled, `${pathname} should be answered by the worker`);
       assert.equal(await body(response), `network ${pathname}`, `${pathname} should come from the network`);
     }
-    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/towns/")).length, 0, "a town page is never written into the shell cache");
+    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/places/")).length, 0, "a town page is never written into the shell cache");
   });
 
   test("offline, a town page and a town category page fall back to this release's shell", async () => {
     const sw = loadServiceWorker({ network: offline });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/towns/loughton/", "/towns/loughton/pubs/"]) {
+    for (const pathname of ["/places/loughton/", "/places/loughton/pubs/"]) {
       const { response } = await sw.request(pathname, { mode: "navigate" });
       assert.equal(await body(response), "cached shell", `${pathname} should open offline`);
     }
@@ -463,7 +463,7 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: () => new Promise(() => {}), fastTimers: true });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/towns/", "/towns/loughton/", "/towns/loughton/walks/", "/find/the-forresters/"]) {
+    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/places/", "/places/loughton/", "/places/loughton/walks/", "/find/the-forresters/"]) {
       const { handled, response } = await Promise.race([
         sw.request(pathname, { mode: "navigate" }),
         new Promise((resolve) => setTimeout(() => resolve({ handled: true, response: new Response("still waiting") }), 1500)),
@@ -486,7 +486,7 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: () => new Response("network") });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/towns/loughton/pubs/extra/", "/towns/Loughton/"]) {
+    for (const pathname of ["/places/loughton/pubs/extra/", "/places/Loughton/"]) {
       assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, false, `${pathname} must be left to the network`);
     }
   });
@@ -495,7 +495,7 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: () => new Response("network") });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/towns/", "/towns"]) assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, true, `${pathname} is a generated page`);
+    for (const pathname of ["/places/", "/places"]) assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, true, `${pathname} is a generated page`);
   });
 
   test("the marketing homepage and other site pages are left to the network", async () => {

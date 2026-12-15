@@ -1,5 +1,5 @@
 "use strict";
-// The static town category pages (/towns/<town>/<category>/): the app page itself with the real list swapped in.
+// The static town category pages (/places/<town>/<category>/): the app page itself with the real list swapped in.
 // What a visitor (or a crawler) reads before JS boots: which places, in what order, measured from where, and the
 // way back to the town page. Checked against the raw places, one at a time, not through the generator's own
 // helpers. The live app's side of the same rule is in test/e2e/64-town-category-pages.spec.js.
@@ -33,7 +33,7 @@ generateTownPages(SITE);
 const WRITTEN = generateTownCategoryPages(SITE);
 removeStaleTownWalksPages(SITE);
 
-const pageFile = (town, category) => path.join(SITE, "towns", town.slug, category.slug, "index.html");
+const pageFile = (town, category) => path.join(SITE, "places", town.slug, category.slug, "index.html");
 const readPage = (town, category) => fs.readFileSync(pageFile(town, category), "utf8");
 
 // The places a category lists in a town, worked out from the raw places.
@@ -76,7 +76,7 @@ test("a category page exists for exactly the (town, category) pairs that have pl
   }
 });
 
-test("a category page lists only the places inside the town and in the category, nearest the town centre first", () => {
+test("a category page lists only the places inside the town and in the category, nearest the centre first", () => {
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
     const listed = cards(html);
@@ -120,7 +120,7 @@ test("a place row shows no street address: name, distance and category only", ()
 test("a category page has the town tabs with Nearby on, the normal rail, and no second category strip", () => {
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
-    assert.match(html, /<nav class="town-tabs"[\s\S]*?<a class="town-tab is-on" href="\/towns\/[a-z-]+\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/, `${town.slug}/${category.slug}`);
+    assert.match(html, /<nav class="town-tabs"[\s\S]*?<a class="town-tab is-on" href="\/places\/[a-z-]+\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/, `${town.slug}/${category.slug}`);
     assert.doesNotMatch(html, /class="town-subchips?"/, `${town.slug}/${category.slug}: no second strip`);
     assert.ok(html.indexOf("town-tabs") < html.indexOf('class="filter-rail'), "tabs above the rail");
   }
@@ -128,7 +128,7 @@ test("a category page has the town tabs with Nearby on, the normal rail, and no 
 
 test("the page's count equals the town page's button and the heading says it", () => {
   for (const { town, category, count } of WRITTEN) {
-    const townPage = fs.readFileSync(path.join(SITE, "towns", town.slug, "index.html"), "utf8");
+    const townPage = fs.readFileSync(path.join(SITE, "places", town.slug, "index.html"), "utf8");
     const facts = /<p class="town-about-facts">([^<]*)<\/p>/.exec(townPage);
     assert.ok(facts, `${town.slug}: the town page has its facts line`);
     assert.ok(facts[1].includes(`${count} ${count === 1 ? category.singular : category.noun}`), `${town.slug}/${category.slug}: the town page says ${count}`);
@@ -142,7 +142,7 @@ test("the page's count equals the town page's button and the heading says it", (
 test("every category page has a visible link back to its town page, and no rewards", () => {
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
-    const crumb = new RegExp(`<a class="town-crumb-link" href="/towns/${town.slug}/">[\\s\\S]*?<span>‹ ${town.name}</span></a></div>`);
+    const crumb = new RegExp(`<a class="town-crumb-link" href="/places/${town.slug}/">[\\s\\S]*?<span>‹ ${town.name}</span></a></div>`);
     assert.match(html, crumb, `${town.slug}/${category.slug}: breadcrumb to the town page`);
     // The breadcrumb comes before the filter rail and the list, at the top of the panel.
     assert.ok(html.indexOf("town-crumb") < html.indexOf('class="filter-rail'), "above the rail");
@@ -163,12 +163,12 @@ test("each page has its own title, description and canonical, is indexable and i
     const title = /<title>([^<]*)<\/title>/.exec(html)[1];
     const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
     const canonical = /<link rel="canonical" href="([^"]*)">/.exec(html)[1];
-    assert.equal(canonical, `https://www.eppingforestfinds.uk/towns/${town.slug}/${category.slug}/`);
+    assert.equal(canonical, `https://www.eppingforestfinds.uk/places/${town.slug}/${category.slug}/`);
     assert.ok(title.includes(town.name) && title.startsWith(String(count)), `${title}: says what and where`);
     assert.ok(!/noindex/i.test(html), "indexable");
     assert.equal((html.match(/<link rel="canonical"/g) || []).length, 1);
     assert.match(html, new RegExp(`<meta property="og:url" content="${canonical.replace(/[.]/g, "\\.")}">`));
-    assert.ok(sitemap.has(`/towns/${town.slug}/${category.slug}/`), `${canonical} is in the sitemap`);
+    assert.ok(sitemap.has(`/places/${town.slug}/${category.slug}/`), `${canonical} is in the sitemap`);
     for (const [set, value] of [[titles, title], [descriptions, description], [canonicals, canonical]]) {
       assert.ok(!set.has(value), `unique: ${value}`);
       set.add(value);
@@ -188,7 +188,7 @@ test("a category page is the app page itself: the same scripts and markup, with 
 
 test("the category generator leaves the town pages alone, and the town generator leaves the category pages alone", () => {
   const town = TOWNS[0];
-  const townFile = path.join(SITE, "towns", town.slug, "index.html");
+  const townFile = path.join(SITE, "places", town.slug, "index.html");
   const before = fs.readFileSync(townFile, "utf8");
   generateTownCategoryPages(SITE);
   assert.equal(fs.readFileSync(townFile, "utf8"), before, "town page untouched");
@@ -196,7 +196,7 @@ test("the category generator leaves the town pages alone, and the town generator
   const mark = fs.readFileSync(pageFile(town, category), "utf8");
   generateTownPages(SITE);
   assert.equal(fs.readFileSync(pageFile(town, category), "utf8"), mark, "category page untouched");
-  assert.ok(listTownPagePaths(SITE).includes(`/towns/${town.slug}/${category.slug}/`));
+  assert.ok(listTownPagePaths(SITE).includes(`/places/${town.slug}/${category.slug}/`));
 });
 
 test("js/towns.js loads as a plain browser script and places a point in the same town as the build does", () => {
@@ -215,9 +215,9 @@ test("js/towns.js loads as a plain browser script and places a point in the same
     checked += 1;
   }
   assert.ok(checked > 1000);
-  assert.deepEqual(JSON.parse(JSON.stringify(browserRoute("/towns/loughton/pubs/"))).townSlug, "loughton");
-  assert.equal(browserRoute("/towns/loughton/"), null, "the town page itself is not a category");
-  assert.equal(browserRoute("/towns/loughton/unknown/"), null, "an unknown category is not one");
+  assert.deepEqual(JSON.parse(JSON.stringify(browserRoute("/places/loughton/pubs/"))).townSlug, "loughton");
+  assert.equal(browserRoute("/places/loughton/"), null, "the town page itself is not a category");
+  assert.equal(browserRoute("/places/loughton/unknown/"), null, "an unknown category is not one");
   assert.equal(browserRoute("/nearby/pubs/"), null);
 });
 
@@ -234,7 +234,7 @@ test("a category page of an approximate-boundary town counts places 'in the area
   assert.ok(approximate > 0 && exact > 0);
 });
 
-// Pins the intended access for the empty-category rewrite (netlify.toml sends /towns/:town/<category>/ to /app.html when
+// Pins the intended access for the empty-category rewrite (netlify.toml sends /places/:town/<category>/ to /app.html when
 // no page was generated). The alpha gate's edge function matches the requested path, before rewrites, and lists exact
 // paths: a town category path is therefore public, exactly like the generated /nearby/<slug>/ and /find/<slug>/ pages
 // (public by design, spec/spec-alpha-access.md). If the owner wants these closed, the gate's path list must change; this
@@ -243,21 +243,21 @@ test("empty town category paths are outside the alpha gate, like the generated /
   const { pathToFileURL } = require("node:url");
   const { config } = await import(pathToFileURL(path.join(__dirname, "..", "netlify", "edge-functions", "alpha-gate.js")).href);
   const gated = (pathname) => config.path.includes(pathname);
-  for (const pathname of ["/towns/loughton/walks/", "/towns/loughton/pubs/", "/towns/theydon-bois/history/", "/nearby/pubs/", "/nearby/pubs", "/find/042/"]) {
+  for (const pathname of ["/places/loughton/walks/", "/places/loughton/pubs/", "/places/theydon-bois/history/", "/nearby/pubs/", "/nearby/pubs", "/find/042/"]) {
     assert.equal(gated(pathname), false, `${pathname} is public`);
   }
   assert.equal(gated("/app.html"), true, "the app shell itself stays gated");
   assert.equal(gated("/nearby"), true);
   const toml = fs.readFileSync(path.join(__dirname, "..", "netlify.toml"), "utf8");
-  const rewritten = [...toml.matchAll(/from = "(\/towns\/:town\/[a-z]+\/)"\s+to = "\/app\.html"/g)].map((m) => m[1]);
+  const rewritten = [...toml.matchAll(/from = "(\/places\/:town\/[a-z]+\/)"\s+to = "\/app\.html"/g)].map((m) => m[1]);
   assert.equal(rewritten.length, 7, "one app rewrite per town category, one for the town Nearby tab and one for the town walks page");
 });
 
 test("walks are beta only: no town has a generated walks page, and the sitemap lists none", () => {
   const sitemap = collectUrls(SITE).map((url) => url.loc);
   for (const town of TOWNS) {
-    assert.ok(!fs.existsSync(path.join(SITE, "towns", town.slug, "walks")), `${town.slug}: no walks page on disk`);
-    assert.ok(!sitemap.some((loc) => loc.includes(`/towns/${town.slug}/walks/`)), `${town.slug}: no walks page in the sitemap`);
+    assert.ok(!fs.existsSync(path.join(SITE, "places", town.slug, "walks")), `${town.slug}: no walks page on disk`);
+    assert.ok(!sitemap.some((loc) => loc.includes(`/places/${town.slug}/walks/`)), `${town.slug}: no walks page in the sitemap`);
   }
 });
 
@@ -268,7 +268,7 @@ test("JSON-LD in a generated page cannot be closed early: a '<' in the data is w
   assert.deepEqual(JSON.parse(text), { name: "</script><b>x" });
 });
 
-// --- /towns/<town>/nearby/: the town page's Nearby tab as a real page --------------------------------------------
+// --- /places/<town>/nearby/: the town page's Nearby tab as a real page --------------------------------------------
 test("every town has a generated Nearby page: town heading, tab strip with Nearby current, a nearest-first list, own title and canonical, and it is in the sitemap", () => {
   const { generateTownNearbyPages } = require("../scripts/generate-find-pages.js");
   const { collectUrls } = require("../scripts/generate-sitemap.js");
@@ -276,15 +276,15 @@ test("every town has a generated Nearby page: town heading, tab strip with Nearb
   assert.equal(written.length, TOWNS.length);
   const locs = collectUrls(SITE).map((url) => url.loc);
   for (const town of TOWNS) {
-    const html = fs.readFileSync(path.join(SITE, "towns", town.slug, "nearby", "index.html"), "utf8");
+    const html = fs.readFileSync(path.join(SITE, "places", town.slug, "nearby", "index.html"), "utf8");
     assert.match(html, new RegExp(`<h1 id="inspectorTitle">Places in ${town.name}</h1>`));
     assert.match(html, new RegExp(`<title>Places in ${town.name} \\| `));
-    assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/towns/${town.slug}/nearby/">`), "self canonical");
+    assert.ok(html.includes(`<link rel="canonical" href="https://www.eppingforestfinds.uk/places/${town.slug}/nearby/">`), "self canonical");
     assert.match(html, /<a class="town-tab is-on" href="[^"]*\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
     assert.match(html, /<section class="nearby-category-results" aria-label="Places, nearest the centre first">/);
     assert.doesNotMatch(html, /<h2 id="nearbyResultsHeading">/, "no visible heading over the list");
     assert.match(html, /"@type":"CollectionPage"/);
-    assert.ok(locs.some((loc) => loc.endsWith(`/towns/${town.slug}/nearby/`)), `${town.slug} nearby is in the sitemap`);
+    assert.ok(locs.some((loc) => loc.endsWith(`/places/${town.slug}/nearby/`)), `${town.slug} nearby is in the sitemap`);
   }
 });
 
@@ -292,7 +292,7 @@ test("a Nearby page's ItemList counts what it lists, and a capped page says how 
   const { generateTownNearbyPages } = require("../scripts/generate-find-pages.js");
   generateTownNearbyPages(SITE);
   for (const town of TOWNS) {
-    const html = fs.readFileSync(path.join(SITE, "towns", town.slug, "nearby", "index.html"), "utf8");
+    const html = fs.readFileSync(path.join(SITE, "places", town.slug, "nearby", "index.html"), "utf8");
     const listed = (html.match(/class="nearest-item/g) || []).length;
     const declared = Number(/"numberOfItems":(\d+)/.exec(html)[1]);
     assert.equal(declared, listed, `${town.slug}: numberOfItems is the number of rows rendered`);
@@ -304,10 +304,10 @@ test("a Nearby page's ItemList counts what it lists, and a capped page says how 
 test("the beta walks pages are kept out of robots.txt reach and the sitemap, with a noindex header", () => {
   const { buildRobotsTxt, collectUrls } = require("../scripts/generate-sitemap.js");
   const robots = buildRobotsTxt();
-  assert.ok(robots.includes("Disallow: /walks$") && robots.includes("Disallow: /towns/*/walks/"));
-  assert.ok(!robots.includes("Disallow: /towns/*/nearby/"), "the Nearby tab is a real indexable page");
+  assert.ok(robots.includes("Disallow: /walks$") && robots.includes("Disallow: /places/*/walks/"));
+  assert.ok(!robots.includes("Disallow: /places/*/nearby/"), "the Nearby tab is a real indexable page");
   const toml = fs.readFileSync(path.join(ROOT, "netlify.toml"), "utf8");
-  for (const route of ["/walks", "/towns/*/walks/"]) {
+  for (const route of ["/walks", "/places/*/walks/"]) {
     assert.match(toml, new RegExp(`for = "${route.replace(/[*/]/g, "\\$&")}"\\s+\\[headers.values\\]\\s+X-Robots-Tag = "noindex"`), `${route} says noindex`);
   }
   assert.ok(!collectUrls(SITE).some((url) => /\/walks\/?$/.test(url.loc)));

@@ -24,7 +24,7 @@ test.describe("Searching the map", () => {
     await expect(row).toContainText("Town");
     await expect(row.locator(".town-link-icon img")).toHaveCount(1);
     await row.locator("a").click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/nearby\/search/);
     await expect(page.locator("#mapSearchInput")).toBeVisible();

@@ -507,7 +507,7 @@ function searchResultsHtml(query) {
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
   const townsHtml = searchTownsHtml(needle);
-  if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Towns</strong></div>${townsHtml}`;
+  if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
     return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
@@ -532,7 +532,7 @@ function searchTownsHtml(needle) {
   return `<ul class="nearest-list search-towns">${hits.map((town) =>
     `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
     `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(town.signpost)}</span>` : ""}` +
-    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Town</span></a></li>`).join("")}</ul>`;
+    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the

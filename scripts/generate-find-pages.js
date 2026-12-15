@@ -758,13 +758,13 @@ function renderNearbyIndexPage(appHtml, enrichment) {
 }
 
 
-// --- Town category pages: /towns/<town>/<category>/ ---------------------------------------------
+// --- Town category pages: /places/<town>/<category>/ ---------------------------------------------
 // Each is the app page itself (the same template, DOM and scripts as /nearby/<slug>/) for one category in one
 // town, with the inspector's pre-boot content swapped for the real list: every place of that category inside the
 // town's border, nearest the TOWN CENTRE first (never the visitor), each with its name, address when the data has
 // one and distance, and a visible way back to the town page. js/app.js reads the same path at boot, applies the
 // same rule (js/towns.js townCategoryPlaces) and keeps this list on screen until it has a real location.
-const TOWN_CATEGORY_DIR_NAME = "towns";
+const TOWN_CATEGORY_DIR_NAME = "places";
 
 /** The town page's tab strip on a category page: the category list is the Nearby tab with one category chosen. */
 function townTabsHtml(town) {
@@ -810,8 +810,8 @@ function renderTownCategoryPage(appHtml, context) {
   // The page title keeps to 60 characters: "history sites" stands for "historic places and plaques" in it.
   const titleTag = nearby ? `Places in ${town.name} | ${SITE_NAME}` : `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
   const description = nearby
-    ? `Places in ${town.name} near Epping Forest: pubs, cafes, shops, history and more, nearest the town centre first, with distances from the centre.`
-    : `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the town centre first, with distances from the centre.`;
+    ? `Places in ${town.name} near Epping Forest: pubs, cafes, shops, history and more, nearest the centre first, with distances from the centre.`
+    : `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the centre first, with distances from the centre.`;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -842,7 +842,7 @@ function renderTownCategoryPage(appHtml, context) {
   const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
   // A capped page says so, with the way to the rest: the pages for each category list every place in it.
   const cappedNote = count > entries.length
-    ? `<p class="nearby-category-capped">Showing the nearest ${entries.length} of ${count} places. <a href="/towns/${escapeHtml(town.slug)}/">See ${escapeHtml(town.name)} by category</a>, or open the app for the full list.</p>`
+    ? `<p class="nearby-category-capped">Showing the nearest ${entries.length} of ${count} places. <a href="/places/${escapeHtml(town.slug)}/">See ${escapeHtml(town.name)} by category</a>, or open the app for the full list.</p>`
     : "";
   const seoContent = townTabsHtml(town) + rail + cappedNote +
     `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>`;
@@ -866,8 +866,8 @@ function renderTownCategoryPage(appHtml, context) {
 }
 
 /**
- * Writes towns/<town>/<category>/index.html for exactly the (town, category) pairs with at least one place. Never
- * touches towns/<town>/index.html (the town page generator's) or removes anything. Returns [{ town, category,
+ * Writes places/<town>/<category>/index.html for exactly the (town, category) pairs with at least one place. Never
+ * touches places/<town>/index.html (the town page generator's) or removes anything. Returns [{ town, category,
  * count }] in file order.
  */
 function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
@@ -906,8 +906,8 @@ function townNearbyCategory(rules) {
 const TOWN_NEARBY_LIMIT = 60;
 
 /**
- * Writes towns/<town>/nearby/index.html for every town: the town page's Nearby tab as a real page (town heading, the tab strip
- * with Nearby current, the places nearest the town centre first without addresses), so the tab is never the bare app shell.
+ * Writes places/<town>/nearby/index.html for every town: the town page's Nearby tab as a real page (town heading, the tab strip
+ * with Nearby current, the places nearest the centre first without addresses), so the tab is never the bare app shell.
  * Returns [{ town, count }].
  */
 function generateTownNearbyPages(siteRoot = path.join(__dirname, "..")) {
@@ -936,7 +936,7 @@ function jsonLdText(value) {
 }
 
 /**
- * Walks are a beta feature, so no public page lists them: /towns/<town>/walks/ is answered by the app (it shows the town page
+ * Walks are a beta feature, so no public page lists them: /places/<town>/walks/ is answered by the app (it shows the town page
  * without the beta). This removes any walks page an earlier build wrote; it writes none.
  */
 function removeStaleTownWalksPages(siteRoot = path.join(__dirname, "..")) {
@@ -945,7 +945,7 @@ function removeStaleTownWalksPages(siteRoot = path.join(__dirname, "..")) {
   }
 }
 
-// --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
+// --- Town hub pages: /places/<town>/ -------------------------------------------------------------------------
 // The app page itself under the town's address. The static content is for search engines and the moment before boot:
 // the town's About tab (a count per category as in-app links, its story when it has a sourced one) and links to the other
 // towns. The live app replaces all of it at boot with the town panel. Every link stays inside the app; none leads to a
@@ -982,11 +982,11 @@ function renderTownHubPage(appHtml, context) {
   const list = counts.length ? counts.join(", ") : "the map";
   // The town's own counts, as many as fit in 160 characters: a town with many categories (Buckhurst Hill, Leytonstone) names the first few and "more" rather than falling back to wording every town shares.
   const walkSuffix = walks.length ? `, ${walkText} starting here` : "";
-  let description = `${town.name} near Epping Forest: ${list}${walkSuffix}, and a way on to each category and neighbouring town.`;
+  let description = `${town.name} near Epping Forest: ${list}${walkSuffix}, and a way on to each category and neighbouring place.`;
   for (let shown = counts.length - 1; description.length > 160 && shown >= 1; shown--) {
-    description = `${town.name} near Epping Forest: ${counts.slice(0, shown).join(", ")} and more, with its history and neighbouring towns.`;
+    description = `${town.name} near Epping Forest: ${counts.slice(0, shown).join(", ")} and more, with its history and neighbouring places.`;
   }
-  description = fitDescription(description, `${town.name} near Epping Forest: places, history and neighbouring towns.`);
+  description = fitDescription(description, `${town.name} near Epping Forest: places, history and neighbouring places.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -1024,7 +1024,7 @@ function renderTownHubPage(appHtml, context) {
   return titleAsH1(markServerRenderedTown(html, town));
 }
 
-/** Writes towns/<town>/index.html for every town. Returns the slugs written. */
+/** Writes places/<town>/index.html for every town. Returns the slugs written. */
 function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
   const { loadPlaces } = require("./report/map-inventory.js");
   const rules = loadAppRules();
@@ -1046,18 +1046,18 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
   });
 }
 
-// --- The towns page: /towns/ ---------------------------------------------------------------------------------
+// --- The towns page: /places/ ---------------------------------------------------------------------------------
 // Every town as a link (its sign-post icon beside the name). The booted app opens the towns map on it (js/app.js,
 // openTownsPageMap); without script this list is the page.
 
-/** The /towns/ page: the app page itself with the list of towns. `context` is { towns, rules }. */
+/** The /places/ page: the app page itself with the list of towns. `context` is { towns, rules }. */
 function renderTownsIndexPage(appHtml, context) {
   const { towns, rules } = context;
   const canonical = `${SITE_ORIGIN}/${TOWN_CATEGORY_DIR_NAME}/`;
-  const titleTag = `Towns around Epping Forest | ${SITE_NAME}`;
-  const description = fitDescription(`${towns.length} towns around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places and history.`, `${towns.length} towns around Epping Forest. Pick one to see its places and history.`);
+  const titleTag = `Places around Epping Forest | ${SITE_NAME}`;
+  const description = fitDescription(`${towns.length} places around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places and history.`, `${towns.length} places around Epping Forest. Pick one to see its places and history.`);
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
-  const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a town</h2><ul class="towns-index-list">${towns.map((town) =>
+  const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a place</h2><ul class="towns-index-list">${towns.map((town) =>
     `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1069,11 +1069,11 @@ function renderTownsIndexPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Towns", `${towns.length} towns around Epping Forest`, "Towns");
+  html = inspectorHeadingHtml(html, rules, "Places", `${towns.length} places around Epping Forest`, "Places");
   return titleAsH1(html);
 }
 
-/** Writes towns/index.html. Returns the number of towns listed. */
+/** Writes places/index.html. Returns the number of towns listed. */
 function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
   const rules = loadAppRules();
   const towns = loadTowns(siteRoot);
@@ -1084,7 +1084,7 @@ function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
 }
 
 // --- Walk pages: /walks/<id>/ -----------------------------------------------------------------------------------
-// The app page itself with one walk as static markup (like /towns/<slug>/): what a refresh, a shared link or a crawler gets.
+// The app page itself with one walk as static markup (like /places/<slug>/): what a refresh, a shared link or a crawler gets.
 // The booted app takes over and draws the walk screen for beta visitors. Public pages carry no coins (publicWalk).
 
 const WALK_DIR_NAME = "walks";
@@ -1191,7 +1191,7 @@ function listWalkPagePaths(siteRoot) {
 }
 
 /**
- * The public paths of every generated town page on disk: /towns/<slug>/ and /towns/<slug>/<category>/. The sitemap
+ * The public paths of every generated town page on disk: /places/<slug>/ and /places/<slug>/<category>/. The sitemap
  * lists exactly these, so a page is listed if and only if its file exists.
  */
 function listTownPagePaths(siteRoot) {
@@ -1293,12 +1293,12 @@ if (require.main === module) {
   const pages = generate();
   console.log(`[generate-find-pages] wrote ${pages.length} category page(s) under nearby/.`);
   const townPages = generateTownCategoryPages();
-  console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
+  console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under places/.`);
   const nearbyPages = generateTownNearbyPages();
-  console.log(`[generate-find-pages] wrote ${nearbyPages.length} town nearby page(s) under towns/.`);
+  console.log(`[generate-find-pages] wrote ${nearbyPages.length} town nearby page(s) under places/.`);
   removeStaleTownWalksPages();
   const hubPages = generateTownHubPages();
-  console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under towns/.`);
+  console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under places/.`);
   const walkPages = generateWalkPages();
   console.log(`[generate-find-pages] wrote ${walkPages.written.length} walk page(s) under walks/; skipped ${walkPages.skipped.length} with no stops or start name.`);
   console.log(`[generate-find-pages] wrote the towns page listing ${generateTownsIndexPage()} towns.`);

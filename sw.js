@@ -535,8 +535,8 @@ function isStableAppShellPath(pathname) {
 
 // /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages), /find/<slug>/
 // (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/),
-// /towns/<town>/ (scripts/generate-find-pages.js -- the app page itself, with the town as static markup) and
-// /towns/<town>/<category>/ (the app page itself, pre-filtered to a town category)
+// /places/<town>/ (scripts/generate-find-pages.js -- the app page itself, with the town as static markup) and
+// /places/<town>/<category>/ (the app page itself, pre-filtered to a town category)
 // are a different case: each one returns its OWN distinct HTML (a different <title>, JSON-LD and
 // initial inspector body), templated off app.html at build time but not identical to it or to
 // each other. Writing any single one of them into the shared "./app.html" cache slot the way the
@@ -545,12 +545,12 @@ function isStableAppShellPath(pathname) {
 // would then see that wrong page's title and JSON-LD. So these are never written to that cache
 // slot; they're read from it only as a last-resort offline fallback (see the navigate
 // branch below), keeping it exactly as generic as it already is for the five stable paths above.
-const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find)\/[a-z0-9-]+|towns(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
+const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find)\/[a-z0-9-]+|places(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
 function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
 }
 
-// How long a /walks, /towns/ or /find/ page may wait on the network before the cached shell is
+// How long a /walks, /places/ or /find/ page may wait on the network before the cached shell is
 // shown. Longer than a healthy mobile round trip, shorter than the app's own 4 s towns.json bound.
 const GENERATED_PAGE_TIMEOUT_MS = 3000;
 

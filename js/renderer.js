@@ -969,24 +969,38 @@ function traceScreenRoute(ctx, route, toScreen) {
   for (const points of walkScreenRuns(route, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
 }
 
+// The walk the pointer is on (mouse hover) or the finger is long-pressing on the walks map, or null: the other walks fade so it stands out.
+let walkFocusId = null;
+const WALK_FADED_ALPHA = 0.18;
+function setWalkFocus(id) {
+  const next = id || null;
+  if (next === walkFocusId) return;
+  walkFocusId = next;
+  if (typeof requestDraw === "function") requestDraw();
+}
+
 function drawWalkStarts(ctx, toScreen) {
-  const lines = walkMapLines();
+  let lines = walkMapLines();
   if (!lines.length) return;
+  // The focused walk is drawn last (on top) at full strength; with no focused line on the map nothing fades.
+  const focused = walkFocusId && lines.some(({ walk }) => walk.id === walkFocusId) ? walkFocusId : null;
+  if (focused) lines = lines.filter(({ walk }) => walk.id !== focused).concat(lines.filter(({ walk }) => walk.id === focused));
   const dpr = pixelRatio();
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const { route, colour } of lines) {
+  for (const { walk, route, colour } of lines) {
     if (!walkScreenRuns(route, toScreen).length) continue;
+    const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
     const trace = () => traceScreenRoute(ctx, route, toScreen);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
-    ctx.globalAlpha = 0.7;
+    ctx.globalAlpha = 0.7 * fade;
     ctx.lineWidth = 3.5 * dpr;
     ctx.stroke();
     trace();
     ctx.strokeStyle = colour;
-    ctx.globalAlpha = 0.95;
+    ctx.globalAlpha = 0.95 * fade;
     ctx.lineWidth = 2 * dpr;
     ctx.stroke();
   }

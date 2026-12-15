@@ -1,6 +1,6 @@
 /**
  * Walks are a beta feature (Community on): without it there is no Walks chip, tab, start pin or page, and
- * /towns/<town>/walks/ is the town page. spec/spec.md "Walks beta".
+ * /places/<town>/walks/ is the town page. spec/spec.md "Walks beta".
  */
 
 const { test, expect } = require("@playwright/test");
@@ -61,17 +61,17 @@ async function open(page, urlPath, { beta }) {
 }
 
 test.describe("walks beta guard", () => {
-  test("without the beta the town page has no Walks tab and /towns/<town>/walks/ shows the town page", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/", { beta: false });
+  test("without the beta the town page has no Walks tab and /places/<town>/walks/ shows the town page", async ({ page }) => {
+    await open(page, "/places/loughton/walks/", { beta: false });
     await expect(page.locator("#inspectorTitle")).toContainText("Loughton");
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-walks, #inspectorBody .walk-card")).toHaveCount(0);
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
   });
 
-  test("without the beta /towns/<town>/ still hands over to the live town sheet once the places are in", async ({ page }) => {
-    await open(page, "/towns/loughton/", { beta: false });
+  test("without the beta /places/<town>/ still hands over to the live town sheet once the places are in", async ({ page }) => {
+    await open(page, "/places/loughton/", { beta: false });
     await expect(page.locator("#inspectorTitle [data-town-picker-open], #inspectorTitle button.town-sheet-name").first(), "the town name is the live picker button").toBeVisible();
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
@@ -115,13 +115,13 @@ test.describe("walks beta guard", () => {
   });
 
   test("with the beta the Walks tab and the walks list are there", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/", { beta: true });
+    await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
-  test("a beta visitor whose feature answer is still unknown keeps /towns/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
+  test("a beta visitor whose feature answer is still unknown keeps /places/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
@@ -129,9 +129,9 @@ test.describe("walks beta guard", () => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
     });
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
   });
 
@@ -207,9 +207,9 @@ test.describe("walks beta guard", () => {
     return release;
   }
 
-  test("while the feature answer is unknown /towns/<town>/walks/ shows the Walks tab selected with a loading line, then the walks", async ({ page }) => {
+  test("while the feature answer is unknown /places/<town>/walks/ shows the Walks tab selected with a loading line, then the walks", async ({ page }) => {
     const release = await holdFeatures(page, true);
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
     const tabs = page.locator("#inspectorBody .town-tabs");
     await expect(tabs.getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
@@ -220,7 +220,7 @@ test.describe("walks beta guard", () => {
     await expect(tabs.locator("[aria-current=page]")).toHaveText("Walks");
   });
 
-  test("a first visit whose first feature request is lost still gets the walks on /towns/<town>/walks/", async ({ page }) => {
+  test("a first visit whose first feature request is lost still gets the walks on /places/<town>/walks/", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
@@ -230,25 +230,25 @@ test.describe("walks beta guard", () => {
       if (asked === 1) { await route.abort("failed"); return; }
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
     });
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
     await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
   });
 
-  test("while the feature answer is unknown /towns/<town>/walks/ settles on the town page when the answer is no", async ({ page }) => {
+  test("while the feature answer is unknown /places/<town>/walks/ settles on the town page when the answer is no", async ({ page }) => {
     const release = await holdFeatures(page, false);
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
     await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
     release();
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/, { timeout: 20000 });
+    await expect(page).toHaveURL(/\/places\/loughton\/$/, { timeout: 20000 });
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
   });
 
   test("snapshot: interim Walks tab, Finding walks while the feature answer is unknown", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await holdFeatures(page, true); // never released: the screen under test is the wait
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
     await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
     await expect(page.locator("#inspectorBody")).toContainText("Finding walks");
@@ -273,8 +273,8 @@ test.describe("walks beta guard", () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) });
     });
-    await page.goto("/towns/loughton/walks/");
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/, { timeout: 20000 });
+    await page.goto("/places/loughton/walks/");
+    await expect(page).toHaveURL(/\/places\/loughton\/$/, { timeout: 20000 });
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .walk-card")).toHaveCount(0);
   });
@@ -469,7 +469,7 @@ test.describe("the /walks page", () => {
   });
 
   test("lists every walk under each town it passes through, with a link from the town's Walks tab", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/", { beta: true });
+    await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     await page.locator("#inspectorBody a[data-all-walks]").click();
     await expect(page).toHaveURL(/\/walks$/);
@@ -484,11 +484,38 @@ test.describe("the /walks page", () => {
     expect(total).toBeGreaterThanOrEqual(45);
   });
 
-  test("ends with an Explore other towns link to the towns map", async ({ page }) => {
+  test("the /walks page has no title, no walk total and no nearest-to-you line, and groups the walks in a box under a full-size place badge", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    const link = page.locator("#inspectorBody").getByRole("link", { name: "Explore other towns" });
-    await expect(link).toHaveAttribute("href", "/towns/");
+    const group = page.locator("#inspectorBody .walks-town-group").first();
+    await expect(group).toBeVisible();
+    const body = page.locator("#inspectorBody");
+    await expect(body.locator(".nearby-walks h3")).toHaveCount(1);
+    expect((await body.locator(".nearby-walks h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
+    await expect(body.locator(".walks-count")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).not.toContainText(/nearest|around/i);
+    const badge = await group.locator(".walks-town-icon .app-icon").boundingBox();
+    expect(badge.width, "the place badge is the place page's size").toBeGreaterThanOrEqual(74);
+    const box = await group.boundingBox();
+    const card = await group.locator(".walk-card").first().boundingBox();
+    const heading = await group.locator(".walks-town-heading").boundingBox();
+    expect(card.x - box.x, "the walks are indented inside the group's box").toBeGreaterThan(12);
+    expect(card.x, "and sit in from the heading's badge").toBeGreaterThan(heading.x);
+  });
+
+  test("on a place's Walks tab the slim category bar says what a tap does", async ({ page }) => {
+    await open(page, "/places/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const fold = page.locator("#inspectorBody .rail-fold");
+    if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
+    await expect(page.locator("#inspectorBody .rail-summary")).toHaveText("Click to show locations");
+  });
+
+  test("ends with an Explore other places link to the towns map", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const link = page.locator("#inspectorBody").getByRole("link", { name: "Explore other places" });
+    await expect(link).toHaveAttribute("href", "/places/");
   });
 
   test("opens straight from the address and without the beta is Nearby", async ({ page }) => {
@@ -605,7 +632,7 @@ test.describe("the /walks page", () => {
   test("a town's Walks tab says 'Walks in <Town>', with no ordering caption, no Explore button, no distance chip and no location marker", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
-    await open(page, "/towns/buckhurst-hill/walks/", { beta: true });
+    await open(page, "/places/buckhurst-hill/walks/", { beta: true });
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Buckhurst Hill");
     const headingBox = await page.locator("#inspectorBody .nearby-walks h3").boundingBox();
     expect(headingBox.height, "the town's Walks tab shows no visible title: the heading is for screen readers only").toBeLessThanOrEqual(1);
@@ -664,9 +691,9 @@ test.describe("the /walks page", () => {
     expect(box).toEqual({ fact: true, nav: true });
   });
 
-  test("snapshot: beta off, /towns/loughton/walks/ shows the town page without the Walks tab", async ({ page }) => {
+  test("snapshot: beta off, /places/loughton/walks/ shows the town page without the Walks tab", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/", { beta: false });
+    await open(page, "/places/loughton/walks/", { beta: false });
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
     await settleMapIconsAndDraw(page);
@@ -726,6 +753,108 @@ test.describe("the /walks page", () => {
 });
 
 test.describe("walk lines on the map", () => {
+  // The canvas pixel under a point of a walk's own route that no other walk's route comes near: what that walk's line looks like on the map.
+  async function pixelOnOwnLine(page, walkId) {
+    return page.evaluate((id) => {
+      const lines = walkMapLines();
+      const mine = lines.find((line) => line.walk.id === id);
+      const others = lines.filter((line) => line.walk.id !== id).flatMap((line) => line.route.map((world) => worldToScreen(world)));
+      const near = (point) => others.some((other) => Math.hypot(other.x - point.x, other.y - point.y) < 24 * pixelRatio());
+      const rect = els.canvas.getBoundingClientRect();
+      const f = rect.width / els.canvas.width;
+      for (let i = 1; i < mine.route.length; i += 1) {
+        const a = worldToScreen(mine.route[i - 1]);
+        const b = worldToScreen(mine.route[i]);
+        const at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (!Number.isFinite(at.x) || at.x < 8 || at.y < 8 || at.x > els.canvas.width - 8 || at.y > els.canvas.height - 8 || near(at)) continue;
+        if (walkStartAtScreenPoint(at) === null) continue;
+        const sheet = els.inspector.getBoundingClientRect();
+        const cx = rect.left + at.x * f;
+        const cy = rect.top + at.y * f;
+        if (cy > sheet.top && cx > sheet.left && cx < sheet.right) continue;
+        return { screen: at, client: { x: cx, y: cy } };
+      }
+      return null;
+    }, walkId);
+  }
+  const lineColourAt = (page, at) => page.evaluate(({ x, y }) => {
+    const data = els.canvas.getContext("2d").getImageData(Math.round(x) - 1, Math.round(y) - 1, 3, 3).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+    const n = data.length / 4;
+    return [r / n, g / n, b / n];
+  }, at);
+  const settleDraw = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))));
+
+  test("hovering a walk's line fades the other walks, and leaving the line brings them back", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the touch twin is the long-press test below");
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);
+    const ids = await page.evaluate(() => walkMapLines().map((line) => line.walk.id));
+    let hovered = null;
+    let other = null;
+    for (const a of ids) {
+      const first = await pixelOnOwnLine(page, a);
+      if (!first) continue;
+      for (const b of ids) {
+        if (b === a) continue;
+        const second = await pixelOnOwnLine(page, b);
+        if (second) { hovered = { id: a, ...first }; other = { id: b, ...second }; break; }
+      }
+      if (hovered) break;
+    }
+    expect(hovered && other, "two walks with a stretch of their own on screen").toBeTruthy();
+    await settleDraw(page);
+    const before = await lineColourAt(page, other.screen);
+    await page.mouse.move(hovered.client.x, hovered.client.y);
+    await page.mouse.move(hovered.client.x + 1, hovered.client.y);
+    await settleDraw(page);
+    const during = await lineColourAt(page, other.screen);
+    console.log("DBG", JSON.stringify({ before, during, hovered, other, focus: await page.evaluate(() => walkFocusId), dpr: await page.evaluate(() => [pixelRatio(), els.canvas.width, els.canvas.getBoundingClientRect().width]) }));
+    expect(Math.abs(during[0] - before[0]) + Math.abs(during[1] - before[1]) + Math.abs(during[2] - before[2]), "the other walk's line fades").toBeGreaterThan(30);
+    const stays = await lineColourAt(page, hovered.screen);
+    await page.mouse.move(2, 2);
+    await settleDraw(page);
+    const after = await lineColourAt(page, other.screen);
+    expect(Math.abs(after[0] - before[0]) + Math.abs(after[1] - before[1]) + Math.abs(after[2] - before[2]), "the fade clears when the pointer leaves").toBeLessThan(6);
+    expect(stays, "the hovered walk keeps its colour").toBeTruthy();
+  });
+
+  test("a long press on a walk's line fades the other walks until the finger lifts", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "touch only");
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);
+    const ids = await page.evaluate(() => walkMapLines().map((line) => line.walk.id));
+    let hovered = null;
+    let other = null;
+    for (const a of ids) {
+      const first = await pixelOnOwnLine(page, a);
+      if (!first) continue;
+      for (const b of ids) {
+        if (b === a) continue;
+        const second = await pixelOnOwnLine(page, b);
+        if (second) { hovered = { id: a, ...first }; other = { id: b, ...second }; break; }
+      }
+      if (hovered) break;
+    }
+    expect(hovered && other, "two walks with a stretch of their own on screen").toBeTruthy();
+    await settleDraw(page);
+    const before = await lineColourAt(page, other.screen);
+    const url = page.url();
+    // A touch held still on the line (CDP touch events: the real long-press gesture).
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: hovered.client.x, y: hovered.client.y }] });
+    await page.waitForTimeout(700);
+    await settleDraw(page);
+    const during = await lineColourAt(page, other.screen);
+    expect(Math.abs(during[0] - before[0]) + Math.abs(during[1] - before[1]) + Math.abs(during[2] - before[2]), "the other walk's line fades while pressed").toBeGreaterThan(30);
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await settleDraw(page);
+    const after = await lineColourAt(page, other.screen);
+    expect(Math.abs(after[0] - before[0]) + Math.abs(after[1] - before[1]) + Math.abs(after[2] - before[2]), "lifting the finger clears the fade").toBeLessThan(6);
+    expect(page.url(), "the long press opens nothing").toBe(url);
+  });
+
   test("Nearby draws no walk lines, even with the Walks chip on", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 0);

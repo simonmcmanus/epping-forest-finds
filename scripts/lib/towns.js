@@ -81,7 +81,7 @@ function validateTowns(doc, options = {}) {
     if (town.borderQuality === "osm_polygon" && !(typeof town.borderSource === "string" && /ODbL/.test(town.borderSource))) {
       fail(where, "borderSource must name ODbL for an osm_polygon border");
     }
-    // The curated neighbouring towns (slugs) the About tab lists; each must be another town in this file.
+    // The curated neighbouring places (slugs) the About tab lists; each must be another town in this file.
     if (!Array.isArray(town.neighbours) || !town.neighbours.every((slug) => typeof slug === "string" && slug !== town.slug && doc.towns.some((other) => other && other.slug === slug))) fail(where, "neighbours must be an array of other town slugs");
     if (typeof town.parish !== "boolean") fail(where, "parish must be true or false");
 

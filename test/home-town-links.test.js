@@ -9,11 +9,11 @@ const ROOT = path.join(__dirname, "..");
 const HOME = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const TOWNS = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8")).towns;
 
-test("the homepage has a Places by town block linking to every town hub", () => {
+test("the homepage has a Browse places block linking to every town hub", () => {
   const block = /<section class="town-links"[\s\S]*?<\/section>/.exec(HOME);
-  assert.ok(block, "Places by town section");
-  assert.match(block[0], /<h2[^>]*>Places by town<\/h2>/);
-  for (const town of TOWNS) assert.ok(block[0].includes(`<a href="/towns/${town.slug}/">Places in ${town.name}</a>`), town.slug);
+  assert.ok(block, "Browse places section");
+  assert.match(block[0], /<h2[^>]*>Browse places<\/h2>/);
+  for (const town of TOWNS) assert.ok(block[0].includes(`<a href="/places/${town.slug}/">Places in ${town.name}</a>`), town.slug);
   assert.equal((block[0].match(/<a /g) || []).length, TOWNS.length);
 });
 

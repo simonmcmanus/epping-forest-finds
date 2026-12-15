@@ -49,8 +49,8 @@ robots.txt
 /find/
 
 # Generated at build time by scripts/generate-find-pages.js -- never hand-edit. The category pages under
-# each town (/towns/<slug>/<category>/) are written here too by their own generator.
-/towns/
+# each town (/places/<slug>/<category>/) are written here too by their own generator.
+/places/
 
 # Generated walk pages (/walks/<id>/, scripts/generate-find-pages.js generateWalkPages) -- never hand-edit.
 /walks/

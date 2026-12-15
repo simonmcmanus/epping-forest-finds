@@ -46,7 +46,7 @@ const PUBLIC_SNAPSHOTS = [
 const CATEGORY_SNAPSHOTS = [
   { name: "nearby-food", path: "/nearby/food/" },
   { name: "nearby-pubs", path: "/nearby/pubs/" },
-  { name: "town-hub-loughton", path: "/towns/loughton/" },
+  { name: "town-hub-loughton", path: "/places/loughton/" },
 ];
 
 async function settlePublicPage(page) {

@@ -16,8 +16,8 @@ const SNAPSHOTS = [
   { name: "nearby-food", path: "/nearby/food/", ready: "#inspectorTitle" },
   { name: "nearby-pubs", path: "/nearby/pubs/", ready: "#inspectorTitle" },
   { name: "nearby-index", path: "/nearby", ready: "#inspectorTitle" },
-  // The town category page (/towns/<town>/<category>/): the app page with a real list for a visitor with no script.
-  { name: "town-category-page", path: "/towns/loughton/pubs/", ready: "#inspectorTitle" },
+  // The town category page (/places/<town>/<category>/): the app page with a real list for a visitor with no script.
+  { name: "town-category-page", path: "/places/loughton/pubs/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
 ];
 
@@ -49,11 +49,11 @@ for (const snapshot of SNAPSHOTS) {
   });
 }
 
-test("the town Nearby page (/towns/loughton/nearby/) is a real page without JavaScript: town heading, tab strip and a list of places", async ({ browser, baseURL }) => {
+test("the town Nearby page (/places/loughton/nearby/) is a real page without JavaScript: town heading, tab strip and a list of places", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   try {
-    await page.goto("/towns/loughton/nearby/");
+    await page.goto("/places/loughton/nearby/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Places in Loughton");
     await expect(page).toHaveTitle(/^Places in Loughton/);
     await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Nearby");

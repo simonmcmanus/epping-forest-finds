@@ -1,5 +1,5 @@
 /**
- * Town category pages (/towns/<town>/<category>/): the app page itself, pre-filtered to one category and
+ * Town category pages (/places/<town>/<category>/): the app page itself, pre-filtered to one category and
  * restricted to one town. spec/spec-data-rendering.md "Town category pages", spec/spec-marketing.md section 6.8.
  * The generated pages are gitignored build output written once by global-setup.js.
  */
@@ -10,7 +10,7 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, denyGe
 // Loughton's centre (data/towns.json). The live list is checked with a real location here, which orders it by the
 // visitor's distance; the set of places must still be the static list's.
 const LOUGHTON_CENTRE = { latitude: 51.6482, longitude: 0.0556 };
-const PUBS = "/towns/loughton/pubs/";
+const PUBS = "/places/loughton/pubs/";
 const CRUMB = ".inspector-title-section .town-crumb";
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -78,7 +78,7 @@ test.describe("town category pages", () => {
       const count = Number((await page.locator("#inspectorType").textContent()).split(" ")[0]);
       expect(names).toHaveLength(count);
       // A way back to the town page, and the distances are from the town centre (no location was asked for).
-      await expect(page.getByRole("link", { name: /‹ Loughton/ })).toHaveAttribute("href", "/towns/loughton/");
+      await expect(page.getByRole("link", { name: /‹ Loughton/ })).toHaveAttribute("href", "/places/loughton/");
       await expect(page.locator(".nearest-item .walk-chip").first()).toBeVisible();
     } finally {
       await context.close();
@@ -126,7 +126,7 @@ test.describe("town category pages", () => {
   });
 
   test("the town page's About is the same before and after the app boots: same heading, line, words and place on screen", async ({ browser, baseURL, page }) => {
-    const HUB = "/towns/loughton/";
+    const HUB = "/places/loughton/";
     const read = async (target) => ({
       title: (await target.locator("#inspectorTitle").textContent()).trim(),
       line: (await target.locator("#inspectorType").textContent()).replace(/\s+/g, " ").trim(),
@@ -157,9 +157,9 @@ test.describe("town category pages", () => {
     expect(after.line).toBe(before.line);
     expect(after.about).toBe(before.about);
     expect(after.aboutLinks).toEqual(before.aboutLinks);
-    // The About block's way on is the neighbouring towns (the Nearby tab is one tap away on the tab strip, asserted below).
-    expect(after.aboutLinks.some((href) => /^\/towns\/[a-z0-9-]+\/$/.test(href) && href !== HUB)).toBe(true);
-    expect(after.tabs.some((tab) => tab.endsWith(":/towns/loughton/nearby/"))).toBe(true);
+    // The About block's way on is the neighbouring places (the Nearby tab is one tap away on the tab strip, asserted below).
+    expect(after.aboutLinks.some((href) => /^\/places\/[a-z0-9-]+\/$/.test(href) && href !== HUB)).toBe(true);
+    expect(after.tabs.some((tab) => tab.endsWith(":/places/loughton/nearby/"))).toBe(true);
     expect(after.tabs).toEqual(before.tabs);
     // Nothing moves at the handoff: the tab strip and the About block start and end where they did.
     for (const key of ["tabsBox", "aboutBox"]) {
@@ -188,12 +188,12 @@ test.describe("town category pages", () => {
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
   });
 
-  test("the breadcrumb goes to the town inside the app, with no 'Town page' caption", async ({ page }) => {
+  test("the breadcrumb goes to the town inside the app, with no 'Place page' caption", async ({ page }) => {
     await openLive(page, PUBS);
-    await expect(page.locator(CRUMB)).not.toContainText("Town page");
+    await expect(page.locator(CRUMB)).not.toContainText("Place page");
     await page.evaluate(() => { window.__noReload = true; });
     await page.getByRole("link", { name: /‹ Loughton/ }).click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("#mapCanvas")).toHaveCount(1);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
@@ -203,7 +203,7 @@ test.describe("town category pages", () => {
     const pubs = await listed(page);
     await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
     await page.locator('#inspectorBody .rail-chip[data-rail-sub="cafes"]').click();
-    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/towns/loughton/nearby/");
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/places/loughton/nearby/");
     await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
     await expect.poll(async () => (await listed(page)).length).toBeGreaterThan(pubs.length);
     const everyTownPlace = await page.evaluate(() => {
@@ -221,7 +221,7 @@ test.describe("town category pages", () => {
     await expect(page.locator('[data-action="toggle-radius"]')).toHaveCount(0);
     await page.evaluate(() => { window.__noReload = true; });
     await page.locator("#inspectorBody .town-tab[data-town-tab='walks']").click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
 
@@ -236,7 +236,7 @@ test.describe("town category pages", () => {
 
   test("the Walks tab shows the town's walks panel and not the places list", async ({ page }) => {
     await setup(page);
-    await gotoAndWaitForMap(page, "/towns/loughton/walks/");
+    await gotoAndWaitForMap(page, "/places/loughton/walks/");
     await page.waitForFunction(() => document.querySelector("#inspectorBody .nearby-walks"));
     await expect(page.locator("#inspectorBody .overview-list")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toContainText("Places, nearest you first");
@@ -254,15 +254,15 @@ test.describe("town category pages", () => {
     // The Nearby tab is a tab link: it keeps the app (no reload).
     await page.evaluate(() => { window.__noReload = true; });
     await page.locator("#inspectorBody .town-tab[data-town-tab='about']").click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
 
   test("a town with nothing in the category says so and links back to the town page", async ({ page }) => {
-    await openLive(page, "/towns/high-beach/shops/");
+    await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
     await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
-    await expect(page.getByRole("link", { name: /‹ High Beach/ })).toHaveAttribute("href", "/towns/high-beach/");
+    await expect(page.getByRole("link", { name: /‹ High Beach/ })).toHaveAttribute("href", "/places/high-beach/");
     expect(await listed(page)).toEqual([]);
   });
 
@@ -311,7 +311,7 @@ test.describe("town category pages", () => {
       let release;
       const gate = new Promise((resolve) => { release = resolve; });
       await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
-      await openEarly(page, "/towns/high-beach/shops/");
+      await openEarly(page, "/places/high-beach/shops/");
       await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
       await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
       expect(await listed(page)).toEqual([]);
@@ -327,7 +327,7 @@ test.describe("town category pages", () => {
       await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
       await expect(page.locator("#inspectorBody [role=status]:not(.town-notice)")).toHaveCount(0);
       // The list says why it is the whole forest's, with a way to try again.
-      await expect(page.locator("#inspectorBody .town-notice")).toContainText("Couldn't load town details. Showing the whole forest.");
+      await expect(page.locator("#inspectorBody .town-notice")).toContainText("Couldn't load place details. Showing the whole forest.");
       await expect(page.locator("#inspectorBody .town-notice").getByRole("button", { name: "Retry" })).toBeVisible();
       // The ordinary list for the category: the breadcrumb and chips need the town, so they are not there.
       await expect(page.locator(CRUMB)).toHaveCount(0);
@@ -372,7 +372,7 @@ test.describe("town category pages", () => {
   test("snapshot: town category loading, High Beach shops while towns.json is on its way", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.route("**/data/towns.json", () => new Promise(() => {}));
-    await openEarly(page, "/towns/high-beach/shops/");
+    await openEarly(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
     await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
     await expect(page).toHaveScreenshot("town-category-loading-high-beach-shops.png");
@@ -383,7 +383,7 @@ test.describe("town category pages", () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route("**/data/local-landmarks-food.geojson", async (route) => { await gate; await route.continue(); });
-    await openEarly(page, "/towns/high-beach/shops/");
+    await openEarly(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in High Beach");
     await expect(page.locator("#inspectorBody")).not.toContainText("No shops found");
     await expect(page).toHaveScreenshot("town-category-places-pending-high-beach-shops.png");
@@ -396,7 +396,7 @@ test.describe("town category pages", () => {
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport, deviceScaleFactor, isMobile, hasTouch });
     const staticPage = await context.newPage();
     try {
-      await staticPage.goto("/towns/loughton/nearby/");
+      await staticPage.goto("/places/loughton/nearby/");
       await expect(staticPage.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await expect(staticPage).toHaveScreenshot("town-nearby-loughton-no-script.png");
     } finally {
@@ -407,7 +407,7 @@ test.describe("town category pages", () => {
   test("snapshot: town Nearby page, Loughton, booted", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await setup(page);
-    await gotoAndWaitForMap(page, "/towns/loughton/nearby/");
+    await gotoAndWaitForMap(page, "/places/loughton/nearby/");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Nearby");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
@@ -427,7 +427,7 @@ test.describe("town category pages", () => {
 
   test("snapshot: town category empty, High Beach shops", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await openLive(page, "/towns/high-beach/shops/");
+    await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
     await expect(page.locator("#inspectorBody .empty")).toBeVisible();
     await settleMapIconsAndDraw(page);

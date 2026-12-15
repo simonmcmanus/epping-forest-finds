@@ -1,6 +1,6 @@
 /**
  * The town page's tabs (About | Nearby | Walks), leaving a town, and the towns page.
- * spec/spec-data-rendering.md "Town page tabs".
+ * spec/spec-data-rendering.md "Place page tabs".
  */
 
 const { test, expect } = require("@playwright/test");
@@ -90,7 +90,7 @@ test.describe("town sheet header", () => {
         await context.grantPermissions(["geolocation"]);
         await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
       }
-      await open(page, "/towns/epping/nearby/");
+      await open(page, "/places/epping/nearby/");
       for (const scheme of ["light", "dark"]) {
         await page.emulateMedia({ colorScheme: scheme });
         for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -111,7 +111,7 @@ test.describe("town sheet header", () => {
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.emulateMedia({ colorScheme: "light" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/epping/nearby/");
+    await open(page, "/places/epping/nearby/");
     await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-header-light.png");
@@ -120,7 +120,7 @@ test.describe("town sheet header", () => {
   test("snapshot: town sheet Nearby tab, Loughton", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/nearby/");
+    await open(page, "/places/loughton/nearby/");
     await expect(page.locator(".town-tab.is-on")).toHaveText("Nearby");
     await expect(page.locator("#inspectorBody .nearest-list:not(.nearby-skel-list) li").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -132,7 +132,7 @@ test.describe("town sheet header", () => {
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/epping/nearby/");
+    await open(page, "/places/epping/nearby/");
     await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-header-dark.png");
@@ -160,7 +160,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
       test(`About, Nearby and Walks are whole, un-overlapped and tappable at ${size.width}x${size.height}, ${scheme}, Nearby with a category chip row open, and stay pinned while the list scrolls`, async ({ page }) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ colorScheme: scheme });
-        await open(page, "/towns/loughton/nearby/");
+        await open(page, "/places/loughton/nearby/");
         // The first-run location card floats over the map's top; this is the sheet once it is out of the way.
         await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
         await page.locator("#inspectorBody .rail-ico").nth(1).click();
@@ -192,7 +192,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
         await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody .town-tab").getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top), "the tab strip is pinned").toBeLessThan(70);
         await check("scrolled");
         await links.nth(2).click();
-        await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+        await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
         await expect(tabs(page).locator("[aria-current='page']")).toHaveText("Walks");
       });
     }
@@ -201,7 +201,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
   test("snapshot: town sheet Nearby tab with the category rail open, location on", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/nearby/");
+    await open(page, "/places/loughton/nearby/");
     await page.locator("#inspectorBody .rail-ico").nth(1).click();
     await expect(page.locator("#inspectorBody .rail-peek-chips .rail-chip").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -214,7 +214,7 @@ test.describe("town Nearby filters from the rail", () => {
   for (const scheme of ["light", "dark"]) {
     test(`the Trees chip on Loughton's Nearby tab lists trees inside the town, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await open(page, "/towns/loughton/nearby/");
+      await open(page, "/places/loughton/nearby/");
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
       await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
@@ -239,7 +239,7 @@ test.describe("town Nearby with no trees", () => {
     test(`snapshot: Wanstead's Nearby tab with the Trees chip on says there are no trees there, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
-      await open(page, "/towns/wanstead/nearby/");
+      await open(page, "/places/wanstead/nearby/");
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
       await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
@@ -254,7 +254,7 @@ test.describe("town Nearby with no trees", () => {
 
 test.describe("town Nearby list", () => {
   test("the list has no 'Places, nearest...' heading but keeps its accessible name, live", async ({ page }) => {
-    await open(page, "/towns/loughton/nearby/");
+    await open(page, "/places/loughton/nearby/");
     await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest (the centre|you) first/i);
     await expect(page.locator("#inspectorBody .nearby-category-results")).toHaveAttribute("aria-label", /nearest (the centre|you) first/);
@@ -263,7 +263,7 @@ test.describe("town Nearby list", () => {
 
 test.describe("a town's camera frame", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
-  for (const urlPath of ["/towns/loughton/", "/towns/loughton/walks/"]) {
+  for (const urlPath of ["/places/loughton/", "/places/loughton/walks/"]) {
     test(`${urlPath}: later location fixes leave the camera on the town until the reader changes it`, async ({ page, context }) => {
       await open(page, urlPath);
       await settleCamera(page);
@@ -303,7 +303,7 @@ test.describe("a town's frame with the reader elsewhere", () => {
   test.describe("far to the north-east", () => {
     test.use({ geolocation: { latitude: 51.70, longitude: 0.11, accuracy: 10 }, permissions: ["geolocation"] });
     test("the town fills the free map area, and an arrow on the edge points towards the reader", async ({ page }) => {
-      await open(page, "/towns/loughton/");
+      await open(page, "/places/loughton/");
       await page.waitForFunction(() => state.userLocation);
       await settleCamera(page);
       await waitForUiToSettle(page);
@@ -319,7 +319,7 @@ test.describe("a town's frame with the reader elsewhere", () => {
   test.describe("inside the town", () => {
     test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
     test("no arrow shows", async ({ page }) => {
-      await open(page, "/towns/loughton/");
+      await open(page, "/places/loughton/");
       await page.waitForFunction(() => state.userLocation);
       await settleCamera(page);
       expect((await frameReport(page)).arrowShown).toBe(false);
@@ -328,24 +328,24 @@ test.describe("a town's frame with the reader elsewhere", () => {
 });
 
 test.describe("the town About tab's crawl links", () => {
-  test("the About tab ends with the neighbouring towns, as signpost rows, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
+  test("the About tab ends with the neighbouring places, as signpost rows, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
     const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-neighbours a")].map((a) => `${a.querySelector(".place-part-of-name").textContent.trim()} -> ${a.getAttribute("href")}`));
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
-    await staticPage.goto("/towns/loughton/");
+    await staticPage.goto("/places/loughton/");
     const fromStatic = await readLinks(staticPage.locator("body"));
     await noJs.close();
-    expect(fromStatic.length, "the neighbouring towns, nearest first").toBe(3);
-    expect(fromStatic, "the nearest first").toEqual(["High Beach -> /towns/high-beach/", "Buckhurst Hill -> /towns/buckhurst-hill/", "Chingford -> /towns/chingford/"]);
+    expect(fromStatic.length, "the neighbouring places, nearest first").toBe(3);
+    expect(fromStatic, "the nearest first").toEqual(["High Beach -> /places/high-beach/", "Buckhurst Hill -> /places/buckhurst-hill/", "Chingford -> /places/chingford/"]);
     expect(fromStatic.some((line) => /Loughton/.test(line)), "never itself").toBe(false);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     expect(await readLinks(page.locator("body"))).toEqual(fromStatic);
   });
 });
 
 test.describe("the town About tab's foot", () => {
   test("the About tab runs right down to the bottom of the sheet: no reserved gap under the last block", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const gap = await page.evaluate(() => {
       const scroller = document.querySelector("#inspector .inspector-scroll") || document.querySelector("#inspectorBody");
       scroller.scrollTop = scroller.scrollHeight;
@@ -369,10 +369,10 @@ test.describe("the town's landmark picture", () => {
     };
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
-    await staticPage.goto("/towns/loughton/");
+    await staticPage.goto("/places/loughton/");
     await check(staticPage);
     await noJs.close();
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await check(page);
   });
 });
@@ -383,11 +383,11 @@ test.describe("the town About tab's royal box", () => {
     test(`${town.slug}: the royal fact and its monarch show on the generated page and on the booted About tab`, async ({ page, browser, baseURL }) => {
       const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
       const staticPage = await noJs.newPage();
-      await staticPage.goto(`/towns/${town.slug}/`);
+      await staticPage.goto(`/places/${town.slug}/`);
       await expect(staticPage.locator("#inspectorBody [data-town-royal]")).toContainText(town.royal.fact);
       await expect(staticPage.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
       await noJs.close();
-      await open(page, `/towns/${town.slug}/`);
+      await open(page, `/places/${town.slug}/`);
       await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
       await expect(page.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
       await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveCount(0);
@@ -396,9 +396,9 @@ test.describe("the town About tab's royal box", () => {
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
-  test("snapshot: town About tab scrolled to the neighbouring towns, Explore the forest and the sources, Loughton", async ({ page }) => {
+  test("snapshot: town About tab scrolled to the neighbouring places, Explore the forest and the sources, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorBody .town-categories")).toHaveCount(0);
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
     await settleMapIconsAndDraw(page);
@@ -409,7 +409,7 @@ test.describe("the town About tab's royal box", () => {
     test(`snapshot: town About tab with the royal box, Loughton, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
-      await open(page, "/towns/loughton/");
+      await open(page, "/places/loughton/");
       await expect(page.locator("#inspectorBody [data-town-royal]")).toBeVisible();
       await page.evaluate(() => document.querySelector("[data-town-royal]").scrollIntoView({ block: "center" }));
       await settleMapIconsAndDraw(page);
@@ -423,7 +423,7 @@ test.describe("the forest-wide towns map", () => {
   for (const scheme of ["light", "dark"]) {
     test(`shows only the towns: no place markers, and the map stays flat when the phone is tilted, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await open(page, "/towns/");
+      await open(page, "/places/");
       await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
       await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; startCompassSmoothing(); });
       // The pitch eases down to flat (no snap), so allow it its few frames, then it stays flat.
@@ -432,7 +432,7 @@ test.describe("the forest-wide towns map", () => {
     });
   }
   test("the sheet opens as the Epping Forest panel: about text, the towns with their signposts, the walks, and no places list; a tap on a town goes to it", async ({ page }) => {
-    await open(page, "/towns/");
+    await open(page, "/places/");
     await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
     await expect(page.locator(TITLE)).toHaveText("Epping Forest");
     const sheet = page.locator("#inspector");
@@ -461,7 +461,7 @@ test.describe("the forest-wide towns map", () => {
     await expect(page.locator("#inspectorBody .nearest-item"), "no places list").toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-walks"), "the walks, with the beta on").toBeVisible();
     await panel.locator('[data-forest-town="epping"]').click();
-    await expect(page).toHaveURL(/\/towns\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
     await expect(page.locator(TITLE)).toContainText("Epping");
   });
 
@@ -469,7 +469,7 @@ test.describe("the forest-wide towns map", () => {
     test(`snapshot: the Epping Forest panel on the forest-wide towns view, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
-      await open(page, "/towns/");
+      await open(page, "/places/");
       await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeVisible();
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(`towns-forest-panel-${scheme}.png`);
@@ -479,7 +479,7 @@ test.describe("the forest-wide towns map", () => {
   test("snapshot: the forest-wide towns map, dark, towns with their signposts", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/");
+    await open(page, "/places/");
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("towns-map-forest-wide-dark.png");
   });
@@ -489,7 +489,7 @@ const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {
   test("a town opens on About; the tabs About, Nearby and Walks each change the page and the address", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.locator(TITLE)).toContainText("Loughton");
     await expect(tabs(page).getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
     await expect(tabs(page).locator("[aria-current='page']")).toHaveText("About");
@@ -497,7 +497,7 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
 
     await tabs(page).getByRole("link", { name: "Walks" }).click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
     await expect(page.locator("#inspectorBody .town-about")).toHaveCount(0);
     // The walks tab lists walks, never an empty places list.
@@ -506,15 +506,15 @@ test.describe("town page tabs", () => {
     await expect(tabs(page).locator("[aria-current='page']")).toHaveText("Walks");
 
     await tabs(page).getByRole("link", { name: "Nearby" }).click();
-    await expect(page).toHaveURL(/\/towns\/loughton\/nearby\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/nearby\/$/);
     await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
 
     await page.goBack();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
@@ -522,7 +522,7 @@ test.describe("town page tabs", () => {
     const animationOf = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName);
     await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
     await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect.poll(() => page.evaluate(() => window.__played.filter((name) => /^town-(sign|tabs)-in$/.test(name)).sort())).toEqual(["town-sign-in", "town-tabs-in"]);
     await waitForUiToSettle(page);
     expect(await animationOf(".town-sheet-icon")).toBe("none");
@@ -546,7 +546,7 @@ test.describe("town page tabs", () => {
 
   test("with reduced motion the town page and walk cards do not animate in", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     for (const selector of [".town-sheet-icon", ".town-tabs", ".walk-card-icon", ".walk-card-foot"]) {
       expect(await page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName), selector).toBe("none");
@@ -554,7 +554,7 @@ test.describe("town page tabs", () => {
   });
 
   test("the Nearby button always goes to /nearby, from every tab of a town", async ({ page }) => {
-    for (const path of ["/towns/loughton/", "/towns/loughton/nearby/", "/towns/loughton/walks/", "/towns/loughton/pubs/"]) {
+    for (const path of ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/", "/places/loughton/pubs/"]) {
       await open(page, path);
       await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby(\?.*)?$/);
@@ -563,16 +563,16 @@ test.describe("town page tabs", () => {
     }
   });
 
-  test("a place's town list has no street addresses and no Choose a town button", async ({ page }) => {
-    await open(page, "/towns/loughton/nearby/");
+  test("a place's town list has no street addresses and no Choose a place button", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-address")).toHaveCount(0);
     await open(page, "/nearby");
-    await expect(page.getByRole("button", { name: "Choose a town" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Choose a place" })).toHaveCount(0);
   });
 
   test("the Walks filter draws each walk's walking line on the map (no start pin), and tapping the line opens that walk", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     // On a phone the first-visit cards (consent, then the notices after it) cover the whole line until they are answered:
     // the reader answers each one, then taps the map.
     await expect.poll(async () => {
@@ -608,7 +608,7 @@ test.describe("town page tabs", () => {
   });
 
   test("a pin that sits under a walk's line opens its place, not the walk", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     // The Walks chip stays on beside one category chip, so that category's pins are drawn where a walking line passes under them.
     // The first category with a lone pin on a line, in a spot the sheet leaves open, is the one tapped.
     const target = await page.evaluate(async () => {
@@ -655,7 +655,7 @@ test.describe("the town About tab's layout and stability", () => {
 
   test("Loughton's landmark picture sits at the top of the About text and the text wraps around it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const layout = await page.evaluate(() => {
       const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
       const para = document.querySelector(".town-about > p").getBoundingClientRect();
@@ -679,7 +679,7 @@ test.describe("the town About tab's layout and stability", () => {
       test(`no big empty band between About blocks at ${size.width}x${size.height}, ${scheme}`, async ({ page }) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ colorScheme: scheme });
-        await open(page, "/towns/loughton/");
+        await open(page, "/places/loughton/");
         const gaps = await page.evaluate(() => {
           const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-neighbours")]
             .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).sort((a, b) => a.top - b.top);
@@ -693,7 +693,7 @@ test.describe("the town About tab's layout and stability", () => {
   test("the About pictures are never re-created while location fixes and the beta answer arrive", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorBody .town-about img").first()).toBeVisible();
     await page.evaluate(() => {
       const imgs = [...document.querySelectorAll("#inspectorBody .town-about img, .inspector-title-section img")];
@@ -724,7 +724,7 @@ test.describe("the town sheet's height and header picture", () => {
 
   test("About, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const about = await sheetHeight(page);
     await page.locator(".town-tab", { hasText: "Nearby" }).click();
     await waitForUiToSettle(page);
@@ -743,7 +743,7 @@ test.describe("the town sheet's height and header picture", () => {
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
     test(`the tab strip keeps the same height and place on About, Nearby and Walks at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
-      await open(page, "/towns/loughton/");
+      await open(page, "/places/loughton/");
       const strip = () => page.evaluate(() => {
         const tabs = document.querySelector(".town-tabs").getBoundingClientRect();
         const header = document.querySelector(".inspector-title-section").getBoundingClientRect();
@@ -763,7 +763,7 @@ test.describe("the town sheet's height and header picture", () => {
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
     test(`the header's town picture is centred on the header block at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
-      await open(page, "/towns/loughton/");
+      await open(page, "/places/loughton/");
       const gap = await page.evaluate(() => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
         const icon = rect(".town-sheet-icon .app-icon");
@@ -778,9 +778,9 @@ test.describe("the town sheet's height and header picture", () => {
 });
 
 test.describe("the town About tab's content", () => {
-  test("no 'About <town>' title, no caption under the landmark picture, and the royal box is not next to the neighbouring towns", async ({ page }) => {
+  test("no 'About <town>' title, no caption under the landmark picture, and the royal box is not next to the neighbouring places", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody :is(h1, h2, h3, h4):not(.sr-only)", { hasText: /^About Loughton$/ }), "no visible title; the heading is visually hidden").toHaveCount(0);
     await expect(page.locator("#inspectorBody .town-about-figure figcaption")).toHaveCount(0);
@@ -788,13 +788,13 @@ test.describe("the town About tab's content", () => {
       const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
       return { royal: top("[data-town-royal]"), facts: top(".town-about-facts"), neighbours: top(".town-neighbours") };
     });
-    expect(order.facts, "a plain paragraph sits between the royal box and the neighbouring towns").toBeGreaterThan(order.royal);
+    expect(order.facts, "a plain paragraph sits between the royal box and the neighbouring places").toBeGreaterThan(order.royal);
     expect(order.neighbours).toBeGreaterThan(order.facts);
   });
 
   test("the royal box has the year top left, the monarch bottom right and the sentence wrapping round both, with no reign figure and no dead band", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const royal = page.locator("#inspectorBody [data-town-royal]");
     await expect(royal).toContainText("in the reign of Edward the Confessor, king from 1042 to 1066");
     await expect(royal.locator("dd"), "only the year is a figure").toHaveText(["1062"]);
@@ -816,11 +816,11 @@ test.describe("the town About tab's content", () => {
     expect(layout.boxHeight, "a compact card").toBeLessThan(180);
   });
 
-  test("the About tab ends with the neighbouring towns, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
+  test("the About tab ends with the neighbouring places, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.getByRole("heading", { name: /Places in Loughton/ })).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .town-about a[href^='/towns/loughton/']"), "no category links in the About text").toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-about a[href^='/places/loughton/']"), "no category links in the About text").toHaveCount(0);
     const order = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const top = (selector) => box(selector).top;
@@ -837,7 +837,7 @@ test.describe("the town About tab's content", () => {
 
   test("the picture in the story text has little space round it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const spacing = await page.evaluate(() => {
       const style = getComputedStyle(document.querySelector("[data-town-figure]"));
       return { bottom: parseFloat(style.marginBottom), left: parseFloat(style.marginLeft), top: parseFloat(style.marginTop) };
@@ -847,17 +847,17 @@ test.describe("the town About tab's content", () => {
   });
 });
 
-test.describe("tapping a neighbouring town on the About tab", () => {
+test.describe("tapping a neighbouring place on the About tab", () => {
   test("opens that town at the top of its panel, with the map on that town", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await settleCamera(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
     expect(await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "scrolled down to the neighbours").toBeGreaterThan(200);
     await page.locator("#inspectorBody .town-neighbours a", { hasText: "High Beach" }).click();
     await expect(page.locator(TITLE)).toContainText("High Beach");
-    await expect(page).toHaveURL(/\/towns\/high-beach\/$/);
+    await expect(page).toHaveURL(/\/places\/high-beach\/$/);
     await expect.poll(() => page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "the panel starts at the top").toBe(0);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     // The map follows: framed on High Beach (as choosing it from the towns map does), the town's own border and places in view.
@@ -885,14 +885,14 @@ test.describe("tapping a neighbouring town on the About tab", () => {
 
 test.describe("the town tab strip", () => {
   test("keeps focus on its tab when the strip is redrawn", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.locator('#inspectorBody .town-tabs [data-town-tab="nearby"]').focus();
     await page.evaluate(() => syncTownTabsStrip());
     expect(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-town-tab"))).toBe("nearby");
   });
 
   test("a tab the redraw removes hands focus to the current tab, not the page", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.locator('#inspectorBody .town-tabs [data-town-tab="walks"]').focus();
     await page.evaluate(() => { walksEnabled = () => false; walksAnswerPending = () => false; syncTownTabsStrip(); });
     await expect(page.locator('#inspectorBody .town-tabs [data-town-tab="walks"]')).toHaveCount(0);
@@ -901,7 +901,7 @@ test.describe("the town tab strip", () => {
 
   test("at 320px with text at 200% the category rail sticks below the wrapped tab strip while the list scrolls", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await open(page, "/towns/loughton/nearby/");
+    await open(page, "/places/loughton/nearby/");
     await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
     await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
     await waitForUiToSettle(page);
@@ -919,7 +919,7 @@ test.describe("the town tab strip", () => {
 
   test("at 360px with text at 200% every tab is whole inside the strip", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
     await waitForUiToSettle(page);
     const result = await page.evaluate(() => {

@@ -1,5 +1,5 @@
 /**
- * The in-app town context: /towns/<slug>/walks/ (the town sheet with the Walks chip), the walk cards and their progress
+ * The in-app town context: /places/<slug>/walks/ (the town sheet with the Walks chip), the walk cards and their progress
  * ring, the "Part of <Town>" and "On the <walk>" rows on a place, and the town picker.
  * spec/spec-data-rendering.md "Town sheet and Walks", spec/spec-marketing.md section 6.8.
  */
@@ -35,8 +35,8 @@ async function openCarpenters(page) {
 }
 
 test.describe("town sheet and walks", () => {
-  test("/towns/loughton/walks/ shows the town sheet with the Walks chip on and the walk cards", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+  test("/places/loughton/walks/ shows the town sheet with the Walks chip on and the walk cards", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
     await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="events"]')).toHaveClass(/is-on/);
@@ -48,8 +48,8 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .walk-progress")).toHaveCount(0);
     await expect(page.getByText("Not started")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Town page" })).toHaveCount(0);
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page.getByRole("link", { name: "Place page" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
 
   test.describe("with a location", () => {
@@ -58,7 +58,7 @@ test.describe("town sheet and walks", () => {
   test("the town sheet opens at about half the screen, with the header, rail and first walk card in view, and keeps its height when a filter is tapped", async ({ page }) => {
     for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
       await page.setViewportSize(size);
-      await open(page, "/towns/loughton/walks/");
+      await open(page, "/places/loughton/walks/");
       // The first-run location card makes the sheet shorter by design (34%); this is the sheet once it is out of the way.
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       const sheet = page.locator("#inspector");
@@ -88,7 +88,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("arriving at a town from the towns map centres on that town alone, and a chip says how far and which way you are", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
@@ -112,7 +112,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("the way back from a browsed spot on a town view says 'Back to <Town>', not 'Use my location'", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.evaluate(() => {
       const town = loadedTownBySlug("loughton");
       setNearbyAnchor(town.centre.lat + 0.004, town.centre.lon + 0.004, projectLonLat(town.centre.lon + 0.004, town.centre.lat + 0.004), "a spot");
@@ -126,22 +126,22 @@ test.describe("town sheet and walks", () => {
   test("the chip is hidden anywhere inside the town's area (a kilometre from its centre), and shown when you are outside it", async ({ page, context }) => {
     // About 1 km north of Loughton's centre, still inside its border.
     await context.setGeolocation({ latitude: 51.6572, longitude: 0.0556, accuracy: 10 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .town-about .town-explore-btn")).toBeVisible();
     await expect(page.locator("#inspectorType .town-explore-btn")).toHaveCount(0);
     // Outside the area the chip says how far and which way.
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
-    await open(page, "/towns/epping/");
+    await open(page, "/places/epping/");
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveText(/^\d+(\.\d)? (km|m) (N|NE|E|SE|S|SW|W|NW) of you$/);
   });
   });
 
-  test("the /towns/loughton/walks/ address opens the live walks list, with progress on the walk you started", async ({ page }) => {
+  test("the /places/loughton/walks/ address opens the live walks list, with progress on the walk you started", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => localStorage.setItem("ff-walk-progress-v1", JSON.stringify({ "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } })));
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks() && loadedTowns());
     await waitForUiToSettle(page);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
@@ -150,7 +150,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("an unknown town's address, and the old ?town= query, are ordinary Nearby", async ({ page }) => {
-    for (const address of ["/towns/atlantis/walks/", "/nearby?town=loughton"]) {
+    for (const address of ["/places/atlantis/walks/", "/nearby?town=loughton"]) {
       await skipOnboarding(page);
       await mockCowApi(page);
       await gotoAndWaitForMap(page, address);
@@ -162,7 +162,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("a walk card's progress ring reads the stored progress", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
+    await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
     const card = page.locator('#inspectorBody .walk-card[data-walk-id="loughton-pub-crawl"]');
     await expect(card.locator(".walk-progress-text")).toHaveText("1/5");
     // The ring sits in the map's top-right corner, clear of the title block.
@@ -178,35 +178,35 @@ test.describe("town sheet and walks", () => {
   });
 
   test("a town with no walks says so and offers the picker and links nowhere else", async ({ page }) => {
-    await open(page, "/towns/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
+    await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
     await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Choose another town" })).toBeVisible();
   });
 
   test("an empty town's walks tab shows the town's signpost and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
-    await open(page, "/towns/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
+    await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
     const section = page.locator("#inspectorBody .nearby-walks");
     await expect(section.locator("h3")).toHaveText("Walks in Theydon Bois");
     await expect(section.locator(".walks-empty-icon img, .walks-empty-icon svg").first()).toBeVisible();
-    await expect(section.locator(".walks-empty-hint")).toContainText("Try another town");
+    await expect(section.locator(".walks-empty-hint")).toContainText("Try another place");
   });
 
   test("a place inside a town links to the town page, and a walk stop links to its walk", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
     await expect(page.locator(".place-part-of")).toContainText("Part of");
     await expect(page.locator(".place-part-of")).toContainText("Loughton");
-    await expect(page.locator(".place-part-of")).toHaveAttribute("href", "/towns/loughton/");
+    await expect(page.locator(".place-part-of")).toHaveAttribute("href", "/places/loughton/");
     await expect(page.locator(".place-walk-row")).toContainText("On the Loughton pub crawl");
     await expect(page.locator(".place-walk-row")).toContainText(/Stop 4 of 5/);
     // Non-vacuous: the same scope does hold real controls (the walk row is one), and none of them is a save control.
     await expect(page.locator(".place-detail").getByRole("button", { name: /See this walk/ })).toHaveCount(1);
     await expect(page.locator(".place-detail").getByRole("button", { name: /^(save|bookmark|favourite)/i })).toHaveCount(0);
-    await Promise.all([page.waitForURL("**/towns/loughton/"), page.locator(".place-part-of").click()]);
+    await Promise.all([page.waitForURL("**/places/loughton/"), page.locator(".place-part-of").click()]);
   });
 
-  const dialogName = { name: "Choose a town" };
+  const dialogName = { name: "Choose a place" };
   // "Pick by name" is the keyboard route: it is out of sight until it has focus, and Enter opens it.
   async function openByName(page) {
     const summary = page.getByRole("region", dialogName).locator("summary");
@@ -246,7 +246,7 @@ test.describe("town sheet and walks", () => {
   }
 
   test("choosing another town is a map view: Escape cancels, a tap on a town's area chooses it, the address follows", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const opener = page.locator("#inspectorTitle .town-sheet-name");
     await opener.click();
     const bar = page.getByRole("region", dialogName);
@@ -263,11 +263,11 @@ test.describe("town sheet and walks", () => {
     await tapTown(page, "epping");
     await expect(bar).toHaveCount(0);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await expect(page).toHaveURL(/\/towns\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
   });
 
   test("Cancel from the choosing map restores the same town sheet and address with no extra history entry", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const before = await page.evaluate(() => history.length);
     await page.locator("#inspectorTitle .town-sheet-name").click();
     const bar = page.getByRole("region", dialogName);
@@ -276,12 +276,12 @@ test.describe("town sheet and walks", () => {
     await expect(bar).toHaveCount(0);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 1);
   });
 
   test("choosing a town from the picker leaves one history entry for it, and Back returns to the town before", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const before = await page.evaluate(() => history.length);
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await tapTown(page, "epping");
@@ -289,13 +289,13 @@ test.describe("town sheet and walks", () => {
     await waitForUiToSettle(page);
     expect(await page.evaluate(() => history.length), "one entry added for the choice, not a picker entry and a town entry").toBe(before + 1);
     await page.goBack();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
   });
 
   test("with the location card showing, a place about to open inside a chosen town is fitted for the first-run 34% sheet, not the town sheet's half-screen one", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = false; });
     await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
     await expect(page.locator(".place-part-of")).toBeVisible();
@@ -309,7 +309,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("tapping a town on the towns map moves the camera once, straight to that town", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await page.waitForFunction(() => state.townChoosing === true);
     await page.evaluate(() => {
@@ -325,7 +325,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("the town sheet frames the whole town above the sheet and draws the town's border", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.evaluate(() => draw());
     await settleMapIconsAndDraw(page);
     const result = await page.evaluate(() => {
@@ -369,14 +369,14 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: app on load with a town, Loughton walks", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-loughton-walks.png");
   });
 
   test("each walk card is full width with a map preview drawn from the forest's own data, the walk icon on it, and its towns", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const card = page.locator("#inspectorBody .walk-card", { hasText: "Loughton pub crawl" });
     await expect(card).toBeVisible();
     const sizes = await card.evaluate((el) => {
@@ -402,14 +402,14 @@ test.describe("town sheet and walks", () => {
   test("snapshot: walks list with map previews, dark mode", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-dark-loughton.png");
   });
 
   test("a town's Walks tab ends with a folded 'More walks to explore': walks in other towns, further away, never the town's own", async ({ page }) => {
-    await open(page, "/towns/epping/walks/");
+    await open(page, "/places/epping/walks/");
     const more = page.locator("#inspectorBody details.walks-more");
     await expect(more).toHaveCount(1);
     await expect(more.locator("summary")).toContainText("More walks to explore");
@@ -433,7 +433,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("a walk card's preview draws a thin route over a faded map backdrop", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const style = await page.locator("#inspectorBody .walk-card").first().evaluate((card) => {
       const route = getComputedStyle(card.querySelector(".walk-map-route"));
       const casing = getComputedStyle(card.querySelector(".walk-map-route-casing"));
@@ -446,7 +446,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: walks list, More walks to explore open", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/epping/walks/");
+    await open(page, "/places/epping/walks/");
     await page.locator("#inspectorBody details.walks-more summary").click();
     await expect(page.locator("#inspectorBody .walk-row").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -455,7 +455,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: town panel with the Walks button, Loughton hub", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toBeEnabled();
     await settleMapIconsAndDraw(page);
@@ -464,7 +464,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: town walks panel under the places list, Loughton hub", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const panel = page.locator("#inspectorBody .nearby-walks");
     await panel.scrollIntoViewIfNeeded();
     await expect(panel.locator(".walk-card").first()).toBeVisible();
@@ -474,7 +474,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: town back button, Back to Epping Forest", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     const back = page.getByRole("button", { name: "Back to Epping Forest" });
     await expect(back).toBeEnabled();
     await settleMapIconsAndDraw(page);
@@ -483,7 +483,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: choose a town on the map with the by-name list open", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await openByName(page);
     await expect(page.getByRole("region", dialogName).getByRole("button", { name: "Epping", exact: true })).toBeVisible();
@@ -494,7 +494,7 @@ test.describe("town sheet and walks", () => {
   test("snapshot: choose a town on the map, dark mode, names with sign-post icons", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await expect(page.getByRole("region", dialogName)).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -503,7 +503,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: walks list with progress, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
+    await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
     await expect(page.locator(".walk-progress-ring")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-progress-loughton.png");
@@ -511,7 +511,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: walks list empty, Theydon Bois", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/theydon-bois/walks/");
+    await open(page, "/places/theydon-bois/walks/");
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-empty-theydon-bois.png");
@@ -519,9 +519,9 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: town picker", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.getByRole("region", { name: "Choose a town" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-picker.png");
   });
@@ -536,7 +536,7 @@ test.describe("town sheet and walks", () => {
     await page.route("**/data/walks.json", walks);
     // The walks are fetched once the beta answer is in: the 4 s bound only starts then, so the fake clock waits for the request.
     const requested = page.waitForRequest("**/data/walks.json");
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await requested;
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
   }
@@ -617,7 +617,7 @@ test.describe("town sheet and walks", () => {
   }
 
   test("delayed arrival: the hub keeps its server content, then the live town sheet takes over with the Walks button and walks panel, no skeleton in between", async ({ page }) => {
-    const release = await openHeldRealTime(page, "/towns/loughton/");
+    const release = await openHeldRealTime(page, "/places/loughton/");
     const body = page.locator("#inspectorBody");
     await expect(body.locator(".town-about")).toBeVisible();
     await expect(body).not.toContainText("Finding places");
@@ -634,7 +634,7 @@ test.describe("town sheet and walks", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.route("**/data/walks.json", (route) => route.fulfill({ status: 500, body: "boom" }));
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
     const body = page.locator("#inspectorBody");
     await expect(body.locator(".nearby-walks")).toContainText("Walks couldn't be loaded.");
@@ -646,7 +646,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("the town hub keeps its server content (the About tab and its way on to Nearby), and no loading skeleton, while towns.json and walks.json are on their way", async ({ page }) => {
-    const release = await openHeld(page, "/towns/loughton/");
+    const release = await openHeld(page, "/places/loughton/");
     await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
     await page.clock.runFor(1500);
     const body = page.locator("#inspectorBody");
@@ -686,7 +686,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("the towns can be chosen from the keyboard: the bar lists them as buttons beside the map", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     const bar = page.getByRole("region", dialogName);
     await openByName(page);
@@ -694,14 +694,14 @@ test.describe("town sheet and walks", () => {
     await bar.getByRole("button", { name: "Epping", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await expect(page).toHaveURL(/\/towns\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
   });
 
   test("the first-run consent card steps aside while a town is being chosen on the map, and comes back after", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
     await mockCowApi(page);
-    await page.goto("/towns/loughton/");
+    await page.goto("/places/loughton/");
     const accept = page.locator("#consentBannerAccept");
     await expect(accept).toBeVisible();
     // Through the real controls: the town's name in the panel header opens the map choice.
@@ -718,11 +718,11 @@ test.describe("town sheet and walks", () => {
     await mockCowApi(page);
     await page.clock.install();
     await page.route("**/data/towns.json", (route) => route.abort());
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedTowns === "function" && state.dataLoaded);
     await page.clock.runFor(5000);
     const notice = page.locator("#inspectorBody .town-notice");
-    await expect(notice).toContainText("Couldn't load town details. Showing the whole forest.");
+    await expect(notice).toContainText("Couldn't load place details. Showing the whole forest.");
     await page.unroute("**/data/towns.json");
     await notice.getByRole("button", { name: "Retry" }).click();
     await page.clock.runFor(500);
@@ -731,13 +731,13 @@ test.describe("town sheet and walks", () => {
   });
 
   test("an address naming no town says so rather than showing plain Nearby silently", async ({ page }) => {
-    await open(page, "/towns/nowhere/walks/");
-    await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a town called that. Showing the whole forest.");
+    await open(page, "/places/nowhere/walks/");
+    await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a place called that. Showing the whole forest.");
   });
 
   test("snapshot: town page, unknown town notice", async ({ page }) => {
-    await open(page, "/towns/nowhere/walks/");
-    await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a town called that. Showing the whole forest.");
+    await open(page, "/places/nowhere/walks/");
+    await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a place called that. Showing the whole forest.");
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-page-unknown-town-notice.png");
   });
@@ -747,33 +747,33 @@ test.describe("town sheet and walks", () => {
     await mockCowApi(page);
     await page.clock.install();
     await page.route("**/data/towns.json", (route) => route.abort());
-    await page.goto("/towns/loughton/walks/");
+    await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedTowns === "function" && state.dataLoaded);
     await page.clock.runFor(5000);
     const notice = page.locator("#inspectorBody .town-notice");
-    await expect(notice).toContainText("Couldn't load town details. Showing the whole forest.");
+    await expect(notice).toContainText("Couldn't load place details. Showing the whole forest.");
     await expect(notice.getByRole("button", { name: "Retry" })).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-page-towns-file-failed-retry.png");
   });
 
   test("Back and Forward move between the towns chosen on the map", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await page.goBack();
-    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await page.goForward();
-    await expect(page).toHaveURL(/\/towns\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
   });
 
   test("Forward onto the picker's own history entry opens the picker again rather than showing nothing", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    const dialog = page.getByRole("region", { name: "Choose a town" });
+    const dialog = page.getByRole("region", { name: "Choose a place" });
     await expect(dialog).toBeVisible();
     await page.goBack();
     await expect(dialog).toHaveCount(0);
@@ -782,17 +782,17 @@ test.describe("town sheet and walks", () => {
   });
 
   test("the town name opens the picker and choosing another town sets it", async ({ page }) => {
-    await open(page, "/towns/loughton/");
+    await open(page, "/places/loughton/");
     await page.locator(".town-sheet-name").click();
-    const dialog = page.getByRole("region", { name: "Choose a town" });
+    const dialog = page.getByRole("region", { name: "Choose a place" });
     await expect(dialog).toBeVisible();
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await expect(page).toHaveURL(/\/towns\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
   });
 
   test("the town address with ?show= keeps the link's own categories instead of the Walks default", async ({ page }) => {
-    await open(page, "/towns/loughton/nearby/?show=pubs");
+    await open(page, "/places/loughton/nearby/?show=pubs");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
@@ -819,7 +819,7 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(".place-part-of")).toHaveCount(0);
   });
 
-  test("the town is named by /towns/<slug>/walks/ only: a category landing keeps its category and a place sets no town", async ({ page }) => {
+  test("the town is named by /places/<slug>/walks/ only: a category landing keeps its category and a place sets no town", async ({ page }) => {
     await open(page, "/nearby/pubs/?town=loughton");
     expect(await page.evaluate(() => state.townSlug)).toBeNull();
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
@@ -830,7 +830,7 @@ test.describe("town sheet and walks", () => {
   });
 
   test("the town frame follows the reader: on Nearby and on a place in that town, gone on Search and on a place elsewhere", async ({ page }) => {
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     const framed = () => page.evaluate(() => Boolean(townFrameScope()));
     expect(await framed()).toBe(true);
     await openCarpenters(page);
@@ -840,9 +840,9 @@ test.describe("town sheet and walks", () => {
     await page.evaluate(() => openSearchScreen());
     await expect(page).toHaveURL(/\/nearby\/search/);
     expect(await framed(), "Search leaves the town frame").toBe(false);
-    await expect(page).not.toHaveURL(/towns\/loughton/);
+    await expect(page).not.toHaveURL(/places\/loughton/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/towns\/loughton\//);
+    await expect(page).toHaveURL(/\/places\/loughton\//);
     expect(await framed(), "Back onto the sheet's address restores it").toBe(true);
     const elsewhere = await page.evaluate(() => {
       const outside = state.landmarks.find((place) => { const town = townForPoint(loadedTowns(), Number(place.longitude), Number(place.latitude)); return !town || town.slug !== "loughton"; });
@@ -854,7 +854,7 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: place screen, part of town and on a walk", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/towns/loughton/walks/");
+    await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
     await expect(page.locator(".place-part-of")).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -864,12 +864,12 @@ test.describe("town sheet and walks", () => {
 
 
 test.describe("the towns page", () => {
-  test("/towns/ opens the towns map, and Cancel leaves it for Nearby", async ({ page }) => {
+  test("/places/ opens the towns map, and Cancel leaves it for Nearby", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/towns/");
+    await gotoAndWaitForMap(page, "/places/");
     await page.waitForFunction(() => loadedTowns());
-    await expect(page.getByRole("region", { name: "Choose a town" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page).toHaveURL(/\/nearby/);
   });
@@ -877,16 +877,16 @@ test.describe("the towns page", () => {
   test("the town page's Explore the forest button, at the foot of the About tab, opens the towns map", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/towns/loughton/");
+    await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.getByRole("region", { name: "Choose a town" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
   });
 
   test("snapshot: towns page, server list", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await skipOnboarding(page);
-    await page.goto("/towns/");
+    await page.goto("/places/");
     await expect(page.locator(".towns-index")).toBeVisible();
     await expect(page).toHaveScreenshot("towns-page.png");
   });
