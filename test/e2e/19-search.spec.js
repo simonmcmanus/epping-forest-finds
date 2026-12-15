@@ -30,15 +30,29 @@ test.describe("Searching the map", () => {
     await expect(page.locator("#mapSearchInput")).toBeVisible();
   });
 
-  test("a walk's name finds the walk: the walk's icon and its walking time in a place row's badge", async ({ page }) => {
+  test("a walk's name finds the walk as the standard walk card, inside the results box, and opens it", async ({ page }) => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Turpin");
-    const row = page.locator("#mapSearchResults .search-walk").first();
-    await expect(row).toContainText("Walk");
-    await expect(row.locator(".town-link-icon img")).toHaveCount(1);
-    await expect(row.locator(".walk-chip .walk-chip-values")).toHaveText(/\d+ (min|hr)/);
-    await expect(row.locator(".walk-chip img.walk-icon")).toHaveCount(1);
+    const card = page.locator("#mapSearchResults .walk-card").first();
+    await expect(card).toBeVisible();
+    await expect(card.locator(".walk-card-title")).toContainText("Turpin");
+    await expect(card.locator(".walk-card-chips .walk-card-towns").first()).toBeVisible();
+    await expect(card.locator(".walk-card-map svg")).toHaveCount(1);
+    const fit = await page.evaluate(() => {
+      const box = document.getElementById("mapSearchResults");
+      const inner = box.getBoundingClientRect();
+      const bad = [...box.querySelectorAll(".walk-card, .walk-card-chips > *, .walk-card-map")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.right > inner.right + 0.5 || r.left < inner.left - 0.5;
+      }).length;
+      return { scroll: box.scrollWidth, client: box.clientWidth, bad, pageScroll: document.documentElement.scrollWidth, pageClient: document.documentElement.clientWidth };
+    });
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+    expect(fit.bad).toBe(0);
+    expect(fit.pageScroll).toBeLessThanOrEqual(fit.pageClient);
+    await card.click();
+    await expect(page).toHaveURL(/\/walks\//);
   });
 
   test("the search panel is one dark colour to its bottom edge, with no grey showing under the results", async ({ page }) => {
@@ -59,6 +73,14 @@ test.describe("Searching the map", () => {
     await page.fill("#mapSearchInput", "epping");
     await expect(page.locator("#mapSearchResults .search-town")).toBeVisible();
     await expect(page).toHaveScreenshot("search-results-town.png");
+  });
+
+  test("snapshot: search results with walks", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Turpin");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+    await expect(page).toHaveScreenshot("search-results-walks.png");
   });
 
   test("the search icon in the main navigation opens the search screen", async ({ page }) => {

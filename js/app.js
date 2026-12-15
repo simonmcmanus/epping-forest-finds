@@ -4456,28 +4456,34 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-function walkCardsHtml(entries) {
-  const pace = walkingDistanceToMetres(1);
-  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
-  const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardMarkupMemoised(
+// One walk's standard tile (walkCardMarkupMemoised, js/walks.js) with the inputs the walks list gives it: the same tile
+// wherever a walk is listed (a town's Walks tab, /walks, Search).
+function walkCardTileHtml(walk) {
+  const slugs = walk.towns && walk.towns.length ? walk.towns : [walk.town];
+  return walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
-    walkSummaryText(walk, distanceMetres, pace),
+    walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)),
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
-      townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
-      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      townNames: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
+      townIcons: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
       coinTotal: walkCheckpointCoinTotalFor(walk),
       coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
     },
-  )).join("")}</ul>` : "";
+  );
+}
+
+function walkCardsHtml(entries) {
+  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
+  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  const enter = townEntranceAttrs("walks", listKey);
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardTileHtml(walk)).join("")}</ul>` : "";
   return cards;
 }
 

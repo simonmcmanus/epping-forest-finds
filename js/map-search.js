@@ -535,28 +535,14 @@ function searchTownsHtml(needle) {
     `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
 }
 
-// Walks whose title contains the query (case- and punctuation-insensitive), each a row labelled "Walk" that opens the walk
-// like any other walk row (data-walk-open, js/nav.js). Nothing without the walks beta or until walks.json has arrived.
+// Walks whose title contains the query (case- and punctuation-insensitive), each the standard walk tile the walks list shows
+// (walkCardTileHtml, js/app.js); tapping it opens the walk like any walk card (js/nav.js). Nothing until walks.json has arrived.
 function searchWalksHtml(needle) {
   const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
   if (!walks) return "";
   const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
   if (!hits.length) return "";
-  return `<ul class="nearest-list search-walks">${hits.map((walk) => {
-    const time = searchWalkTimeText(walk);
-    return `<li class="nearest-item search-walk"><button class="town-link" type="button" data-walk-open="search" data-walk-id="${escapeHtml(walk.id)}">` +
-      `${walk.icon ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(walk.icon)}</span>` : ""}` +
-      `<span class="nearest-name">${escapeHtml(walk.title)}</span>` +
-      `${time ? `<span class="walk-chip walk-chip--ready search-walk-time"><span class="walk-chip-values">${escapeHtml(time)}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>` : ""}` +
-      `<span class="search-town-label">Walk</span></button></li>`;
-  }).join("")}</ul>`;
-}
-
-// A walk's time as a place row's badge says it ("1 hr 20 min", no "about"): the source's own duration, else worked out from its length.
-function searchWalkTimeText(walk) {
-  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : (typeof walkLengthKm === "function" ? walkLengthKm(walk, 0) : 0);
-  const text = walkSourceDuration(walk) || (km ? walkTimeText(km, walkingDistanceToMetres(1)) : "");
-  return text.replace(/^about\s+/i, "");
+  return `<ul class="walk-list search-walks">${hits.map((walk) => walkCardTileHtml(walk)).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the
