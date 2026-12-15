@@ -1201,7 +1201,9 @@ function communityNearestClueInnerHtml(target, localReports, place, reportedHere
   let html = "";
   if (mine && mine.status) {
     const positive = communityStatusIsPositive(mine.status);
-    const text = positive ? "Verified by you" : "Problem reported by you";
+    const text = positive
+      ? "Verified by you"
+      : `Problem reported by you: ${COMMUNITY_STATUS_TEXT[mine.status] || "a problem"}`;
     html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityStatusIconHtml(mine.status)}<span class="nearest-community-text">${text}</span></span>`;
   }
   // Other people's state from the shared overlay: a muted outlined clue, visibly unlike the solid own one.
@@ -1210,7 +1212,9 @@ function communityNearestClueInnerHtml(target, localReports, place, reportedHere
   if (n > 0) {
     const positive = entry.s === "verified" || entry.s === "confirmed";
     if (positive || entry.s === "questioned") {
-      const text = `${positive ? "Verified" : "Problem reported"} by ${n} ${n === 1 ? "person" : "people"}`;
+      const text = positive
+        ? `Verified by ${n} ${n === 1 ? "person" : "people"}`
+        : `Problem reported by ${n} ${n === 1 ? "person" : "people"}: ${COMMUNITY_STATUS_TEXT[entry.st] || "a problem"}`;
       html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityStatusIconHtml(entry.st || "NO_TAG_UNSURE")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
     }
   }
@@ -1761,7 +1765,7 @@ function communityMineHtml(title, status, adventure = false) {
     ? "A person will review this"
     : "";
   const placeConfirmedNote = status === "OPEN_CONFIRMED" ? "You have verified this location" : "";
-  return `<div class="community-mine community-mine-compact community-local-status${confirmed ? " community-local-status-confirmed" : " community-local-status-problem"}${status === "OPEN_CONFIRMED" ? " community-place-confirmed-marker" : ""}">
+  return `<div class="community-mine community-mine-compact community-local-status${confirmed ? " community-local-status-confirmed" : " community-local-status-problem"}${statusKind === "wrong" ? " community-local-status-wrong" : ""}${status === "OPEN_CONFIRMED" ? " community-place-confirmed-marker" : ""}">
       <div class="community-place-status-summary"><span class="community-mine-icon community-status-badge-${statusKind}">${communityStatusIconHtml(status, "community-icon community-status-icon-on-badge")}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${communityPointsPhrase(COMMUNITY_POINTS.adventure)}</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}</span></div>
       <button class="community-link" type="button" data-action="community-change">Change</button>
     </div>`;
@@ -3823,7 +3827,7 @@ function communityNoteFeedback(payload) {
 // moved or changed. Blue: a tree the user added.
 const COMMUNITY_MARK_STYLE = {
   verified: { color: "#2f8a4f", halo: "rgba(47, 138, 79, 0.25)", label: "Verified" },
-  questioned: { color: "#d68a0c", halo: "rgba(214, 138, 12, 0.28)", label: "Needs attention" },
+  questioned: { color: "#a86100", halo: "rgba(168, 97, 0, 0.28)", label: "Needs attention" },
   wrong: { color: "#b34733", halo: "rgba(179, 71, 51, 0.25)", label: "Reported wrong" },
   added: { color: "#2b6cb0", halo: "rgba(43, 108, 176, 0.25)", label: "Added by you" },
   moved: { color: "#b7791f", halo: "rgba(240, 184, 58, 0.34)", label: COMMUNITY_MOVED_COPY.reportedHere },
@@ -3999,7 +4003,13 @@ function communityFitPoints() {
 function communityLegendHtml(marks) {
   const kinds = ["verified", "questioned", "wrong", "added", "moved"].filter((kind) => marks.some((m) => m.kind === kind));
   if (!kinds.length) return "";
-  return `<p class="community-legend" aria-label="Highlighted on the map">On the map: ${kinds.map((kind) => `<span class="community-legend-item"><span class="community-dot" style="background:${COMMUNITY_MARK_STYLE[kind].color}"></span>${COMMUNITY_MARK_STYLE[kind].label}</span>`).join("")}</p>`;
+  const legendStatus = { verified: "VERIFIED", questioned: "NO_TAG_UNSURE", wrong: "NOT_HERE", moved: "MOVED" };
+  return `<p class="community-legend" aria-label="Highlighted on the map">On the map: ${kinds.map((kind) => {
+    const icon = legendStatus[kind]
+      ? communityStatusIconHtml(legendStatus[kind], "community-legend-icon")
+      : communityIcon("plus", "community-legend-icon community-legend-icon-added");
+    return `<span class="community-legend-item">${icon}${COMMUNITY_MARK_STYLE[kind].label}</span>`;
+  }).join("")}</p>`;
 }
 
 // --- "Your contributions": rank, score and a log of the user's own reports (Settings screen) ---

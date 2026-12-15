@@ -2723,9 +2723,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   border-radius: 50%; color: #fff; background: var(--tree-fill);
 }
 .community-status-icon-check { background: #2f8a4f; }
-.community-status-icon-question { background: #d68a0c; }
-.community-status-icon-wrong { background: var(--status-error); }
+.community-status-icon-question { background: #a86100; }
+.community-status-icon-wrong { background: #b34733; }
 .community-status-icon-moved { background: #b7791f; }
+.nearest-community-others .community-status-icon { width: 18px; height: 18px; padding: 2px; }
 .community-verify .community-status-icon { width: 24px; height: 24px; padding: 3px; }
 .community-chip-icon .community-status-icon { width: 22px; height: 22px; padding: 3px; }
 .community-verified-chip .community-status-icon { width: 20px; height: 20px; padding: 3px; }
@@ -2735,6 +2736,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-verified-chip.community-status-chip-moved { border-color: #b7791f; background: var(--gold-tint); color: var(--c-reward-ink); }
 .community-badge-questioned:has(.community-status-icon-wrong) { background: #fbe9e4; border-color: var(--status-error); color: var(--status-error); }
 .community-local-status .community-mine-icon .community-status-icon { width: 24px; height: 24px; padding: 3px; }
+.community-local-status-wrong { border-color: var(--status-error); background: #fbe9e4; color: var(--status-error); }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: var(--tint-ok); color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
 .community-place-confirmed-marker-attention { animation: community-place-confirmed-attention 900ms ease-out 2; }
@@ -2882,6 +2884,9 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 .community-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); }
 .community-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.community-legend-icon { box-sizing: border-box; width: 16px; height: 16px; padding: 2px; flex: none; border-radius: 50%; color: #fff; background: var(--tree-fill); }
+.community-legend .community-status-icon { width: 16px; height: 16px; padding: 2px; }
+.community-legend-icon-added { background: #2b6cb0; }
 .community-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.12); }
 
 /* Place check note step, add-a-tree form, Community screen sections */
@@ -4021,6 +4026,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   background: var(--surface-warning);
 }
 
+.community-local-status-wrong { background: #fbe9e4; }
+
 .report-status.error,
 .settings-update[data-status="error"] .settings-description {
   color: var(--status-error);
@@ -5019,6 +5026,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-verified-chip.community-status-chip-wrong { background: rgba(255, 143, 122, 0.16); border-color: var(--status-error); color: var(--status-error); }
 :root[data-theme="dark"] .community-verified-chip.community-status-chip-moved { background: var(--gold-tint); color: var(--c-reward-ink); }
 :root[data-theme="dark"] .community-badge-questioned:has(.community-status-icon-wrong) { background: rgba(255, 143, 122, 0.16); border-color: var(--status-error); color: var(--status-error); }
+:root[data-theme="dark"] .community-local-status-wrong { background: rgba(255, 143, 122, 0.16); border-color: var(--status-error); color: var(--status-error); }
 :root[data-theme="dark"] .community-hero { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
 :root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }

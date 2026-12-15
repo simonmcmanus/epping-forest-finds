@@ -15245,20 +15245,26 @@ test("tree verification status badges distinguish confirmed, uncertain, wrong an
 
     for (const status of ["DIFFERENT_TREE", "NOT_HERE"]) {
       app.communityOverlay.entries[target] = { s: "questioned", st: status, n: 1 };
-      assert.match(app.communityVerifiedChipHtml(target), /community-status-icon-wrong/, `${status} uses the muted red cross`);
+      const chip = app.communityVerifiedChipHtml(target);
+      assert.match(chip, /community-status-icon-wrong/, `${status} uses the muted red cross`);
+      assert.match(chip, /aria-label="Problem reported by 1 person:/, `${status} is named for assistive technology`);
     }
 
+    assert.match(app.communityMineHtml("No tree found here", "NOT_HERE"), /community-local-status-wrong/, "definite wrong reports keep a red surrounding treatment");
     assert.match(app.communityMineHtml("Listed spot looks wrong", "MOVED"), /community-status-icon-moved/, "moved uses the gold location cue");
 
     app.communityWriteLocal({
       "tree:uncertain": { id: "uncertain", status: "NO_TAG_UNSURE", ts: 1, lat: 51.66, lon: 0.0001 },
       "tree:wrong": { id: "wrong", status: "NOT_HERE", ts: 1, lat: 51.66, lon: 0.0002 },
       "tree:moved": { id: "moved", status: "MOVED", ts: 1, lat: 51.66, lon: 0.0003 },
+      "tree:status-clue": { id: "clue", status: "NOT_HERE", ts: 1, lat: 51.66, lon: 0.0004 },
     });
     const marks = app.communityMapMarks({ ownOnly: true });
     assert.equal(marks.find((mark) => mark.key === "tree:uncertain").kind, "questioned", "uncertain map marks stay amber");
     assert.equal(marks.find((mark) => mark.key === "tree:wrong").kind, "wrong", "definite wrong map marks use the cross state");
     assert.equal(marks.find((mark) => mark.key === "tree:moved").kind, "moved", "moved map marks use the location state");
+    const clue = app.communityNearestClueSlotHtml("tree", { recordNumber: "status-clue", latitude: 51.66, longitude: 0.0004 });
+    assert.match(clue, /Problem reported by you: No tree found here/, "the small clue names the state to assistive technology");
   } finally {
     app.communityWriteLocal(savedLocal);
     if (savedEntry === undefined) delete app.communityOverlay.entries[target];

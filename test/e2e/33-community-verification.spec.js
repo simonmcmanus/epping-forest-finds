@@ -366,6 +366,8 @@ test.describe("Community tree verification", () => {
     );
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator(".detail-top-row .community-status-problem-chip")).toContainText("1");
+    await expect(page.locator(".detail-top-row .community-status-chip-wrong")).toHaveAttribute("aria-label", /No tree found here/);
+    expect(await page.locator(".detail-top-row .community-status-chip-wrong svg").boundingBox()).toMatchObject({ width: 20, height: 20 });
     await expect(page.locator(".community-mine")).toContainText("No tree found here");
   });
 
@@ -396,6 +398,7 @@ test.describe("Community tree verification", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator(".community-badge-questioned")).toContainText("Questioned by the community");
     await expect(page.locator(".detail-top-row .community-status-problem-chip")).toContainText("2");
+    await expect(page.locator(".detail-top-row .community-status-chip-wrong")).toHaveAttribute("aria-label", /No tree found here/);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
   });
 
