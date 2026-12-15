@@ -304,8 +304,8 @@ function townRoyalMarkup(town, escape, iconHtml) {
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
   const year = royal.figure ? `<div class="town-royal-year"><div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div></div>` : "";
-  // The year floats top left and the monarch bottom right (the picture ends the sentence, so it floats on the last line); the text wraps round both.
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story">${year}<p class="town-royal-fact">${escape(royal.fact)}<span class="town-royal-aside">${picture}</span></p></div></div>`;
+  // The year floats top left and the monarch bottom right (css/inspector.css pushes it down to the box's bottom edge); the sentence wraps round both.
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-body">${year}<span class="town-royal-aside">${picture}</span><p class="town-royal-fact">${escape(royal.fact)}</p></div></div></div>`;
 }
 
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */

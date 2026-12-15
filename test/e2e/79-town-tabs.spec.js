@@ -828,6 +828,16 @@ test.describe("the town About tab's content", () => {
     expect(layout.iconBottom, "the monarch is at the bottom").toBeGreaterThan(layout.boxBottom - 24);
     expect(layout.textLeft, "the text starts beside the year").toBeGreaterThanOrEqual(layout.yearRight);
     expect(layout.boxHeight, "a compact card").toBeLessThan(180);
+    // The sentence flows round both pictures rather than sitting in a column of its own: a line runs back under the year, and a line ends before the monarch.
+    const lines = await royal.evaluate((card) => {
+      const fact = card.querySelector(".town-royal-fact"); const range = document.createRange(); range.selectNodeContents(fact);
+      const year = card.querySelector("dd").getBoundingClientRect(); const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
+      const rects = [...range.getClientRects()].filter((r) => r.width > 2);
+      return { underYear: rects.some((r) => r.top >= year.bottom - 2 && r.left < year.left + 8), besideMonarch: rects.some((r) => r.bottom > icon.top + 8 && r.top < icon.bottom - 8 && r.right <= icon.left), overlapsIcon: rects.some((r) => r.right > icon.left + 1 && r.bottom > icon.top + 1 && r.top < icon.bottom - 1), overlapsYear: rects.some((r) => r.left < year.right - 1 && r.bottom > year.top + 1 && r.top < year.bottom - 1) };
+    });
+    expect(lines.underYear, "a line of the sentence runs back under the year").toBe(true);
+    expect(lines.besideMonarch, "a line of the sentence sits beside the monarch").toBe(true);
+    expect(lines.overlapsIcon || lines.overlapsYear, "the sentence never runs under either picture").toBe(false);
   });
 
   test("the About tab ends with the neighbouring places, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
