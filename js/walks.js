@@ -447,7 +447,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and Start sits straight under them so it
   // is never below the fold on a phone.
   const figures = Array.isArray(stats) && stats.length
-    ? `<ul class="walk-stats">${stats.map((tile) => `<li class="walk-stat"><strong>${escape(tile.value)}</strong><span>${escape(tile.label)}</span></li>`).join("")}</ul>`
+    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat" data-walk-stat="${escape(tile.label.toLowerCase())}">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</li>`).join("")}</ul>`
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   return `<article class="walk-detail">${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share>Share</button></div>${badge}` +

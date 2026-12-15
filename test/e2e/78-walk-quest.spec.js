@@ -113,13 +113,12 @@ test.describe("walks as quests", () => {
     await expect(page).toHaveScreenshot("walk-stop-no-location.png");
   });
 
-  test("the walk screen leads with Stops, Distance and Time tiles, and Start is in view on a 360 by 640 phone without scrolling", async ({ page }) => {
+  test("the walk screen leads with a chip row of stops, distance and time, and Start is in view on a 360 by 640 phone without scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await openForestWalk(page);
     const tiles = page.locator(".walk-stats .walk-stat");
     await expect(tiles).toHaveCount(3);
-    await expect(tiles.nth(0)).toContainText("3");
-    await expect(tiles.nth(0)).toContainText("Stops");
+    await expect(tiles.nth(0)).toHaveText("3 stops");
     await expect(tiles.nth(1)).toContainText(/\d+(\.\d)? km/);
     await expect(tiles.nth(2)).toContainText(/\d+ (min|hr)/);
     await expect(page.locator(".walk-detail-summary")).toHaveCount(0);
