@@ -934,6 +934,33 @@ test.describe("the town tab strip", () => {
 });
 
 test.describe("the places page (/places/)", () => {
+  test("the towns are chosen from the places list or the map only: there is no Pick by name control, and a list button chooses its town", async ({ page }) => {
+    await open(page, "/places/");
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
+    await expect(page.getByText("Pick by name")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Pick by name" })).toHaveCount(0);
+    await expect(page.locator("details, summary")).toHaveCount(0);
+    await page.locator('[data-forest-town="epping"]').click();
+    await expect(page).toHaveURL(/\/places\/epping\/$/);
+    await expect(page.locator(TITLE)).toHaveText("Epping");
+  });
+
+  test("Escape leaves the places map for Nearby", async ({ page }) => {
+    await open(page, "/places/");
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/\/places\/$/);
+  });
+
+  test("a town's signpost in the places list is large and its name uses the app's face", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/");
+    const icon = page.locator(".forest-place-icon .app-icon").first();
+    await expect(icon).toBeVisible();
+    expect((await icon.boundingBox()).width).toBeGreaterThanOrEqual(90);
+    await expect(page.locator(".forest-place-name").first()).toHaveCSS("font-family", /Inter/);
+  });
+
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
     await open(page, "/places/");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest");

@@ -1655,8 +1655,11 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   Showing the whole forest." (`state.townNotFound`, cleared by choosing a town or a rail choice). The notice never replaces silently with plain Nearby. While a
   generated town hub or walks page is on screen its server content (and, on the walks page, its walk cards) stays until the towns, places and walks have
   arrived or failed (`townSheetReadyToRender`); no loading skeleton replaces it. The first-run consent card and the location invite step aside while a town
-  is being chosen on the map (`body.town-choosing`) and return after. The choosing bar also holds the towns as buttons under a "Pick by name" disclosure that is out of sight until it takes keyboard focus: the keyboard and screen-reader route,
-  the map tap staying the main one.
+  is being chosen on the map (`body.town-choosing`) and return after. A town is chosen only by a tap on its area of the map or by its button in the places list; there is no "Pick by name" control. The choosing bar is a
+  small Cancel (none on `/places/`, where the bar is hidden); Escape and the device Back leave the map. On the map each town's name sits on a rounded chip (theme
+  surface colour, `townLabelChip`) at the centre of its area (the polygon centroid, or the centre point when the centroid falls outside a concave outline),
+  clamped inside the visible map. Names use the app's own face (Inter stack, `--town-name-font` / `TOWN_NAME_FONT_STACK`); the app has no separate display face.
+  In the places list each town's signpost is 96px.
 - **Town sheet** (design board 02). The header shows the town's own icon and its name (a button that starts choosing another town), a
   tagline when a sourced `story` exists, a chip "3.2 km SW of you" (`[data-town-away]`, `townAwayLabel` in `js/towns.js`: the straight-line distance and compass point from the reader's real fix to the town centre; absent with no real location, anywhere inside the town's border (`pointInTown`), or within 300 m of the centre), and a "Back to Epping Forest" back button (leaves the town for plain Nearby). Every link stays in the
   app: there is no "Place page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by the town tab strip (About, Nearby, Walks when the beta is on), whose Walks tab goes to `/places/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the

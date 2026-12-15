@@ -208,13 +208,6 @@ test.describe("town sheet and walks", () => {
   });
 
   const dialogName = { name: "Choose a place" };
-  // "Pick by name" is the keyboard route: it is out of sight until it has focus, and Enter opens it.
-  async function openByName(page) {
-    const summary = page.getByRole("region", dialogName).locator("summary");
-    await summary.focus();
-    await expect(summary).toBeVisible();
-    await page.keyboard.press("Enter");
-  }
   // Choosing a town is a map view: the bar is a region, and a tap inside a town's drawn area chooses it.
   async function tapTown(page, slug) {
     await page.waitForFunction(() => state.townChoosing === true);
@@ -257,7 +250,8 @@ test.describe("town sheet and walks", () => {
     await expect(bar.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
     expect((await bar.boundingBox()).height, "a slim bar, not a panel").toBeLessThan(70);
     await expect(page.getByRole("dialog", dialogName)).toHaveCount(0);
-    await expect(bar.getByRole("button", { name: "Epping", exact: true }), "the by-name list starts closed").toBeHidden();
+    await expect(bar.getByRole("button", { name: "Epping", exact: true }), "no by-name list: towns are chosen on the map").toHaveCount(0);
+    await expect(page.getByText("Pick by name")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(bar).toHaveCount(0);
     await opener.click();
@@ -523,16 +517,6 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(".inspector-actions")).toHaveScreenshot("town-back-button.png");
   });
 
-  test("snapshot: choose a town on the map with the by-name list open", async ({ page }) => {
-    await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/places/loughton/");
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    await openByName(page);
-    await expect(page.getByRole("region", dialogName).getByRole("button", { name: "Epping", exact: true })).toBeVisible();
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("town-choose-by-name.png");
-  });
-
   test("snapshot: choose a town on the map, dark mode, names with sign-post icons", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
@@ -727,18 +711,6 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-offline.png");
   });
 
-  test("the towns can be chosen from the keyboard: the bar lists them as buttons beside the map", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    await page.locator("#inspectorTitle .town-sheet-name").click();
-    const bar = page.getByRole("region", dialogName);
-    await openByName(page);
-    await expect(bar.getByRole("button", { name: "Epping", exact: true })).toBeVisible();
-    await bar.getByRole("button", { name: "Epping", exact: true }).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await expect(page).toHaveURL(/\/places\/epping\/$/);
-  });
-
   test("the first-run consent card steps aside while a town is being chosen on the map, and comes back after", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => { try { localStorage.clear(); } catch (error) { /* first visit */ } });
@@ -911,8 +883,10 @@ test.describe("the towns page", () => {
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/places/");
     await page.waitForFunction(() => loadedTowns());
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    // The places page has no bar of its own (no Cancel, nothing to pick by name): the places list is the choice, beside the map.
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeHidden();
     await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/nearby/);
   });
@@ -923,7 +897,7 @@ test.describe("the towns page", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
   test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
