@@ -427,6 +427,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-buckhurst-hill.png",
   "./data/icons/town-chingford-sign.png",
   "./data/icons/town-chingford.png",
+  "./data/icons/town-epping-forest-sign.png",
   "./data/icons/town-epping-sign.png",
   "./data/icons/town-epping.png",
   "./data/icons/town-high-beach-sign.png",

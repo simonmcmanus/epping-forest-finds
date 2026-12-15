@@ -372,6 +372,7 @@ const ICON_PATHS = {
   // Town pages: a landmark and a text-free signpost per v1 town (spec-icons.md "Town icons")
   "town-loughton": "data/icons/town-loughton.png",
   "town-loughton-sign": "data/icons/town-loughton-sign.png",
+  "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
   "town-epping": "data/icons/town-epping.png",
   "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
   "town-epping-sign": "data/icons/town-epping-sign.png",
