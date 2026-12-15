@@ -220,10 +220,29 @@ for (const behind of [true, false]) {
       // not needed: the pin must be reachable from the ring view the user is looking at.
       const pin = await page.evaluate((path) => {
         const dpr = pixelRatio();
-        const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
         const item = window.__placeItem;
-        const hit = markers.find((m) => m.items.length === 1 && m.items[0] === item)
-          || markers.find((m) => m.items.includes(item));
+        const find = () => {
+          const markers = buildActiveMapMarkers(worldToScreenForOverlayTilted, true);
+          return markers.find((m) => m.items.length === 1 && m.items[0] === item)
+            || markers.find((m) => m.items.includes(item));
+        };
+        let hit = find();
+        // Pointers merge only where they overlap, so the place may sit inside a group at the ring view: zoom in on it,
+        // step by step as a user pinching would, keeping it where it is on screen, until its pin stands alone.
+        for (let step = 0; step < 30 && hit && hit.items.length > 1; step++) {
+          stopViewportAnimation();
+          const before = worldToScreenForOverlayTilted(item.point);
+          state.viewport.scale *= 1.3;
+          for (let i = 0; i < 2; i++) {
+            const now = worldToScreenForOverlayTilted(item.point);
+            state.viewport.tx += before.x - now.x;
+            state.viewport.ty += before.y - now.y;
+          }
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+          hit = find();
+        }
         if (!hit) return null;
         const head = MAP_PNG_ICON_SIZE * dpr * mapMarkerPinScale(item, true) * MAP_ICON_SCALE_UNSELECTED * 0.416;
         return { x: hit.screenPt.x, y: hit.screenPt.y - head, grouped: hit.items.length > 1, dpr };

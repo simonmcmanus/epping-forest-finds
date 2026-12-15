@@ -602,7 +602,9 @@ test.describe("Community screen snapshots", () => {
     await waitForUiToSettle(page);
     await expect.poll(() => page.evaluate(() => {
       const markers = buildActiveMapMarkers(worldToScreen, false);
-      return markers.length > 3 && markers.every((m) => m.items.length < 6);
+      // A phone shows a group of four plus two lone marks: the Community tap keeps every mark on the map rather than zooming past it.
+      const onScreen = markers.every((m) => m.screenPt.x > 0 && m.screenPt.y > 0 && m.screenPt.x < state.canvasLogicalWidth && m.screenPt.y < state.canvasLogicalHeight);
+      return markers.length > 1 && markers.every((m) => m.items.length < 6) && onScreen;
     })).toBe(true);
     await settle(page);
     await expect(page).toHaveScreenshot("community-marks-zoomed-on-group.png", { fullPage: false });

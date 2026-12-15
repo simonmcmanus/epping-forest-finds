@@ -882,6 +882,7 @@ test.describe("contribute and community icons", () => {
     const icons = items.locator("img.icon-art");
     for (let index = 0; index < count; index += 1) {
       const icon = icons.nth(index);
+      await icon.scrollIntoViewIfNeeded(); // pictures below the fold load lazily
       await expect(icon).toBeVisible();
       await expect.poll(() => icon.evaluate(img => (img.complete ? img.naturalWidth : 0))).toBeGreaterThan(0);
     }
@@ -892,8 +893,32 @@ test.describe("contribute and community icons", () => {
 
   test("every contribute card and community point shows its own icon", async ({ page }) => {
     await page.goto("/contribute");
-    await expectOwnIconPerItem(page, page.locator("main .info-card"), 9);
+    await expectOwnIconPerItem(page, page.locator("main .info-card"), 12);
     await page.goto("/");
     await expectOwnIconPerItem(page, page.locator("#community .community-points li"), 3);
+  });
+
+  test("contribute shows seven hero coins and ten badges, each a distinct loaded picture", async ({ page }) => {
+    await page.goto("/contribute");
+    async function expectDistinctLoaded(images, count) {
+      await expect(images).toHaveCount(count);
+      for (let index = 0; index < count; index += 1) {
+        const image = images.nth(index);
+        await image.scrollIntoViewIfNeeded(); // pictures below the fold load lazily
+        await expect(image).toBeVisible();
+        await expect.poll(() => image.evaluate(img => (img.complete ? img.naturalWidth : 0))).toBeGreaterThan(0);
+      }
+      const sources = await images.evaluateAll(imgs => imgs.map(img => img.currentSrc));
+      expect(new Set(sources).size).toBe(count);
+    }
+    await expectDistinctLoaded(page.locator(".page-hero .coin-fan img"), 7);
+    const badges = page.getByRole("region", { name: "Badges" });
+    await expect(badges.getByRole("heading", { level: 3 })).toHaveCount(10);
+    await expectDistinctLoaded(badges.locator("img"), 10);
+    await expect(badges.getByRole("img")).toHaveCount(0); // decorative: the name and how-earned text are visible
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
   });
 });

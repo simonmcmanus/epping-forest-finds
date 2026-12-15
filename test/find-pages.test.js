@@ -151,15 +151,15 @@ test("renderPage renders a group page's own title, count and member pills in the
   assert.match(html, /<span class="rail-peek-count" aria-live="polite">4 of 4 shown<\/span>/);
 });
 
-test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and the card head with an inert close placeholder", () => {
+test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and has no close control in the chip row", () => {
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   const html = renderPage(pubs, APP_HTML);
   assert.match(html, /<span class="rail-fold rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the chevron placeholder ends the strip row");
-  assert.match(html, /<span class="rail-peek-x rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the close placeholder ends the card head");
+  assert.doesNotMatch(html, /rail-peek-x|rail-peek-head/, "the chip row is one scrolling row: no close button or header");
   const placeholders = [...html.matchAll(/<span class="[^"]*\brail-ph\b[^"]*"([^>]*)>/g)];
-  assert.ok(placeholders.length >= 2);
+  assert.ok(placeholders.length >= 1);
   for (const [, attrs] of placeholders) assert.match(attrs, /aria-hidden="true" inert/);
-  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><svg class="rail-chip-check"[^]*?<\/svg><\/a>/, "chips carry the tick circle after the label");
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><svg class="rail-chip-check"[\s\S]*?<\/svg><\/a>/, "a chosen chip names its state and carries the tick circle");
 });
 
 test("renderNearbyIndexPage server-renders the top-level rail", () => {
@@ -399,4 +399,19 @@ test("plain /nearby folds its static rail from a head script keyed like the app'
   assert.deepEqual(blocked, ["rail-start-folded"], "storage blocked: folded, like the app");
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   assert.doesNotMatch(renderPage(pubs, APP_HTML), /rail-start-folded/);
+});
+
+test("the generated /nearby/plaques/ page headlines the same radius-free \"Nearest Plaques around High Beach\" the live survey shows", () => {
+  const rules = loadAppRules();
+  const pages = collectPages(rules, { groups: [{ key: "history", label: "History", subfilters: [{ key: "plaques", label: "Plaques", count: 68 }] }] });
+  const plaques = pages.find((p) => p.key === "plaques");
+  const html = renderPage(plaques, APP_HTML, { rules });
+  assert.match(html, /<p id="inspectorType" class="type">Nearest Plaques around High Beach<\/p>/, "no walking-radius count in the heading");
+});
+
+test("generated single-category pages headline the radius-free \"Nearest <Title> around High Beach\" the live survey shows, never a within-radius count", () => {
+  const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
+  const html = renderPage(pubs, APP_HTML);
+  assert.match(html, /<p id="inspectorType" class="type">Nearest [^<]+ around High Beach<\/p>/);
+  assert.doesNotMatch(html, /<p id="inspectorType" class="type">\d+ /);
 });

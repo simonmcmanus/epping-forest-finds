@@ -264,19 +264,19 @@ test.describe("generated find/nearby pages", () => {
       await context.close();
     });
 
-    test("a category page's \"Nearby <Category>\" heading, its type line, and the consent banner's lead phrase are server-rendered and match what JS shows once it boots -- no generic placeholder title, no separate generic lead sentence or \"Showing things near High Beach\" paragraph", async ({ page, request }) => {
+    test("a category page's category heading, its type line, and the consent banner's lead phrase are server-rendered and match what JS shows once it boots -- no generic placeholder title, no separate generic lead sentence or \"Showing things near High Beach\" paragraph", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby/pubs/")).text();
       expect(staticHtml).not.toContain(">Epping Forest Finds</h2>");
       // The generic lead sentence survives only in the SEO <meta name="description">, not as a
       // second, redundant paragraph in the visible body -- pubs already has a real itemized list.
       expect(staticHtml).not.toMatch(/<p>Find all [\d,]+ pubs/);
       expect(staticHtml).not.toContain("Showing things near High Beach");
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby Pubs &amp; bars</h2>');
+      expect(staticHtml).toContain('<h2 id="inspectorTitle">Pubs &amp; bars</h2>');
       expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
       expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
-      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars around High Beach$/);
+      expect(staticTypeMatch[1]).toBe("Nearest Pubs and bars around High Beach");
       expect(staticHtml).toContain(
         "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
       );
@@ -284,7 +284,7 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
       await expect(page).toHaveTitle("Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
-      await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Pubs & bars");
+      await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
       await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
     });
@@ -814,9 +814,9 @@ test.describe("generated find/nearby pages", () => {
       await expect(body.getByRole("heading", { name: "Pubs & bars nearby" })).toBeVisible();
       await page.evaluate(() => { window.__noReloadMarker = "still-here"; });
       await body.locator('[data-rail-sub="cafes"]').click();
-      // A rail tap saves the set the landing shows plus the tapped category, and moves the URL to plain
-      // /nearby (no ?show= link). The rail stays on the Food subcategories, now with Pubs and Cafes pressed.
-      await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+      // A rail tap saves the set the landing shows plus the tapped category, and the URL names that set
+      // (Pubs and Cafes is no page's own category, so /nearby?show=). The rail stays on the Food subcategories.
+      await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,cafes$/);
       await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
       await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="true"]')).toHaveCount(1);
       await expect(body.locator('[data-rail-sub="restaurants"][aria-pressed="false"]')).toHaveCount(1);

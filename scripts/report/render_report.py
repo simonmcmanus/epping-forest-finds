@@ -33,7 +33,16 @@ else:
     from .text_utils import oxford_comma_join, pluralize_label
 
 # Loaded once per render, not per card -- data/business-slugs.json holds 1,500+ entries.
-_BUSINESS_LINKS = business_links.load()
+# Resolved on first use, not at import: loading needs the forest outline (it raises without it), and importing this
+# module for anything else must not.
+_BUSINESS_LINKS = None
+
+
+def _business_links():
+    global _BUSINESS_LINKS
+    if _BUSINESS_LINKS is None:
+        _BUSINESS_LINKS = business_links.load()
+    return _BUSINESS_LINKS
 
 SITE_BASE = "https://www.eppingforestfinds.uk"
 DEFAULT_APP_LINK = SITE_BASE + "/app"
@@ -391,7 +400,7 @@ def subcategory_key(finding):
     if category == "event":
         return "events"
     if category in BUSINESS_CATEGORIES:
-        key = _BUSINESS_LINKS.subcategory_for(finding.get("title"), finding.get("lat"), finding.get("lon"))
+        key = _business_links().subcategory_for(finding.get("title"), finding.get("lat"), finding.get("lon"))
         return key if key in INVENTORY_ICON_SOURCES else None
     return None
 
@@ -432,7 +441,7 @@ def render_card(finding):
 
 
 def business_links_url(finding):
-    return _BUSINESS_LINKS.url_for(finding.get("title"), finding.get("lat"), finding.get("lon"))
+    return _business_links().url_for(finding.get("title"), finding.get("lat"), finding.get("lon"))
 
 
 def render_empty_card(section_key):

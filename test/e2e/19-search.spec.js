@@ -514,6 +514,11 @@ test.describe("Searching while the tree data is still loading", () => {
   test("Search updates its results when the tree data arrives while it is open", async ({ page }) => {
     const releaseTrees = await openSearchWithTreesHeld(page);
     await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+    // The other map layers parse on the same main thread as the trees. Let them finish first, so the
+    // time left after the trees are let go is the trees' own (on a slow machine it is otherwise spent on roads).
+    for (const step of ["places", "paths", "roads", "environment"]) {
+      await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/done/);
+    }
     releaseTrees();
     await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
     await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");

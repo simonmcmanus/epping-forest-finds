@@ -98,7 +98,7 @@ test.describe("Nearby filter rail", () => {
   }
 
   for (const width of [360, 390]) {
-    test(`the open card, its close and chevron placeholders and the chip ticks line up when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
+    test(`the open chip row and the chevron placeholder line up, and the chips that are on match, when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("/nearby/food/");
       await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
@@ -110,13 +110,12 @@ test.describe("Nearby filter rail", () => {
       const geometry = (p) => p.evaluate(() => {
         const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
         const ticks = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (chipEl) => {
-          const tick = chipEl.querySelector(".rail-chip-tick");
-          return { on: chipEl.classList.contains("is-on"), tick: Boolean(tick) && getComputedStyle(tick).visibility === "visible" };
+          const r = chipEl.getBoundingClientRect();
+          return { on: chipEl.classList.contains("is-on"), filled: getComputedStyle(chipEl).backgroundColor, left: Math.round(r.left), top: Math.round(r.top) };
         });
         return {
           card: e("#inspectorBody .rail-peek"),
           count: e("#inspectorBody .rail-peek-count"),
-          close: e("#inspectorBody .rail-peek-x"),
           fold: e("#inspectorBody .rail-fold"),
           rail: e("#inspectorBody .filter-rail"),
           icons: Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => el.getBoundingClientRect().left),
@@ -132,13 +131,13 @@ test.describe("Nearby filter rail", () => {
       await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
       const before = await geometry(bare);
       await context.close();
-      for (const part of ["card", "close", "fold", "rail"]) {
+      for (const part of ["card", "fold", "rail"]) {
         for (const edge of ["left", "right", "top", "height"]) expect(before[part][edge], `${part} ${edge}`).toBeCloseTo(booted[part][edge], 0);
       }
       before.icons.forEach((left, index) => expect(left).toBeCloseTo(booted.icons[index], 0));
       expect(before.counttext).toBe(booted.counttext);
-      expect(before.ticks, "the tick shows on the chips that are on, and only on them").toEqual(booted.ticks);
-      expect(booted.ticks.every((t) => t.tick === t.on)).toBe(true);
+      expect(before.ticks, "the chips, their fill and their places match across boot").toEqual(booted.ticks);
+      expect(new Set(booted.ticks.map((t) => t.top)).size, "the chips sit in one row").toBe(1);
       expect(before.meta + booted.meta, "neither rail has a meta row, link or caption").toBe(0);
     });
   }
@@ -219,7 +218,7 @@ test.describe("Nearby filter rail", () => {
     await expect(chip(page, "trees")).toHaveCount(0);
     await watchForPanelSlide(page);
     await chip(page, "cafes").click();
-    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "false");
     await expect(chip(page, "pubs")).toHaveCount(1);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
@@ -388,7 +387,7 @@ test("a category link opens with its card open and its subcategories available",
   await expect(chip(page, "pubs")).toHaveAttribute("aria-pressed", "true");
   await expect(chip(page, "trees")).toHaveCount(0);
   await chip(page, "cafes").click();
-  await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+  await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
   await expect(chip(page, "pubs")).toHaveCount(1);
 });
 

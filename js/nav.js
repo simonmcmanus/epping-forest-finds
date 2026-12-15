@@ -151,9 +151,8 @@ function highBeachStandIn() {
 
 // A real GPS fix never holds perfectly still -- even standing on one spot, especially under
 // forest canopy, consecutive fixes wander by a few metres. overviewItemsForActiveFilter caches
-// on the origin's raw coordinates and re-sorts/re-samples its candidate lists (sampleSpread's
-// tree cap in particular) whenever they change, so every such wobble could swap which items
-// landed in a capped sample -- visible as map pins jumping while the phone sat still. This holds
+// on the origin's raw coordinates and re-sorts its candidate lists whenever they change, so every
+// such wobble re-scanned and regrouped the map -- visible as pins jumping while the phone sat still. This holds
 // the origin used for that candidate selection fixed until the live fix has moved further than a
 // real, deliberate distance away from it, so imperceptible GPS noise no longer reaches the
 // pin/list selection at all.
@@ -1437,6 +1436,8 @@ function setupRailPressGuards() {
 const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
+const RAIL_PULL_WHEEL_PX = 4;
+const RAIL_PULL_TOUCH_PX = 28;
 const RAIL_SCROLL_INTENT_MS = 600;
 // A touch or scrollbar press holds intent while it lasts, but never longer than this without a fresh touchmove: an end
 // event aimed at a node a redraw replaced never arrives, and a stuck hold would read every later scroll as the reader's.
@@ -1488,7 +1489,31 @@ function setupRailScrollClose() {
     railScroll.focusFreezeUntil = performance.now() + RAIL_FOCUS_FREEZE_MS;
     railScroll.intentUntil = 0;
     railScroll.holdUntil = 0;
+    // A focused chip is scrolled clear of the fade at the row's end (the browser stops at the edge itself).
+    const chip = event.target.closest?.(".rail-chip");
+    const row = chip && chip.closest(".rail-peek-chips");
+    if (row) {
+      const fade = 28;
+      const over = chip.getBoundingClientRect().right - (row.getBoundingClientRect().right - fade);
+      if (over > 0) row.scrollLeft += over;
+    }
   }, { passive: true });
+
+  // Pulling down while the list is already at the top (a downward wheel turn or a finger drag) unfolds a rail that scrolling folded. A rail
+  // the reader folded with its button stays as they left it.
+  const pullOpens = () => {
+    if (!state.railFoldedByScroll || !railIsCollapsed() || scroller.scrollTop > 0 || !railNavElement()) return;
+    unfoldRailOnScroll();
+  };
+  scroller.addEventListener("wheel", (event) => { if (event.deltaY < -RAIL_PULL_WHEEL_PX) pullOpens(); }, { passive: true });
+  let pullFrom = null;
+  scroller.addEventListener("touchstart", (event) => { pullFrom = event.touches.length === 1 && scroller.scrollTop <= 0 ? event.touches[0].clientY : null; }, { passive: true });
+  scroller.addEventListener("touchmove", (event) => {
+    if (pullFrom === null || event.touches.length !== 1) return;
+    if (scroller.scrollTop > 0) { pullFrom = null; return; }
+    if (event.touches[0].clientY - pullFrom > RAIL_PULL_TOUCH_PX) { pullFrom = null; pullOpens(); }
+  }, { passive: true });
+  for (const type of ["touchend", "touchcancel"]) scroller.addEventListener(type, () => { pullFrom = null; }, { passive: true });
 
   scroller.addEventListener("scroll", () => {
     const top = scroller.scrollTop;
@@ -1496,15 +1521,16 @@ function setupRailScrollClose() {
     railScroll.lastTop = top;
     const now = performance.now();
     const readerIsScrolling = now < railScroll.holdUntil || now < railScroll.intentUntil;
-    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !nearbyRailGroup() || !railNavElement()) {
+    if (!readerIsScrolling || now < railScrollFreezeUntil || now < railScroll.focusFreezeUntil || !railNavElement()) {
       railScroll.run = 0;
       return;
     }
     if (delta !== 0 && Math.sign(delta) !== Math.sign(railScroll.run)) railScroll.run = 0;
     railScroll.run += delta;
+    if (railIsCollapsed()) return;
     if (railScroll.run > RAIL_SCROLL_CLOSE_RUN_PX && top > RAIL_SCROLL_CLOSE_MIN_TOP_PX) {
       railScroll.run = 0;
-      closeRailPeek({ always: false });
+      foldRailOnScroll();
       railScroll.lastTop = scroller.scrollTop;
     }
   }, { passive: true });
@@ -1647,7 +1673,7 @@ function setupSearchAndNavHandlers() {
     const findToggle = event.target.closest("[data-action='community-find-toggle']");
     if (findToggle) { communityToggleFind(findToggle); return; }
     const badgeTile = event.target.closest("[data-action='community-badge']");
-    if (badgeTile) { communityShowBadgeDetail(badgeTile); return; }
+    if (badgeTile) { communityOpenBadgeLook(badgeTile); return; }
     const logFilter = event.target.closest("[data-action='community-log-filter']");
     if (logFilter) { communityLogFilter = logFilter.dataset.filter; communityRenderContributions(); return; }
     const signinDismiss = event.target.closest("[data-action='community-signin-dismiss']");
@@ -1699,7 +1725,6 @@ function setupSearchAndNavHandlers() {
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
       if (railSub) toggleRailSubfilter(railSub);
-      else if (railAct === "peek-close") closeRailPeek();
       else if (railAct === "fold") toggleRailCollapsed();
       // detail is 0 for a keyboard activation (Enter or Space) and for a script, 1+ for a pointer or touch.
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
@@ -1793,7 +1818,7 @@ function applyWalkingRadiusChange(minutes, options = {}) {
 // precisely when it had to reach past the radius to find anything at all.
 function nearbyRadiusIsEmpty() {
   // "Show all distances" deliberately ignores the radius, so there is no empty ring to fix.
-  if (state.showAllOutsideRadius) return false;
+  if (walkingRadiusOff()) return false;
   const entries = overviewItemsForActiveFilter();
   return state.overviewOutsideRadiusFallback || entries.length === 0;
 }
@@ -2148,8 +2173,7 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // not a fresh within-radius scan from the new anchor. A scan can't promise the count the
   // badge just showed: the radius above routinely reaches past the group's own farthest member
   // into whatever else is standing nearby in a dense patch of forest (its own floor and grid
-  // rounding alone can double it), and a large candidate pool resamples differently after the
-  // anchor/radius change this tap just made (MAX_MAP_TREES, js/renderer.js). Reading the group's
+  // rounding alone can double it), and a fresh scan from the new anchor regroups differently. Reading the group's
   // own items directly is the only way the list and the badge that opened it can agree. Items
   // may still re-cluster into smaller badges at the new zoom -- that's the recursive
   // drill-down findClusterHit's own comments already describe -- but the *underlying* item
@@ -2915,12 +2939,12 @@ function endNearbyRadiusGesture() {
 
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
 // anywhere else (a real selection, which replaces the view) the wheel still zooms the map as it
-// always has. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
+// always has. A category survey landing has no ring, so its wheel/pinch zooms the map too. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
 //
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && !communityScreenOpen() && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean(state.userLocation && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -2946,6 +2970,8 @@ function freePanZoomFocus(point) {
 function startFreePanPinch(kind, point, distance) {
   if (state.freePanPinch) {
     // A repeated gesturestart on a Safari-owned pinch: its cumulative scale restarts at 1, so measure from here.
+    // It is the same pinch, so the pan-limit allowance recorded when it began stands (the view has only been held
+    // within it since); a fresh one would be taken from a view the limit already shaped.
     if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
       const focus = freePanZoomFocus(point);
       const live = state.freePanPinch;
@@ -2961,6 +2987,7 @@ function startFreePanPinch(kind, point, distance) {
   if (freePanEligible()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
+  beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
   state.freePanPinch = {
     kind,
@@ -2984,6 +3011,7 @@ function applyFreePanPinch(ratio, point) {
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
 }
 
@@ -3076,6 +3104,7 @@ function beginMapDrag(clientX, clientY) {
   // threshold (see pointermove), so a press that never becomes a drag leaves refits untouched.
   state.anchoredDragHold = Boolean(state.moved) && navigationAnchorActive();
   state.dragApplied = null;
+  beginPanLimitGesture();
   state.dragStart = {
     x: clientX,
     y: clientY,
@@ -3289,11 +3318,21 @@ function settlePan() {
   const reach = panReachFromViewport();
   // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
   state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
+  state.panReachRectKey = panVisibleRectKey();
   _panReachTiltBeta = state.tiltBetaSmoothed;
   // Scan here, in this timer task, so the draw that reveals the pins only reads the result.
   if (panReachActive()) panReachScanEntries(state.panReach);
   endMarkerPause("pan");
   requestDraw();
+}
+
+// The visible map changed after a pan settled (the sheet raised, lowered or minimised, the panel closed): the scan
+// covered only the old visible map, so the strip it revealed has no pins until the same debounced settle scans
+// again. Called when the sheet or nav bar resizes.
+function rescanPanReachForVisibleRect() {
+  if (!state.freePan || !state.panReach || state.panReachRectKey == null) return;
+  if (panVisibleRectKey() === state.panReachRectKey) return;
+  if (_panSettleTimer == null) schedulePanSettle();
 }
 
 // The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
@@ -3320,7 +3359,7 @@ function panReachTopRow() {
   return Number.isFinite(far.y) ? clamp(far.y, 0, state.canvasLogicalHeight) : 0;
 }
 
-// How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
+// How far the scan must reach, in metres, from the middle of the visible map to cover all the ground drawn on
 // it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. A corner with no
 // ground under it (a steep tilt looking at the sky) is skipped; metres is null only when no corner has ground
 // (or the canvas has no size). What the scan of a tilted view covers
@@ -3329,11 +3368,15 @@ function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return null;
-  const centre = unprojectPoint(toWorld(width / 2, height / 2));
+  // From the middle of the visible map (above the sheet and nav bar, or beside the panel) out to its corners: ground the
+  // sheet hides is not scanned, and the zoom-out floor keeps the visible corners inside the cap.
+  const rect = panVisibleRect();
+  const centre = unprojectPoint(toWorld(rect.x + rect.width / 2, rect.y + rect.height / 2));
   if (!Number.isFinite(centre.latitude) || !Number.isFinite(centre.longitude)) return null;
-  const top = panReachTopRow();
+  const top = Math.max(rect.y, panReachTopRow());
+  const bottom = rect.y + rect.height;
   let metres = 0;
-  for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
+  for (const [x, y] of [[rect.x, top], [rect.x + rect.width, top], [rect.x + rect.width, bottom], [rect.x, bottom]]) {
     const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
     if (Number.isFinite(away)) metres = Math.max(metres, away);
@@ -3376,6 +3419,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   _tiltProjectionCache = undefined;
   endFreePanPinch({ settle: false });
   state.panReach = null;
+  state.panReachRectKey = null;
   state.freePanHeading = null;
   hideRecentreMapButton();
   clearPanSettleTimer();
@@ -3568,6 +3612,8 @@ function setupMapCanvasHandlers() {
         // where the press began nor loses the distance the finger has travelled.
         stopViewportAnimation();
         state.anchoredDragHold = true;
+        // The view the refit left is where this drag begins, so the limit is judged from there.
+        beginPanLimitGesture();
         const applied = state.dragApplied || { dx: 0, dy: 0 };
         state.dragStart = {
           x: state.dragStart.x,
@@ -3577,6 +3623,7 @@ function setupMapCanvasHandlers() {
         };
       }
       state.moved = true;
+      markSurveyCameraMoved();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
@@ -3602,7 +3649,8 @@ function setupMapCanvasHandlers() {
     const ratio = pixelRatio();
     state.viewport.tx = state.dragStart.tx + dx * ratio;
     state.viewport.ty = state.dragStart.ty + dy * ratio;
-    state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
+    clampViewportToPanBounds();
+    state.dragApplied = { dx: state.viewport.tx - state.dragStart.tx, dy: state.viewport.ty - state.dragStart.ty };
     requestDraw();
   });
 
@@ -3847,6 +3895,12 @@ function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
   syncInspectorDragHandleValue();
+  // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); });
+    watch.observe(els.inspector);
+    if (els.inspectorActions) watch.observe(els.inspectorActions);
+  }
   // The default height eases in (and out again after a spring-back), so read it once it has settled.
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
@@ -3860,6 +3914,7 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));
     state.inspectorHeightPercent = clamped;
+    forgetPanVisibleRect();
     els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
   }
@@ -3937,6 +3992,7 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
+      forgetPanVisibleRect();
     }
     syncInspectorDragHandleValue();
   });
@@ -3949,6 +4005,7 @@ function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
+  forgetPanVisibleRect();
   syncInspectorDragHandleValue();
 }
 
@@ -3964,6 +4021,7 @@ function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
+  forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
     // ("Expand from minimized: recenter once", spec-data-rendering.md), so it takes the camera

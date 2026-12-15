@@ -351,15 +351,36 @@ as the real-world example. Their masters and prompts live in
 community section heading uses the map pin (`map-icons/pin.png`), not the
 tree-tag icon of the tree-tags section above it.
 
-The `/contribute` explainer's nine card icons (register, two people, reviewed
-place, tag number, standing by a tree, and the Seedling, Sapling, Woodward and
-Warden ranks) and the homepage community section's three points (check a tree,
+The `/contribute` explainer's two-people, register, reviewed place, tag number and
+standing-by-a-tree card icons and the homepage community section's three points (check a tree,
 add a missing tree, flag a place) use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
 SVG master in `assets/home/icon-sources/`; the tag-number card reuses
 `tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
 the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
+The seven rank tiles on `/contribute` (Seedling 0, Sapling 5, Woodward 20, Warden 50,
+Verderer 100, Conservator 250, Master of the Forest 500 coins) show the level coins
+as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
+transparent lossless WebP files resized from the app's level coin art, shown at 88px
+with a gold glow on a faint gold-tinted card; the page never loads `data/icons/`). Their
+names and thresholds
+must match `COMMUNITY_RANKS`. They stay `.info-card`s, so the page keeps exactly 12.
+`coins/coin-simple.png` (96px, from the app's front coin) sits as a decorative 22px icon
+before each value in the points list.
+
+The `/contribute` closing "Ready to help?" panel is the only `.cta-panel` with decorative art: it adds `.cta-panel-art`, which scopes the coin picture and the badge (a decorative `aria-hidden` span with a CSS background image, shown from 760px, so no hidden lazy `<img>` exists on mobile), and below 760px pads the heading so the coin never overlaps text (checked at 320px, 200% text).
+
+The `/contribute` hero carries a decorative `.coin-fan` of the seven rank coins (empty alt,
+slightly overlapping, wrapping and shrinking on phones with no horizontal overflow). Below
+Coins and ranks, a Badges section (`#badges-heading`) says badges are earned on the
+device for milestones and award no coins, then lists the ten badges (First check, Ten
+checks, Fifty checks, Second opinion, Tree finder, Place spotter, Week streak, Loughton
+plaque hunter, Epping plaque hunter, Plaque completist) as `.badge-card`s (not
+`.info-card`): an 80px lazy-loaded image with empty alt, the name and a one-line how-earned.
+The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
+160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
+by a coin and (from 760px) a badge. No animation is added.
 
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
   `index.html` references only that directory for local runtime assets. Brand
@@ -690,17 +711,17 @@ branches.
   `inspectorHeadingHtml` (`scripts/generate-find-pages.js`) templates
   `#inspectorTitleEmoji`/`#inspectorTitle`/`#inspectorType` — the exact same
   three elements `selectOverview()` (`js/inspector.js`) sets live — to read
-  "Nearby `<Category>`" (e.g. "Nearby Pubs & bars") with the generic "nearby"
+  "`<Category>`" alone (e.g. "Pubs & bars"; the tab and SEO title keep "Nearby") with the generic "nearby"
   pin icon, instead of app.html's own pre-boot placeholder ("Epping Forest
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
   path, so the two never show a different heading moments apart. The type
-  line itself is "`<count>` `<Category>` around High Beach"
-  where a real within-radius count exists at build time (a business list, or
-  a single nature filter) and falls back to the honest no-count "Nearest
-  `<Category>` around High Beach" where it doesn't (transport, history,
-  stories) — mirroring `overviewHeadingText()`'s (`js/app.js`) own branches,
-  which say "around High Beach" only
+  line itself is the radius-free "Nearest `<Category>` around High Beach"
+  (a group page: "Nearest selected filters around High Beach"), never a
+  within-radius count: a category landing is a survey, with or without a real location,
+  of the whole category (`categoryLandingSurvey()`, `js/app.js`; spec.md), so
+  the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
+  and says "around High Beach" only
   while `state.userLocation.isDefault`.
 - **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
@@ -741,15 +762,15 @@ branches.
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
   mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
   `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` structure, classes,
-  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row, and the card's close) are invisible, inert, `aria-hidden`, untabbable placeholders (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the card's edges and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips carry the checkbox circle glyph (`RAIL_CHIP_CHECK`, `js/categories.js`, shared with the app).
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row) is an invisible, inert, `aria-hidden`, untabbable placeholder (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the chip row and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips are pills with a tick circle at the end; a turned-on chip is a pale green tint with a filled tick.
   The seven group icons and the group's chips are anchors before JavaScript boots, so
   crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
   and a chip to `/nearby/<subcategory>/`. A `/nearby/<group|subcategory>/` landing
   has that group's peek card open in the first HTML, its chips reflecting the landing's set (a group
   landing selects every category in the group; a subcategory landing only that one) and the landing's own
   link marked `aria-current="page"`. Bare `/nearby` has the card closed (hidden) and the default filter
-  set's badges. The card's close button needs JavaScript, so the static card omits it;
-  the card head's 48px minimum height keeps its height unchanged. Once JS
+  set's badges. The chip row is one scrolling row with no close button or header, so the static
+  row and the live one are the same height. Once JS
   boots, `swapStaticChipsForRail()` (`js/inspector.js`) replaces the server-rendered anchors with
   the live button rail (opening the same card) without changing the visible hierarchy. The actual nearby entries sit
   below this region under a separate `<h3>` such as "Pubs & bars nearby", so the navigation
@@ -824,6 +845,8 @@ place data (a landmark regen, a weekly business-watch merge);
 `test/business-slugs.test.js` fails the build if the committed file goes
 stale, the same drift guard `sync-homepage-counts.js`/`home-counts.test.js`
 use for the homepage's counts.
+
+Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-rendering.md` "Map reach") get no landing page: `loadBusinessIndex()` in `scripts/generate-business-pages.js` drops them, and the sitemap lists only built pages. The homepage category counts (`sync:counts` through `scripts/report/map-inventory.js` `loadPlaces`) and so the category pages leave them out too, so a number quoted is the number the map shows; `test/forest-finds.test.js` compares every category count with the app's reach-filtered count.
 
 - **Slugs**: the place's name, lowercased and hyphenated. A name collision
   (chain branches — Costa, Boots, Londis) is disambiguated first by the

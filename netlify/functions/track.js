@@ -215,9 +215,9 @@ function hasSessionCookie(event) {
 async function betaRequest(event) {
   let timer;
   try {
-    const session = require("./lib/auth-session").sessionFrom(event);
-    if (!session || !session.sub) return false;
     const store = require("./lib/feature-gate").storeFor(event);
+    const session = await require("./lib/auth-session").sessionFromStore(event, store);
+    if (!session || !session.sub) return false;
     // A stalled community store costs one lost tag, not the POST: past the bound the request reads as "not beta".
     const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(false), BETA_CHECK_TIMEOUT_MS); });
     return (await Promise.race([require("./lib/beta-access").betaMember(store, session), timeout])) === true;

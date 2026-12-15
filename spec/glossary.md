@@ -10,7 +10,7 @@ The map canvas in the background, visible in the area not covered by the inspect
 The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a coin floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
 
 **Filter rail**
-The strip of seven round group icons at the top of every Nearby view, with a peek card of subcategory chips for the open group. Tapping an icon opens its card; the card's chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
+The strip of seven round group icons at the top of every Nearby view, with a scrolling row of subcategory chips for the open group. Tapping an icon opens its row (tap again to close); the chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
 
 ---
 
@@ -104,10 +104,16 @@ A dashed line from the user's position to a navigation target. Orange in selecte
 The dashed circle drawn on the map centred on the user, showing the walking radius boundary.
 
 **Radar cone**
-The directional indicator around the user dot. Points in the direction the device is facing. The outer edge represents roughly 60 metres in front of the user at the current zoom level.
+The directional indicator around the user location puck. Points in the direction the device is facing, using a soft blue fade, three curved range bands and a quiet centreline. The outer edge represents roughly 80 metres in front of the user at the current zoom level.
+
+**Kind (cluster kind)**
+One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster reads as a kind when at least 90% of it is that kind (its tap opens all of its members, up to 10% of other kinds), otherwise it is "mixed" (see "Clustering", spec-data-rendering.md).
+
+**Footprint layer**
+The single offscreen layer all cluster footprints are painted on at one capped alpha, so overlapping kinds are never darker than one footprint; each footprint is a very faint kind-tinted fill with a hairline outline on its own hull only (never along a cut edge), stronger for the opened cluster and fill-thinned (outline only) when the footprints on screen blanket the map.
 
 **Cluster**
-Nearby pins of any category whose collision boxes overlap, grouped into one compact pin anchored at the densest member's own point. Shows a count chip when more than one item. Tapping expands to exactly that group's members.
+Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
 
 **Plaque collection**
 A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.
@@ -116,7 +122,7 @@ A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by
 The smaller card shown when a tree verified from nearby completes every tree within 200 m (at least five). Not a badge.
 
 **Cluster badge**
-The small count label (e.g. "4" or "99+") drawn in the top-right of a cluster pin.
+The small count label (e.g. "4", "999" or "12k+": exact to 999, then thousands) drawn in the top-right of a cluster pin.
 
 **Nearest area**
 The walking-radius ring on the Nearby screen, and everything inside it — the nearby list and the highlighted locations. On the Nearby screen a tap beyond it on open ground, a street, or a trail, water or environment hit moves the nearest area to the tapped spot (`isOutsideNearestArea`), but a tap on a location pin beyond it selects that pin and opens its detail without moving the area to the tapped spot (selecting clears any browse anchor, as for in-ring pins); path, water and environment hits beyond it also select when far from the forest (every location is selectable there) or when the hit is a pan-reach pin the visitor has panned to.
@@ -124,8 +130,8 @@ The walking-radius ring on the Nearby screen, and everything inside it — the n
 **Open ground**
 Any map tap that resolves to neither a highlighted location nor a street. Background polygons (forest, nature designations, water bodies) are not hit-tested, so a tap inside the forest counts as open ground. An open-ground tap moves the browse anchor rather than selecting anything.
 
-**Off-ring user pointer**
-The off-black ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge, on the bearing from the browse anchor to the real GPS position, while browsing has taken the "You" dot off screen (`drawUserDirectionFromAnchor`). Drawn only while the dot itself is not visible — outside the ring *and* outside `bestVisibleCanvasRect()`, so a dot hidden behind the inspector still counts as off screen. Tapping it clears the browse anchor and returns to the real location.
+**Off-ring user pointer (retired)**
+A former ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge while browsing had taken the "You" dot off screen. It was removed along with `drawUserDirectionFromAnchor` and `hitUserDirectionPointer`; the current design uses the real location puck, the user cone and the persistent "Use my location" control instead.
 
 **User cone**
 The wedge drawn from the "You" dot out to the walking-radius ring while browsing a spot the user is standing outside of (`nearbyUserCone`). Its edges are the tangents from the user to the ring, so it lands exactly on the circle. Shaded as a third tier of the walking-radius wash — the circle clear, the cone lightly dimmed, everything else fully dimmed — so where you are and what the circle is around read as one shape. Not the same thing as the **Radar cone** above, which is the small facing-direction indicator on the dot itself.

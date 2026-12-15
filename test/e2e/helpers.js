@@ -25,6 +25,9 @@ async function skipOnboarding(page) {
   await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
+    // The native app's one-time sign-in card (js/beta-notices.js) floats over the map: specs about something else
+    // behave like an install that has already answered it. 42-native-signin-card.spec.js sets __ffSigninCardOn first.
+    if (!window.__ffSigninCardOn) localStorage.setItem("ff-native-signin-card-v1", "1");
     // The Nearby rail starts folded on a first visit. Most specs exercise the unfolded rail, so they start with the
     // reader having unfolded it (the v2 key's "0"), unless a spec stored its own choice or asked for the first-visit
     // default by setting window.__ffFirstVisitRail in an init script registered before setup().
@@ -496,7 +499,44 @@ async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLO
   expect(count, message).toBeGreaterThan(floor);
 }
 
+/** Starts recording camera moves and direct viewport writes from now on. */
+async function startCameraTrace(page) {
+  await page.evaluate(() => {
+    window.__cameraTrace = [];
+    const t0 = performance.now();
+    const log = (entry) => window.__cameraTrace.push({ t: Math.round(performance.now() - t0), ...entry });
+    const origTween = window.moveCamera;
+    window.moveCamera = function (target, ms, cb, opts) {
+      const entry = { kind: "tween", fromScale: state.viewport.scale, toScale: target.scale, ms,
+        restarting: state.viewportAnimationTo != null };
+      const outcome = origTween.apply(this, arguments);
+      // The duration the move was actually given: a big zoom is stretched beyond the requested ms.
+      if (state.viewportAnimationTo != null) entry.ms = state.viewportAnimationDuration;
+      log(entry);
+      return outcome;
+    };
+    const vp = state.viewport;
+    let current = vp.scale;
+    Object.defineProperty(vp, "scale", {
+      configurable: true,
+      get() { return current; },
+      set(next) {
+        // A write outside any tween is an un-animated camera jump.
+        if (next !== current && state.viewportAnimationTo == null) log({ kind: "direct", to: next });
+        current = next;
+      },
+    });
+  });
+}
+
+/** Camera moves recorded since startCameraTrace, without the raw timestamps. */
+async function cameraMoves(page) {
+  return page.evaluate(() => window.__cameraTrace.map(({ t, ...rest }) => rest));
+}
+
 module.exports = {
+  startCameraTrace,
+  cameraMoves,
   dimmedPinHeadPixels,
   expectDimmedPinHeads,
   DIMMED_HEAD_PIXEL_FLOOR,

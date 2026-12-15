@@ -86,7 +86,7 @@ function slugFor(key) {
   return key.replace(/_/g, "-");
 }
 
-// Templates the same "Nearby <heading>" + type-line pair selectOverview()/overviewHeadingText()
+// Templates the same "<heading>" (or "Nearby" when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
 // -- app.html's own default there is the generic "Epping Forest Finds" placeholder with no icon
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
@@ -106,7 +106,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? escapeHtml(heading) : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
   return html;
 }
@@ -293,7 +293,6 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). There is no Everything link: plain
 // /nearby (the logo and the Nearby nav) is where Everything is reached without JS. The count string is the
 // same one js/app.js writes (railPeekCountText).
-const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
 const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 // Same key as RAIL_COLLAPSED_KEY in js/app.js ("0" = the reader unfolded the rail); test/find-pages.test.js checks they agree.
 const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
@@ -316,12 +315,12 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
       `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span>${!everything && chosen.has(s.key) ? '<span class="rail-chip-state"> (shown)</span>' : ""}${rules.RAIL_CHIP_CHECK}</a>`
     ).join("");
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
+      `<span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>` +
       `<div class="rail-peek-chips">${chips}</div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite">${count}</span>`;
   } else {
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+      `<span class="rail-peek-title" id="railPeekTitle"></span><div class="rail-peek-chips"></div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
   }
   // No card open (plain /nearby): the booted rail starts folded to its slim bar unless the reader unfolded it
@@ -527,25 +526,14 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> around High Beach" mirrors overviewHeadingText()'s own
-  // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
-  // walking radius, not page.count's whole-forest total, so it only exists where a real
-  // within-radius computation already ran above (businesses, or a single nature filter). A group
-  // page never names a count here, matching that function's own multi-filter branch; a subfilter
-  // page outside both scopes (transport, history, stories -- same carve-out as the itemized list
-  // above) falls back to the no-count phrasing rather than a number this build has no way to
-  // compute correctly.
-  const withinRadiusCount = page.isGroup
-    ? null
-    : businesses.length
-      ? nearestBusinesses.length
-      : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
+  // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
+  // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
+  // category (categoryLandingSurvey), so it names no within-radius count. A group page names
+  // "selected filters" instead.
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
     ? "Nearest selected filters around High Beach"
-    : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} around High Beach`
-        : `Nearest ${capitalizedTitle} around High Beach`);
+    : `Nearest ${capitalizedTitle} around High Beach`;
 
   const seoContent = chips + categoryResultsHtml(page.label,
     summarySentence +

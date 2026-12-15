@@ -142,7 +142,10 @@ module.exports = defineConfig({
         "**/31-location-page-snapshots.spec.js",
         "**/35-community-snapshots.spec.js",
         "**/38-screen-snapshots.spec.js",
+        "**/76-category-landing-survey.spec.js",
         "**/40-nearby-filter-rail.spec.js",
+        "**/41-native-signin.spec.js",
+        "**/42-native-signin-card.spec.js",
         "**/63-boot-deep-link-nearby.spec.js",
         "**/45-camera-origin-ease.spec.js",
         "**/41-nearby-reselect.spec.js",
@@ -166,6 +169,7 @@ module.exports = defineConfig({
         "**/75-badge-moment.spec.js",
         "**/76-collections.spec.js",
         "**/77-small-touches.spec.js",
+        "**/77-landing-rail-url-sync.spec.js",
         "**/65-search-missing.spec.js",
         "**/66-reduced-motion-default.spec.js",
         "**/66-map-free-pan.spec.js",
@@ -194,7 +198,8 @@ module.exports = defineConfig({
     url: baseURL,
     // Playwright's service-worker scenarios run on localhost, where the app normally disables
     // the worker for local development. Explicitly opt those browser tests back in.
-    env: { PORT: new URL(baseURL).port || "80", ENABLE_LOCAL_SERVICE_WORKER: "1" },
+    // E2E_COMMUNITY_OPEN: specs run with Community on; a spec that needs it off must mock /api/features (a localStorage seed alone is overwritten by the server's answer).
+    env: { PORT: new URL(baseURL).port || "80", ENABLE_LOCAL_SERVICE_WORKER: "1", E2E_COMMUNITY_OPEN: "1" },
     // Separate worktrees must never test an unrelated checkout's running server.
     reuseExistingServer: false,
     timeout: 30_000,

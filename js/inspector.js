@@ -22,6 +22,22 @@ function isPanReachPin(hit) {
   return Boolean(set && set.has(hit.item));
 }
 
+// The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
+// a compact touch target around the puck so a deliberate tap can reveal its optional label without
+// stealing taps from pins that sit farther out on the map.
+function userLocationHit(screen) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return false;
+  const toScreen = typeof tiltActive === "function" && tiltActive()
+    ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const point = toScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const hitRadius = 22 * pixelRatio();
+  return Math.hypot(screen.x - point.x, screen.y - point.y) <= hitRadius;
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
 
@@ -31,6 +47,9 @@ function handleMapClick(event) {
   // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
+
+  const userLabelWasVisible = state.userLabelVisible;
+  state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,
@@ -63,11 +82,19 @@ function handleMapClick(event) {
   }
 
   const world = screenToWorld(screen.x, screen.y);
+  const geometryHit = findHit(screen, world);
+  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
+  // an otherwise open tap on the puck toggles its optional label.
+  if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
+    state.userLabelVisible = !userLabelWasVisible;
+    requestDraw();
+    return;
+  }
   const lonLat = unprojectPoint(world);
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
@@ -486,11 +513,19 @@ function treeHistoryPictureHtml(icon) {
   return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
 }
 
+// The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
+// and "V_ Multistem_pollard", so underscores read as spaces, the Veteran prefix goes (the subtitle already says "Veteran tree")
+// and the first letter is capitalised. Empty when nothing is left.
+function treeFormLabel(treeForm) {
+  const text = String(treeForm || "").replace(/_/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:veteran|v)\b\s*/i, "").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+}
+
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = treeDisplayName(tree);
-  const form = String(tree.treeForm || "").trim().replace(/^veteran\s+/i, "");
+  const form = treeFormLabel(tree.treeForm);
   els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
@@ -530,7 +565,8 @@ function showTreeDetails(tree, distance, label) {
     ["Northing", tree.location.britishNationalGrid.northing],
     ["Record number", tree.recordNumber],
   ].filter(([, value]) => value != null && value !== "");
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const arrivedPill = arrivedPillHtml();
+  const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, tree.commonName || "Veteran tree");
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
@@ -574,7 +610,7 @@ function showLandmarkDetails(place, distance) {
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
   // Without a shared location there is no walking distance to work out, so the slot stays empty.
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? walkChipPendingHtml() : ""}</span>`;
+  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : ""}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -851,6 +887,11 @@ let _serverRenderedNearbyList = false;
 // True on bare /nearby's generated index (scripts/generate-find-pages.js, renderNearbyIndexPage),
 // whose list is built for the default filters from the no-fix High Beach origin only.
 let _staticNearbyIndex = false;
+// True on a /nearby/<slug>/ landing whose generated page carries only a blurb and no list rows (a category
+// with nothing within the High Beach walk, e.g. plaques). Nothing there is worth keeping, so boot holds a
+// skeleton and the live survey list replaces it as soon as the data is in.
+let _landingStaticListEmpty = false;
+// Until the data is in, such a landing's blurb is all there is and stays valid (a failed boot, an unanswered bound).
 
 // The static index is only a valid stand-in for the default filter set (DEFAULT_FILTERS, js/app.js).
 function staticNearbyIndexFiltersAreDefault() {
@@ -861,7 +902,7 @@ function staticNearbyIndexFiltersAreDefault() {
 // Whether the server-rendered list may stay on screen: no real location fix yet, and for bare
 // /nearby the filters still match the ones it was built for. Anything else rebuilds the live list.
 function serverRenderedNearbyListStillValid() {
-  if (!_serverRenderedNearbyList || hasRealLocation()) return false;
+  if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }
 
@@ -891,6 +932,7 @@ let _nearbyHoldMode = "skeleton";
 // it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
 let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
+let _landingBlurbSnapshot = null;
 
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
@@ -931,7 +973,8 @@ function paintNearbyHold(animate = false) {
     setNearbyBusy(!_nearbyHoldLocating);
     return;
   }
-  els.inspectorType.textContent = "Finding places near you…";
+  // A category landing keeps its own type line: "Finding places near you…" would flash over it.
+  if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -955,7 +998,12 @@ function beginNearbySkeleton(mode = "skeleton") {
   _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
   els.inspector.classList.add("nearby-overview");
   if (mode === "skeleton") {
-    els.inspectorTitle.textContent = "Nearby";
+    // A blurb-only category landing keeps its heading and type line (no Plaques -> Nearby -> Plaques flash) and
+    // remembers its server-rendered blurb so a failed boot or an unanswered bound can put it back.
+    _landingBlurbSnapshot = _landingStaticListEmpty
+      ? { body: els.inspectorBody.innerHTML, title: els.inspectorTitle.textContent, type: els.inspectorType.textContent }
+      : null;
+    if (!_landingBlurbSnapshot) els.inspectorTitle.textContent = "Nearby";
     paintNearbyHold();
   } else {
     els.inspectorBody.setAttribute("aria-busy", "true");
@@ -965,6 +1013,18 @@ function beginNearbySkeleton(mode = "skeleton") {
 // Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
 // pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
 // draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+// Puts a blurb-only landing's server-rendered content back over a skeleton that no data will replace.
+function restoreLandingBlurb() {
+  const snap = _landingBlurbSnapshot;
+  _landingBlurbSnapshot = null;
+  if (!snap || !nearbySkeletonShowing()) return;
+  els.inspectorBody.innerHTML = snap.body;
+  els.inspectorTitle.textContent = snap.title;
+  els.inspectorType.textContent = snap.type;
+  _overviewListKey = undefined;
+  if (typeof swapStaticChipsForRail === "function") swapStaticChipsForRail();
+}
+
 function endNearbyHold(keepPendingCue = false) {
   if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
   clearTimeout(_nearbySkeletonTimer);
@@ -998,6 +1058,10 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
     return;
   }
   endNearbyHold(true);
+  // No data by the bound: show the landing's blurb again rather than a skeleton that never resolves. Data that
+  // arrives later still draws the live list (selectOverview).
+  if (!state.dataLoaded) restoreLandingBlurb();
+  else _landingBlurbSnapshot = null;
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
   if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
@@ -1095,7 +1159,7 @@ function selectOverview(animate = false) {
   // below the sheet chrome instead of leaving a blank band above it.
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
-  els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  els.inspectorTitle.textContent = categoryLabel || "Nearby";
   if (nearbySkeletonHolding()) {
     // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
     syncHeaderRadiusPill("");
@@ -1233,16 +1297,29 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
-// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
-// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+// Opening uses the same decelerating curve as a switch (the sheet, card and list never overshoot). The card, the list and the rule share one
+// curve and one duration per move. The chips unroll in from the left, staggered, and the group icons pop (peak 1.1) as
+// independent decorative animations that the move never waits for. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
 const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
-const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
-const RAIL_OPEN_MS = 360;
-const RAIL_CLOSE_MS = 300;
-const RAIL_SWITCH_MS = 280;
-const RAIL_FOLD_MS = 320;
-const RAIL_STAGGER_MS = 25;
+const RAIL_OPEN_EASE = RAIL_EASE;
+const RAIL_OPEN_MS = 240;
+const RAIL_CLOSE_MS = 180;
+const RAIL_SWITCH_MS = 220;
+const RAIL_FOLD_MS = 260;
 const RAIL_FADE_MS = 140;
+// The group icons pop out as the rail unfolds: a small spring (the only overshoot in the rail; the card, clip, list and followers never overshoot),
+// each icon a step after the one on its left, the delay capped so the last one is not left waiting.
+const RAIL_POP_PEAK_AT = 0.6;
+const RAIL_POP_MS = 300;
+const RAIL_POP_STAGGER_MS = 28;
+const RAIL_POP_MAX_STEPS = 4;
+// A group's chips unroll in from the left like a strip scrolling into view, one a step after the one before (index capped).
+const RAIL_CHIP_FROM = -28;
+const RAIL_CHIP_MS = 260;
+const RAIL_CHIP_STAGGER_MS = 24;
+const RAIL_CHIP_MAX_STEPS = 6;
+// The count badge's appear, disappear and digit swap: quick, so they never lag the tap.
+const RAIL_BADGE_MS = 130;
 // A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
 const RAIL_CLOSE_FADE = 0.55;
 const RAIL_SETTLE_MS = 300;
@@ -1251,12 +1328,14 @@ let railScrollFreezeUntil = 0;
 // One in-flight card move per rail: { anims, hold, meta, finish }.
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
+// The chip row the shared observer watches besides the strip (it is disconnected wherever the strip is re-observed).
+let _railObservedRow = null;
 
 // While a rail move runs the layout is already final and a translate hides the difference, so the browser also
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
 // Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
-// may lift the opt-out.
+// may lift the opt-out (and drops the browser's stale anchor first, see below).
 const _anchoringHolds = new WeakMap();
 function suspendScrollAnchoring(nav) {
   const scroller = nav.closest(".inspector-scroll");
@@ -1269,7 +1348,19 @@ function suspendScrollAnchoring(nav) {
     released = true;
     const left = (_anchoringHolds.get(scroller) || 1) - 1;
     _anchoringHolds.set(scroller, left);
-    if (left === 0) scroller.classList.remove("is-rail-moving");
+    if (left === 0) {
+      // The browser keeps the anchor it picked before the move through the opt-out, so lifting it would measure the
+      // card's layout change against that stale anchor and scroll the list back by the card's height, a frame after
+      // the move ends. A scroll that is not the reader's drops the anchor: out and back within the task, nothing paints.
+      // The write cancels a fling that is live at this instant (the move ends 250-400ms after a tap, so that is rare;
+      // tracked in issue #1216). Nothing to drop on a sheet that cannot scroll.
+      if (scroller.scrollHeight > scroller.clientHeight) {
+        const at = scroller.scrollTop;
+        scroller.scrollTop = at > 0 ? at - 1 : at + 1;
+        scroller.scrollTop = at;
+      }
+      scroller.classList.remove("is-rail-moving");
+    }
   };
 }
 
@@ -1328,10 +1419,43 @@ function railIndicatorSpot(nav) {
   };
 }
 
+// The edge fade says "the row scrolls this way": it shows only while the chip row overflows and is not at its end.
+// The row's extent comes from the chips' layout offsets, not scrollWidth: a chip's entrance transform (translateX,
+// up to ~400ms) would otherwise make a row that overflows by a few pixels read as fitting. One class write, no layout
+// change. Trade-off: this is the first line of placeRailIndicator, so its reads can follow the caller's writes (one
+// extra layout per patch); threading the result through the callers' read phases would couple every call site to it.
+function syncRailFade(nav) {
+  const card = nav.querySelector(".rail-peek");
+  const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
+  if (!chips) return;
+  if (!nav._railFadeBound) {
+    nav._railFadeBound = true;
+    nav.addEventListener("scroll", (event) => {
+      if (event.target.classList && event.target.classList.contains("rail-peek-chips")) syncRailFade(nav);
+    }, { capture: true, passive: true });
+  }
+  // A rebuilt row is observed again (one observer, so observing the same row twice is a no-op).
+  if (_railResizeObserver && _railObservedRow !== chips) {
+    if (_railObservedRow) _railResizeObserver.unobserve(_railObservedRow);
+    _railResizeObserver.observe(chips);
+    _railObservedRow = chips;
+  }
+  let more = false;
+  const first = chips.firstElementChild;
+  const last = chips.lastElementChild;
+  if (!card.hidden && first && last) {
+    const style = getComputedStyle(chips);
+    const extent = last.offsetLeft - first.offsetLeft + last.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    more = extent - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < extent - 2; // offsets are rounded: a row scrolled to its end can read up to ~1.5px short
+  }
+  card.classList.toggle("has-more-chips", more);
+}
+
 // Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
 // starts in place and fades in.
 // `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
 function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
+  syncRailFade(nav);
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
   const open = nav.querySelector(".rail-ico.is-open");
@@ -1360,19 +1484,21 @@ function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null
 function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
-  placeRailIndicator(nav);
-  if (typeof ResizeObserver !== "function") return;
-  if (!_railResizeObserver) {
-    _railResizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const owner = entry.target.closest(".filter-rail");
-        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
-      }
-    });
+  if (typeof ResizeObserver === "function") {
+    if (!_railResizeObserver) {
+      _railResizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const owner = entry.target.closest(".filter-rail");
+          if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+        }
+      });
+    }
+    _railResizeObserver.disconnect();
+    const strip = nav.querySelector(".rail-strip");
+    if (strip) _railResizeObserver.observe(strip);
+    _railObservedRow = null; // disconnected above: placeRailIndicator (syncRailFade) observes the live chip row
   }
-  _railResizeObserver.disconnect();
-  const strip = nav.querySelector(".rail-strip");
-  if (strip) _railResizeObserver.observe(strip);
+  placeRailIndicator(nav);
 }
 
 // One count badge changes: the old digit slides out as the new one slides in.
@@ -1384,14 +1510,14 @@ function syncRailBadge(icon, next, motion) {
   if (!oldBadge) {
     const badge = newBadge.cloneNode(true);
     disc.appendChild(badge);
-    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
     return;
   }
   if (!newBadge) {
     if (motion) {
       const ghost = oldBadge.cloneNode(true);
       disc.appendChild(ghost);
-      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
         .finished.then(() => ghost.remove(), () => ghost.remove());
     }
     oldBadge.remove();
@@ -1404,9 +1530,9 @@ function syncRailBadge(icon, next, motion) {
     const ghost = value.cloneNode(true);
     ghost.classList.add("is-ghost");
     oldBadge.appendChild(ghost);
-    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
       .finished.then(() => ghost.remove(), () => ghost.remove());
-    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
   }
   value.textContent = text;
 }
@@ -1440,8 +1566,9 @@ function applyRailPeekState(card, next) {
   card.hidden = next.hidden;
   card.dataset.railPeek = next.dataset.railPeek;
   card.querySelector(".rail-peek-title").innerHTML = next.querySelector(".rail-peek-title").innerHTML;
-  card.querySelector(".rail-peek-chips").innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
-  copyAttributes(card.querySelector(".rail-peek-x"), next.querySelector(".rail-peek-x"), ["aria-label"]);
+  const chips = card.querySelector(".rail-peek-chips");
+  chips.innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
+  chips.scrollLeft = 0; // a different group's row starts from its first chip
   syncRailPeekContents(card, next);
 }
 
@@ -1549,13 +1676,12 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
       anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
     } else {
       anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+      // The row unrolls from the left: each chip eases in a step after the one before it.
+      card.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").forEach((chip, index) => {
+        // Decorative: on its own element, transform and opacity only, never in `anims`, so the move ends on its own schedule.
+        chip.animate([{ transform: `translateX(${RAIL_CHIP_FROM}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_CHIP_MS, delay: Math.min(index, RAIL_CHIP_MAX_STEPS) * RAIL_CHIP_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" });
+      });
     }
-  }
-  if (opening) {
-    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
-      anims.push(chip.animate([{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }],
-        { duration: duration - 60, delay: 60 + index * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
-    });
   }
   if (switching) {
     anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
@@ -1640,8 +1766,9 @@ function patchRail(nav, fresh, { animate = true } = {}) {
 // list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
 // and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
 // it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
-// icons fade out as a copy laid over the bar and fade in when unfolding, and the bar's summary arrives after
-// the space has mostly moved. Reduced motion swaps at once and only fades the unfolded icons in.
+// icons fade out as a copy laid over the bar and, when unfolding, pop in (peak 1.1) as independent decorative animations
+// that the move never waits for. The bar's summary arrives after the space has mostly moved. Reduced motion swaps at once
+// and only fades the unfolded icons in.
 function syncRailFold(nav, fresh, { animate }) {
   const folding = fresh.classList.contains("is-collapsed");
   const strip = nav.querySelector(".rail-strip");
@@ -1718,8 +1845,13 @@ function syncRailFold(nav, fresh, { animate }) {
     const summary = fold.querySelector(".rail-summary");
     if (summary) anims.push(summary.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
   } else {
-    icons.querySelectorAll(".rail-ico").forEach((icon) => {
-      anims.push(icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+    icons.querySelectorAll(".rail-ico-disc").forEach((disc, index) => {
+      // Decorative, like the chips: never in `anims`, so the fold's record ends at RAIL_FOLD_MS and the pop finishes on its own.
+      disc.animate([
+        { transform: "scale(0.6)", opacity: 0, easing: RAIL_EASE },
+        { transform: "scale(1.1)", opacity: 1, offset: RAIL_POP_PEAK_AT, easing: "ease-in-out" },
+        { transform: "scale(1)", opacity: 1 },
+      ], { duration: RAIL_POP_MS, delay: RAIL_FOLD_MS / 3 + Math.min(index, RAIL_POP_MAX_STEPS) * RAIL_POP_STAGGER_MS, fill: "backwards" });
     });
   }
   railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;
@@ -2460,6 +2592,18 @@ function walkInfoHtml(distance) {
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
   return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
+// The pill's form while the arrival line is showing (js/arrival.js): the walker is there, so no number that could
+// disagree with the line (the pill's figure follows the walking route, the line the straight distance).
+function walkHereHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--here" role="img" aria-label="You are here"><span class="walk-chip-values">Here</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
+// "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
+// starts consistent with the line instead of waiting for the next fix. Empty otherwise.
+function arrivedPillHtml() {
+  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {

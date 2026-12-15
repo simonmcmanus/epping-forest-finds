@@ -50,7 +50,7 @@ test.describe("Onboarding", () => {
         await rail.locator(".rail-fold").click();
         const icon = rail.locator(".rail-ico").first();
         await expect(icon).toBeVisible();
-        await icon.click();
+        // Unfolding opens the first group's chip row with the strip.
         await expect(icon).toHaveAttribute("aria-expanded", "true");
         // The one-time nudge counts as met, so a reload does not bring any card back.
         expect(await page.evaluate(() => localStorage.getItem("forest-finds-onboarding-v1"))).toBe("declined");
