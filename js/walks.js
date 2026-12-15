@@ -343,7 +343,7 @@ function walkTownChipMarkup(name, iconHtml, escape, href = "") {
 /** The walk screen's "Places" section: the towns the walk goes through as wrapping chips, under the same small heading as Nearest and Related. */
 function walkPlacesMarkup(towns, escape) {
   if (!Array.isArray(towns) || !towns.length) return "";
-  return `<section class="walk-places" aria-label="Places"><h3 class="detail-section-heading">Places</h3><ul class="walk-card-chips walk-places-list">` +
+  return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="walk-card-chips walk-places-list">` +
     towns.map((town) => `<li>${walkTownChipMarkup(town.name, town.iconHtml, escape, town.href)}</li>`).join("") + `</ul></section>`;
 }
 
@@ -578,17 +578,12 @@ function checkpointEarnsCoin(cp) {
 }
 
 // The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
-/** The most a walk can pay at its checkpoints: one coin for each checkpoint that earns one (the rule checkpointCoinsEarned counts by). */
-function checkpointCoinsTotal(checkpoints) {
-  return Array.isArray(checkpoints) ? checkpoints.filter(checkpointEarnsCoin).length : 0;
-}
-
 function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
   if (!Array.isArray(checkpoints)) return 0;
   return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
 }
 
-/** How many coins a walk's checkpoints can pay in all: the tile and the stage page both show this one number. */
+/** How many coins a walk's checkpoints can pay in all (the most checkpointCoinsEarned can count): the tile and the stage page both show this one number. */
 function walkCheckpointCoinTotal(checkpoints) {
   return Array.isArray(checkpoints) ? checkpoints.filter(checkpointEarnsCoin).length : 0;
 }
@@ -910,7 +905,6 @@ if (typeof module !== "undefined" && module.exports) {
     walkProgressMarkup,
     walkCardMarkup,
     walkTownChipMarkup,
-    checkpointCoinsTotal,
     walkPlacesMarkup,
     walkCardMarkupMemoised,
     walkColourFor,

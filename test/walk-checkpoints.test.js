@@ -74,9 +74,9 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   const { walkPlacesMarkup } = require("../js/walks.js");
   const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], escape);
   const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
-  assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('aria-label="Places"'), "Places come under the checkpoints");
+  assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('id="walk-places-heading"'), "Places come under the checkpoints");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
-  assert.match(html, /<h3 class="detail-section-heading">Places<\/h3>/);
+  assert.match(html, /<h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/);
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });

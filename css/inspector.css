@@ -5279,7 +5279,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-title, .walk-card-meta { padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
-.walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2, 8px) var(--sp-1, 4px); margin-top: 2px; }
+.walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-1); margin-top: 2px; }
 .walk-card-towns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .walk-card-town-badge { flex: none; display: inline-flex; width: 28px; height: 28px; }
 .walk-card-town-badge .app-icon { width: 28px; height: 28px; display: block; }
@@ -5293,16 +5293,12 @@ body.nearby-missing-open { overflow: hidden; }
 /* Every chip in the row (towns, difficulty, coins) shares one height, radius and type size, and a common minimum width so the row reads evenly. */
 .walk-card-towns { box-sizing: border-box; min-height: 36px; min-width: 104px; justify-content: center; padding: 2px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
 .walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 4px; }
-.walk-card-more { min-width: 0; }
 /* The walk screen's Places list: the same chips, as links, wrapping in a row under a Nearest/Related-style heading. */
 .walk-places-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .walk-places-list > li { display: contents; }
 a.walk-card-towns { color: inherit; text-decoration: none; }
-a.walk-card-towns { position: relative; }
 a.walk-card-towns:hover { border-color: var(--border-accent); }
 a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3px solid var(--nav); outline-offset: 2px; }
-/* The linked chip is 36px tall to match its neighbours; this extends the tap area to 44px without changing how it looks. */
-a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 /* The difficulty and coin chips are town chips (.walk-card-towns, same height and padding), only tinted. */
 .walk-card-difficulty, .walk-card-coin-total { background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
 .walk-card-town-badge .walk-coin-img { width: 22px; height: 22px; margin: auto; }
