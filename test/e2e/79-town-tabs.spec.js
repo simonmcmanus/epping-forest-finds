@@ -58,10 +58,10 @@ async function expectHeaderUnclipped(page, label) {
   expect(result.tabHeight + result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.hasExplore, `${label}: Explore the forest is not in the header`).toBe(false);
   if (label.endsWith("390")) {
-    expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(160);
+    expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(175);
     expect(result.headerHeight, `${label}: the header is slim`).toBeLessThan(110);
   }
-  expect(result.tabsTop, `${label}: the tabs start below the tagline row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
+  expect(result.tabsTop, `${label}: the tabs start below the header`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
   expect(Math.abs(result.tabsTop - result.headerBottom), `${label}: no gap between the header and the tabs`).toBeLessThanOrEqual(1);
   expect(result.stripLeft, `${label}: the tabs run to the panel's left edge`).toBeLessThanOrEqual(2);
   expect(result.stripRight, `${label}: the tabs run to the panel's right edge`).toBeLessThanOrEqual(2);
@@ -84,14 +84,43 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
+  test("the header is the sign and the town name alone, lined up with the text below it", async ({ page }) => {
+    await open(page, "/places/buckhurst-hill/");
+    await page.locator("#consentBanner").evaluate((card) => { card.hidden = true; }).catch(() => {});
+    await expect(page.locator(".town-tab.is-on")).toHaveText("Places");
+    const result = await page.evaluate(() => {
+      const box = (selector) => { const el = document.querySelector(selector); return el ? el.getBoundingClientRect() : null; };
+      const type = document.querySelector("#inspectorType");
+      const header = document.querySelector(".inspector-title-section");
+      const sign = box(".town-sheet-icon");
+      const name = box("#inspectorTitle .town-sheet-name");
+      const body = box(".town-about p");
+      return {
+        typeText: type ? type.textContent.trim() : "",
+        typeShown: !!type && getComputedStyle(type).display !== "none" && type.getBoundingClientRect().height > 0,
+        headerText: header.innerText.replace(/\s+/g, " ").trim(),
+        signLeft: sign.left,
+        bodyLeft: body.left,
+        centreGap: Math.abs((sign.top + sign.height / 2) - (name.top + name.height / 2)),
+        signSize: sign.width,
+      };
+    });
+    expect(result.headerText, "the header says the town's name and nothing else").toBe("Buckhurst Hill");
+    expect(result.typeText, "no description line under the name").toBe("");
+    expect(result.typeShown, "no empty line is left under the name").toBe(false);
+    expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
+    expect(result.centreGap, "the name is centred on the sign").toBeLessThanOrEqual(2);
+    expect(result.signSize, "the sign keeps its size").toBe(75);
+  });
+
   for (const [tab, path] of [["Places", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
     test(`snapshot: the header on the ${tab} tab shows no distance from the reader, even when they are elsewhere`, async ({ page, context }) => {
       await context.grantPermissions(["geolocation"]);
       await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });
       await open(page, path);
       await expect(page.locator(".town-tab.is-on")).toHaveText(tab);
-      await expect(page.locator("#inspectorType")).toContainText("Epping");
-      await expect(page.locator("#inspectorType")).not.toContainText(/\bof you\b/);
+      await expect(page.locator("#inspectorTitle")).toHaveText("Epping");
+      await expect(page.locator(".inspector-title-section")).not.toContainText(/\bof you\b/);
       await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     });
   }

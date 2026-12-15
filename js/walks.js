@@ -483,7 +483,6 @@ function trailWalkMarkup(walk, escape) {
   const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
   return `<div class="walk-trail">` +
     `<p class="walk-trail-start"><strong>Starts at</strong> ${escape(stop.name)}${label}</p>` +
-    `${walk.difficulty ? `<p class="walk-trail-difficulty"><strong>Difficulty</strong> ${escape(walk.difficulty)}</p>` : ""}` +
     `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
     `${status ? `<p class="walk-trail-status">${escape(status)}</p>` : ""}` +
     `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}` +
@@ -518,11 +517,13 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
+  // The difficulty and the coin figure are the place page's square-cornered stat chip (.walk-chip), side by side in one row.
+  const difficultyChip = walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "";
   if (checkpointCoinTotal > 0) {
     const all = coinsEarned >= checkpointCoinTotal;
     const main = all ? `${walkCoinsPhrase(checkpointCoinTotal)} earned` : `${walkCoinsPhrase(checkpointCoinTotal)} to earn`;
     const side = !all && coinsEarned ? `${coinsEarned} earned so far` : "";
-    badge = `<div class="walk-coins-badge">${walkCoinIconMarkup(coinIconHtml)}<strong>${escape(main)}</strong>${side ? `<span class="walk-coins-note">${escape(side)}</span>` : ""}</div>`;
+    badge = `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIconHtml)}<span class="walk-chip-values"><strong>${escape(main)}</strong>${side ? ` <span class="walk-coins-note">${escape(side)}</span>` : ""}</span></span>`;
   }
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);
@@ -540,11 +541,11 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and Start sits straight under them so it
   // is never below the fold on a phone.
   const figures = Array.isArray(stats) && stats.length
-    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
+    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   const topActions = `<div class="detail-top-row walk-detail-top"><span class="detail-top-actions">${mapsLinkHtml || ""}<button class="detail-map-link detail-map-link--icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIconHtml || "\u2197"}</button></span></div>`;
   return `<article class="walk-detail">${topActions}${filterChipsHtml || ""}${figures}` +
-    `<div class="walk-actions walk-detail-actions">${primary}</div>${badge}` +
+    `<div class="walk-actions walk-detail-actions">${primary}</div>${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
     `${trail ? `${checkpointsHtml || ""}${partOfHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}${partOfHtml || ""}`}${nearbyHtml || ""}</article>`;
