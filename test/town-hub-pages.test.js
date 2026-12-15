@@ -43,12 +43,13 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   const html = fs.readFileSync(path.join(root, "towns", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
   assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/towns\/loughton\/" data-town-tab="about" aria-current="page">About<\/a><a class="town-tab" href="\/towns\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
-  assert.doesNotMatch(inspector, /<h3[^>]*>About Loughton/, "the About tab has no title of its own");
+  assert.doesNotMatch(inspector, /<h[1-6](?![^>]*sr-only)[^>]*>About Loughton/, "the About tab has no visible title of its own");
+  assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
   assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
   assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring towns");
-  assert.match(inspector, /<h4 id="neighboursHeading">Neighbouring towns<\/h4><ul>(<li><a class="place-part-of" href="\/towns\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
+  assert.match(inspector, /<h2 id="neighboursHeading">Neighbouring towns<\/h2><ul>(<li><a class="place-part-of" href="\/towns\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
   assert.doesNotMatch(inspector, /data-full-nav|Town page|walks? start/);
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
@@ -110,4 +111,23 @@ test("the towns page lists every town with its sign-post icon, links to its page
   for (const town of towns) assert.ok(html.includes(`href="/towns/${town.slug}/"`), `${town.name} is linked`);
   assert.equal((html.match(/class="town-link-icon"/g) || []).length, towns.length, "a sign-post icon beside every town");
   assert.ok(gen.listTownPagePaths(root).includes("/towns/"));
+});
+
+test("a town hub page links to its category pages as visible text, and says nothing about transport it does not show", () => {
+  const root = siteRoot();
+  generateTownHubPages(root);
+  const html = fs.readFileSync(path.join(root, "towns", "epping", "index.html"), "utf8");
+  assert.match(html, /<a href="\/towns\/epping\/pubs\/">Pubs in Epping \(\d+\)<\/a>/);
+  const title = /<title>([^<]*)<\/title>/.exec(html)[1];
+  const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
+  assert.doesNotMatch(title + description, /transport|how to get there/i, "the title and description promise only what the page shows");
+  assert.ok(description.length <= 160 && /[.!]$/.test(description), `a whole sentence within 160 characters: ${description}`);
+});
+
+test("the towns page description is a whole sentence that fits", () => {
+  const root = siteRoot();
+  require("../scripts/generate-find-pages.js").generateTownsIndexPage(root);
+  const html = fs.readFileSync(path.join(root, "towns", "index.html"), "utf8");
+  const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
+  assert.ok(description.length <= 160 && /[.!]$/.test(description), description);
 });

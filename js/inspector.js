@@ -916,7 +916,8 @@ let _serverWalkCardsHtml = "";
 function townSheetReadyToRender() {
   const townsKnown = Boolean(loadedTowns()) || townsRegistry.failed;
   const placesKnown = typeof townPlacesPending === "function" ? !townPlacesPending() : true;
-  return townsKnown && placesKnown && (walksRegistry.settled || Boolean(loadedWalks()));
+  // Without the walks beta no walks are ever fetched, so there is nothing to wait for: the live sheet takes over once the places are in.
+  return townsKnown && placesKnown && (!walksEnabled() || walksRegistry.settled || Boolean(loadedWalks()));
 }
 function serverRenderedNearbyListStillValid() {
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();

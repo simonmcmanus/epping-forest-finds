@@ -5480,7 +5480,10 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal .tree-history:first-child { margin-top: 0; }
 .town-royal .tree-history:first-child .tree-history-badge { margin-top: 0; }
 .town-neighbours { clear: both; }
-.town-neighbours h4 { margin: 8px 0 0; font-size: 1.08rem; line-height: 1.2; }
+.town-neighbours h2, .town-neighbours h3, .town-categories h2, .town-categories h3 { margin: 8px 0 0; font-size: 1.08rem; line-height: 1.2; }
+.town-categories { clear: both; }
+.town-categories ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.town-categories a { display: block; padding: 11px 0; min-height: 24px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .town-neighbours ul { list-style: none; margin: 0; padding: 0; }
 .town-neighbours .place-part-of { margin-top: 8px; }
 .town-about-sources { font-size: 0.9rem; color: var(--muted); }

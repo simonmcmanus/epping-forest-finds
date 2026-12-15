@@ -289,6 +289,19 @@ test("every town has a generated Nearby page: town heading, tab strip with Nearb
   }
 });
 
+test("a Nearby page's ItemList counts what it lists, and a capped page says how many it shows", () => {
+  const { generateTownNearbyPages } = require("../scripts/generate-find-pages.js");
+  generateTownNearbyPages(SITE);
+  for (const town of TOWNS) {
+    const html = fs.readFileSync(path.join(SITE, "towns", town.slug, "nearby", "index.html"), "utf8");
+    const listed = (html.match(/class="nearest-item/g) || []).length;
+    const declared = Number(/"numberOfItems":(\d+)/.exec(html)[1]);
+    assert.equal(declared, listed, `${town.slug}: numberOfItems is the number of rows rendered`);
+    const note = /Showing the nearest (\d+) of (\d+) places/.exec(html);
+    if (note) assert.equal(Number(note[1]), declared, `${town.slug}: the visible note names the rows shown`);
+  }
+});
+
 test("the beta walks pages are kept out of robots.txt reach and the sitemap, with a noindex header", () => {
   const { buildRobotsTxt, collectUrls } = require("../scripts/generate-sitemap.js");
   const robots = buildRobotsTxt();

@@ -232,7 +232,10 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
     ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
   // No visible title (the tab strip and the header already say which town this is); the section keeps its name for assistive technology.
-  return `<section class="town-about" aria-label="About ${name}">${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}</section>`;
+  // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
+  // heading navigation; the sections under it follow it one level down.
+  const level = headingLevelOf(explore);
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}</section>`;
 }
 
 /** The towns that sit next to `town`: the nearest few by straight-line distance between centres (ties by slug), nearest first. */
@@ -256,14 +259,32 @@ function townNeighbours(town, towns, count = 3) {
  * classes). `explore.neighbours` is [{ slug, name, signpost }]; the live app and the generated page build it with townNeighbours, so
  * the handoff changes nothing on screen. The town's category pages are one tap away on the rail and in the sitemap.
  */
+function headingLevelOf(explore) {
+  // Under the sheet's own heading (an h2 in the app, the page's h1 on a generated page, which asks for 2).
+  return explore && explore.headingLevel === 2 ? 2 : 3;
+}
+
 function townExploreMarkup(town, explore, escape, iconHtml) {
+  return townCategoryLinksMarkup(town, explore, escape) + townNeighboursMarkup(town, explore, escape, iconHtml);
+}
+
+/** Crawlable links to the town's category pages ("Pubs in Epping (10)"): `explore.categories` is [{ label, count, href }]. */
+function townCategoryLinksMarkup(town, explore, escape) {
+  const categories = (explore && explore.categories) || [];
+  if (!categories.length) return "";
+  const level = headingLevelOf(explore);
+  const items = categories.map(({ label, count, href }) => `<li><a href="${escape(href)}">${escape(label)} in ${escape(town.name)} (${count})</a></li>`).join("");
+  return `<nav class="town-categories" aria-labelledby="townCategoriesHeading"><h${level} id="townCategoriesHeading">Places in ${escape(town.name)}</h${level}><ul>${items}</ul></nav>`;
+}
+
+function townNeighboursMarkup(town, explore, escape, iconHtml) {
   const neighbours = (explore && explore.neighbours) || [];
   if (!neighbours.length) return "";
   const rows = neighbours.map((other) => {
     const icon = typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "";
     return `<li><a class="place-part-of" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon ? `<span class="place-part-of-icon" aria-hidden="true">${icon}</span>` : ""}<span class="place-part-of-text"><span class="place-part-of-name">${escape(other.name)}</span></span><span class="place-part-of-chev" aria-hidden="true">›</span></a></li>`;
   }).join("");
-  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h4 id="neighboursHeading">Neighbouring towns</h4><ul>${rows}</ul></nav>`;
+  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${headingLevelOf(explore)} id="neighboursHeading">Neighbouring towns</h${headingLevelOf(explore)}><ul>${rows}</ul></nav>`;
 }
 
 /**

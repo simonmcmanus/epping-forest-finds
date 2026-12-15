@@ -28,6 +28,12 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/towns\/loughton\/$/);
   });
 
+  test("without the beta /towns/<town>/ still hands over to the live town sheet once the places are in", async ({ page }) => {
+    await open(page, "/towns/loughton/", { beta: false });
+    await expect(page.locator("#inspectorTitle [data-town-picker-open], #inspectorTitle button.town-sheet-name").first(), "the town name is the live picker button").toBeVisible();
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+  });
+
   test("without the beta Nearby has no Walks chip and no walks are loaded", async ({ page }) => {
     const requested = [];
     page.on("request", (request) => { if (/data\/walks/.test(request.url())) requested.push(request.url()); });

@@ -827,7 +827,8 @@ function renderTownCategoryPage(appHtml, context) {
     url: canonical,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
     about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
-    mainEntity: { "@type": "ItemList", numberOfItems: count },
+    // The list names what the page lists: a capped Nearby page lists its nearest places, not the town's whole count.
+    mainEntity: { "@type": "ItemList", numberOfItems: entries.length },
   };
 
   const origin = { latitude: town.centre.lat, longitude: town.centre.lon };
@@ -846,7 +847,11 @@ function renderTownCategoryPage(appHtml, context) {
   });
   // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
   const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
-  const seoContent = townTabsHtml(town) + rail +
+  // A capped page says so, with the way to the rest: the pages for each category list every place in it.
+  const cappedNote = count > entries.length
+    ? `<p class="nearby-category-capped">Showing the nearest ${entries.length} of ${count} places. <a href="/towns/${escapeHtml(town.slug)}/">See ${escapeHtml(town.name)} by category</a>, or open the app for the full list.</p>`
+    : "";
+  const seoContent = townTabsHtml(town) + rail + cappedNote +
     `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>`;
 
   let html = appHtml;
@@ -989,6 +994,13 @@ function titleAsH1(html) {
   return html.replace(pattern, (_match, text) => `<h1 id="inspectorTitle">${text}</h1>`);
 }
 
+/** A meta description of at most 160 characters that ends on a whole sentence: `full` when it fits, else the shorter `fallback`. */
+function fitDescription(full, fallback) {
+  const text = full.length <= 160 ? full : fallback;
+  if (text.length > 160) throw new Error(`[generate-find-pages] description over 160 characters: ${text}`);
+  return text;
+}
+
 /** One town hub page. `context` is { town, links, walks, transport, allTowns, rules }; walks are already public. */
 function renderTownHubPage(appHtml, context) {
   const { town, links, walks, transport, allTowns, rules } = context;
@@ -996,9 +1008,10 @@ function renderTownHubPage(appHtml, context) {
   const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
   const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
   const heading = town.name;
-  const titleTag = `${town.name}: places and transport | ${SITE_NAME}`;
+  // The static page and the app's About tab show places, the town's story and its neighbours: no transport (that claim is not made); every town has a royal fact, so "history" is true.
+  const titleTag = `${town.name}: places and history | ${SITE_NAME}`;
   const list = counts.length ? counts.join(", ") : "the map";
-  const description = `${town.name} near Epping Forest: ${list}${walks.length ? `, ${walkText} starting here` : ""} and how to get there.`.slice(0, 160);
+  const description = fitDescription(`${town.name} near Epping Forest: ${list}${walks.length ? `, ${walkText} starting here` : ""}, and a way on to each category and neighbouring town.`, `${town.name} near Epping Forest: places, history and neighbouring towns.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -1018,7 +1031,7 @@ function renderTownHubPage(appHtml, context) {
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { neighbours: townNeighbours(town, allTowns).map(({ slug, name, signpost }) => ({ slug, name, signpost })) });
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, categories: links.map(({ category, count, href }) => ({ label: category.label, count, href })), neighbours: townNeighbours(town, allTowns).map(({ slug, name, signpost }) => ({ slug, name, signpost })) });
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1075,7 +1088,7 @@ function renderTownsIndexPage(appHtml, context) {
   const { towns, rules } = context;
   const canonical = `${SITE_ORIGIN}/${TOWN_CATEGORY_DIR_NAME}/`;
   const titleTag = `Towns around Epping Forest | ${SITE_NAME}`;
-  const description = `${towns.length} towns around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places, history and walks.`.slice(0, 160);
+  const description = fitDescription(`${towns.length} towns around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places and history.`, `${towns.length} towns around Epping Forest. Pick one to see its places and history.`);
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
   const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a town</h2><ul class="towns-index-list">${towns.map((town) =>
     `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
