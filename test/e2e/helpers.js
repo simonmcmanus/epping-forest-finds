@@ -419,6 +419,13 @@ async function waitForCameraStill(page) {
   }, null, { polling: "raf", timeout: 15000 });
 }
 
+// Waits on observable state, not the clock: a few frames for anything just triggered to start (a fix arriving, a refit queued),
+// then until the camera has landed and held still.
+async function settleCamera(page) {
+  await waitForFrames(page, 30);
+  await waitForCameraStill(page);
+}
+
 // Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
 // thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
 // out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
@@ -514,6 +521,7 @@ module.exports = {
   setup,
   waitForUiToSettle,
   waitForFrames,
+  settleCamera,
   sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,

@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const SHEET_TITLE = "#inspectorTitle";
@@ -82,7 +82,7 @@ test.describe("town sheet and walks", () => {
       await within(page.locator("#inspectorBody .town-tab").first());
       const before = await sheet.evaluate((el) => el.getBoundingClientRect().height);
       await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
-      await page.waitForTimeout(700);
+      await settleCamera(page);
       expect(await sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter leaves the sheet's height alone").toBeCloseTo(before, 0);
     }
   });
@@ -620,6 +620,7 @@ test.describe("town sheet and walks", () => {
     await openWalks(page, { walks: abort });
     await page.clock.runFor(5000);
     await expect(page.locator("#inspectorBody .nearby-walks")).toContainText("Walks couldn't be loaded.");
+    await expect(page.locator("#inspectorBody .nearby-walks").getByRole("button", { name: "Retry" })).toBeVisible();
     await page.clock.setFixedTime(FIXED_NOW);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-unavailable.png");
@@ -682,6 +683,28 @@ test.describe("town sheet and walks", () => {
   test("an address naming no town says so rather than showing plain Nearby silently", async ({ page }) => {
     await open(page, "/towns/nowhere/walks/");
     await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a town called that. Showing the whole forest.");
+  });
+
+  test("snapshot: town page, unknown town notice", async ({ page }) => {
+    await open(page, "/towns/nowhere/walks/");
+    await expect(page.locator("#inspectorBody .town-notice")).toContainText("We don't have a town called that. Showing the whole forest.");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-page-unknown-town-notice.png");
+  });
+
+  test("snapshot: town page, towns file couldn't load, Retry", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.clock.install();
+    await page.route("**/data/towns.json", (route) => route.abort());
+    await page.goto("/towns/loughton/walks/");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && state.dataLoaded);
+    await page.clock.runFor(5000);
+    const notice = page.locator("#inspectorBody .town-notice");
+    await expect(notice).toContainText("Couldn't load town details. Showing the whole forest.");
+    await expect(notice.getByRole("button", { name: "Retry" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-page-towns-file-failed-retry.png");
   });
 
   test("Back and Forward move between the towns chosen on the map", async ({ page }) => {

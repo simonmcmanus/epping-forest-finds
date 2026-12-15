@@ -5188,7 +5188,7 @@ body.nearby-missing-open { overflow: hidden; }
 .town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
 .towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.town-away-chip { display: inline-block; margin: 4px 0 0 8px; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--surface-soft, #eef3ec); border: 1px solid var(--tile-border); color: inherit; }
+.town-away-chip { display: inline-block; margin: 4px 0 0 8px; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--surface-soft, #eef3ec); border: 1px solid var(--tile-border); color: inherit; }
 .nearby-walks h3 { margin: 12px 0 8px; }
 /* One corner radius for every walk surface, and one soft shadow like the place rows. */
 :root { --walk-card-radius: 16px; --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
@@ -5311,7 +5311,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-trail-asset-note { font-size: 0.78rem; }
 .walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
-.walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #806100; color: #fff; font-weight: 800; box-shadow: 0 0 0 2px var(--surface, #fff); }
+.walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--gold-ink, #806100); color: #fff; font-weight: 800; box-shadow: 0 0 0 2px var(--surface, #fff); }
 .walk-stop-row.is-reached .walk-stop-num, .walk-stop-badge.is-reached { background: #1f6b43; }
 .walk-stop-chev { flex: none; align-self: center; font-size: 1.4rem; line-height: 1; color: var(--muted); }
 /* The numbered badges match the map pins in the dark theme: gold to do, green reached, dark ink. */
@@ -5319,7 +5319,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-stop-row.is-reached .walk-stop-num, :root[data-theme="dark"] .walk-stop-badge.is-reached { background: #4fbf84; }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-name { font-weight: 800; }
-.walk-stop-fact { color: var(--muted); font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: 10px; align-items: stretch; }
@@ -5343,7 +5343,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-complete { text-align: center; justify-items: center; }
 .walk-complete-icon .app-icon { width: 56px; height: 56px; }
 .walk-complete-title { margin: 0; font-size: 1.6rem; line-height: 1.15; }
-.walk-complete-sub { margin: 0; color: var(--muted); font-size: 0.92rem; text-wrap: balance; }
+.walk-complete-sub { margin: 0; color: var(--muted); font-size: 0.9rem; text-wrap: balance; }
 .walk-complete-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
 .walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
 .walk-complete-tile strong { color: var(--gold-ink); font-size: 1.2rem; line-height: 1.2; }
@@ -5361,6 +5361,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-share { position: fixed; inset: 0; z-index: 2100; display: flex; flex-direction: column; justify-content: flex-end; }
 .walk-share-backdrop { position: absolute; inset: 0; background: #2e3a46; }
 .walk-share-panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; min-height: 0; flex: 1; justify-content: flex-end; }
+/* The share card is a picture that gets shared: it is intentionally fixed light in both themes, so it uses literal colours, not theme tokens. */
 .walk-share-card { width: min(320px, calc(100% - 48px)); border-radius: 22px; overflow: hidden; background: #fff; color: #24382f; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
 .walk-share-route { background: #e6efe0; padding: 10px; }
 .walk-share-route .walk-thumb-svg { width: 100%; height: 160px; }
@@ -5389,7 +5390,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-btn-icon { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
 .walk-stop-panel { gap: 6px; }
-.walk-stop-panel .walk-fact { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 6px 10px; font-size: 0.9rem; }
+.walk-stop-panel .walk-fact { padding: 6px 10px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
 
@@ -5436,7 +5437,7 @@ body.nearby-missing-open { overflow: hidden; }
 .town-picker.town-choose-bar .town-picker-close { font-size: 0.85rem; font-weight: 800; padding: 2px 14px; border: 0; border-radius: 999px; min-height: 44px; min-width: 44px; }
 .town-choose-list { flex: 0 1 auto; }
 .town-choose-list:not(:focus-within):not([open]) summary { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.town-choose-list summary { min-height: 44px; display: flex; align-items: center; padding: 0 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.town-choose-list summary { min-height: 44px; display: flex; align-items: center; padding: 0 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
 .town-choose-list[open] { flex: 1 1 100%; }
 .town-choose-list ul { list-style: none; margin: 0; padding: 0 4px 4px; display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; overflow: auto; }
 
@@ -5455,20 +5456,20 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
    its own background over the rail's upward shadow, so the labels are never half hidden. */
 :root { --town-tabs-h: 40px; }
 .town-tabs {
-  display: flex; gap: 4px; margin: 4px 0 0; height: var(--town-tabs-h); box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  display: flex; gap: 4px; margin: 4px 0 0; min-height: var(--town-tabs-h); box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
 }
 .town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: 14px; }
 .town-tab {
-  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 12px;
+  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 12px; text-align: center; overflow-wrap: anywhere;
   font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
 .town-tab::after { content: ""; position: absolute; inset: -2px 0; } /* the 40px strip keeps a 44px tap area */
 .town-tab.is-on { color: var(--text, inherit); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--text, #fff); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
-.town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, .town-hub-counts h2, .town-hub-walks h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.08rem; line-height: 1.2; }
+.town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, .town-hub-counts h2, .town-hub-walks h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.05rem; line-height: 1.2; }
 .town-about p { margin: 0 0 10px; line-height: 1.45; }
 .town-about-figure { float: right; width: min(40%, 168px); margin: 2px 0 8px 12px; display: grid; justify-items: center; gap: 2px; }
 .town-about-figure img { width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
@@ -5480,7 +5481,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal .tree-history:first-child { margin-top: 0; }
 .town-royal .tree-history:first-child .tree-history-badge { margin-top: 0; }
 .town-neighbours { clear: both; }
-.town-neighbours h2, .town-neighbours h3, .town-categories h2, .town-categories h3 { margin: 8px 0 0; font-size: 1.08rem; line-height: 1.2; }
+.town-neighbours h2, .town-neighbours h3, .town-categories h2, .town-categories h3 { margin: 8px 0 0; font-size: 1.05rem; line-height: 1.2; }
 .town-categories { clear: both; }
 .town-categories ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .town-categories a { display: block; padding: 11px 0; min-height: 24px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
@@ -5521,7 +5522,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .walk-away { align-self: center; color: var(--muted); font-size: 0.9rem; font-weight: 700; line-height: 1.3; }
 
 .search-town .town-link { width: 100%; padding: 4px 12px; color: inherit; text-decoration: none; }
-.search-town-label { margin-left: auto; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.search-town-label { margin-left: auto; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
 .nearby-walks-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .nearby-walks-head h3 { margin: 0; }
 /* Counts are quiet pills (the /walks heading, each town group); All walks is a real link, with its chevron, at the row's right. */
@@ -5533,7 +5534,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* One group per town on /walks: the town's heading (the town h2's size, with its signpost; a tap goes to the town) and its walk count. */
 .walks-town-group { margin: 0 0 22px; }
 .walks-town-group:first-child { margin-top: 6px; }
-.walks-town-heading { display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; font-size: 1.08rem; line-height: 1.2; }
+.walks-town-heading { display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; font-size: 1.05rem; line-height: 1.2; }
 .walks-town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
 .walks-town-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 8px; }
 .walks-town-icon .app-icon { width: 32px; height: 32px; display: block; }

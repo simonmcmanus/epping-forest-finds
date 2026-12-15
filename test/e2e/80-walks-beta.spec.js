@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
 async function open(page, urlPath, { beta }) {
@@ -247,7 +247,7 @@ test.describe("a walk's camera", () => {
       await page.evaluate(() => openWalk("loughton-pub-crawl"));
       await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), "the pitch eases to flat").toBe(0);
       await waitForUiToSettle(page);
-      await page.waitForTimeout(1200);
+      await settleCamera(page);
       const outside = await page.evaluate(() => {
         const walk = loadedWalkById("loughton-pub-crawl");
         const box = els.canvas.getBoundingClientRect();
@@ -308,9 +308,9 @@ test.describe("a walk's map once the reader has moved it", () => {
     await page.waitForFunction(() => loadedWalks() && state.userLocation);
     await page.evaluate(() => openWalk("loughton-pub-crawl"));
     await waitForUiToSettle(page);
-    await page.waitForTimeout(1500);
+    await settleCamera(page);
     await clearPrompts(page);
-    await page.waitForTimeout(500);
+    await settleCamera(page);
   }
 
   test("there is no Back to the walk button until the map is moved, and it frames the whole route again", async ({ page }) => {
@@ -337,10 +337,10 @@ test.describe("a walk's map once the reader has moved it", () => {
     await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
     const placed = await canvasViewport(page);
     await context.setGeolocation({ latitude: 51.6432, longitude: 0.0801, accuracy: 10 });
-    await page.waitForTimeout(2000);
+    await settleCamera(page);
     const size = page.viewportSize();
     await page.setViewportSize({ width: size.width, height: size.height - 60 });
-    await page.waitForTimeout(1500);
+    await settleCamera(page);
     const after = await canvasViewport(page);
     expect(Math.abs(after.scale / placed.scale - 1), "zoom is where it was left").toBeLessThan(0.01);
     expect(Math.abs(after.tx - placed.tx) + Math.abs(after.ty - placed.ty) / 1000, "position is where it was left").toBeLessThan(60);

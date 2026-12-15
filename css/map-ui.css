@@ -524,7 +524,7 @@ a.nearest-item {
   box-shadow: 0 4px 10px var(--cta-shadow);
   color: var(--cta-ink);
   font: inherit;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;

@@ -504,7 +504,7 @@ function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true) {
   const name = escape(stop.name);
   const state = walkReachZoneState(metres, fixTrusted);
   if (state === "waiting") {
-    const text = fixTrusted === "stale" ? "Waiting for a clearer location fix" : "Waiting for a clearer location fix. Move into the open for a clearer fix.";
+    const text = fixTrusted === "stale" ? "Waiting for a clearer location fix. Your last fix is out of date: it updates when your phone reports a new one." : "Waiting for a clearer location fix. Move into the open for a clearer fix.";
     return `<span class="walk-here walk-away" data-walk-here data-walk-zone="waiting">${text}</span>`;
   }
   if (state === "here") {

@@ -3785,7 +3785,14 @@ function syncTownTabsStrip() {
   let html = "";
   // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
   try { html = townTabsHtml(); } catch { return; }
-  if (html) strip.outerHTML = html;
+  if (!html) return;
+  // Replacing the strip must not drop the reader's place: focus goes back to the same tab.
+  const focused = document.activeElement && strip.contains(document.activeElement) ? document.activeElement.getAttribute("data-town-tab") : null;
+  strip.outerHTML = html;
+  if (focused) {
+    const again = els.inspectorBody.querySelector(`.town-tabs [data-town-tab="${focused}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
 }
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn

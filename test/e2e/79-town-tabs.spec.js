@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
@@ -236,7 +236,7 @@ test.describe("a town's camera frame", () => {
   for (const urlPath of ["/towns/loughton/", "/towns/loughton/walks/"]) {
     test(`${urlPath}: later location fixes leave the camera on the town until the reader changes it`, async ({ page, context }) => {
       await open(page, urlPath);
-      await page.waitForTimeout(2500);
+      await settleCamera(page);
       const frame = () => page.evaluate(() => {
         const town = loadedTownBySlug("loughton");
         const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
@@ -246,7 +246,9 @@ test.describe("a town's camera frame", () => {
       // The reader keeps walking: each new fix arrives, as the watch delivers them for as long as the page is open.
       for (const step of [1, 2, 3]) {
         await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780 + 0.0007 * step, accuracy: 10 });
-        await page.waitForTimeout(1500);
+        // The fix has really arrived (the watch delivered it) before the camera is judged.
+        await page.waitForFunction((latitude) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - latitude) < 1e-5, 51.6415 + 0.0007 * step);
+        await settleCamera(page);
       }
       await waitForUiToSettle(page);
       expect(await frame(), "the town stays framed; the fixes do not pull the camera to the reader").toEqual(before);
@@ -323,6 +325,15 @@ test.describe("the town About tab's royal box", () => {
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
+  test("snapshot: town About tab scrolled to the category links and neighbouring towns, Loughton", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/towns/loughton/");
+    await expect(page.locator("#inspectorBody .town-categories a").first()).toBeVisible();
+    await page.evaluate(() => document.querySelector(".town-neighbours").scrollIntoView({ block: "end" }));
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-about-neighbours-loughton.png");
+  });
+
   for (const scheme of ["light", "dark"]) {
     test(`snapshot: town About tab with the royal box, Loughton, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
@@ -506,7 +517,7 @@ test.describe("the town About tab's layout and stability", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/towns/loughton/");
         const gaps = await page.evaluate(() => {
-          const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-neighbours")]
+          const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-categories, .town-about > .town-neighbours")]
             .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).sort((a, b) => a.top - b.top);
           return blocks.slice(1).map((r, i) => Math.round(r.top - blocks[i].bottom));
         });
@@ -530,7 +541,7 @@ test.describe("the town About tab's layout and stability", () => {
     });
     for (const step of [1, 2, 3]) {
       await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780, accuracy: 10 });
-      await page.waitForTimeout(1200);
+      await settleCamera(page);
     }
     await page.evaluate(() => { syncTownTabsStrip(); applyFeatureGates(); });
     await waitForUiToSettle(page);
@@ -631,7 +642,7 @@ test.describe("tapping a neighbouring town on the About tab", () => {
   test("opens that town at the top of its panel, with the map on that town", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/towns/loughton/");
-    await page.waitForTimeout(1200);
+    await settleCamera(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
     expect(await page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop), "scrolled down to the neighbours").toBeGreaterThan(200);
@@ -646,7 +657,7 @@ test.describe("tapping a neighbouring town on the About tab", () => {
       return Math.abs(now.tx - before.tx) + Math.abs(now.ty - before.ty) + Math.abs(now.scale - before.scale);
     }, "the camera moved to the new town").toBeGreaterThan(1);
     await waitForUiToSettle(page);
-    await page.waitForTimeout(1200);
+    await settleCamera(page);
     const framed = await page.evaluate(() => {
       const town = loadedTownBySlug("high-beach");
       const box = els.canvas.getBoundingClientRect();
