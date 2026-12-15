@@ -14,9 +14,10 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-async function runAsNativeApp(page, { stored = null, authSession = false } = {}) {
-  await page.addInitScript(({ stored, authSession }) => {
+async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false } = {}) {
+  await page.addInitScript(({ stored, authSession, holdRestore }) => {
     window.__native = { opened: [], closed: 0, secure: {}, listeners: {} };
+    if (holdRestore) window.__holdRestore = new Promise((resolve) => { window.__releaseRestore = resolve; });
     if (stored) window.__native.secure["ff-native-session-v1"] = JSON.stringify(stored);
     const on = (event, callback) => { window.__native.listeners[event] = callback; return Promise.resolve({ remove: async () => {} }); };
     // Test hooks: what the redirect and the browser's own chrome would do.
@@ -34,7 +35,12 @@ async function runAsNativeApp(page, { stored = null, authSession = false } = {})
         Browser: { open: async ({ url }) => { window.__native.opened.push(url); }, close: async () => { window.__native.closed += 1; }, addListener: on },
         App: { addListener: on, getLaunchUrl: async () => null, getInfo: async () => ({ version: "1.0.0", build: "7" }) },
         SecureStorage: {
-          internalGetItem: async ({ prefixedKey }) => ({ data: prefixedKey in window.__native.secure ? window.__native.secure[prefixedKey] : null }),
+          internalGetItem: async ({ prefixedKey }) => {
+            // A slow keystore: the stored-session read waits until the test calls __releaseRestore().
+            const data = prefixedKey in window.__native.secure ? window.__native.secure[prefixedKey] : null;
+            if (window.__holdRestore && prefixedKey === "ff-native-session-v1") { await window.__holdRestore; }
+            return { data };
+          },
           internalSetItem: async ({ prefixedKey, data }) => { window.__native.secure[prefixedKey] = data; },
           internalRemoveItem: async ({ prefixedKey }) => { const had = prefixedKey in window.__native.secure; delete window.__native.secure[prefixedKey]; return { success: had }; },
         },
@@ -60,12 +66,12 @@ async function runAsNativeApp(page, { stored = null, authSession = false } = {})
     }
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
-  }, { stored, authSession });
+  }, { stored, authSession, holdRestore });
   await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
 }
 
 /** Behaves like the server half: tokens in, accounts out. Returns what it saw. */
-async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails = false, holdToken = false } = {}) {
+async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails = false, holdToken = false, logoutStatus = 200 } = {}) {
   const seen = { exchanged: [], meAuth: [], logouts: [], preflights: 0, overlayAuth: [], releaseToken: () => {} };
   const gate = holdToken ? new Promise((resolve) => { seen.releaseToken = resolve; }) : null;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
@@ -90,7 +96,8 @@ async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails 
   await page.route("**/api/auth/link", guard((route) => json(route, 200, { ok: true })));
   await page.route("**/api/auth/native-logout", guard((route) => {
     seen.logouts.push(route.request().headers().authorization || "");
-    return logoutFails ? route.abort("failed") : json(route, 200, { ok: true });
+    if (logoutFails) return route.abort("failed");
+    return logoutStatus === 200 ? json(route, 200, { ok: true }) : json(route, logoutStatus, { error: "x" });
   }));
   await page.route("**/api/community/overlay**", guard((route) => {
     seen.overlayAuth.push(route.request().headers().authorization || "");
@@ -178,6 +185,70 @@ test.describe("signing in from the native app", () => {
     await page.locator("#communityAccount [data-action='native-signin']").click();
     await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
     expect(await opened(page)).toHaveLength(0);
+  });
+
+  test("the offline note goes when the network returns, and the normal sign-in button is back", async ({ page, context }) => {
+    await open(page, "/community");
+    await context.setOffline(true);
+    await page.locator("#communityAccount [data-action='native-signin']").click();
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveText("You're offline. Sign in when you're back online.");
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Try again");
+    await context.setOffline(false);
+    await expect(page.locator("#communityAccount .community-account-note")).toHaveCount(0);
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toHaveText("Sign in to take your coins with you");
+    expect(await opened(page)).toHaveLength(0);
+  });
+
+  test("a keystore that answers after a sign-in has finished does not delete the new sign-in's stored token", async ({ page }) => {
+    // The stored record is stale (expired), and its read is still outstanding while the person signs in.
+    await open(page, "/community", { stored: { ...ACCOUNT, token: "old.token", expiresAt: Date.now() - 1000 }, holdRestore: true });
+    await page.evaluate(() => window.Native.auth.start());
+    const state = await stateOf(page);
+    await page.evaluate((s) => window.__deepLink(`eppingforestfinds://auth?code=abc&state=${s}`), state);
+    await expect.poll(() => page.evaluate(() => window.Native.auth.status)).toBe("signedIn");
+    await expect.poll(() => page.evaluate(() => window.__native.secure["ff-native-session-v1"] || "")).toContain(ACCOUNT.token);
+    await page.evaluate(() => window.__releaseRestore());
+    // The late answer lands: Native.auth.ready (the restore, no longer racing the timeout) settles once it is handled.
+    await page.evaluate(() => window.Native.auth.ready);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const kept = await page.evaluate(() => window.__native.secure["ff-native-session-v1"] || "");
+    expect(kept).toContain(ACCOUNT.token);
+  });
+
+  test("signing out offline sends nothing; the revoke goes once when the network returns and the queue empties", async ({ page, context }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await context.setOffline(true);
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    expect(seen.logouts).toEqual([]);
+    expect(await page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(true);
+    await context.setOffline(false);
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
+    await expect.poll(() => page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(false);
+    expect(seen.logouts).toHaveLength(1);
+  });
+
+  test("a revoke the server could not take stays queued and is tried again at the next launch", async ({ page }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT, api: { logoutStatus: 503 } });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect.poll(() => seen.logouts.length).toBe(1);
+    expect(await page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(true);
+  });
+
+  test("a queued revoke left from an earlier launch is sent at launch and then forgotten", async ({ page }) => {
+    await page.addInitScript((entry) => { window.__preRevoke = JSON.stringify([entry]); }, { token: "left.over.token", expiresAt: Date.now() + 86400000 });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => { window.__native.secure["ff-native-revoke-v1"] = window.__preRevoke; });
+    const seen = await mockAuthApi(page);
+    await gotoAndWaitForMap(page, "/community");
+    await expect.poll(() => seen.logouts).toEqual(["Bearer left.over.token"]);
+    await expect.poll(() => page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(false);
   });
 
   test("a remembered sign-in is restored at launch, and signing out revokes it and returns to the signed-out card", async ({ page }) => {
