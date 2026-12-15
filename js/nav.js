@@ -1277,7 +1277,9 @@ function setupInspectorHandlers() {
   // section in js/app.js). With nothing of this app's own behind the current screen -- a
   // deep link opened in a fresh tab -- it still returns to Nearby rather than leaving.
   els.inspectorBack.addEventListener("click", () => {
-    if (els.inspectorBack.dataset.leaveTown) {
+    // A town's own tabs, its walks and their stops are history entries: the arrow pops them like the browser
+    // button. Only with nothing of the app's own behind it does it leave the town for the whole forest.
+    if (els.inspectorBack.dataset.leaveTown && !canGoBackInApp()) {
       navigateInApp(NEARBY_PATH);
       return;
     }

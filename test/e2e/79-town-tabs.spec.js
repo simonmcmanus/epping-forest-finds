@@ -275,6 +275,47 @@ test.describe("a town's camera frame", () => {
   }
 });
 
+test.describe("a town's frame with the reader elsewhere", () => {
+  const frameReport = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("loughton");
+    const [west, south, east, north] = town.bounds;
+    const rect = bestVisibleCanvasRect();
+    const corners = [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => worldToScreen(projectLonLat(lon, lat)));
+    const inside = corners.every((p) => p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height);
+    const xs = corners.map((p) => p.x); const ys = corners.map((p) => p.y);
+    const fill = Math.max((Math.max(...xs) - Math.min(...xs)) / rect.width, (Math.max(...ys) - Math.min(...ys)) / rect.height);
+    const arrow = document.querySelector("#townUserArrow");
+    const box = arrow && !arrow.hidden ? arrow.getBoundingClientRect() : null;
+    const stage = document.querySelector(".map-stage").getBoundingClientRect();
+    return { inside, fill, arrowShown: Boolean(box), bearing: arrow ? Number(arrow.dataset.bearing) : null, arrowOnStage: box ? box.left >= stage.left - 1 && box.right <= stage.right + 1 && box.top >= stage.top - 1 && box.bottom <= stage.bottom + 1 : null };
+  });
+  test.describe("far to the north-east", () => {
+    test.use({ geolocation: { latitude: 51.70, longitude: 0.11, accuracy: 10 }, permissions: ["geolocation"] });
+    test("the town fills the free map area, and an arrow on the edge points towards the reader", async ({ page }) => {
+      await open(page, "/towns/loughton/");
+      await page.waitForFunction(() => state.userLocation);
+      await settleCamera(page);
+      await waitForUiToSettle(page);
+      const report = await frameReport(page);
+      expect(report.inside, "the whole town is in the free map area").toBe(true);
+      expect(report.fill, "the town, not the reader, sets the zoom").toBeGreaterThan(0.45);
+      expect(report.arrowShown, "an arrow points to the reader").toBe(true);
+      expect(report.arrowOnStage).toBe(true);
+      expect(report.bearing, "north-easterly").toBeGreaterThan(10);
+      expect(report.bearing).toBeLessThan(80);
+    });
+  });
+  test.describe("inside the town", () => {
+    test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+    test("no arrow shows", async ({ page }) => {
+      await open(page, "/towns/loughton/");
+      await page.waitForFunction(() => state.userLocation);
+      await settleCamera(page);
+      expect((await frameReport(page)).arrowShown).toBe(false);
+    });
+  });
+});
+
 test.describe("the town About tab's crawl links", () => {
   test("the About tab ends with the neighbouring towns, as signpost rows, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
     const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-neighbours a")].map((a) => `${a.querySelector(".place-part-of-name").textContent.trim()} -> ${a.getAttribute("href")}`));

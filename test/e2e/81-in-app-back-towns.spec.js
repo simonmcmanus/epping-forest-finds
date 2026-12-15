@@ -1,0 +1,33 @@
+/**
+ * The in-app back arrow retraces towns and walks the way the browser back button does.
+ * spec/spec-data-rendering.md "Town page tabs".
+ */
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+
+test.describe("in-app back through towns and walks", () => {
+  test("the back arrow goes walk -> walks list -> town -> Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/towns/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Walks" }).click();
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
+    await page.locator("#inspectorBody .walk-card").first().click();
+    await expect(page).toHaveURL(/\/walks\//);
+
+    const back = page.locator("#inspectorBack");
+    await back.click();
+    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
+    await back.click();
+    await expect(page).toHaveURL(/\/towns\/loughton\/$/);
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await back.click();
+    await expect(page).toHaveURL(/\/nearby\/?$/);
+  });
+});

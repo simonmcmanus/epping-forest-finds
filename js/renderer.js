@@ -484,6 +484,7 @@ function draw() {
   _frameViewMemo = null;
   try {
     drawFrame();
+    if (typeof updateTownUserArrow === "function") updateTownUserArrow();
   } finally {
     _frameFade = null;
     _frameViewScope = false;

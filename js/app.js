@@ -4791,6 +4791,43 @@ function townFitPoints(context) {
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
+// On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
+// the way from the town to them (the bearing, on the map as drawn); inside the town, or with no real fix, there is none.
+function updateTownUserArrow() {
+  const arrow = document.getElementById("townUserArrow");
+  if (!arrow) return;
+  const hide = () => { if (!arrow.hidden) arrow.hidden = true; };
+  if (!state.dataLoaded) return hide();
+  const scope = townFrameScope();
+  const fix = state.userLocation;
+  if (!scope || state.townChoosing || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
+  const [west, south, east, north] = scope.town.bounds;
+  const inside = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
+  if (inside) return hide();
+  const centre = worldToScreen(projectLonLat(scope.town.centre.lon, scope.town.centre.lat));
+  const user = worldToScreen(projectLonLat(fix.longitude, fix.latitude));
+  const rect = bestVisibleCanvasRect();
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  let dx = user.x - centre.x;
+  let dy = user.y - centre.y;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return hide();
+  const length = Math.hypot(dx, dy);
+  dx /= length;
+  dy /= length;
+  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const reachX = Math.max(1, rect.width / 2 - margin);
+  const reachY = Math.max(1, rect.height / 2 - margin);
+  const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
+  const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+  const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
+  arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
+  const bearing = bearingDegrees(scope.town.centre.lat, scope.town.centre.lon, fix.latitude, fix.longitude);
+  arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
+  arrow.dataset.bearing = String(Math.round(bearing));
+  arrow.hidden = false;
+}
+
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
 // origin to measure from. Used only for the no-location /nearby/<slug> fallback below; the normal
 // Nearby list always has an origin and goes through overviewItemsForActiveFilter() instead.
@@ -6673,6 +6710,8 @@ function nearbyNavigationAnchorActive() {
   // A walk (not navigated to a stop) holds the camera on itself: no fix, compass tick or drag release
   // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
   if (cameraHeldOffReader()) return false;
+  // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
+  if (townFrameScope()) return false;
   return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly());
 }
 
