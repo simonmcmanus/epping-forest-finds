@@ -5637,7 +5637,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root[data-theme="dark"] .walks-all-link { color: var(--ink); }
 /* One boxed group per place on /walks: the place's heading (its signpost badge at the place page's size; a tap goes to the place) and its walk
    count, with the walks indented beneath it inside the box. */
-.walks-town-group { margin: 0 0 16px; padding: 12px 14px 16px 22px; border: 1px solid var(--tile-border); border-radius: 16px; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
+/* A town's group runs the panel's full width, so its cards are as wide as the search field above and match the rail. */
+.walks-town-group { margin: 0 -16px 16px; padding: 12px 16px 16px; border: 1px solid var(--tile-border); border-width: 1px 0; border-radius: 0; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
 .walks-town-group:first-child { margin-top: 6px; }
 .walks-town-group > .walk-list { gap: 14px; }
 .walks-town-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0 0 12px; font-size: 1.05rem; line-height: 1.2; }
