@@ -849,6 +849,40 @@ test.describe("the town About tab's content", () => {
     expect(order.exploreHeight, "a touch-sized control").toBeGreaterThanOrEqual(44);
   });
 
+  test("the town header is compact: the tabs sit close under the name with no empty band, and the story starts right under the tabs", async ({ page }) => {
+    for (const [width, height] of [[390, 844], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await open(page, "/places/loughton/");
+      const m = await page.evaluate(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), type = box("#inspectorType"), tabs = box(".town-tabs"), story = box(".town-about > p, .town-about-figure");
+        return { above: icon.top - header.top, below: header.bottom - Math.max(icon.bottom, type.bottom), headerHeight: header.height, tabsGap: tabs.top - header.bottom, storyGap: story.top - tabs.bottom, scroll: document.querySelector("#inspectorType").scrollHeight - document.querySelector("#inspectorType").clientHeight };
+      });
+      expect(m.headerHeight, `${width}: header is no taller than the signpost plus slim padding`).toBeLessThanOrEqual(95);
+      expect(m.above, `${width}: little space above the signpost`).toBeLessThanOrEqual(12);
+      expect(m.below, `${width}: little space under the signpost and tagline`).toBeLessThanOrEqual(8);
+      expect(m.below, `${width}: the tagline and signpost are not cut off at the bottom`).toBeGreaterThanOrEqual(0);
+      expect(m.scroll, `${width}: the tagline is not clipped`).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.tabsGap), `${width}: tabs touch the header`).toBeLessThanOrEqual(1);
+      expect(m.storyGap, `${width}: the story starts close under the tabs`).toBeLessThanOrEqual(14);
+    }
+  });
+
+  test("Explore the forest is a full-width button with the Epping Forest sign", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/loughton/");
+    const link = page.locator("#inspectorBody .town-about .town-explore-btn");
+    await link.scrollIntoViewIfNeeded();
+    const m = await link.evaluate((el) => {
+      const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".town-explore-btn-icon img");
+      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24 };
+    });
+    expect(m.width, "full width").toBeGreaterThanOrEqual(m.parentWidth - 1);
+    expect(m.height).toBeGreaterThanOrEqual(48);
+    expect(m.hasIcon, "the sign shows").toBe(true);
+    await expect(link).toHaveAccessibleName("Explore the forest");
+  });
+
   test("the picture in the story text has little space round it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");

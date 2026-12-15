@@ -215,7 +215,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
 }
 
 /**
@@ -264,8 +264,10 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 }
 
 /** "Explore the forest": the way on to the towns map, at the foot of the About tab (it used to sit in the sheet's header). */
-function townExploreLinkMarkup() {
-  return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>Explore the forest</a></p>`;
+const EXPLORE_BUTTON_ICON = "town-epping-forest-sign"; // the generic Epping Forest sign; swap the id here for a different icon
+function townExploreLinkMarkup(iconHtml) {
+  const icon = typeof iconHtml === "function" ? `<span class="town-explore-btn-icon" aria-hidden="true">${iconHtml(EXPLORE_BUTTON_ICON, "app-icon")}</span>` : "";
+  return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>${icon}<span>Explore the forest</span></a></p>`;
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
