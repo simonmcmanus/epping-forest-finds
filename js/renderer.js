@@ -1065,7 +1065,13 @@ function drawWalkRoute(ctx, toScreen) {
   if (!walk) return;
   const dpr = pixelRatio();
   const { route, stops } = walkWorldPoints(walk);
-  const reached = progressFor(walk.id, walk.stops.length).reached;
+  // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
+  const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
+    ? checkpointsFor(walk.id, walkCheckpointsData) : null;
+  const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
+  const reached = trailCheckpoints
+    ? trailCheckpoints.map((cp, index) => (readWalkCheckpoints()[walk.id] || []).includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
+    : progressFor(walk.id, walk.stops.length).reached;
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -1080,7 +1086,7 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.stroke();
   // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
   // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
-  stops.forEach((world, index) => {
+  markers.forEach((world, index) => {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const done = reached.includes(index);
@@ -3012,6 +3018,14 @@ function revealMapPinsAfterZoom() {
 function mapMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
   if (state.townChoosing) return [];
+  // A walk's own page shows its route and checkpoints (drawn by drawWalkRoute), plus only the categories the reader has turned on
+  // there. Those are kept apart from the overview filters: none is on by default, and the overview filters are restored after.
+  if (state.selected && state.selected.type === "walk") {
+    if (!walkPageFilterKeys.length) return [];
+    const saved = state.overviewFilters;
+    state.overviewFilters = walkPageFilterKeys.slice();
+    try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+  }
   if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
   if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) {

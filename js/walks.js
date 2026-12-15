@@ -493,7 +493,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "" }, escape) {
   const coins = walkCoins(walk);
   const complete = progress.status === "complete";
   let badge = "";
@@ -524,6 +524,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
   return `<article class="walk-detail">${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    `${filterChipsHtml || ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
     `${trail ? trail : `<ol class="walk-stops">${stops}</ol>`}${checkpointsHtml || ""}</article>`;
 }
@@ -533,14 +534,30 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
  * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
  * ids ("walk#order") already ticked. Empty when the walk has none.
  */
-function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape) {
+// A veteran-tree checkpoint's extra lines: a fact from the register (its recorded girth, when there is one, never an invented age),
+// the coins for verifying it (1, the app's verify reward in netlify/functions/lib/community-points.js), and a link to the tree.
+function treeCheckpointDetailMarkup(cp, escape, coinIconHtml = "") {
+  if (!cp.feature || cp.feature.type !== "veteran-tree") return "";
+  const girth = Number(cp.feature.girthMetres);
+  const fact = Number.isFinite(girth) && girth > 0
+    ? `Did you know this tree has a girth of ${girth} m?`
+    : "Did you know this is a veteran tree?";
+  // Only a tree with a register record can be verified, so only those get the coin and the link.
+  if (!cp.feature.recordNumber) return `<span class="walk-checkpoint-fact">${escape(fact)}</span>`;
+  const link = `#tree=r${encodeURIComponent(String(cp.feature.recordNumber))}`;
+  const coin = coinIconHtml ? `<span class="walk-checkpoint-coin" aria-hidden="true">${coinIconHtml}</span>` : "";
+  return `<span class="walk-checkpoint-fact">${escape(fact)}</span>` +
+    `<span class="walk-checkpoint-verify">${coin}Verify this tree for 1 coin · <a href="${escape(link)}">Verify this tree</a></span>`;
+}
+
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
-    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : "Landmark";
+    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : cp.feature && cp.feature.type === "corner" ? "Corner of the route" : "Landmark";
     return `<li class="walk-checkpoint${reached ? " is-reached" : ""}" data-walk-checkpoint="${cp.order}">` +
       `<span class="walk-checkpoint-num">${cp.order}</span>` +
-      `<span class="walk-checkpoint-text"><span class="walk-checkpoint-name">${escape(feature)}</span></span>` +
+      `<span class="walk-checkpoint-text"><span class="walk-checkpoint-name">${escape(feature)}</span>${treeCheckpointDetailMarkup(cp, escape, coinIconHtml)}</span>` +
       `<span class="walk-checkpoint-state">${reached ? "Reached" : "Not yet"}</span></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
@@ -778,6 +795,7 @@ if (typeof module !== "undefined" && module.exports) {
     nextWalkAfter,
     walkKickerText,
     walkDetailMarkup,
+    walkCheckpointsMarkup,
     walkStatTiles,
     walkStopPanelMarkup,
     walkReachZoneMarkup,

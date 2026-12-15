@@ -63,3 +63,15 @@ test("a bad position or an unreadable store ticks nothing and does not throw", (
   const broken = { getItem: () => "not json", setItem: () => { throw new Error("quota"); } };
   assert.deepEqual(tickWalkCheckpoints("w", { lat: 51.6, lon: 0.1 }, all, broken), ["w#1"]);
 });
+
+test("walk page: a trail walk's detail lists each of its checkpoints", () => {
+  const { walkDetailMarkup, walkCheckpointsMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpointsFor(walk.id, data);
+  assert.ok(list.length >= 2, "Golden Hill has checkpoints in the data");
+  const escape = (value) => String(value);
+  const checkpointsHtml = walkCheckpointsMarkup(walk, list, [], escape);
+  const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml }, escape);
+  assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
+  assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
+});
