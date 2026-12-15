@@ -501,7 +501,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", townLinkFor = () => "", nearbyHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", mapsLinkHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", townLinkFor = () => "", nearbyHtml = "" }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -529,8 +529,9 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   const figures = Array.isArray(stats) && stats.length
     ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
-  return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
-    `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
+  const topActions = `<div class="detail-top-row walk-detail-top"><span class="detail-top-actions">${mapsLinkHtml || ""}<button class="detail-map-link detail-map-link--icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIconHtml || "\u2197"}</button></span></div>`;
+  return `<article class="walk-detail">${topActions}${filterChipsHtml || ""}${figures}` +
+    `<div class="walk-actions walk-detail-actions">${primary}</div>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}${partOfHtml || ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
     `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}</article>`;
