@@ -577,6 +577,7 @@ globalThis.__forestFindsTest = {
   loadStoredOverviewFilters,
   applyShowFilterFromQuery,
   filterKeysFromFindPath,
+  nearbyLandingPathForFilters,
   filterKeysFromQuery,
   isLandingPageArrival,
   allEntriesForFilterKey,
@@ -5329,6 +5330,15 @@ test("filterKeysFromFindPath reads a subfilter's category straight from a /nearb
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("/nearby/not-a-real-filter")), [], "an unrecognised slug is not a filter key");
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("/app")), [], "a non-/nearby/ path never matches");
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("")), []);
+});
+
+test("nearbyLandingPathForFilters names the /nearby/<slug>/ page whose category is exactly the filter set", () => {
+  assert.equal(app.nearbyLandingPathForFilters(["cows"]), "/nearby/cows/");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams"]), "/nearby/ponds-streams/");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams", "trees", "cows"]), "/nearby/nature/", "a whole group's subfilters, in any order");
+  assert.equal(app.nearbyLandingPathForFilters(["trees", "cows"]), "", "part of a group has no page of its own");
+  assert.equal(app.nearbyLandingPathForFilters(["trees", "pubs"]), "", "two groups have no page of its own");
+  assert.equal(app.nearbyLandingPathForFilters([]), "");
 });
 
 test("nearbyCountCopy reads as a plain count from the place, in the reader's own walking radius", () => {

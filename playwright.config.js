@@ -169,6 +169,7 @@ module.exports = defineConfig({
         "**/75-badge-moment.spec.js",
         "**/76-collections.spec.js",
         "**/77-small-touches.spec.js",
+        "**/77-landing-rail-url-sync.spec.js",
         "**/65-search-missing.spec.js",
         "**/66-reduced-motion-default.spec.js",
         "**/66-map-free-pan.spec.js",

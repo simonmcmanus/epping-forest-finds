@@ -2981,6 +2981,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
   // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
   state.overviewFiltersEphemeral = !persist;
+  if (persist) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -4152,6 +4153,8 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // Set by a filter save so the next selectOverview() patches the rail and list in place rather than
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
+// True once a rail pick on a category landing made the set the page's own lens (see toggleRailSubfilter).
+let railLensActive = false;
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
@@ -4369,7 +4372,17 @@ function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
   appHaptic("rail");
   pinRailGroup();
-  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+  const next = railNextFilters(railSelection(), [subKey]);
+  // On a category landing (or a lens already picked from one) the rail is the page's own lens: the set stays a
+  // view, and the URL, chips and map follow it together. Everything is the reader's own set again: saved.
+  if (state.overviewFiltersEphemeral && (isNearbyCategoryLandingPath() || railLensActive) && next.length < ALL_OVERVIEW_FILTER_KEYS.size) {
+    railLensActive = true;
+    pushRailLensUrl(next);
+    railPatchPending = true;
+    setOverviewFilters(next, { persist: false });
+    return;
+  }
+  saveFilterSet(next, { railTap: true });
 }
 
 function railNavElement() {
