@@ -49,7 +49,7 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
   assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring places");
-  assert.match(inspector, /<h2 id="neighboursHeading">Neighbouring places<\/h2><ul>(<li><a class="forest-place-btn place-part-of" href="\/places\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
+  assert.match(inspector, /<h2 class="detail-section-heading" id="neighboursHeading">Neighbouring places<\/h2><ul class="nearest-list related-cards">(<li><a class="nearest-item nearby-link town-neighbour" href="\/places\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
   assert.doesNotMatch(inspector, /data-full-nav|Place page|walks? start/);
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
@@ -253,4 +253,17 @@ test("the shared tab strip lists Places, Nearby, Walks in that order for a town 
   const forest = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", escape: esc });
   assert.deepEqual(labels(forest), ["Places", "Nearby", "Walks"]);
   assert.match(forest, /href="\/places\/"[^>]*aria-current="page">Places</);
+});
+
+test("a town hub page's header shows the town's signpost with its post, not the no-post sign, as the live town sheet does", () => {
+  const root = siteRoot();
+  generateTownHubPages(root);
+  for (const town of TOWNS) {
+    const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
+    const header = html.slice(html.indexOf('id="inspectorTitle"') - 600, html.indexOf('id="inspectorTitle"'));
+    const icon = /town-sheet-icon[^>]*><img[^>]*src="([^"]+)"/.exec(header);
+    assert.ok(icon, `${town.slug} has a header sign`);
+    assert.ok(icon[1].endsWith(`${town.signpost}.png`), `${town.slug} header sign is ${town.signpost}`);
+    assert.ok(!icon[1].includes("no-post"));
+  }
 });

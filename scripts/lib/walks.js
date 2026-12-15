@@ -19,7 +19,6 @@ const WALK_TAGS = ["history", "legend", "wartime", "pubs", "archaeology", "trees
 const TRAIL_TAG = "trail";
 const TRAIL_ROUTE_KINDS = ["start-only", "official", "osm"];
 const STOP_KINDS = ["place", "tradition"];
-const ROUTE_QUALITIES = ["straight-leg"];
 // A tradition stop is a story tied to a place whose exact spot nobody knows; it always says so.
 const TRADITION_LABEL = "tradition, location approximate";
 // Wide enough for every town and the forest, tight enough to catch a swapped lat/lon or a typo.
@@ -52,6 +51,18 @@ function walkDistanceKm(route) {
     metres += distanceMetres(route[i - 1][1], route[i - 1][0], route[i][1], route[i][0]);
   }
   return metres / 1000;
+}
+
+/** The drawn pieces of a route: [lon, lat] runs split before every index in `gaps` (a leg with no walkable route is not drawn). Runs of one point are dropped. */
+function routePieces(route, gaps) {
+  if (!Array.isArray(route)) return [];
+  const pieces = [];
+  let start = 0;
+  for (const gap of [...(Array.isArray(gaps) ? gaps : []), route.length]) {
+    if (gap > start) pieces.push(route.slice(start, gap));
+    start = gap;
+  }
+  return pieces.filter((piece) => piece.length >= 2);
 }
 
 /** Whole minutes to walk `km` at the app's pace; never less than one. */
@@ -204,8 +215,11 @@ function validateWalks(doc, options = {}) {
       // A clipped long-distance route (the Essex Way) states its length in distanceText instead of a km figure.
       if ((!isNumber(walk.km) || walk.km <= 0) && !(trails && isNonEmptyString(walk.distanceText))) fail(where, "a walk with a route needs its km");
     }
-    if (walk.routeQuality !== undefined && !ROUTE_QUALITIES.includes(walk.routeQuality)) {
-      fail(where, `routeQuality must be one of ${ROUTE_QUALITIES.join(", ")}`);
+    if (walk.routeGaps !== undefined) {
+      const n = Array.isArray(walk.route) ? walk.route.length : 0;
+      if (!Array.isArray(walk.routeGaps) || !walk.routeGaps.every((gap, i, all) => Number.isInteger(gap) && gap >= 1 && gap < n && (i === 0 || gap > all[i - 1]))) {
+        fail(where, "routeGaps must be ascending route indexes, each after the first point");
+      }
     }
   });
   return doc;
@@ -259,7 +273,7 @@ function publicWalk(walk) {
 
 // --- Stable file format --------------------------------------------------------------------------
 
-const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "routePreference", "routeNote", "start", "stops", "coins", "routeQuality", "km", "route"];
+const WALK_KEY_ORDER = ["id", "title", "town", "tag", "icon", "note", "towns", "routePreference", "routeNote", "start", "stops", "coins", "km", "route", "routeGaps"];
 const STOP_KEY_ORDER = ["name", "dataName", "kind", "lat", "lon", "locationNote", "address", "fact", "accuracy", "confidence", "ref", "folkloreId", "sourceLinks"];
 const ROUTE_PAIRS_PER_LINE = 4;
 
@@ -308,6 +322,7 @@ module.exports = {
   SANITY_BOUNDS,
   walkingMetresPerMinute,
   walkDistanceKm,
+  routePieces,
   walkMinutes,
   formatWalkSummary,
   validateWalks,

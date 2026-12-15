@@ -250,6 +250,72 @@ test.describe("town tabs on a phone, with the category rail open", () => {
   });
 });
 
+test.describe("town sheet header with the category filter rail on the panel", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+
+  for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }], ["narrow mobile", { width: 320, height: 640 }]]) {
+    for (const scheme of ["light", "dark"]) {
+      test(`the town name and sign are fully visible above the filter rail on Loughton's Nearby tab, ${label}, ${scheme}`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await page.emulateMedia({ colorScheme: scheme });
+        await open(page, "/places/loughton/nearby/");
+        await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
+        await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
+        await expect(page.locator("#inspectorBody .nearest-list:not(.nearby-skel-list) li").first()).toBeVisible();
+        await waitForUiToSettle(page);
+        const report = await page.evaluate(() => {
+          const sheet = document.getElementById("inspector").getBoundingClientRect();
+          const rail = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect();
+          const title = document.getElementById("inspectorTitle");
+          const sign = document.querySelector(".inspector-title-section .inspector-title-emoji");
+          const parts = { name: title, sign };
+          const out = {};
+          for (const [key, el] of Object.entries(parts)) {
+            const box = el.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(el);
+            const ink = key === "name" ? range.getBoundingClientRect() : box;
+            const hit = document.elementFromPoint(ink.left + ink.width / 2, ink.top + ink.height / 2);
+            out[key] = { insideSheet: ink.top >= sheet.top - 0.5 && ink.bottom <= sheet.bottom + 0.5 && ink.left >= sheet.left - 0.5 && ink.right <= sheet.right + 0.5, aboveRail: ink.bottom <= rail.top + 0.5, notCovered: Boolean(hit && el.contains(hit)), height: ink.height };
+          }
+          const header = document.querySelector(".inspector-title-section");
+          out.headerClipsContent = [...header.querySelectorAll("#inspectorTitle, #inspectorType, .inspector-title-emoji")].some((el) => el.getBoundingClientRect().bottom > header.getBoundingClientRect().bottom + 0.5);
+          return out;
+        });
+        expect(report.name, "the town name is whole, inside the panel and clear of the rail").toMatchObject({ insideSheet: true, aboveRail: true, notCovered: true });
+        expect(report.sign, "the town sign is whole, inside the panel and clear of the rail").toMatchObject({ insideSheet: true, aboveRail: true, notCovered: true });
+        expect(report.headerClipsContent, "nothing in the header hangs below the header").toBe(false);
+      });
+    }
+  }
+});
+
+test.describe("town sheet header while Nearby is still finding places", () => {
+  for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
+    test(`no line of text hangs under the town name behind the loading filter rail, ${label}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      await page.route("**/data/local-landmarks-food.geojson", async (route) => { await held; await route.continue().catch(() => {}); });
+      await page.goto("/places/loughton/nearby/");
+      await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
+      await expect(page.locator("#inspectorBody .nearby-skel-list")).toBeVisible({ timeout: 15000 });
+      // Whatever the list is doing, nothing readable sits under the name where the rail's top edge would cover half of it.
+      const report = await page.evaluate(() => {
+        const title = document.getElementById("inspectorTitle").getBoundingClientRect();
+        const type = document.getElementById("inspectorType");
+        const box = type.getBoundingClientRect();
+        const visible = getComputedStyle(type).display !== "none" && box.height > 0 && type.textContent.trim() !== "";
+        return { visible, text: type.textContent.trim(), titleBottom: title.bottom, typeBottom: box.bottom };
+      });
+      release();
+      expect(report.visible, `no text under the name (${report.text})`).toBe(false);
+    });
+  }
+});
+
 test.describe("town Nearby filters from the rail", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
   for (const scheme of ["light", "dark"]) {
@@ -370,7 +436,7 @@ test.describe("a town's frame with the reader elsewhere", () => {
 
 test.describe("the town About tab's crawl links", () => {
   test("the About tab ends with the neighbouring places, as signpost rows, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
-    const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-neighbours a")].map((a) => `${a.querySelector(".place-part-of-name").textContent.trim()} -> ${a.getAttribute("href")}`));
+    const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-neighbours a")].map((a) => `${a.querySelector(".nearest-name").textContent.trim()} -> ${a.getAttribute("href")}`));
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
     await staticPage.goto("/places/loughton/");
@@ -389,8 +455,8 @@ test.describe("the town About tab's crawl links", () => {
     await expect(rows).toHaveCount(3);
     for (let i = 0; i < 3; i += 1) {
       const row = rows.nth(i);
-      const name = await row.locator(".forest-place-name").boundingBox();
-      const snippet = row.locator(".forest-place-snippet");
+      const name = await row.locator(".nearest-name").boundingBox();
+      const snippet = row.locator(".nearest-meta");
       await expect(snippet).toBeVisible();
       await expect(snippet).not.toHaveText("");
       expect((await snippet.boundingBox()).y, "the snippet sits under the name").toBeGreaterThan(name.y + name.height - 1);
@@ -867,39 +933,36 @@ test.describe("the town About tab's content", () => {
     expect(order.neighbours).toBeGreaterThan(order.facts);
   });
 
-  test("the royal box has the year top left, the monarch bottom right and the sentence wrapping round both, with no reign figure and no dead band", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    await open(page, "/places/loughton/");
-    const royal = page.locator("#inspectorBody [data-town-royal]");
-    await expect(royal).toContainText("in the reign of Edward the Confessor, king from 1042 to 1066");
-    await expect(royal.locator("dd"), "only the year is a figure").toHaveText(["1062"]);
-    await expect(royal).not.toContainText(/Reign\b(?!\s+of)/i);
-    const layout = await royal.evaluate((card) => {
-      const box = card.querySelector(".tree-measurement-story").getBoundingClientRect();
-      const fact = card.querySelector(".town-royal-fact"); const range = document.createRange(); range.selectNodeContents(fact); const text = range.getClientRects()[0]; const whole = fact.getBoundingClientRect();
-      const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
-      const year = card.querySelector("dd").getBoundingClientRect();
-      return { boxLeft: box.left, boxTop: box.top, boxRight: box.right, boxBottom: box.bottom, yearLeft: year.left, top: Math.min(whole.top, icon.top) - box.top, bottom: box.bottom - Math.max(whole.bottom, year.bottom, icon.bottom), textLeft: text.left, iconRight: icon.right, yearRight: year.right, yearTop: year.top, iconBottom: icon.bottom, boxHeight: box.height };
+  for (const width of [320, 360, 390, 1280]) {
+    test(`the royal box puts the year top left and the monarch top right over the sentence, which fills the box width with no ragged line, ${width}px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
+      await open(page, "/places/loughton/");
+      const royal = page.locator("#inspectorBody [data-town-royal]");
+      await expect(royal).toContainText("in the reign of Edward the Confessor, king from 1042 to 1066");
+      await expect(royal.locator("dd"), "only the year is a figure").toHaveText(["1062"]);
+      await expect(royal).not.toContainText(/Reign\b(?!\s+of)/i);
+      const layout = await royal.evaluate((card) => {
+        const box = card.querySelector(".tree-measurement-story").getBoundingClientRect();
+        const fact = card.querySelector(".town-royal-fact"); const whole = fact.getBoundingClientRect();
+        const range = document.createRange(); range.selectNodeContents(fact);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 2);
+        const lineTops = [...new Set(rects.map((r) => Math.round(r.top)))];
+        const lastLine = rects.filter((r) => Math.round(r.top) === lineTops[lineTops.length - 1]);
+        const lastWidth = Math.max(...lastLine.map((r) => r.right)) - Math.min(...lastLine.map((r) => r.left));
+        const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
+        const year = card.querySelector("dd").getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(card.querySelector(".tree-measurement-story")).paddingLeft);
+        return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, year: { left: year.left, bottom: year.bottom }, icon: { right: icon.right, left: icon.left, top: icon.top, bottom: icon.bottom }, factTop: whole.top, factLeft: whole.left, factRight: whole.right, textRight: Math.max(...rects.map((r) => r.right)), textLeft: Math.min(...rects.map((r) => r.left)), lines: lineTops.length, lastWidth, factWidth: whole.width, pad };
+      });
+      expect(Math.abs(layout.year.left - layout.box.left - layout.pad), "the year sits in the top left, inside the padding").toBeLessThanOrEqual(2);
+      expect(Math.abs(layout.box.right - layout.icon.right - layout.pad), "the monarch sits in the top right, inside the padding").toBeLessThanOrEqual(2);
+      expect(layout.icon.top - layout.box.top, "the monarch is at the top").toBeLessThanOrEqual(layout.pad + 1);
+      expect(layout.factTop, "the sentence sits under the year and the monarch").toBeGreaterThanOrEqual(Math.max(layout.year.bottom, layout.icon.bottom) - 1);
+      expect(layout.textLeft, "the sentence is contained in the box").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(layout.textRight, "the sentence is contained in the box").toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
+      expect(layout.lastWidth, "the last line is not a lone word").toBeGreaterThan(layout.factWidth * 0.3);
     });
-    expect(layout.top, "tight above").toBeLessThanOrEqual(16);
-    expect(layout.bottom, "tight below").toBeLessThanOrEqual(20);
-    expect(layout.yearLeft, "the year is in the top left").toBeLessThan(layout.boxLeft + 24);
-    expect(layout.yearTop, "the year is at the top").toBeLessThanOrEqual(layout.boxTop + 16);
-    expect(layout.iconRight, "the monarch is in the bottom right").toBeGreaterThan(layout.boxRight - 24);
-    expect(layout.iconBottom, "the monarch is at the bottom").toBeGreaterThan(layout.boxBottom - 24);
-    expect(layout.textLeft, "the text starts beside the year").toBeGreaterThanOrEqual(layout.yearRight);
-    expect(layout.boxHeight, "a compact card").toBeLessThan(180);
-    // The sentence flows round both pictures rather than sitting in a column of its own: a line runs back under the year, and a line ends before the monarch.
-    const lines = await royal.evaluate((card) => {
-      const fact = card.querySelector(".town-royal-fact"); const range = document.createRange(); range.selectNodeContents(fact);
-      const year = card.querySelector("dd").getBoundingClientRect(); const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
-      const rects = [...range.getClientRects()].filter((r) => r.width > 2);
-      return { underYear: rects.some((r) => r.top >= year.bottom - 2 && r.left < year.left + 8), besideMonarch: rects.some((r) => r.bottom > icon.top + 8 && r.top < icon.bottom - 8 && r.right <= icon.left), overlapsIcon: rects.some((r) => r.right > icon.left + 1 && r.bottom > icon.top + 1 && r.top < icon.bottom - 1), overlapsYear: rects.some((r) => r.left < year.right - 1 && r.bottom > year.top + 1 && r.top < year.bottom - 1) };
-    });
-    expect(lines.underYear, "a line of the sentence runs back under the year").toBe(true);
-    expect(lines.besideMonarch, "a line of the sentence sits beside the monarch").toBe(true);
-    expect(lines.overlapsIcon || lines.overlapsYear, "the sentence never runs under either picture").toBe(false);
-  });
+  }
 
   test("the About tab ends with the neighbouring places, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -910,12 +973,14 @@ test.describe("the town About tab's content", () => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const top = (selector) => box(selector).top;
       const sources = [...document.querySelectorAll(".town-about-sources")];
-      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".town-about-sources"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height, exploreGap: top(".town-about-explore .town-explore-btn") - box(".town-neighbours").bottom, neighboursBox: getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth };
+      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".town-about-sources"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height, exploreGap: top(".town-about-explore .town-explore-btn") - box(".town-neighbours").bottom, neighboursBox: parseFloat(getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth), headingFont: getComputedStyle(document.querySelector(".town-neighbours h2, .town-neighbours h3")).fontWeight, rowIsNearbyTile: document.querySelectorAll(".town-neighbours .nearest-list > li > a.nearest-item").length };
     });
     expect(order.sourcesCount).toBe(1);
     expect(order.explore).toBeGreaterThan(order.neighbours);
     expect(order.exploreGap, "the Explore the forest pill is clear of the neighbours box").toBeGreaterThanOrEqual(16);
-    expect(order.neighboursBox, "the neighbours are boxed off").toMatch(/[1-9]/);
+    expect(order.neighboursBox, "the neighbours are not boxed off").toBe(0);
+    expect(Number(order.headingFont), "the heading is the section-title weight used by Places close by").toBeGreaterThanOrEqual(700);
+    expect(order.rowIsNearbyTile, "each neighbour is the standard Nearby tile").toBe(3);
     expect(order.sources).toBeGreaterThan(order.explore);
     expect(order.exploreHeight, "a touch-sized control").toBeGreaterThanOrEqual(44);
   });

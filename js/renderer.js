@@ -904,6 +904,8 @@ function walkWorldPoints(walk) {
   if (!cached) {
     cached = {
       route: walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat)),
+      // The drawn runs of the route (walkRoutePieces): a leg with no walkable route is a gap between runs, never a line.
+      pieces: walkRoutePieces(walk).map((piece) => piece.map(([lon, lat]) => projectLonLat(lon, lat))),
       stops: walk.stops.map((stop) => projectLonLat(stop.lon, stop.lat)),
     };
     _walkWorldPoints.set(walk, cached);
@@ -927,9 +929,9 @@ function walkMapLines() {
   if (!walks) return [];
   const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
   return walks
-    .filter((walk) => !isStartOnlyWalk(walk) && walk.route && walk.route.length >= 2)
+    .filter((walk) => !isStartOnlyWalk(walk) && walkRoutePieces(walk).length)
     .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
-    .map((walk) => ({ walk, route: walkWorldPoints(walk).route, colour: walkLineColour(walk) }));
+    .map((walk) => ({ walk, route: walkWorldPoints(walk).route, pieces: walkWorldPoints(walk).pieces, colour: walkLineColour(walk) }));
 }
 
 // The walk's own route colour for the current theme (see walkColourFor, js/walks.js).
@@ -942,31 +944,34 @@ function walkLineColour(walk) {
 // A route as runs of screen points, split wherever a point cannot be drawn: off the map (not finite), or on a tilted map past the
 // horizon's distance fade (its projected scale has fallen below TILT_FAR_FADE_RATIO and the ground there is already erased), so
 // a long route never draws a line out over the sky nor takes a tap there.
-function walkScreenRuns(route, toScreen) {
+// `pieces` is a list of runs (walkWorldPoints().pieces); a gap between runs is never joined.
+function walkScreenRuns(pieces, toScreen) {
   const horizonY = typeof tiltHorizonCanvasY === "function" ? tiltHorizonCanvasY() : null;
   const farRatio = typeof TILT_FAR_FADE_RATIO === "number" ? TILT_FAR_FADE_RATIO : 0;
   const runs = [];
-  let run = [];
-  for (const world of route) {
-    const point = toScreen(world);
-    const drawable = Number.isFinite(point.x) && Number.isFinite(point.y)
-      && !(Number.isFinite(point.scale) && point.scale < farRatio)
-      && !(horizonY != null && point.y < horizonY);
-    if (drawable) {
-      run.push(point);
-    } else if (run.length) {
-      runs.push(run);
-      run = [];
+  for (const piece of pieces) {
+    let run = [];
+    for (const world of piece) {
+      const point = toScreen(world);
+      const drawable = Number.isFinite(point.x) && Number.isFinite(point.y)
+        && !(Number.isFinite(point.scale) && point.scale < farRatio)
+        && !(horizonY != null && point.y < horizonY);
+      if (drawable) {
+        run.push(point);
+      } else if (run.length) {
+        runs.push(run);
+        run = [];
+      }
     }
+    if (run.length) runs.push(run);
   }
-  if (run.length) runs.push(run);
   return runs.filter((points) => points.length >= 2);
 }
 
 // Traces a route as one path made of its drawable runs (see walkScreenRuns), so it breaks where the projection cannot place a point.
-function traceScreenRoute(ctx, route, toScreen) {
+function traceScreenRoute(ctx, pieces, toScreen) {
   ctx.beginPath();
-  for (const points of walkScreenRuns(route, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
+  for (const points of walkScreenRuns(pieces, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
 }
 
 // The walk the pointer is on (mouse hover) or the finger is long-pressing on the walks map, or null: the other walks fade so it stands out.
@@ -989,10 +994,10 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const { walk, route, colour } of lines) {
-    if (!walkScreenRuns(route, toScreen).length) continue;
+  for (const { walk, pieces, colour } of lines) {
+    if (!walkScreenRuns(pieces, toScreen).length) continue;
     const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
-    const trace = () => traceScreenRoute(ctx, route, toScreen);
+    const trace = () => traceScreenRoute(ctx, pieces, toScreen);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
     ctx.globalAlpha = 0.7 * fade;
@@ -1016,8 +1021,8 @@ function walkStartAtScreenPoint(screen) {
     : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive() && typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay
       : worldToScreen;
   let best = null;
-  for (const { walk, route } of walkMapLines()) {
-    for (const points of walkScreenRuns(route, toScreen)) {
+  for (const { walk, pieces } of walkMapLines()) {
+    for (const points of walkScreenRuns(pieces, toScreen)) {
       for (let i = 1; i < points.length; i += 1) {
         const a = points[i - 1];
         const b = points[i];
@@ -1064,7 +1069,7 @@ function drawWalkRoute(ctx, toScreen) {
   const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
   if (!walk) return;
   const dpr = pixelRatio();
-  const { route, stops } = walkWorldPoints(walk);
+  const { pieces, stops } = walkWorldPoints(walk);
   // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
   const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
     ? checkpointsFor(walk.id, walkCheckpointsData) : null;
@@ -1076,7 +1081,7 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  const line = () => traceScreenRoute(ctx, route, toScreen);
+  const line = () => traceScreenRoute(ctx, pieces, toScreen);
   line();
   ctx.strokeStyle = MP.walkLineCasing;
   ctx.lineWidth = 4.5 * dpr;
