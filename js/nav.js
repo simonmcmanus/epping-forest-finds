@@ -1357,6 +1357,8 @@ function leaveTownForNearby() {
 }
 
 function setupFilterPanelHandlers() {
+  // The one slide between the Places | Nearby | Walks tabs, for every panel that has the strip (js/section-tabs.js).
+  if (typeof installSectionTabSlide === "function") installSectionTabSlide(els.inspectorBody);
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();

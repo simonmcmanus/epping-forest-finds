@@ -51,6 +51,41 @@ test.describe("the shared section tabs", () => {
     await expect(page.locator("#inspectorBody .nearest-list.overview-list")).toHaveCount(0);
   });
 
+  test("switching tabs keeps the strip in place while the new content slides in", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/places/loughton/");
+    const before = await strip(page).boundingBox();
+    // Sample the strip and the new list's left edge across the switch.
+    await page.evaluate(() => {
+      window.__samples = [];
+      const t0 = performance.now();
+      const tick = () => {
+        const bar = document.querySelector("#inspectorBody .town-tabs");
+        const body = document.querySelector("#inspectorBody > .filter-rail, #inspectorBody > .nearby-category-results");
+        if (bar && body) window.__samples.push({ bar: Math.round(bar.getBoundingClientRect().left), content: Math.round(body.getBoundingClientRect().left) });
+        if (performance.now() - t0 < 2500) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    await page.waitForTimeout(1200);
+    const samples = await page.evaluate(() => window.__samples);
+    expect(samples.length).toBeGreaterThan(5);
+    expect(new Set(samples.map((s) => s.bar)).size).toBe(1);
+    expect(samples[0].bar).toBe(Math.round(before.x));
+    expect(Math.max(...samples.map((s) => s.content))).toBeGreaterThan(samples[0].bar + 40);
+    await expect(page.locator("#inspectorBody > div[inert]")).toHaveCount(0);
+  });
+
+  test("with reduced motion the tabs switch without sliding", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/loughton/");
+    await page.evaluate(() => { window.__layer = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody > div[inert]")) window.__layer = true; }).observe(document.querySelector("#inspectorBody"), { childList: true }); });
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+    expect(await page.evaluate(() => window.__layer)).toBe(false);
+  });
+
   test("the tab strip is short and scrolls away with the content", async ({ page }) => {
     await open(page, "/nearby");
     const box = await page.locator("#inspectorBody .town-tab").first().boundingBox();
