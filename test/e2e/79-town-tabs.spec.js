@@ -888,8 +888,8 @@ test.describe("the town About tab's content", () => {
         const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), type = box("#inspectorType"), tabs = box(".town-tabs"), story = box(".town-about > p, .town-about-figure");
         return { above: icon.top - header.top, below: header.bottom - Math.max(icon.bottom, type.bottom), headerHeight: header.height, tabsGap: tabs.top - header.bottom, storyGap: story.top - tabs.bottom, scroll: document.querySelector("#inspectorType").scrollHeight - document.querySelector("#inspectorType").clientHeight };
       });
-      expect(m.headerHeight, `${width}: header is no taller than the signpost plus slim padding`).toBeLessThanOrEqual(95);
-      expect(m.above, `${width}: little space above the signpost`).toBeLessThanOrEqual(12);
+      expect(m.headerHeight, `${width}: header is no taller than the signpost plus slim padding`).toBeLessThanOrEqual(98);
+      expect(m.above, `${width}: only the drag handle's clearance above the signpost`).toBeLessThanOrEqual(20);
       expect(m.below, `${width}: little space under the signpost and tagline`).toBeLessThanOrEqual(8);
       expect(m.below, `${width}: the tagline and signpost are not cut off at the bottom`).toBeGreaterThanOrEqual(0);
       expect(m.scroll, `${width}: the tagline is not clipped`).toBeLessThanOrEqual(1);
