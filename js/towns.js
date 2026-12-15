@@ -174,9 +174,9 @@ function townWalksPathFor(townSlug) {
   return `/places/${townSlug}/walks/`;
 }
 
-/** The town page's tabs in order, and the address of each: About is the town's own address, the others sit under it. */
+/** The town page's tabs: Places is the town's own address, the others sit under it (labels live in js/section-tabs.js). */
 const TOWN_TABS = [
-  { key: "about", label: "About" },
+  { key: "about", label: "Places" },
   { key: "nearby", label: "Nearby" },
   { key: "walks", label: "Walks" },
 ];
@@ -184,13 +184,16 @@ function townTabPathFor(townSlug, tab) {
   return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
-/** The town page's tab strip: links (a tab is an address), the current one marked. `walks` false leaves the Walks tab out. */
+/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (Places), "nearby" or "walks". */
 function townTabsMarkup(town, current, escape, { walks = true } = {}) {
-  const tabs = TOWN_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
-    const on = tab.key === current;
-    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(townTabPathFor(town.slug, tab.key))}" data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.label)}</a>`;
+  const build = typeof sectionTabsMarkup === "function" ? sectionTabsMarkup : require("./section-tabs.js").sectionTabsMarkup;
+  return build({
+    current: current === "about" ? "places" : current,
+    hrefs: { places: townTabPathFor(town.slug, "about"), nearby: townTabPathFor(town.slug, "nearby"), walks: townTabPathFor(town.slug, "walks") },
+    label: `${town.name} sections`,
+    walks,
+    escape,
   });
-  return `<nav class="town-tabs" aria-label="${escape(`${town.name} sections`)}">${tabs.join("")}</nav>`;
 }
 
 /**

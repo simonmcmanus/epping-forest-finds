@@ -4299,7 +4299,7 @@ function townPageTab() {
 // The tab strip along the top of the town page: About | Nearby | Walks, each its own address.
 function townTabsHtml() {
   const context = townCategoryContext();
-  if (!context) return "";
+  if (!context) return forestSectionTabsHtml(state.townChoosing ? "places" : walksPageShowing() ? "walks" : "nearby");
   const html = townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
   const enter = townEntranceAttrs("tabs", context.town.slug);
   return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
@@ -4610,9 +4610,19 @@ function openWalksPage({ keepUrl = false } = {}) {
 
 // The forest-wide places view's panel (/places/, while state.townChoosing): the Places | Walks tabs and the plain list of places, each a
 // full-width button with its signpost (a tap goes to that place). The Walks tab is /walks. No walk cards here, no place list.
+function forestSectionTabsHtml(current) {
+  return sectionTabsMarkup({
+    current,
+    hrefs: { places: "/places/", nearby: "/nearby", walks: WALKS_PAGE_PATH },
+    label: "Epping Forest sections",
+    walks: walksEnabled() || walksAnswerPending(),
+    walksAttrs: "data-all-walks",
+    nearbyAttrs: "data-forest-nearby",
+    escape: escapeHtml,
+  });
+}
 function forestTabsHtml() {
-  const walksTab = walksEnabled() || walksAnswerPending() ? `<a class="town-tab" href="${WALKS_PAGE_PATH}" data-all-walks data-town-tab="walks">Walks</a>` : "";
-  return `<nav class="town-tabs" aria-label="Epping Forest sections"><a class="town-tab is-on" href="/places/" data-town-tab="places" aria-current="page">Places</a>${walksTab}</nav>`;
+  return forestSectionTabsHtml("places");
 }
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
@@ -5388,6 +5398,9 @@ function closeTownPicker({ viaHistory = false } = {}) {
 document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
+  // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
+  const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
+  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); els.nearbyToggle.click(); return; }
   const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
   if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
@@ -11701,25 +11714,3 @@ function pixelRatio() {
 }
 
 
-// The filter rail sticks right under the town tabs, whose height grows when labels wrap (large text, narrow phones):
-// the strip's real height drives --town-tabs-h so the two never overlap. The strip is a direct child of the inspector body, so only
-// the body's own children are watched; leaving a town clears the variable.
-(function trackTownTabsHeight() {
-  if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
-  let observed = null;
-  const measure = () => {
-    // The strip is a direct child of the body (townTabsHtml leads its markup), so only the body's own children are watched, and the
-    // variable goes (back to the stylesheet's default) when no town strip is on screen.
-    const strip = Array.from(els.inspectorBody.children).find((child) => child.classList.contains("town-tabs")) || null;
-    if (strip !== observed) {
-      if (observed) resizeObserver.unobserve(observed);
-      observed = strip;
-      if (strip) resizeObserver.observe(strip);
-    }
-    if (strip) document.documentElement.style.setProperty("--town-tabs-h", `${Math.ceil(strip.getBoundingClientRect().height)}px`);
-    else document.documentElement.style.removeProperty("--town-tabs-h");
-  };
-  const resizeObserver = new ResizeObserver(measure);
-  new MutationObserver(measure).observe(els.inspectorBody, { childList: true });
-  measure();
-})();

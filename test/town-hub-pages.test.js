@@ -42,7 +42,7 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   generateTownHubPages(root);
   const html = fs.readFileSync(path.join(root, "places", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
-  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/places\/loughton\/" data-town-tab="about" aria-current="page">About<\/a><a class="town-tab" href="\/places\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
+  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/places\/loughton\/" data-town-tab="places" aria-current="page">Places<\/a><a class="town-tab" href="\/places\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
   assert.doesNotMatch(inspector, /<h[1-6](?![^>]*sr-only)[^>]*>About Loughton/, "the About tab has no visible title of its own");
   assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);

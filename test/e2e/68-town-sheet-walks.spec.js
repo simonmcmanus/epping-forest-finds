@@ -720,7 +720,7 @@ test.describe("town sheet and walks", () => {
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
     release();
     await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
-    await expect(body.locator(".town-tab.is-on")).toHaveText("About");
+    await expect(body.locator(".town-tab.is-on")).toHaveText("Places");
     await expect(body.locator(".town-tab[data-town-tab='walks']")).toBeVisible();
     await expect(body.locator(".town-hub-walks")).toHaveCount(0);
     expect(await page.evaluate(() => window.__sawSkeleton), "no loading skeleton between the server content and the live sheet").toBe(false);

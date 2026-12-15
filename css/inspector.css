@@ -5557,14 +5557,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
 
-/* The town page's tabs: About | Nearby | Walks along the top of the panel body, each its own address. */
-/* The strip pins under the drag handle's grab area while the list scrolls (the filter rail sticks right under it) and paints
-   its own background over the rail's upward shadow, so the labels are never half hidden. */
-:root { --town-tabs-h: 40px; }
+/* The shared Places | Nearby | Walks strip (js/section-tabs.js) along the top of the panel body, each tab its own address. It is NOT
+   sticky: it scrolls away with the content, so it costs no permanent space (the filter rail sticks at the top by itself). */
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
-  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
-  position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
+  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 36px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
    the tab strip drops in from just above. Not replayed by a GPS fix, a refresh or a tab change. */
@@ -5573,13 +5571,13 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in 340ms ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
-.town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }
+.town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--space-3); }
 .town-tab {
-  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center; overflow-wrap: anywhere;
-  font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
+  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere;
+  font-size: 0.9rem; font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
-.town-tab::after { content: ""; position: absolute; inset: 0 0 -7px; } /* the 40px strip keeps a 44px tap area (it reaches down: the header sits flush above) */
+.town-tab::after { content: ""; position: absolute; inset: 0 0 -8px; } /* the 36px strip keeps a 44px tap area (it reaches down: the header sits flush above) */
 .town-tab.is-on { color: var(--ink); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
