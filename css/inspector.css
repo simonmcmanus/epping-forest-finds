@@ -5598,7 +5598,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root { --explore-sign-disc: #fff; /* white in both themes: the sign is black, so it needs a light disc on the dark button */ }
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
-  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 36px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 39px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
@@ -5614,7 +5614,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere;
   font-size: 0.9rem; font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
-.town-tab::after { content: ""; position: absolute; inset: 0 0 -8px; } /* the 36px strip keeps a 44px tap area (it reaches down: the header sits flush above) */
+.town-tab::after { content: ""; position: absolute; inset: -4px 0 -8px; } /* the 36px strip keeps a 44px+ tap area (a little above and below the strip) */
 .town-tab.is-on { color: var(--ink); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
