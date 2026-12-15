@@ -109,6 +109,21 @@ function clipToKm(points, km) {
   return points;
 }
 
+/**
+ * The line a relation's geometry gives before it is simplified. A LineString is used as it is; a MultiLineString's members
+ * are chained end to end. The Essex Way keeps only its first ESSEX_WAY_KEEP_KM: from a LineString, its start; from a
+ * MultiLineString, its longest member. Any other geometry is an error, not a silent empty route.
+ */
+function routeLineFor(id, geometry) {
+  const type = geometry && geometry.type;
+  if (type !== "LineString" && type !== "MultiLineString") throw new Error(`${id}: expected a LineString or MultiLineString, got ${type}`);
+  if (id === "essex-way-epping-start") {
+    const line = type === "LineString" ? geometry.coordinates : geometry.coordinates.reduce((a, b) => (b.length > a.length ? b : a));
+    return clipToKm(line, ESSEX_WAY_KEEP_KM);
+  }
+  return type === "LineString" ? geometry.coordinates : chain(geometry.coordinates);
+}
+
 function main(geojsonPath, assetsPath) {
   const doc = JSON.parse(fs.readFileSync(FILE, "utf8"));
   const features = JSON.parse(fs.readFileSync(geojsonPath, "utf8")).features;
@@ -120,9 +135,7 @@ function main(geojsonPath, assetsPath) {
     const id = feature.id;
     const walk = byId.get(id);
     if (!walk || !REPLACED.has(id)) throw new Error(`no walk for feature ${id}`);
-    const g = feature.geometry;
-    let line = g.type === "LineString" ? g.coordinates : chain(g.coordinates);
-    if (id === "essex-way-epping-start") line = clipToKm(g.coordinates.reduce((a, b) => (b.length > a.length ? b : a)), ESSEX_WAY_KEEP_KM);
+    const line = routeLineFor(id, feature.geometry);
     const route = round(simplify(line, TOLERANCE_METRES));
     const relation = feature.properties.osmRelation;
     const entering = [walk.town];
@@ -165,4 +178,12 @@ function main(geojsonPath, assetsPath) {
   fs.writeFileSync(FILE, `${JSON.stringify(doc)}\n`);
 }
 
-main(path.resolve(process.argv[2]), path.resolve(process.argv[3]));
+module.exports = { routeLineFor, chain, simplify, main };
+
+if (require.main === module) {
+  if (process.argv.length < 4) {
+    console.error("Usage: node scripts/import-osm-walk-routes.js <osm-routes.geojson> <source-assets.json>");
+    process.exit(1);
+  }
+  main(path.resolve(process.argv[2]), path.resolve(process.argv[3]));
+}

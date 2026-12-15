@@ -89,3 +89,50 @@ test("replaced start-only entries are gone, and walks with publisher material li
   assert.equal(gpx.sourceAssets[0].label, "GPX download page");
   assert.equal(JSON.stringify(DOC).includes(".gpx"), false, "no GPX file is copied in");
 });
+
+test("no two trail walks point at the same publisher page, and every Visit Epping Forest link ends in a clean product id", () => {
+  const owner = new Map();
+  for (const walk of DOC.walks) {
+    for (const url of walk.attribution.sourceLinks) {
+      if (!/visiteppingforest\.org\/things-to-do\//.test(url)) continue;
+      const product = /-(p\d+)$/.exec(url);
+      assert.ok(product, `${walk.id}: ${url} ends in a product id and nothing else`);
+      assert.ok(!owner.has(product[1]) || owner.get(product[1]) === walk.id, `${walk.id} and ${owner.get(product[1])} both link ${product[1]}: one of them points at the wrong page`);
+      owner.set(product[1], walk.id);
+    }
+  }
+});
+
+test("validateWalks checks the trails file too: the shipped trails pass, and each kind of broken trail is named", () => {
+  const { validateWalks } = require("../scripts/lib/walks.js");
+  const RULES = require("../scripts/report/map-inventory.js").loadAppRules();
+  const { loadTowns } = require("../scripts/lib/towns.js");
+  const options = { trails: true, towns: loadTowns(ROOT), iconExists: (name) => Boolean(RULES.ICON_PATHS[name]) && fs.existsSync(path.join(ROOT, RULES.ICON_PATHS[name])) };
+  assert.doesNotThrow(() => validateWalks(JSON.parse(JSON.stringify(DOC)), options));
+  const broken = (id, change) => { const doc = JSON.parse(JSON.stringify(DOC)); change(doc.walks.find((w) => w.id === id), doc); return doc; };
+  const start = DOC.walks.find((w) => w.routeKind === "start-only").id;
+  const official = DOC.walks.find((w) => w.routeKind === "official").id;
+  assert.throws(() => validateWalks(broken(start, (w) => { w.routeKind = "gps"; }), options), /routeKind/);
+  assert.throws(() => validateWalks(broken(start, (w) => { w.attribution.sourceLinks = ["http://example.com/x"]; }), options), /https/);
+  assert.throws(() => validateWalks(broken(start, (w) => { delete w.attribution; }), options), /attribution/);
+  assert.throws(() => validateWalks(broken(start, (w) => { w.route = [[0, 51.7], [0.01, 51.7]]; }), options), /start-only/);
+  assert.throws(() => validateWalks(broken(official, (w) => { w.route[3] = [10, 10]; }), options), /route must be/);
+  assert.throws(() => validateWalks(broken(start, (w) => { w.coins = { perStop: 1, completion: 0 }; }), options), /earn no coins/);
+  assert.throws(() => validateWalks(broken(start, (w) => { w.stops.push({ ...w.stops[0] }); }), options), /one stop/);
+  const twice = broken(start, (w, doc) => { const other = doc.walks.find((x) => x.id !== w.id && x.routeKind === "start-only"); other.attribution.sourceLinks = w.attribution.sourceLinks.slice(); });
+  assert.throws(() => validateWalks(twice, options), /same source page/);
+});
+
+test("the OpenStreetMap route importer can be required without running, and joins a single LineString as well as a MultiLineString", () => {
+  const before = fs.readFileSync(path.join(ROOT, "data/walks-trails.json"), "utf8");
+  const { routeLineFor } = require("../scripts/import-osm-walk-routes.js");
+  assert.equal(fs.readFileSync(path.join(ROOT, "data/walks-trails.json"), "utf8"), before, "requiring it writes nothing");
+  const single = [[0.1, 51.7], [0.11, 51.7], [0.12, 51.7]];
+  assert.deepEqual(routeLineFor("london-loop-section-19", { type: "LineString", coordinates: single }), single);
+  const long = [[0.1, 51.7], [0.2, 51.7], [0.3, 51.7]];
+  assert.deepEqual(routeLineFor("essex-way-epping-start", { type: "LineString", coordinates: long }).length >= 2, true, "the Essex Way clip works on a LineString");
+  assert.deepEqual(routeLineFor("essex-way-epping-start", { type: "MultiLineString", coordinates: [[[0.1, 51.7], [0.11, 51.7]], long] })[0], [0.1, 51.7]);
+  const joined = routeLineFor("london-loop-section-19", { type: "MultiLineString", coordinates: [[[0.1, 51.7], [0.11, 51.7]], [[0.12, 51.7], [0.11, 51.7]]] });
+  assert.equal(joined.length, 4, "the members are chained into one line");
+  assert.throws(() => routeLineFor("london-loop-section-19", { type: "Point", coordinates: [0, 51] }), /LineString/);
+});
