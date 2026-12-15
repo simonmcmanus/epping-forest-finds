@@ -1090,7 +1090,7 @@ function drawWalkRoute(ctx, toScreen) {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const done = reached.includes(index);
-    const chosen = index === screen.stopIndex;
+    const chosen = trailCheckpoints ? index + 1 === walkHighlightedCheckpoint : index === screen.stopIndex;
     // The chosen stop is bigger and pulses (a steady, larger pin with reduced motion).
     const pulse = chosen && !(typeof prefersReducedMotion === "function" && prefersReducedMotion()) ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
     const radius = (chosen ? 17 + 2 * pulse : 11) * dpr;
