@@ -91,6 +91,18 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("a /walks/<id> link on a first visit whose feature answer never arrives lands on Nearby instead of waiting for ever", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", (route) => route.abort("failed"));
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => !/^\/walks/.test(window.location.pathname), null, { timeout: 30000 });
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
+    await expect(page.locator(".walk-detail")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Finding walks");
+  });
+
   test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {
     await open(page, "/walks/save-the-forest", { beta: true });
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
