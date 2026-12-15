@@ -265,6 +265,22 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/towns\/epping\/$/);
   });
 
+  test("tapping a town on the towns map moves the camera once, straight to that town", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await page.waitForFunction(() => state.townChoosing === true);
+    await page.evaluate(() => {
+      window.__moves = [];
+      const original = moveCamera;
+      moveCamera = function (...args) { window.__moves.push(args[0]); return original.apply(this, args); };
+    });
+    await tapTown(page, "epping");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    await waitForUiToSettle(page);
+    const moves = await page.evaluate(() => window.__moves.length);
+    expect(moves, "one camera move, not a refit to the forest and then another to the town").toBe(1);
+  });
+
   test("the town sheet frames the whole town above the sheet and draws the town's border", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await page.evaluate(() => draw());

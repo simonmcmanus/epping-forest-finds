@@ -4626,7 +4626,7 @@ function openTownsPageMap() {
 }
 
 // Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
-function dismissTownPicker() {
+function dismissTownPicker({ refit = true } = {}) {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
@@ -4635,7 +4635,7 @@ function dismissTownPicker() {
     state.townChoosing = false;
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
-    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+    if (refit) ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
     requestDraw();
   }
   townPickerState.overlay = null;
@@ -4682,7 +4682,8 @@ if (history.state && history.state.townPicker) history.replaceState({ ...history
 function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
-  dismissTownPicker();
+  // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
+  dismissTownPicker({ refit: false });
   state.townSlug = next;
   state.townTab = "about";
   state.townNotFound = false;
