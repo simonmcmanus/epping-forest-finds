@@ -4240,7 +4240,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // retrace) never runs inside that depth, so this never suppresses a genuine "leave" there.
   const arrivingAtLandingPage = routeApplyDepth > 0 && filterKeysFromFindPath(window.location.pathname).length > 0;
   // Likewise Back from a walk (or a place) onto the town sheet's own address (or the all-walks page): the Walks chip is that view's default, not a leftover.
-  const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || state.walksPage);
+  const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || (state.walksPage && window.location.pathname === WALKS_PAGE_PATH));
   if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters());
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
