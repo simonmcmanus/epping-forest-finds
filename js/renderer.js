@@ -906,7 +906,9 @@ const WALK_LINE_TAP_REACH = 14;
 function walkMapLines() {
   if (typeof loadedWalks !== "function" || typeof walksListActive !== "function" || !walksListActive()) return [];
   if (state.selected && state.selected.type === "walk") return [];
-  // Lines belong to the Nearby overview (and a town page): on a place, Settings, Search, Community or Report they stay off the map.
+  // Lines belong to the walks list only (/walks and a town's Walks tab), the walks that list shows: not Nearby, and on a place,
+  // Settings, Search, Community or Report they stay off the map too.
+  if (typeof walksPageShowing !== "function" || !walksPageShowing()) return [];
   if (state.townChoosing || (typeof isOverviewScreenActive === "function" && !isOverviewScreenActive())) return [];
   const walks = loadedWalks();
   if (!walks) return [];
@@ -914,7 +916,14 @@ function walkMapLines() {
   return walks
     .filter((walk) => !isStartOnlyWalk(walk) && walk.route && walk.route.length >= 2)
     .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
-    .map((walk) => ({ walk, route: walkWorldPoints(walk).route }));
+    .map((walk) => ({ walk, route: walkWorldPoints(walk).route, colour: walkLineColour(walk) }));
+}
+
+// The walk's own route colour for the current theme (see walkColourFor, js/walks.js).
+function walkLineColour(walk) {
+  const colour = typeof walkColourFor === "function" ? walkColourFor(walk) : null;
+  if (!colour) return MP.walkLine;
+  return MP === MAP_PALETTE_DARK ? colour.dark : colour.light;
 }
 
 // A route as runs of screen points, split wherever a point cannot be drawn: off the map (not finite), or on a tilted map past the
@@ -954,7 +963,7 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const { route } of lines) {
+  for (const { route, colour } of lines) {
     if (!walkScreenRuns(route, toScreen).length) continue;
     const trace = () => traceScreenRoute(ctx, route, toScreen);
     trace();
@@ -963,7 +972,7 @@ function drawWalkStarts(ctx, toScreen) {
     ctx.lineWidth = 3.5 * dpr;
     ctx.stroke();
     trace();
-    ctx.strokeStyle = MP.walkLine;
+    ctx.strokeStyle = colour;
     ctx.globalAlpha = 0.95;
     ctx.lineWidth = 2 * dpr;
     ctx.stroke();

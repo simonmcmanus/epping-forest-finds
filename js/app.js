@@ -3931,6 +3931,7 @@ function walkCardsHtml(entries, { startOnly = true } = {}) {
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
+      colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),

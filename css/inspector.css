@@ -5206,9 +5206,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-map-road { stroke: #fff; stroke-linecap: round; stroke-linejoin: round; paint-order: stroke; }
 /* Non-scaling strokes keep the route the same on-screen thickness on a phone and on a wide desktop card. */
 .walk-map-route-casing { stroke: #fff; stroke-width: 5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.walk-map-route { stroke: #1f5f8b; stroke-width: 2.5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.walk-map-start { fill: #fff; stroke: #1f5f8b; stroke-width: 2.2; }
-.walk-map-end { fill: #1f5f8b; stroke: #fff; stroke-width: 2; }
+.walk-map-route { stroke: var(--walk-colour, #1f5f8b); stroke-width: 2.5px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.walk-map-start { fill: #fff; stroke: var(--walk-colour, #1f5f8b); stroke-width: 2.2; }
+.walk-map-end { fill: var(--walk-colour, #1f5f8b); stroke: #fff; stroke-width: 2; }
 :root[data-theme="dark"] .walk-card-map { background: #222830; }
 :root[data-theme="dark"] .walk-map-ground { fill: #272d34; }
 :root[data-theme="dark"] .walk-map-forest { fill: rgba(80, 150, 120, 0.3); stroke: rgba(96, 184, 129, 0.35); }
@@ -5216,9 +5216,9 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-map-road { stroke: #4a525c; }
 :root[data-theme="dark"] .walk-map-path { stroke: rgba(180, 150, 110, 0.6); }
 :root[data-theme="dark"] .walk-map-route-casing { stroke: #10161c; }
-:root[data-theme="dark"] .walk-map-route { stroke: #6fb4e6; }
-:root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: #6fb4e6; }
-:root[data-theme="dark"] .walk-map-end { fill: #6fb4e6; stroke: #10161c; }
+:root[data-theme="dark"] .walk-map-route { stroke: var(--walk-colour-dark, #6fb4e6); }
+:root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: var(--walk-colour-dark, #6fb4e6); }
+:root[data-theme="dark"] .walk-map-end { fill: var(--walk-colour-dark, #6fb4e6); stroke: #10161c; }
 /* The walk's badge is bare (no frame) and straddles the map's bottom edge, so the title and summary below run full width. */
 .walk-card-icon { position: absolute; left: 14px; bottom: -32px; z-index: 2; display: grid; place-items: center; width: 88px; height: 88px; pointer-events: none; }
 .walk-card-icon .app-icon { width: 88px; height: 88px; }

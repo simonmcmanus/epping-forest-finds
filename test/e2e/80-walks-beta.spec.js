@@ -706,3 +706,25 @@ test.describe("the /walks page", () => {
     });
   }
 });
+
+test.describe("walk lines on the map", () => {
+  test("Nearby draws no walk lines, even with the Walks chip on", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 0);
+    await page.evaluate(() => { state.walksPage = false; state.townSlug = null; history.replaceState({}, "", "/nearby"); setOverviewFilters([WALKS_FILTER_KEY], { persist: false }); });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkMapLines().length), "no walk line on Nearby").toBe(0);
+  });
+
+  test("on the walks page each walk has its own route colour, shared by its card and its map line", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);
+    const lines = await page.evaluate(() => walkMapLines().map((line) => ({ id: line.walk.id, colour: line.colour })));
+    expect(new Set(lines.map((line) => line.colour)).size, "different walks, different colours").toBeGreaterThan(1);
+    const card = await page.evaluate((id) => {
+      const el = document.querySelector(`.walk-card[data-walk-id="${id}"]`);
+      return el ? getComputedStyle(el).getPropertyValue("--walk-colour").trim() : null;
+    }, lines[0].id);
+    expect(card, "the card carries the same colour as its line").toBe(lines[0].colour);
+  });
+});

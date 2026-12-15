@@ -93,6 +93,21 @@ function walksByStartDistance(walks, origin, distanceMetres, townSlug) {
     .sort((a, b) => (a.metres - b.metres) || a.walk.title.localeCompare(b.walk.title));
 }
 
+// One colour per walk: a fixed palette handed out by the walk's place in the walks file (routes only), so a walk is the same colour on
+// its card and on the map. Light is for the light theme, dark a lifted tone for the dark map.
+const WALK_COLOURS = [
+  { light: "#1f5f8b", dark: "#6fb4e6" }, { light: "#b4452a", dark: "#ff8a6b" }, { light: "#6a3d9a", dark: "#b99be0" },
+  { light: "#1f7a4d", dark: "#5fcf8f" }, { light: "#a8641a", dark: "#e0a15a" }, { light: "#b0306b", dark: "#ff7fb2" },
+  { light: "#0f7a82", dark: "#4fd0d8" }, { light: "#7a6a00", dark: "#d6c248" }, { light: "#4a4fb0", dark: "#8f94f0" },
+  { light: "#8a3b3b", dark: "#e08a8a" },
+];
+/** { light, dark } for a walk: the palette entry at its index among the walks that have a route (stable file order). */
+function walkColourFor(walk, walks) {
+  const list = (walks || (typeof loadedWalks === "function" ? loadedWalks() : null) || []).filter((entry) => !isStartOnlyWalk(entry));
+  const index = Math.max(0, list.findIndex((entry) => entry.id === walk.id));
+  return WALK_COLOURS[index % WALK_COLOURS.length];
+}
+
 /** The label a stop must carry wherever its text is shown: a tradition or approximate stop is never plain fact. */
 function walkStopLabel(stop) {
   return (stop && stop.locationNote) || "";
@@ -311,7 +326,8 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
   const chips = townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
-  return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}">` +
+  const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
+  return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
     `<span class="walk-card-map">${walkMapPreviewSvg(walk, extra.backdrop, extra.project)}` +
     `${ring ? `<span class="walk-card-progress">${ring}</span>` : ""}` +
     `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
@@ -332,6 +348,7 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     summary,
     (extra.townNames || []).join("\u0001"),
     extra.iconHtml || "",
+    extra.colour ? extra.colour.light : "",
   ].join("\u0002");
   const hit = walkCardMemo.get(walk.id);
   if (hit && hit.walk === walk && hit.escape === escape && hit.key === key) return hit.markup;
@@ -709,6 +726,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkProgressMarkup,
     walkCardMarkup,
     walkCardMarkupMemoised,
+    walkColourFor,
+    WALK_COLOURS,
     walkStopBadgeMarkup,
     isStartOnlyWalk,
     walkStartOnlyRowMarkup,
