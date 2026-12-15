@@ -695,7 +695,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     `${reached ? "" : `<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
-    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
+    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
 }
 
 /** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */
