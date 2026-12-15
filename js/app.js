@@ -1645,6 +1645,7 @@ function cameraPoseMoved(a, b) {
 
 function resizeCanvas() {
   _overlapRectCache = undefined;
+  _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
   const rect = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -1691,6 +1692,8 @@ function resizeCanvas() {
     els.overlayCanvas.style.height = `${bitmapHeight / dpr}px`;
   }
   applyCanvasBitmapSize();
+  // A window resize or rotation changes the visible map too: a settled free pan's scan is taken again for it.
+  if (typeof rescanPanReachForVisibleRect === "function") rescanPanReachForVisibleRect();
 }
 
 // Writes the bitmap of both map canvases: the logical size scaled by the moving-camera factor. Every
@@ -2821,8 +2824,9 @@ function leaveSelectionBeyondMapReach() {
 function panVisibleRect() {
   // Read from the page's layout, not from the per-frame cache: the sheet can have been raised, lowered or
   // minimised since the last frame (and no frame is drawn while the limit holds the map still), and a stale rect
-  // would judge the limit against the wrong part of the screen. The read (a forced layout) is made once per
-  // task, shared by the limit, the floor and the fit scale of one gesture step. When it differs from what the
+  // would judge the limit against the wrong part of the screen. The read (a forced layout) is shared by the limit, the
+  // floor and the fit scale of one gesture step: it is kept until the end of the current task, or until
+  // forgetPanVisibleRect() when the sheet or the canvas has just been changed (the code that changes them calls it). When it differs from what the
   // frame cache holds, the cache and the tilt projection derived from it are dropped together (js/tilt.js).
   if (_panVisibleRectMemo) return _panVisibleRectMemo;
   const before = _overlapRectCache;
@@ -2834,6 +2838,11 @@ function panVisibleRect() {
   _panVisibleRectMemo = rect;
   Promise.resolve().then(() => { _panVisibleRectMemo = null; });
   return rect;
+}
+
+// The sheet height, the minimised state or the canvas has just changed: the next judgement reads the layout afresh.
+function forgetPanVisibleRect() {
+  _panVisibleRectMemo = null;
 }
 
 function sameCanvasRect(a, b) {

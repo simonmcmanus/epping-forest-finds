@@ -3896,7 +3896,7 @@ function setupInspectorDragResize() {
   syncInspectorDragHandleValue();
   // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
   if (typeof ResizeObserver === "function") {
-    const watch = new ResizeObserver(rescanPanReachForVisibleRect);
+    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); });
     watch.observe(els.inspector);
     if (els.inspectorActions) watch.observe(els.inspectorActions);
   }
@@ -3913,6 +3913,7 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));
     state.inspectorHeightPercent = clamped;
+    forgetPanVisibleRect();
     els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
   }
@@ -3990,6 +3991,7 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
+      forgetPanVisibleRect();
     }
     syncInspectorDragHandleValue();
   });
@@ -4002,6 +4004,7 @@ function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
+  forgetPanVisibleRect();
   syncInspectorDragHandleValue();
 }
 
@@ -4017,6 +4020,7 @@ function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
+  forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
     // ("Expand from minimized: recenter once", spec-data-rendering.md), so it takes the camera
