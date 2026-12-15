@@ -10,8 +10,8 @@ const badgeRoot = path.join(ROOT, "work", "community-icon-assets", "walk-badges"
 
 test("walk badge pack has one transparent PNG per collected walk", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(badgeRoot, "manifest.json"), "utf8"));
-  assert.equal(manifest.count, 39);
-  assert.equal(manifest.badges.length, 39);
+  assert.equal(manifest.count, 55);
+  assert.equal(manifest.badges.length, 55);
   assert.equal(manifest.format, "png");
   assert.equal(manifest.silhouette, "tall rounded hexagon");
   assert.equal(manifest.rim, "silver");

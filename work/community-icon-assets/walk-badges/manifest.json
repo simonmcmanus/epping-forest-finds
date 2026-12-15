@@ -1,6 +1,6 @@
 {
   "family": "Epping Forest walk badges",
-  "count": 39,
+  "count": 55,
   "format": "png",
   "renderer": "complete rendered non-coin badge",
   "silhouette": "tall rounded hexagon",
@@ -10,7 +10,7 @@
     "walkable path",
     "plain wooden trail signpost"
   ],
-  "notes": "Each badge is a complete transparent rendered PNG. The interior is photo-rendered metal-and-enamel artwork; route briefs use the walk metadata below.",
+  "notes": "Each badge is a complete transparent rendered PNG. The interior is photo-rendered metal-and-enamel artwork; route briefs use the walk metadata recorded for each walk.",
   "badges": [
     {
       "id": "golden-hill-trail",
@@ -642,6 +642,361 @@
         ]
       },
       "source": "data/walks/route-data.json"
+    },
+    {
+      "id": "save-the-forest",
+      "name": "Save the forest",
+      "file": "rendered/save-the-forest.png",
+      "description": "Themed walk: Follows forest paths and tracks between every stop.",
+      "metadata": {
+        "town": "loughton",
+        "routePreference": "forest-paths",
+        "routeNote": "Follows forest paths and tracks between every stop.",
+        "highlights": [
+          "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+          "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+          "An Iron Age hillfort."
+        ],
+        "landmarks": [
+          "Lopping Hall",
+          "St John's churchyard: Willingale plaque",
+          "Loughton Camp"
+        ],
+        "km": 4.12
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "royal-hunting-forest",
+      "name": "A royal hunting forest",
+      "file": "rendered/royal-hunting-forest.png",
+      "description": "Themed walk: A royal hunting forest",
+      "metadata": {
+        "town": "chingford",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "The Forest Hotel near the Hunting Lodge was reportedly renamed the Royal Forest Hotel after Queen Victoria’s 1882 visit, with celebrations marking the occasion.",
+          "A Tudor hunting lodge built for Henry VIII and later renovated for Elizabeth I.",
+          "Connaught Water is one of the best-known Forest ponds and is frequently used as a gateway story for Victorian recreation, named landscapes and waterside wildlife in the Forest."
+        ],
+        "landmarks": [
+          "Chingford station",
+          "Royal Forest Hotel site",
+          "Queen Elizabeth's Hunting Lodge",
+          "Connaught Water"
+        ],
+        "km": 2.35
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "turpins-trail",
+      "name": "Turpin's trail",
+      "file": "rendered/turpins-trail.png",
+      "description": "Themed walk: Turpin's trail",
+      "metadata": {
+        "town": "high-beach",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "Often used as a start point or landmark in Epping Forest ghost-story retellings.",
+          "Visitor sources link this area with Dick Turpin's final act in Epping Forest: the fatal shooting of Thomas Morris, a servant of a Forest keeper, after Morris recognised him near High Beach.",
+          "Several Epping Forest places claim a connection with Dick Turpin.",
+          "An Iron Age hillfort. Modern visitor sources link it to Dick Turpin legend, while archaeological sources describe it as one of Epping Forest's ancient earthworks.",
+          "A named part of the forest below Loughton Camp."
+        ],
+        "landmarks": [
+          "King's Oak",
+          "Thomas Morris shooting spot",
+          "Turpin's Cave tradition",
+          "Loughton Camp",
+          "Kate's Cellar"
+        ],
+        "km": 2.08
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "haunted-forest",
+      "name": "Haunted forest",
+      "file": "rendered/haunted-forest.png",
+      "description": "Themed walk: Haunted forest",
+      "metadata": {
+        "town": "high-beach",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "Local legend says cars left in neutral appear to roll uphill, sometimes attributed to a hangman or spirits. This is usually treated as an optical illusion or gravity-hill story.",
+          "Some ghost-story sources mention rumours of satanic rites around the Church of the Holy Innocents / High Beach area. This is included only as local folklore and rumour, not as an established historical fact. The church itself is a listed historic building.",
+          "Paranormal retellings link the King's Oak area with a headless horseman and the ghost of a little girl said to have drowned nearby.",
+          "Several ghost-story sources associate Wake Arms with a headless biker apparition and reports of a horse-drawn coach."
+        ],
+        "landmarks": [
+          "Hangman's Hill",
+          "Holy Innocents Church",
+          "King's Oak ghost stories",
+          "Wake Arms"
+        ],
+        "km": 3.73
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "boudica-and-the-hillforts",
+      "name": "Boudica and the hillforts",
+      "file": "rendered/boudica-and-the-hillforts.png",
+      "description": "Themed walk: Boudica and the hillforts",
+      "metadata": {
+        "town": "loughton",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "An Iron Age hillfort.",
+          "An Iron Age hillfort. Legend links it to Boudica's last stand against the Romans, but sources explicitly note there is no supporting evidence for that claim."
+        ],
+        "landmarks": [
+          "Loughton Camp",
+          "Ambresbury Banks"
+        ],
+        "km": 4.03
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "forest-at-war",
+      "name": "The forest at war",
+      "file": "rendered/forest-at-war.png",
+      "description": "Themed walk: The forest at war",
+      "metadata": {
+        "town": "high-beach",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "Concrete floors of wartime Nissen huts survive in the High Beach area, associated with housing German and Italian prisoners of war.",
+          "A cluster of ponds in this part of the Forest are described as bomb ponds or bomb-crater ponds, likely formed by wartime bombing and later naturalised as woodland ponds.",
+          "A small circular pond known locally as 'The Bomb Crater', said to have been caused by the explosion of a V2 rocket."
+        ],
+        "landmarks": [
+          "High Beach POW camp remains",
+          "Fairmead bomb crater ponds",
+          "Wake Valley bomb crater"
+        ],
+        "km": 2.65
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "loughton-pub-crawl",
+      "name": "Loughton pub crawl",
+      "file": "rendered/loughton-pub-crawl.png",
+      "description": "Themed walk: Loughton pub crawl",
+      "metadata": {
+        "town": "loughton",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Loughton station",
+          "The Loughton Club",
+          "The Hollybush",
+          "Carpenters Arms",
+          "The Victoria Tavern"
+        ],
+        "km": 1.15
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "epping-pub-crawl",
+      "name": "Epping pub crawl",
+      "file": "rendered/epping-pub-crawl.png",
+      "description": "Themed walk: Epping pub crawl",
+      "metadata": {
+        "town": "epping",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Epping station",
+          "Duke of Wellington",
+          "The Belgian Brewer",
+          "George & Dragon",
+          "The Black Lion"
+        ],
+        "km": 1.67
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "buckhurst-hill-pub-crawl",
+      "name": "Buckhurst Hill pub crawl",
+      "file": "rendered/buckhurst-hill-pub-crawl.png",
+      "description": "Themed walk: Buckhurst Hill pub crawl",
+      "metadata": {
+        "town": "buckhurst-hill",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Buckhurst Hill station",
+          "Railway Bar & Grill",
+          "The Three Colts",
+          "Bald Faced Stag"
+        ],
+        "km": 1.4
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "chingford-pub-crawl",
+      "name": "Chingford pub crawl",
+      "file": "rendered/chingford-pub-crawl.png",
+      "description": "Themed walk: Chingford pub crawl",
+      "metadata": {
+        "town": "chingford",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Chingford station",
+          "Rusty Bike",
+          "The Royal Forest",
+          "The Queen Elizabeth"
+        ],
+        "km": 1.61
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "loughton-pub-trail",
+      "name": "Loughton pub trail",
+      "file": "rendered/loughton-pub-trail.png",
+      "description": "Themed walk: Loughton pub trail",
+      "metadata": {
+        "town": "loughton",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Loughton station",
+          "The Victoria Tavern",
+          "Gardeners Arms",
+          "The Foresters Arms",
+          "Robin Hood",
+          "The Hollybush",
+          "Loughton station"
+        ],
+        "km": 7.31
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "pollard-trees-trail",
+      "name": "Veteran pollard trees",
+      "file": "rendered/pollard-trees-trail.png",
+      "description": "Themed walk: Veteran pollard trees",
+      "metadata": {
+        "town": "loughton",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "Rushey Plain Pond is associated with notable veteran oak pollards and is referenced by walkers as a place where remarkable old trees can still be discovered.",
+          "A dedicated trail introduces ancient and veteran trees in Epping Forest and explains the Forest as ancient wood pasture shaped by common rights, grazing, pannage and lopping.",
+          "Barn Hoppitt is noted for very ancient trees and sits on the approach to Queen Elizabeth's Hunting Lodge, making it a good place to tell the story of pollards, wood pasture and the long human relationship with the Forest."
+        ],
+        "landmarks": [
+          "Rushey Plain Pond Ancient Oak Pollard",
+          "Epping Forest Veteran Tree Trail",
+          "Barn Hoppitt Ancient Trees"
+        ],
+        "km": 7.58
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "lodge-and-connaught-water",
+      "name": "The Hunting Lodge and Connaught Water",
+      "file": "rendered/lodge-and-connaught-water.png",
+      "description": "Themed walk: The Hunting Lodge and Connaught Water",
+      "metadata": {
+        "town": "chingford",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "A Tudor hunting lodge built for Henry VIII and later renovated for Elizabeth I.",
+          "Butler's Retreat is part of the Forest's shift from royal hunting landscape to popular public recreation, remembered as one of the retreats and refreshment places serving visitors and day-trippers.",
+          "Epping Forest ghost-story sources often group the Forest's ponds with drowning or water-spirit stories."
+        ],
+        "landmarks": [
+          "Chingford station",
+          "Queen Elizabeth's Hunting Lodge",
+          "Butler's Retreat",
+          "Connaught Water"
+        ],
+        "km": 3.83
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "forest-edge-ponds",
+      "name": "Ponds of the forest edge",
+      "file": "rendered/forest-edge-ponds.png",
+      "description": "Themed walk: Ponds of the forest edge",
+      "metadata": {
+        "town": "leytonstone",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [
+          "The Big Walk begins across Wanstead Flats, passing the Bandstand and Jubilee Ponds, tying the southern Forest to public access, cattle grazing and open-landscape heritage.",
+          "The Big Walk route passes Hollow Pond before Gilbert's Slade and the beginning of the high Forest, making this a key southern gateway into Epping Forest.",
+          "EFHT describes Highams Park Lake as an ornamental lake beside Highams Park, formerly part of the Highams estate extending up to Woodford New Road."
+        ],
+        "landmarks": [
+          "Wanstead Flats Bandstand and Jubilee Ponds",
+          "Hollow Pond and Leytonstone to Highams Park Forest Edge",
+          "Highams Park Lake and the Highams Estate"
+        ],
+        "km": 7.31
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "chingford-cafe-stroll",
+      "name": "Chingford cafe-to-cafe stroll",
+      "file": "rendered/chingford-cafe-stroll.png",
+      "description": "Themed walk: Chingford cafe-to-cafe stroll",
+      "metadata": {
+        "town": "chingford",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Station Cafe",
+          "Holly Trail Cafe",
+          "The Larder at the Butler's Retreat"
+        ],
+        "km": 1.39
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
+    },
+    {
+      "id": "turpin-in-the-suburbs",
+      "name": "Turpin tradition in Buckhurst Hill and Loughton",
+      "file": "rendered/turpin-in-the-suburbs.png",
+      "description": "Themed walk: Turpin tradition in Buckhurst Hill and Loughton",
+      "metadata": {
+        "town": "buckhurst-hill",
+        "routePreference": "",
+        "routeNote": "",
+        "highlights": [],
+        "landmarks": [
+          "Buckhurst Hill / Dick Turpin butcher-shop tradition",
+          "Traps Hill / Turpin trap tradition"
+        ],
+        "km": 3.65
+      },
+      "source": "claude/sleepy-pascal-5oajfc:data/walks.json"
     }
   ]
 }
