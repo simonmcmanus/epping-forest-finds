@@ -2832,7 +2832,7 @@ function panVisibleRect() {
     _tiltProjectionCache = undefined;
   }
   _panVisibleRectMemo = rect;
-  queueMicrotask(() => { _panVisibleRectMemo = null; });
+  Promise.resolve().then(() => { _panVisibleRectMemo = null; });
   return rect;
 }
 
