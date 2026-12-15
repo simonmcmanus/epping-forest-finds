@@ -28,10 +28,11 @@ const COW_DATA_CACHE_KEY = "forest-finds-cow-data-v1";
 const REPORT_DRAFT_KEY = "forest-finds-report-draft-v1";
 const REPORT_REQUEST_ID_KEY = "forest-finds-report-request-id-v1";
 const FILTER_STATE_KEY = "forest-finds-filter-state-v1";
-// "1" while the reader has folded the Nearby category rail into its slim bar; absent (or "0") when open.
-const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v1";
+// The Nearby category rail starts folded into its slim bar. "0" means the reader unfolded it and it stays open;
+// "1" or nothing stored means folded. v2 so a "0" the old default wrote under v1 does not read as a choice.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
 function loadRailCollapsed() {
-  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) === "1"; } catch { return false; }
+  try { return localStorage.getItem(RAIL_COLLAPSED_KEY) !== "0"; } catch { return true; }
 }
 function saveRailCollapsed(collapsed) {
   try { localStorage.setItem(RAIL_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}
@@ -162,6 +163,8 @@ const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion 
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
+// "1" once the person has turned the Settings "3D view" switch off (map3dPreferenceOn, js/tilt.js); absent means on.
+const MAP_3D_OFF_KEY = "ff-3d-off-v1";
 // The person's own answer to the in-app location ask (storedLocationChoice). Up here because boot()
 // reads it, and boot() runs before the rest of this file's declarations have.
 const LOCATION_CHOICE_KEY = "ff-location-v1";
@@ -241,6 +244,7 @@ const STORED_COMPASS_PERMISSION = (() => {
 let locationRequestPending = false;
 
 const state = {
+  arrival: null, // the selected tree or place's arrival step (js/arrival.js, kept by syncArrival)
   trees: [],
   landmarks: [],
   paths: [],
@@ -255,6 +259,7 @@ const state = {
   viewport: { scale: 1, tx: 0, ty: 0 },
   selected: null,
   userLocation: null,
+  userLabelVisible: false,
   // Browse override for the Nearby view: set by tapping open map ground -- anywhere, at
   // any distance (see focusNearbyOnMapPoint in js/nav.js). Never touches the real
   // GPS fix (userLocation) -- the "You" dot, compass bearings, and real navigation-to-a-
@@ -297,6 +302,7 @@ const state = {
   nearbyFitScale: null,
   nearbyDataLanded: false,
   nearbyInitialAdoptionDone: false,
+  surveyCameraMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -391,8 +397,13 @@ const state = {
   // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
   freePanPinch: null,
   panReach: null,
+  // The visible map (panVisibleRect) the pan-reach scan was made for: a different one re-settles it.
+  panReachRectKey: null,
+  // The view as the pan limit last left it, so a visible map that changes mid-gesture is judged against where the view was.
+  panLimitPrevious: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
+  panOutsideAllowance: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
   zoomChase: null,
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
@@ -475,6 +486,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it while the 3D view switch is on and is held at 0 while off
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -550,6 +562,7 @@ const state = {
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
+let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
@@ -780,7 +793,11 @@ function nukeIfRequested() {
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
   // its caches before returning to the requested route.
   const recovery = new URL("/nuke.html", window.location.origin);
-  recovery.search = url.search;
+  // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
+  // (stripped by nuke.html) and the reader's own query parameters stay untouched.
+  const params = new URLSearchParams(url.search);
+  params.set("nukeReturnPath", url.pathname);
+  recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);
   return true;
@@ -795,8 +812,12 @@ async function boot() {
   // _serverRenderedNearbyList, js/inspector.js); keep it there until a real fix or the reveal.
   _staticNearbyIndex = Boolean(document.querySelector("[data-server-rendered-nearby]"));
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
+  _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
+    && !document.querySelector("#inspectorBody .nearest-list li");
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
@@ -804,7 +825,8 @@ async function boot() {
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
-  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+  if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -870,6 +892,7 @@ async function boot() {
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
+  try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
   communityRefreshFeatures();
 
@@ -981,6 +1004,7 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    refreshPanLimitAfterBoundsChange();
     // A fix that landed before the bounds existed was judged off the map; judge it again now.
     if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
@@ -1041,6 +1065,8 @@ async function boot() {
       // first so a quick fix still transitions from the same stable High Beach starting view.
       const locResult = await withBootLocationTimeout(locationPromise);
       await fallbackRevealPromise;
+      // The survey list needs no fix: it lists the whole category from High Beach and re-sorts when the fix lands.
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
 
       if (locResult.ok) {
         // Read before applyLocationFix(), which ends the landing's pending state itself.
@@ -1129,6 +1155,7 @@ async function boot() {
       // tap on the landing card has already started a request of its own.
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
     // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
     // reorder the list, so give them a short bound before the one real render replaces the skeleton.
@@ -1138,7 +1165,9 @@ async function boot() {
     ]).then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
-    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+    // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
+    const offerMotion = () => { if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt(); };
+    if (typeof nativeSigninCardOffer === "function") nativeSigninCardOffer(offerMotion); else offerMotion();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -1152,6 +1181,7 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
+    restoreLandingBlurb();
     // A landing page already carries real, working server-rendered content: a failed boot must not
     // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
@@ -1642,6 +1672,7 @@ function cameraPoseMoved(a, b) {
 
 function resizeCanvas() {
   _overlapRectCache = undefined;
+  _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
   const rect = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -1688,6 +1719,8 @@ function resizeCanvas() {
     els.overlayCanvas.style.height = `${bitmapHeight / dpr}px`;
   }
   applyCanvasBitmapSize();
+  // A window resize or rotation changes the visible map too: a settled free pan's scan is taken again for it.
+  if (typeof rescanPanReachForVisibleRect === "function") rescanPanReachForVisibleRect();
 }
 
 // Writes the bitmap of both map canvases: the logical size scaled by the moving-camera factor. Every
@@ -1851,9 +1884,9 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
 const VIEWPORT_ANIMATION_SAME_TARGET_SCALE_RATIO = 0.005;
 // How far a camera tween must change the scale before marker grouping pauses for it (see
 // markerGroupingPaused, js/nav.js). Grouping is hysteretic: a group only splits once its members
-// spread beyond MARKER_SPLIT_BOX_FACTOR (1.25x) of the box that merged them, so a remembered group
-// is not split by a scale change well inside that. 1.1x (a tenth, under half the 25% tolerance)
-// leaves that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
+// spread more than MARKER_SPLIT_MARGIN_CSS_PX (6 CSS px) apart, so a remembered group
+// is not split by a small scale change. 1.1x (a tenth, about 5 CSS px on a pin's width)
+// stays inside that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
 // their live pins, while a deliberate zoom (a refit to a new radius, a cluster zoom, an arc) is far over.
 // Below the threshold the pins are rebuilt live as usual. That is not a guarantee nothing regroups:
 // never-grouped pins near the merge boundary can still merge mid-move (with the join animation), and
@@ -1949,6 +1982,18 @@ function deliberateMoveIsLarge(from, target, focusPoint) {
   const travelPx = Math.hypot((toCentre.x - fromCentre.x) * smaller, (toCentre.y - fromCentre.y) * smaller);
   const shorterSide = Math.min(els.canvas ? els.canvas.width : 0, els.canvas ? els.canvas.height : 0);
   return shorterSide > 0 && travelPx >= shorterSide * DELIBERATE_ARC_MIN_TRAVEL_SHARE;
+}
+
+// A move across a large zoom range (forest-wide to a street, a survey into a place) is a journey and has to
+// read as one: past ZOOM_DURATION_MIN_RATIO its length grows with the log of the zoom ratio, from
+// ZOOM_JOURNEY_MIN_MS up to ZOOM_JOURNEY_MAX_MS at ZOOM_JOURNEY_FULL_RATIO (and beyond). Smaller zooms are untouched.
+const ZOOM_JOURNEY_MIN_MS = 550;
+const ZOOM_JOURNEY_MAX_MS = 1900;
+const ZOOM_JOURNEY_FULL_RATIO = 80;
+function zoomJourneyDurationMs(zoomRatio) {
+  if (!(zoomRatio > ZOOM_DURATION_MIN_RATIO)) return 0;
+  const share = clamp(Math.log(zoomRatio / ZOOM_DURATION_MIN_RATIO) / Math.log(ZOOM_JOURNEY_FULL_RATIO / ZOOM_DURATION_MIN_RATIO), 0, 1);
+  return Math.round(ZOOM_JOURNEY_MIN_MS + (ZOOM_JOURNEY_MAX_MS - ZOOM_JOURNEY_MIN_MS) * share);
 }
 
 function zoomAwareDurationMs(baseMs, zoomRatio) {
@@ -2052,14 +2097,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
     && !prefersReducedMotion()
     && deliberateMoveIsLarge(from, targetViewport, focusPoint);
   const arc = cinematic || deliberateArc;
+  let journeyMs = 0;
   // Not while a browse-origin slide is running: its callers pass a duration chosen so the tween and the
   // slide land on the same frame (see nearbyRevealInProgress), and stretching one would pull them apart.
   if (!cinematic && !options.fixedDuration && !state.nearbyOriginTransition
     && from.scale > 0 && targetViewport.scale > 0) {
     const zoomRatio = Math.max(from.scale / targetViewport.scale, targetViewport.scale / from.scale);
     safeDuration = zoomAwareDurationMs(safeDuration, zoomRatio);
+    journeyMs = zoomJourneyDurationMs(zoomRatio);
+    safeDuration = Math.max(safeDuration, journeyMs);
   }
-  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, DELIBERATE_ARC_MAX_MS);
+  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, Math.max(DELIBERATE_ARC_MAX_MS, journeyMs));
 
   // A normal viewport tween interpolates the transform components directly. That is right for
   // small refits, but it makes a High Beach -> GPS handoff feel like a hard yank when both the
@@ -2383,8 +2431,10 @@ function zoomAt(factor, screenPoint) {
 
 function zoomAtNow(factor, screenPoint) {
   if (!state.bounds) return;
+  markSurveyCameraMoved();
   // Read before stopViewportAnimation, which ends any wheel glide already in flight.
   const priorChase = state.zoomChase;
+  if (!priorChase) beginPanLimitGesture();
   stopViewportAnimation();
   // Heading-up mode (nearby or selected-navigation) locks pan/zoom to the fitted
   // target -- see alignHeadingUpNavigationViewport() and the pointermove handler in
@@ -2421,7 +2471,7 @@ function zoomAtNow(factor, screenPoint) {
   // notch is still moving and so made the resting view depend on the frame rate.
   let anchorLatitude = NaN;
   if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
-  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : Math.min(Math.max(state.fitScale * 0.65, panExtentFitScale()), heading), ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   stopViewportAnimation();
@@ -2445,35 +2495,485 @@ function zoomChaseFraction(dtMs) {
 // below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
 const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
-  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  // Scales are in device pixels and a pin is about 50 CSS pixels wide, so the ceiling follows the pixel ratio.
   return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
 }
 
 // How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
-// farthest canvas corner of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so the pan-reach scan of a
-// settled flat view covers the whole screen. The floor does not depend on the tilt: a tilted map zooms out as
+// farthest corner of the visible map (bestVisibleCanvasRect) of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so
+// the pan-reach scan of a settled flat view covers the whole visible map. The floor does not depend on the tilt: a tilted map zooms out as
 // far as a flat one (the tilt follows how the phone is held, so a tilt-dependent floor made the pinch out work
 // only sometimes). The ground a tilted view draws towards the horizon is further away, and the scan follows it
 // there instead (panReachFromViewport). Never above where the camera already is, so zooming out cannot snap
 // the view in.
 // `latitude` (optional) judges the floor at that latitude instead of the screen centre's.
 function freePanScaleFloor(current, latitude) {
-  const base = state.fitScale * 0.65;
+  // Never so far out that the drawn extent (with its pan margin) stops filling the visible map: that only shows blank canvas.
+  const base = Math.max(state.fitScale * 0.65, panExtentFitScale());
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return Math.min(base, current);
+  // The visible map (the canvas less the sheet and nav bar, or the panel), not the whole canvas: the scan covers what is
+  // visible, and what the sheet hides need not be within reach.
+  const rect = panVisibleRect();
   let lat = state.userLocation ? state.userLocation.latitude : 51.66;
   if (Number.isFinite(latitude)) {
     lat = latitude;
   } else {
-    const centre = screenToWorld(width / 2, height / 2);
+    const centre = screenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
       const at = unprojectPoint(centre);
       if (Number.isFinite(at.latitude)) lat = at.latitude;
     }
   }
-  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
+  const covered = (Math.hypot(rect.width, rect.height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
   return Math.min(Math.max(base, covered), current);
+}
+
+// The pan limit keeps the visible map from running off the edge of what is drawn (state.bounds: the trees, places and
+// layers left after the reach prune). Per side the visible map may extend past that extent by a margin of this share
+// of its own size, so the same share of the screen is always left at any zoom. See clampViewportToPanBounds().
+const PAN_MARGIN_FRACTION = 0.08;
+// Only so a zero-sized view never divides by zero; far below anything a screen shows (world units are degrees).
+const PAN_MARGIN_FLOOR = 1e-9;
+
+// One axis of the limit, in world units. `view0..view1` is the visible range, and `ext0..ext1` the drawn extent. Returns the margin, the allowed range (lo..hi), whether the extent plus margin fits
+// inside the view (then it is centred, with no free pan on this axis) and the view's offset from that centre.
+// Pure, so the shape of the limit can be checked without a map.
+function panAxisLimits(view0, view1, ext0, ext1) {
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const margin = PAN_MARGIN_FRACTION * size;
+  const lo = ext0 - margin;
+  const hi = ext1 + margin;
+  return { margin, lo, hi, fits: hi - lo <= size, offset: (view0 + view1) / 2 - (lo + hi) / 2 };
+}
+
+// How far a gesture that begins already past the limit may stay past it: per side, how far the view's edge is beyond
+// the margin line, as a share of the view's size (so zooming out, which widens the view, does not pull it back). It is
+// never moved back, only stopped from going further out. The same two numbers are kept whether or not the extent plus
+// margin fits inside the view, so the limit stays continuous as a zoom carries the view across that threshold.
+function panAxisAllowance(view0, view1, ext0, ext1) {
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size };
+}
+
+// The shift (world units, added to the visible range) that satisfies the limit on one axis: 0 when it already does.
+// The start of the view may lie between `limits.lo - allowance.lo` and `limits.hi - size + allowance.hi`; when the
+// extent plus margin fits in the view (no free pan) that range is empty or tiny and the view goes to its middle, which
+// is the extent centred when there is no allowance. The centre is always reachable, so a view past the limit can
+// come back to it. Every part is continuous in the view's size, so a zoom across the fit threshold moves the allowed
+// range gradually.
+function panAxisShift(view0, view1, ext0, ext1, allowance) {
+  const allow = allowance || { lo: 0, hi: 0 };
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const low = limits.lo - Math.max(0, Number(allow.lo) || 0) * size;
+  const high = limits.hi - size + Math.max(0, Number(allow.hi) || 0) * size;
+  const centre = (limits.lo + limits.hi) / 2 - size / 2;
+  let from = low;
+  let to = high;
+  if (low > high) from = to = (low + high) / 2;
+  from = Math.min(from, centre);
+  to = Math.max(to, centre);
+  if (view0 < from) return from - view0;
+  if (view0 > to) return to - view0;
+  return 0;
+}
+
+// A { minX, minY, maxX, maxY } box grown by `by` world units on every side.
+function growWorldBox(box, by) {
+  return { minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by };
+}
+
+// Nothing farther than this from the forest outline itself is part of the map: not drawn, not selectable, not found by
+// Search and not counted in Nearby. It keeps stray far-off data (a grazing paddock or a collar well away from the
+// forest, a mis-geocoded place, a road running on for miles) from stretching the map or turning up in results.
+// Separate from the pan margin above. The shape is the outline (every vertex and edge) grown by this distance, not its
+// bounding box, so the corners of the box, far from any forest, are not on the map. 3.5 km keeps everything shipped that
+// lies near the forest (the farthest of it, a folklore site, is about 3.1 km from the outline) and drops everything
+// 5.7 km or more away.
+const MAP_REACH_MARGIN_METRES = 3500;
+// The shape is held as a grid of cells this wide (the margin is a whole number of them): a cell is in reach when it lies
+// within the margin of a cell the outline passes through, so the edge of the reach is exact to about one cell.
+const MAP_REACH_CELL_METRES = 250;
+
+// The reach shape, from the forest outline layer alone (state.bounds also takes in every place, so it would always
+// contain them): { box, originX, originY, cell, width, height, mask }. null until that layer has loaded, when
+// nothing is judged. Built once per outline.
+let _mapReachCache = { data: null, shape: null };
+function mapReachShape() {
+  const layer = (state.layers || []).find((entry) => entry.key === "forest");
+  const data = layer && layer.data;
+  if (!data) return null;
+  if (_mapReachCache.data === data) return _mapReachCache.shape;
+  _mapReachCache = { data, shape: buildMapReachShape(data) };
+  return _mapReachCache.shape;
+}
+
+function buildMapReachShape(data) {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const lines = [];
+  const collect = (coordinates) => {
+    if (!Array.isArray(coordinates)) return;
+    if (typeof coordinates[0] === "number") return;
+    if (Array.isArray(coordinates[0]) && typeof coordinates[0][0] === "number") {
+      const line = [];
+      for (const [longitude, latitude] of coordinates) {
+        const point = projectLonLat(longitude, latitude);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+        line.push(point);
+        box.minX = Math.min(box.minX, point.x);
+        box.maxX = Math.max(box.maxX, point.x);
+        box.minY = Math.min(box.minY, point.y);
+        box.maxY = Math.max(box.maxY, point.y);
+      }
+      lines.push(line);
+      return;
+    }
+    for (const part of coordinates) collect(part);
+  };
+  for (const feature of data.features || []) collect(feature.geometry && feature.geometry.coordinates);
+  if (!Number.isFinite(box.minX)) return null;
+  const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
+  const cell = metresToWorldUnits(MAP_REACH_CELL_METRES, middle.latitude);
+  const radius = Math.round(MAP_REACH_MARGIN_METRES / MAP_REACH_CELL_METRES);
+  const originX = box.minX - (radius + 1) * cell;
+  const originY = box.minY - (radius + 1) * cell;
+  const width = Math.ceil((box.maxX - box.minX) / cell) + 2 * radius + 3;
+  const height = Math.ceil((box.maxY - box.minY) / cell) + 2 * radius + 3;
+  // The cells the outline passes through: each edge is sampled every half cell.
+  const marked = new Uint8Array(width * height);
+  const mark = (x, y) => { marked[Math.floor((y - originY) / cell) * width + Math.floor((x - originX) / cell)] = 1; };
+  for (const line of lines) {
+    if (line.length === 1) mark(line[0].x, line[0].y);
+    for (let i = 1; i < line.length; i += 1) {
+      const from = line[i - 1];
+      const to = line[i];
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / (cell / 2)));
+      for (let step = 0; step <= steps; step += 1) mark(from.x + ((to.x - from.x) * step) / steps, from.y + ((to.y - from.y) * step) / steps);
+    }
+  }
+  // Grow them by the margin: each marked cell turns on a disc of cells, kept as one run per row (a difference array).
+  const half = [];
+  for (let dy = -radius; dy <= radius; dy += 1) half.push(Math.floor(Math.sqrt(radius * radius - dy * dy)));
+  const stride = width + 1;
+  const diff = new Int32Array(stride * height);
+  for (let cy = 0; cy < height; cy += 1) {
+    for (let cx = 0; cx < width; cx += 1) {
+      if (!marked[cy * width + cx]) continue;
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        const row = cy + dy;
+        if (row < 0 || row >= height) continue;
+        diff[row * stride + Math.max(0, cx - half[dy + radius])] += 1;
+        diff[row * stride + Math.min(width, cx + half[dy + radius] + 1)] -= 1;
+      }
+    }
+  }
+  const mask = new Uint8Array(width * height);
+  for (let row = 0; row < height; row += 1) {
+    let open = 0;
+    for (let cx = 0; cx < width; cx += 1) {
+      open += diff[row * stride + cx];
+      if (open > 0) mask[row * width + cx] = 1;
+    }
+  }
+  return { box: growWorldBox(box, radius * cell), originX, originY, cell, width, height, mask };
+}
+
+// The outer bounds of the reach shape (the outline's box grown by the margin), or null before the outline has loaded.
+// Everything in reach lies inside it; the shape itself is much smaller at the corners.
+function mapReachBox() {
+  const shape = mapReachShape();
+  return shape ? shape.box : null;
+}
+
+// Whether a world point lies within the reach `shape` (true for no shape, or no point). The shape is resolved once by a
+// caller that judges many points (mapReachShape()), not looked up per point.
+function pointWithinReachShape(shape, point) {
+  if (!shape || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
+  const column = Math.floor((point.x - shape.originX) / shape.cell);
+  const row = Math.floor((point.y - shape.originY) / shape.cell);
+  if (column < 0 || row < 0 || column >= shape.width || row >= shape.height) return false;
+  return shape.mask[row * shape.width + column] === 1;
+}
+
+// Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
+function withinMapReach(point) {
+  return pointWithinReachShape(mapReachShape(), point);
+}
+
+// Whether any vertex of a GeoJSON geometry (a grazing paddock, a building, a river) lies within the reach: only one
+// lying wholly beyond it is dropped, so a long one that runs out of the reach is kept whole. Stops at the first vertex
+// in reach, and does not project vertices outside the shape's outer box.
+function geometryWithinMapReach(geometry, shape = mapReachShape()) {
+  if (!shape || !geometry || !geometry.coordinates) return true;
+  let seen = false;
+  const found = (value) => {
+    if (!Array.isArray(value)) return false;
+    if (typeof value[0] === "number" && typeof value[1] === "number") {
+      seen = true;
+      const point = projectLonLat(value[0], value[1]);
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      if (point.x < shape.box.minX || point.x > shape.box.maxX || point.y < shape.box.minY || point.y > shape.box.maxY) return false;
+      return pointWithinReachShape(shape, point);
+    }
+    for (const part of value) if (found(part)) return true;
+    return false;
+  };
+  return found(geometry.coordinates) || !seen;
+}
+
+// A road or path (js/normalize.js: .segments of projected points, .bbox, and for paths .totalLength and a label anchor)
+// cut at the reach: only the runs of its points within it stay. The item itself when none is cut, null when nothing is
+// left. A road's address key is made from its bounds, so the cut copy keeps the one it had before (an old #road link
+// and a selected road still find it). Cheap enough to run on every road as it loads (one grid lookup per point).
+function clipLineItemToMapReach(item, shape = mapReachShape()) {
+  if (!item || !Array.isArray(item.segments) || !shape) return item;
+  const runs = [];
+  let cut = false;
+  for (const segment of item.segments) {
+    let run = [];
+    for (const point of segment) {
+      if (pointWithinReachShape(shape, point)) {
+        run.push(point);
+      } else {
+        cut = true;
+        if (run.length >= 2) runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length >= 2) runs.push(run);
+    else if (run.length) cut = true;
+  }
+  if (!cut) return item;
+  if (!runs.length) return null;
+  const bbox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  let totalLength = 0;
+  for (const run of runs) {
+    for (let i = 0; i < run.length; i += 1) {
+      bbox.minX = Math.min(bbox.minX, run[i].x);
+      bbox.maxX = Math.max(bbox.maxX, run[i].x);
+      bbox.minY = Math.min(bbox.minY, run[i].y);
+      bbox.maxY = Math.max(bbox.maxY, run[i].y);
+      if (i > 0) totalLength += Math.hypot(run[i].x - run[i - 1].x, run[i].y - run[i - 1].y);
+    }
+  }
+  const next = { ...item, segments: runs, bbox };
+  if (!next.key && typeof roadHashKey === "function") next.key = roadHashKey(item);
+  if ("totalLength" in item) {
+    next.totalLength = totalLength;
+    const anchor = typeof pathLabelAnchor === "function" ? pathLabelAnchor(next) : null;
+    if (anchor) {
+      const lonLat = unprojectPoint(anchor);
+      next.point = anchor;
+      next.latitude = lonLat.latitude;
+      next.longitude = lonLat.longitude;
+    }
+  }
+  return next;
+}
+
+// A list of roads or paths cut at the reach; the same array when nothing is cut.
+function clipLineItemsToMapReach(list) {
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  let changed = false;
+  const next = [];
+  for (const item of list) {
+    const clipped = clipLineItemToMapReach(item, shape);
+    if (clipped !== item) changed = true;
+    if (clipped) next.push(clipped);
+  }
+  return changed ? next : list;
+}
+
+// A list of raw GeoJSON features (environment, buildings) without those lying wholly beyond the reach (one with any
+// vertex inside stays whole, so a long river can still draw past it); the same array when none goes.
+function clipFeaturesToMapReach(list) {
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  const next = list.filter((feature) => geometryWithinMapReach(feature && feature.geometry, shape));
+  return next.length === list.length ? list : next;
+}
+
+// Drops what lies beyond the reach from the live data, keeping each array as it was when nothing goes (so caches
+// keyed on it stay valid). Run as each source lands and once the forest outline arrives.
+function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
+  const shape = mapReachShape();
+  if (!shape) return false;
+  let changed = false;
+  const keep = (list, keepOne) => {
+    if (!Array.isArray(list)) return list;
+    const next = list.filter(keepOne);
+    if (next.length === list.length) return list;
+    changed = true;
+    return next;
+  };
+  if (trees) state.trees = keep(state.trees, (tree) => pointWithinReachShape(shape, tree.point));
+  if (landmarks) state.landmarks = keep(state.landmarks, (place) => pointWithinReachShape(shape, place.point));
+  if (cows) {
+    state.cows = keep(state.cows, (cow) => pointWithinReachShape(shape, cow.point));
+    state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry, shape));
+    if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
+  }
+  if (lines) {
+    // Roads, paths and the rest of the drawn ground are cut at the reach too, so little is drawn beyond what the pan
+    // limit lets the view reach (a river or building with any vertex in reach stays whole). They are not counted in
+    // `changed`: a road is only ever selected by a tap. Water features are, since one can be the open selection (it
+    // has a point, like a place; leaveSelectionBeyondMapReach handles it) and then Nearby is shown instead. The caller redraws (notifyInteractiveDataChange).
+    state.roads = clipLineItemsToMapReach(state.roads);
+    state.paths = clipLineItemsToMapReach(state.paths);
+    state.waterFeatures = keep(state.waterFeatures, (water) => pointWithinReachShape(shape, water.point));
+    state.environmentFeatures = clipFeaturesToMapReach(state.environmentFeatures);
+    state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
+  }
+  if (changed) leaveSelectionBeyondMapReach();
+  return changed;
+}
+
+// A selection (and its panel and route) whose place was just dropped has nothing left to show: go back to Nearby,
+// as a link to a place that is not in the data does, rather than leave a panel for something that is off the map.
+function leaveSelectionBeyondMapReach() {
+  const selected = state.selected;
+  if (!selected || !selected.item || !selected.item.point) return;
+  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow" && selected.type !== "water") return;
+  if (withinMapReach(selected.item.point)) return;
+  if (typeof applyRoute !== "function") return;
+  if (mapSetupModalActive()) {
+    // First-run setup is open over the map: applyRoute would dismiss it, which a place going missing must not do.
+    // Clear the selection and show Nearby behind the dialog, writing no history.
+    routeApplyDepth += 1;
+    try {
+      clearSelectionForNearby();
+      state.clusterZoomed = false;
+      exitClusterExpansion();
+      selectOverview(false);
+    } finally {
+      routeApplyDepth -= 1;
+    }
+  } else {
+    // Leave as a link to Nearby does (applyRoute writes no history).
+    applyRoute("");
+  }
+  // Then rewrite the address bar in place, also while booting when the router writes nothing, so Back never returns
+  // to the place that is no longer on the map.
+  if (typeof replaceUrlWithCurrentScreenRoute === "function") replaceUrlWithCurrentScreenRoute();
+}
+
+// The visible map the limit is judged on, for all four sides: the canvas less what the inspector covers (the right of a
+// desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
+// and not behind the panel.
+function panVisibleRect() {
+  // Read from the page's layout, not from the per-frame cache: the sheet can have been raised, lowered or
+  // minimised since the last frame (and no frame is drawn while the limit holds the map still), and a stale rect
+  // would judge the limit against the wrong part of the screen. The read (a forced layout) is shared by the limit, the
+  // floor and the fit scale of one gesture step: it is kept until the end of the current task, or until
+  // forgetPanVisibleRect() when the sheet or the canvas has just been changed (the code that changes them calls it). When it differs from what the
+  // frame cache holds, the cache and the tilt projection derived from it are dropped together (js/tilt.js).
+  if (_panVisibleRectMemo) return _panVisibleRectMemo;
+  const before = _overlapRectCache;
+  _overlapRectCache = undefined;
+  const rect = bestVisibleCanvasRect();
+  if (before !== undefined && !sameCanvasRect(before, _overlapRectCache === undefined ? null : _overlapRectCache)) {
+    _tiltProjectionCache = undefined;
+  }
+  _panVisibleRectMemo = rect;
+  Promise.resolve().then(() => { _panVisibleRectMemo = null; });
+  return rect;
+}
+
+// The sheet height, the minimised state or the canvas has just changed: the next judgement reads the layout afresh.
+function forgetPanVisibleRect() {
+  _panVisibleRectMemo = null;
+}
+
+function sameCanvasRect(a, b) {
+  if (!a || !b) return !a && !b;
+  return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
+    && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
+}
+
+function panVisibleRectKey() {
+  const rect = panVisibleRect();
+  return [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",");
+}
+
+// The visible map's range on each axis in world units, with the drawn extent (flat map, no
+// rotation); null when it cannot be judged.
+function panLimitGeometry() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX) || !Number.isFinite(extent.maxX)) return null;
+  if (!(state.canvasLogicalWidth > 0 && state.canvasLogicalHeight > 0) || !(state.viewport.scale > 0)) return null;
+  const rect = panVisibleRect();
+  const topLeft = rawScreenToWorld(rect.x, rect.y);
+  const bottomRight = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+  if (![topLeft.x, topLeft.y, bottomRight.x, bottomRight.y].every(Number.isFinite)) return null;
+  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y], rectKey: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",") };
+}
+
+// Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
+// fitted to something near the edge) may stay that far out, and the limit only stops it going further.
+function beginPanLimitGesture() {
+  state.panLimitPrevious = null;
+  const g = panLimitGeometry();
+  state.panOutsideAllowance = g
+    ? {
+      x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX),
+      y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY),
+      rectKey: g.rectKey,
+    }
+    : null;
+}
+
+// The drawn extent (state.bounds) is recomputed as sources land; a gesture in progress judged the old one, so it judges
+// the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
+function refreshPanLimitAfterBoundsChange() {
+  if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+}
+
+// The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
+// out further only shrinks it into blank canvas on both axes. (The other axis may show blank beyond the margin by then:
+// the extent and the screen differ in shape, and a floor that filled both would hide part of the forest.) 0 when it
+// cannot be judged.
+function panExtentFitScale() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX)) return 0;
+  const rect = panVisibleRect();
+  const width = extent.maxX - extent.minX;
+  const height = extent.maxY - extent.minY;
+  if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return 0;
+  const share = 1 - 2 * PAN_MARGIN_FRACTION;
+  return Math.min((rect.width * share) / width, (rect.height * share) / height);
+}
+
+// Holds the visible map inside the drawn extent plus its margin, per axis (panAxisShift): the one limit that a drag, a
+// pinch and a wheel zoom all end with (after the scale is set, because a zoom moves the edges too). Called from the
+// user's own gestures only, never from a camera animation, so a fly-to or recentre is not fought. It moves the
+// translation just far enough, so a drag past it simply stops and comes back as soon as the finger does. A heading-up
+// rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view is
+// anchored to the walker and is left to its own reach.
+function clampViewportToPanBounds() {
+  if (state.userLocation && navigationMapRotationDegrees()) return;
+  const g = panLimitGeometry();
+  if (!g) return;
+  // The visible map changed since the gesture began (the sheet was raised or lowered): the view is judged against
+  // the new rect, and what it is already past of that is allowed, as at the start of a gesture.
+  if (!state.panOutsideAllowance || state.panOutsideAllowance.rectKey !== g.rectKey) {
+    // What the view was past of the new rect is what it stood at before this step's movement: taking it from the moved
+    // view would make the step's own overshoot the allowance (as a sheet changes height every frame, a drag could walk
+    // off the data). With no earlier step the view as it is stands in.
+    const moved = { tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
+    if (state.panLimitPrevious) Object.assign(state.viewport, state.panLimitPrevious);
+    beginPanLimitGesture();
+    Object.assign(state.viewport, moved);
+  }
+  const allowance = state.panOutsideAllowance || {};
+  const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, allowance.x);
+  const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, allowance.y);
+  state.viewport.tx -= dx * state.viewport.scale;
+  state.viewport.ty -= dy * state.viewport.scale;
+  state.panLimitPrevious = { tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
@@ -2510,6 +3010,7 @@ function stepZoomChase(dtMs) {
   const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
   if (done) {
     state.zoomChase = null;
@@ -2563,6 +3064,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
   // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
   state.overviewFiltersEphemeral = !persist;
+  if (persist) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -2611,6 +3113,17 @@ function filterMeta(filterKey) {
   return FILTER_SUBFILTERS_BY_KEY.get(filterKey) || null;
 }
 
+// A brief squash as the highlight travels to another tab (css/inspector.css .nav-squash).
+function squashNavHighlight(highlight) {
+  highlight.classList.remove("nav-squash");
+  void highlight.offsetWidth;
+  highlight.classList.add("nav-squash");
+  if (!highlight._navSquashEnd) {
+    highlight._navSquashEnd = () => highlight.classList.remove("nav-squash");
+    highlight.addEventListener("animationend", highlight._navSquashEnd);
+  }
+}
+
 function navHighlightPosition(current) {
   const nav = current?.closest(".inspector-actions");
   const highlight = nav?.querySelector(".nav-highlight");
@@ -2619,12 +3132,15 @@ function navHighlightPosition(current) {
   const navRect = nav.getBoundingClientRect();
   const currentRect = current.getBoundingClientRect();
   const nextPosition = {
-    x: currentRect.left - navRect.left,
-    y: currentRect.top - navRect.top,
+    // The highlight is absolutely positioned inside the nav's padding box, so the border is not part of its origin.
+    x: currentRect.left - navRect.left - nav.clientLeft,
+    y: currentRect.top - navRect.top - nav.clientTop,
     width: currentRect.width,
     height: currentRect.height,
   };
   const previousPosition = nav._navHighlightPosition;
+  const movedToAnotherTab = Boolean(nav._navHighlightTarget && nav._navHighlightTarget !== current);
+  if (movedToAnotherTab) squashNavHighlight(highlight);
   const positionIsUnchanged = previousPosition
     && Object.keys(nextPosition).every((key) => Math.abs(nextPosition[key] - previousPosition[key]) < 0.25);
   if (!positionIsUnchanged) {
@@ -2759,7 +3275,7 @@ const NATIVE_DATA_STATUS_TEXT = {
 };
 
 const SETTINGS_MERGE_MESSAGES = {
-  merged: "Done: the other sign-in's stars and devices are now in this account.",
+  merged: "Done: the other sign-in's coins and devices are now in this account.",
   same: "That sign-in is already part of this account, so there was nothing to merge.",
   failed: "Couldn't merge those sign-ins. Make sure you are still signed in here, then try again.",
 };
@@ -2813,6 +3329,7 @@ function openCommunity() {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
   els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
+  communityNoteVisit();
   transitionInspectorBody(communityScreenHtml(), "forward");
   communityOpenContributions();
   springInspectorBack();
@@ -2844,11 +3361,14 @@ function zoomToCommunityCluster(cluster) {
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
-  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  const ceiling = Math.max(clusterTapScaleCeiling(), state.viewport.scale);
   if (tiltActive() && state.userLocation) {
     zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
     return;
   }
+  // Frame every member of the group on the visible map (fitToPoints), at no less than the scale where its members stop forming
+  // one marker (clusterSplitScale) and never below the current scale. Framing keeps every mark on screen; it does not promise a
+  // full split, which a small group of marks near each other may need more zoom than framing gives.
   const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
@@ -3125,9 +3645,9 @@ function overviewItemsForActiveFilter() {
   // Pinch, js/nav.js). Reading the raw GPS fix here instead left the ring centred on the
   // browsed spot while the matches inside it were still scanned from wherever the user
   // actually stood. With no anchor set -- the usual case -- this is the GPS fix as before.
-  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds sampleSpread's
-  // capped tree sample -- a few-metre GPS wobble reordering "nearest 60" was visible as pins
-  // jumping while the phone sat still (see its own comment, js/nav.js).
+  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds the map's grouping -- a
+  // few-metre GPS wobble re-scanning it was visible as pins jumping while the phone sat still
+  // (see its own comment, js/nav.js).
   const origin = stableNearbyOrigin();
   if (!origin) return [];
   const { latitude, longitude } = origin;
@@ -3137,9 +3657,17 @@ function overviewItemsForActiveFilter() {
     return expandedClusterOverviewEntries(state.clusterExpanded, latitude, longitude);
   }
 
-  if (state.showAllOutsideRadius) {
+  if (walkingRadiusOff()) {
     state.overviewOutsideRadiusFallback = false;
-    return overviewItemsUnlimited(latitude, longitude);
+    // "All" is every match of the active filters, nearest first -- not a per-type top-N, which showed
+    // fewer places than the radius did. A full-dataset sort per call would cost a frame (the renderer
+    // asks twice per draw), so it is memoized like the in-radius scan below.
+    const allOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+    const allKey = `all|${latitude}|${longitude}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${allOffers}`;
+    if (_overviewItemsCache && _overviewItemsCache.key === allKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
+      return _overviewItemsCache.result;
+    }
+    return storeOverviewItemsCache(allKey, overviewItemsUnlimited(latitude, longitude, Infinity));
   }
 
   // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
@@ -3367,46 +3895,33 @@ function overviewHeadingText() {
   if (!state.userLocation) return "";
   const origin = nearbyOrigin();
   const activePointFilters = getActivePointFilterKeys();
-  // The radius is the whole premise of this list, so the heading names it rather than the
-  // vaguer "around you" -- "Trees within 5 min walk" answers "how far is this list reaching?"
-  // without the user having to go and read the walk chip. The radius chip can be toggled off
-  // (showAllOutsideRadius), in which case there is no radius to name and the heading says so.
-  const radiusLabel = state.showAllOutsideRadius
-    ? null
-    : `${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
+  // The walking-radius pill beside this line names the radius ("5 min" / "All"), so the line does not:
+  // it says what is listed and where from, and reads the same whichever way the pill is set.
   // Filter titles are stored lower case ("trees", "pubs and bars") because they read as a
   // fragment everywhere else they are used; at the head of a sentence they need a capital.
   const rawTitle = activePointFilters.length === 1
     ? (filterMeta(activePointFilters[0])?.title || "items")
     : null;
   const singleFilterTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : null;
-  // "around you" would misname applyDefaultLocation()'s High Beach stand-in as the reader's
-  // own position -- only reachable with showAllOutsideRadius on, since radiusLabel otherwise
-  // always names the radius instead, but worth getting right for that case too.
-  const aroundOrigin = origin.isDefault ? "around High Beach" : "around you";
-  // Folds in the same "measuring from High Beach, not you" fact the list itself used to carry as
-  // its own separate <p class="source-note"> paragraph (overviewNearestHtml below) -- said once,
-  // here, in the one line every Nearby screen already shows, rather than twice.
-  const radiusOrigin = origin.isDefault ? " of High Beach" : "";
-  if (railSelection().length === 0) {
-    return radiusLabel
-      ? `Showing everything within ${radiusLabel}${radiusOrigin}`
-      : `Showing everything ${aroundOrigin}`;
+  // The High Beach stand-in must not be named as the reader's own position, and a browse anchor
+  // (a spot the reader moved the ring to) is not "you" either. This also folds in the "measuring
+  // from High Beach, not you" fact the list used to carry as its own paragraph.
+  const aroundOrigin = origin.isDefault ? "around High Beach" : (state.nearbyAnchor ? "around this spot" : "around you");
+  if (railSelection().length === 0) return `Showing everything ${aroundOrigin}`;
+  // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
+  // says at a glance how many the radius holds. With the radius off there is no radius to count in.
+  if (singleFilterTitle) {
+    return walkingRadiusOff()
+      ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
+      : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
-  // A single category (the common case on a /nearby/<slug> page) gets its count named too --
-  // "5 Pubs and bars within 5 min walk" says at a glance whether the radius is worth widening,
-  // which "Pubs and bars within 5 min walk" alone left the reader to count for themselves.
-  return singleFilterTitle
-    ? (radiusLabel
-        ? `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} within ${radiusLabel}${radiusOrigin}`
-        : `Nearest ${singleFilterTitle} ${aroundOrigin}`)
-    : state.overviewFilters.length > 0
-      ? (radiusLabel ? `Nearest selected filters within ${radiusLabel}${radiusOrigin}` : `Nearest selected filters ${aroundOrigin}`)
-      : (radiusLabel ? `Nearest within ${radiusLabel}${radiusOrigin}` : `Nearest ${aroundOrigin}`);
+  return state.overviewFilters.length > 0
+    ? `Nearest selected filters ${aroundOrigin}`
+    : `Nearest ${aroundOrigin}`;
 }
 
-// The category label a /nearby/<slug>/ landing page's own heading names ("Nearby Nature",
-// "Nearby Pubs & bars") in place of the generic "Nearby" the plain screen, or a reader's own
+// The category label a /nearby/<slug>/ landing page's own heading names ("Nature",
+// "Pubs & bars") in place of the generic "Nearby" the plain screen, or a reader's own
 // filter choice, keeps -- the same URL-path match used by nearbyRailGroup(), so the live rail and
 // the heading can never name different categories.
 // The category a plain Nearby view is about, as its label: exactly one subcategory picked. A whole group,
@@ -3507,6 +4022,150 @@ function allEntriesForFilterKey(filterKey) {
 // sets, and the no-location fallbacks below need every one of them listed, not just the first.
 // A place matching two active filters at once is listed under each, same as the normal
 // with-location path (overviewItemsForActiveFilter) already does -- not deduplicated here either.
+// A /nearby/<slug>/ category landing (one subfilter's page or a whole group's) is a survey of every place in
+// that category round the forest, with or without a real fix: it frames them all and applies no radius (no
+// ring, no pill, the Nearby list is the "All" nearest-first list), and a real GPS fix does not end it (it only
+// re-sorts the list from the fix). It holds only while the filters are still the page's own ephemeral lens, with
+// no cluster expanded and no explicit ?radius=; a filter the reader changed or any other screen gets the ordinary
+// radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
+let _surveyMemo = null;
+function categoryLandingSurvey() {
+  // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
+  const filters = state.overviewFilters;
+  const memo = _surveyMemo;
+  if (memo && memo.filters === filters && memo.length === filters.length
+    && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
+    && memo.anchored === Boolean(state.nearbyAnchor)
+    && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
+  const result = computeCategoryLandingSurvey();
+  _surveyMemo = {
+    filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
+    expanded: state.clusterExpanded, anchored: Boolean(state.nearbyAnchor), pathname: window.location.pathname, search: window.location.search, result,
+  };
+  return result;
+}
+
+function computeCategoryLandingSurvey() {
+  if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
+  // A landing browsing a tapped spot (#near=) is "places around there": the ring around that spot, not the survey.
+  if (state.nearbyAnchor) return false;
+  // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
+  if (new URLSearchParams(window.location.search).has("radius")) return false;
+  const landing = filterKeysFromFindPath(window.location.pathname);
+  return landing.length > 0
+    && landing.length === state.overviewFilters.length
+    && landing.every((key) => state.overviewFilters.includes(key));
+}
+
+// The projected position of every located place matching the active filters, for the survey's camera
+// fit. Memoized per filter set and the datasets those filters read (trees, water, places): /nearby/trees
+// (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
+// camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
+let _surveyFitCache = null;
+function categorySurveyFitPoints() {
+  const filters = state.overviewFilters;
+  const key = filters.join(",");
+  const wantsTrees = filters.includes("trees");
+  const wantsWater = filters.includes("ponds_streams");
+  const wantsPlaces = filters.some((filterKey) => filterKey !== "trees" && filterKey !== "ponds_streams");
+  const trees = wantsTrees ? state.trees : null;
+  const water = wantsWater ? state.waterFeatures : null;
+  const places = wantsPlaces ? state.landmarks : null;
+  const cache = _surveyFitCache;
+  if (cache && cache.key === key && cache.trees === trees && cache.landmarks === places
+    && cache.waterFeatures === water) return cache.points;
+  const points = [];
+  const add = (item) => {
+    const { latitude, longitude } = item;
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) points.push(projectLonLat(longitude, latitude));
+  };
+  for (const filterKey of filters) {
+    if (filterKey === "trees") state.trees.forEach(add);
+    else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
+    else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
+  }
+  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water };
+  return points;
+}
+
+// A survey frames EVERY located point of the active filters (a shop or station well beyond the forest is
+// still in view; nothing is clamped out), and never zooms in past this many metres across.
+const SURVEY_MIN_SPAN_METRES = 1500;
+// A pin is drawn above the point it marks, so a point at the fit's top edge would have its pin cut off by the
+// canvas edge. The survey fit leaves this much extra room above the points (CSS px, on top of the fit padding).
+const SURVEY_PIN_HEADROOM_PX = 44;
+
+// The box the survey camera frames: the bounding box of every one of the category's own points, never narrower than
+// SURVEY_MIN_SPAN_METRES (a few clustered monuments still show the ground round them). Returned as its four
+// corners, cached with the points so the ~25k-point scan is not rerun on every fit request.
+let _surveyFrameCache = null;
+function categorySurveyFramePoints() {
+  const points = categorySurveyFitPoints();
+  const cache = _surveyFrameCache;
+  if (cache && cache.points === points) return cache.corners;
+  let box = null;
+  for (const point of points) {
+    box = box
+      ? { minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x), minY: Math.min(box.minY, point.y), maxY: Math.max(box.maxY, point.y) }
+      : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
+  }
+  if (!box) return [];
+  const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  const minSpan = metresToWorldUnits(SURVEY_MIN_SPAN_METRES, unprojectPoint(centre).latitude);
+  const halfX = Math.max((box.maxX - box.minX) / 2, minSpan / 2);
+  const halfY = Math.max((box.maxY - box.minY) / 2, minSpan / 2);
+  const corners = [
+    { x: centre.x - halfX, y: centre.y - halfY }, { x: centre.x + halfX, y: centre.y - halfY },
+    { x: centre.x - halfX, y: centre.y + halfY }, { x: centre.x + halfX, y: centre.y + halfY },
+  ];
+  _surveyFrameCache = { points, corners };
+  return corners;
+}
+
+// The reader has panned or zoomed this survey by hand (a plain pan on a map with no location sets no
+// free-pan state): late data must not pull the camera back. Keyed on the filter set, like
+// manualCameraOverrideFor is on the selection, so another landing hands the camera back.
+function markSurveyCameraMoved() {
+  if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+}
+
+function surveyCameraMovedByReader() {
+  return state.surveyCameraMovedFor != null && state.surveyCameraMovedFor === state.overviewFilters.join(",");
+}
+
+// Trees, water and places arrive after the first reveal and join the map without moving the camera, so
+// a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
+// whatever was there. When more points are in play than the camera last framed, refit once, unless the
+// reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
+let _surveyFramedCount = -1;
+function refitCategorySurveyAfterData() {
+  if (!radiusOffSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
+  const count = categorySurveyFitPoints().length;
+  if (count === _surveyFramedCount) return;
+  _surveyFramedCount = count;
+  if (state.freePan || manualCameraOverrideActive() || surveyCameraMovedByReader()) return;
+  if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
+    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  }
+}
+
+// The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
+// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
+// All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
+function radiusOffSurvey() {
+  const filters = state.overviewFilters;
+  const on = categoryLandingSurvey()
+    || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
+  // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
+  if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
+  return on;
+}
+
+// No walking radius applies: the reader's own "All" choice, or the category survey above.
+function walkingRadiusOff() {
+  return state.showAllOutsideRadius || categoryLandingSurvey();
+}
+
 function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
@@ -3582,6 +4241,8 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // Set by a filter save so the next selectOverview() patches the rail and list in place rather than
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
+// True once a rail pick on a category landing made the set the page's own lens (see toggleRailSubfilter).
+let railLensActive = false;
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
@@ -3612,6 +4273,15 @@ function setRailGroupKey(key) {
 function resetRailVisit({ closeCard = false } = {}) {
   state.nearbyRailGroupKey = closeCard ? null : undefined;
   state.railVisitUnfold = false;
+}
+
+// Leaving Nearby for any other panel (a place, Search, Settings, Community) folds the rail and closes its card, so
+// coming back gives the list the most room. Only this session's view changes: the remembered choice on the device
+// (RAIL_COLLAPSED_KEY) is left alone, so it still sets how the rail opens on the next launch.
+function foldRailOnLeavingNearby() {
+  state.railCollapsed = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
 }
 
 // Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
@@ -3696,8 +4366,7 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
-// only when it is on (the static page's links carry it too).
+// A chip is a pill: icon, label and the tick circle (RAIL_CHIP_CHECK, js/categories.js), hollow off and ticked on, so its width never changes.
 function railChipHtml(subfilter, on) {
   return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
 }
@@ -3729,8 +4398,7 @@ function filterRailHtml() {
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
-    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
+    `<span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
     `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
   // text on open is announced (a live region inside a hidden subtree can miss that first change).
@@ -3786,17 +4454,25 @@ function applyStagedFilterSet(stagedFilters) {
   return true;
 }
 
-function railHaptic() {
-  if (typeof navigator.vibrate === "function") navigator.vibrate(8);
-}
-
 // A chip in the open card flips one subcategory. It saves through the same path as any rail change and keeps the
 // card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
 function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
-  railHaptic();
+  appHaptic("rail");
   pinRailGroup();
-  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+  const next = railNextFilters(railSelection(), [subKey]);
+  // On a category landing (or a lens already picked from one) the rail is the page's own lens: the set stays a
+  // view, and the URL, chips and map follow it together. Everything is the reader's own set again: saved.
+  if (state.overviewFiltersEphemeral && (isNearbyCategoryLandingPath() || railLensActive) && next.length < ALL_OVERVIEW_FILTER_KEYS.size) {
+    railLensActive = true;
+    pushRailLensUrl(next);
+    railPatchPending = true;
+    setOverviewFilters(next, { persist: false });
+    // The reader's pick is still saved, as any rail pick is; only the page-lens semantics (survey, URL) stay.
+    saveFilterState();
+    return;
+  }
+  saveFilterSet(next, { railTap: true });
 }
 
 function railNavElement() {
@@ -3849,14 +4525,53 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
 // keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
 function toggleRailCollapsed() {
   const collapse = !railIsCollapsed();
+  state.railFoldedByScroll = false;
   state.railCollapsed = collapse;
   state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
+  // Unfolding the strip opens a group's chip row with it, so the reader lands on chips to pick: the first group with something
+  // chosen, else the first group.
+  else openDefaultRailGroup();
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
   const nav = railNavElement();
   const button = nav && nav.querySelector(".rail-fold");
   if (button) button.focus({ preventScroll: true });
+}
+
+// The group an unfold opens: the first with something chosen, else the first.
+function openDefaultRailGroup() {
+  if (nearbyRailGroup()) return;
+  const chosen = new Set(railSelection());
+  const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
+  if (first) state.nearbyRailGroupKey = first.key;
+}
+
+// Pulling down at the top of the list after a scroll fold unfolds the rail again with a group's chip row, in one move. Like the
+// fold it is not saved to the device.
+function unfoldRailOnScroll() {
+  if (!railIsCollapsed()) return;
+  state.railCollapsed = false;
+  state.railFoldedByScroll = false;
+  state.railVisitUnfold = false;
+  openDefaultRailGroup();
+  repaintRail({ animate: true });
+}
+
+// Scrolling the list down folds the whole rail (the icon strip and any open chip row) to its slim bar, in one move, to give the list
+// the room. Unlike the fold button this is not remembered on the device: the next visit starts as the reader left it. Focus that was
+// inside the rail goes to the fold button, which is the same node folded or not.
+function foldRailOnScroll() {
+  if (railIsCollapsed()) return;
+  const nav = railNavElement();
+  const hadFocus = Boolean(nav && nav.contains(document.activeElement));
+  state.railCollapsed = true;
+  state.railFoldedByScroll = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+  repaintRail({ animate: true });
+  const button = railNavElement()?.querySelector(".rail-fold");
+  if (hadFocus && button) button.focus({ preventScroll: true });
 }
 
 // Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
@@ -3875,16 +4590,11 @@ function closeRailPeek({ always = true } = {}) {
   repaintRail({ animate: true });
 }
 
-function overviewCategoryContentHtml(content, headingExtraHtml = "") {
+function overviewCategoryContentHtml(content) {
   const categoryLabel = nearbyCategoryLabel();
-  // With no category heading to hold it, the walking-radius chip leads the list instead.
-  if (!categoryLabel) return `${headingExtraHtml}${content}`;
-  const heading = `${categoryLabel} nearby`;
-  // The extra (the walking-radius chip) sits beside the heading, not in it, so it is not part of the
-  // heading's text or the section's accessible name.
-  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(heading)}</h3>`;
-  const headRow = headingExtraHtml ? `<div class="nearby-category-heading-row">${headingHtml}${headingExtraHtml}</div>` : headingHtml;
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headRow}${content}</section>`;
+  if (!categoryLabel) return content;
+  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headingHtml}${content}</section>`;
 }
 
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
@@ -3902,9 +4612,25 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
+// The walking-radius pill of the list built last: it lives in the panel header (#inspectorHeaderAction), not in
+// the list, and is "" wherever the list has none (no location, no places).
+let lastOverviewRadiusChipHtml = "";
+
+// The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
+function overviewRadiusChipHtml() {
+  if (categoryLandingSurvey()) return "";
+  const radiusActive = !state.showAllOutsideRadius;
+  const radius = formatWalkingRadius(state.walkingDistanceMinutes);
+  const chipTitle = radiusActive
+    ? `Showing within ${radius} walk — tap to show all`
+    : `Showing all distances — tap to filter to ${radius} walk`;
+  const chipLabel = radiusActive ? radius : "All";
+  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+}
 
 function overviewNearestListHtml() {
   lastOverviewRailHtml = filterRailHtml();
+  lastOverviewRadiusChipHtml = "";
   const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
   if (!state.userLocation) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
@@ -3917,7 +4643,7 @@ function overviewNearestListHtml() {
     if (activeFiltersShowFullListWithoutLocation()) {
       const entries = allEntriesForActiveFilters();
       if (entries.length) {
-        return `${navigationHtml}${overviewCategoryContentHtml(`<p class="source-note">Enable location to sort these by distance and get walking directions.</p><ul class="nearest-list">${renderNearestItemsHtml(entries)}</ul>`)}`;
+        return `${navigationHtml}${overviewCategoryContentHtml(`<p class="source-note">Enable location to sort these by distance and get walking directions.</p><ul class="nearest-list overview-list">${renderNearestItemsHtml(entries)}</ul>`)}`;
       }
     }
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">Use your location to list the nearest trees, cows, cafés, transport links, pubs, and landmarks.</p>`)}`;
@@ -3963,13 +4689,8 @@ function overviewNearestListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  const radiusActive = !state.showAllOutsideRadius;
-  const chipTitle = radiusActive
-    ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
-  const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  const walkChip = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list">${itemsHtml}</ul>`, walkChip)}`;
+  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -4122,7 +4843,8 @@ function onNativeHeading(reading) {
     state.compassHeadingSource = HEADING_SOURCE_NATIVE;
     discardCompassHeadingFromWorseSource();
   }
-  applyCompassReading(heading % 360, { trusted: accuracy <= NATIVE_HEADING_TRUSTED_ACCURACY_DEG });
+  // The plugins report the device's top edge (portrait-referenced), so they need the same screen correction.
+  applyCompassReading(screenRelativeHeading(heading), { trusted: accuracy <= NATIVE_HEADING_TRUSTED_ACCURACY_DEG });
 }
 
 // remove-then-add is deliberate: on iOS re-registering is what nudges the orientation
@@ -4314,12 +5036,27 @@ function handleForegroundResume() {
   requestDraw();
 }
 
+// Brings the sunset line on a Nearby list that is on screen up to the clock: it appears, counts down or goes. Only that
+// paragraph is touched (no list redraw), so an open filter card, the scroll position and the skeleton hold are untouched.
+function syncNearbySunsetLine() {
+  if (document.visibilityState === "hidden" || nearbySkeletonHolding()
+    || !els.inspector.classList.contains("nearby-overview") || !isOverviewScreenActive()) return;
+  const footer = els.inspectorBody.querySelector(".nearby-missing-footer");
+  if (!footer) return;
+  const shown = els.inspectorBody.querySelector(".nearby-sunset");
+  const text = sunsetLineText(new Date());
+  if (!text) { if (shown) shown.remove(); return; }
+  if (shown) { if (shown.textContent !== text) shown.textContent = text; return; }
+  footer.insertAdjacentHTML("beforebegin", nearbySunsetLineHtml());
+}
+
 function setupVisibilityRecovery() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
       pauseBackgroundedTracking();
       return;
     }
+    syncNearbySunsetLine();
     handleForegroundResume();
   });
 
@@ -4336,6 +5073,9 @@ function setupVisibilityRecovery() {
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation
   // with no error and no visibilitychange at all, and a sensor that has not come back by
   // the first post-resume check would otherwise never get a second one.
+  // The Nearby sunset line (js/sunset.js) follows the clock: once a minute, and at once on returning to the app.
+  window.setInterval(syncNearbySunsetLine, 60 * 1000);
+
   window.setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     restartStaleGpsWatch();
@@ -4420,7 +5160,8 @@ function onDeviceOrientation(event) {
   if (Number.isFinite(rawBeta)) {
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
-    if (Math.abs(nextBeta - state.tiltBetaTarget) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaTarget = nextBeta;
+    if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
+    state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still
     // calibrating (or when a browser exposes beta but not a north-referenced heading), so the
@@ -4810,10 +5551,34 @@ function shortestCompassDelta(fromHeading, toHeading) {
   return raw;
 }
 
+// How far the screen is turned from the phone's natural (portrait) frame, in degrees. Sensors report
+// where the device's top edge points; when the phone is turned sideways the top of the SCREEN is a
+// different edge. 90 = turned counter-clockwise (device top edge now points left of the screen's
+// top), 270 = clockwise. screen.orientation.angle where available, window.orientation (iOS Safari
+// before it shipped the Screen Orientation API; -90 means 270) otherwise.
+function screenOrientationAngle() {
+  let angle = null;
+  try {
+    if (typeof screen !== "undefined" && screen.orientation && Number.isFinite(screen.orientation.angle)) {
+      angle = screen.orientation.angle;
+    } else if (typeof window !== "undefined" && Number.isFinite(window.orientation)) {
+      angle = window.orientation;
+    }
+  } catch {}
+  return Number.isFinite(angle) ? normalizeDegrees(angle) : 0;
+}
+
+// Turns a heading of the device's top edge into the heading of the screen's top. With the top of
+// the screen toward the user's facing direction, the device top edge sits `angle` degrees
+// anticlockwise of it, so screen heading = device heading + angle. Applied once per heading source.
+function screenRelativeHeading(deviceHeading) {
+  return normalizeDegrees(deviceHeading + screenOrientationAngle());
+}
+
 function extractCompassHeading(event) {
   if (!event) return null;
-  if (Number.isFinite(event.webkitCompassHeading)) return normalizeDegrees(event.webkitCompassHeading);
-  if (Number.isFinite(event.alpha)) return normalizeDegrees(360 - event.alpha);
+  if (Number.isFinite(event.webkitCompassHeading)) return screenRelativeHeading(event.webkitCompassHeading);
+  if (Number.isFinite(event.alpha)) return screenRelativeHeading(360 - event.alpha);
   return null;
 }
 
@@ -5184,6 +5949,7 @@ function nearbyHeadingUpActive() {
   return Boolean(
     state.userLocation
     && !selectedCompassTarget()
+    && !radiusOffSurvey()
     && Number.isFinite(state.compassHeading)
   );
 }
@@ -5211,7 +5977,8 @@ function headingUpActive() {
 // inconsistency in reverse: boot would use one fit and a later GPS update would use
 // another, before a heading ever arrived.
 function nearbyNavigationAnchorActive() {
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly());
+  // The category survey frames every matching place as a plain bounding box, not around the High Beach stand-in.
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey());
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -5770,7 +6537,47 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
     ? clamp((span * usableWidth) / (2 * side * usable), 0, 1)
     : 1;
   const aheadRatio = 0.5 + (ahead / span - 0.5) * fillRatio;
-  return top + usable * aheadRatio;
+  const balancedY = top + usable * aheadRatio;
+
+  // The split above is proportional in flat distance, which is only right while the view is
+  // flat. Under tilt the camera compresses what is ahead and magnifies what is behind, so a
+  // route that runs a long way ahead but doubles back a few metres behind the walker (the
+  // spur a start snapped onto the nearest path node leaves) is handed a sliver of room
+  // below the user, and that sliver caps the whole fit: measured on the route fixture at
+  // beta 45 it is under 2px, and the route filled 0.73 of its binding axis instead of 0.95.
+  // Reserve what the behind extent will actually project to at the largest scale the other
+  // axes allow, so it is never the axis that binds. Capped at half the band, so a route that
+  // really does run far behind still keeps the split above.
+  const tilt = headingUpFitTiltCamera();
+  if (tilt && behind > 0) {
+    const widthScale = side > 0 && usableWidth > 0 ? usableWidth / (2 * side) : Infinity;
+    // Room below the walker (r) and above (usable - r) each cap the scale: behind projects to
+    // r = s*behind*cos/(1 - s*behind*k), ahead to usable - r = s*ahead*(cos - (usable - r)*k).
+    // Solve for the r at which both allow the same scale (bisection: more room behind raises the
+    // behind cap and lowers the ahead cap), so neither axis binds before the other.
+    const behindCap = (r) => r / (behind * (tilt.tiltCos + r * tilt.k));
+    const aheadCap = (r) => {
+      const up = usable - r;
+      const denom = ahead * (tilt.tiltCos - up * tilt.k);
+      return ahead > 0 && denom > 0 ? up / denom : Infinity;
+    };
+    let lo = 0;
+    let hi = usable / 2;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (behindCap(mid) < aheadCap(mid)) lo = mid; else hi = mid;
+    }
+    const jointScale = Math.min(behindCap(hi), aheadCap(hi));
+    const scale = Math.min(widthScale, jointScale);
+    if (Number.isFinite(scale)) {
+      const behindDenom = 1 - scale * behind * tilt.k;
+      const needed = behindDenom > 0
+        ? (scale * behind * tilt.tiltCos) / behindDenom
+        : usable / 2;
+      return Math.min(balancedY, top + usable - Math.min(needed, usable / 2));
+    }
+  }
+  return balancedY;
 }
 
 // A routed line (three or more points) is balanced by its ahead/behind extents, which for a route lying
@@ -6295,8 +7102,7 @@ function nearestFitPointForEntry(entry, originPoint) {
 // nearbyOrigin(), not the raw GPS fix: those screens draw the ring around the browse anchor and
 // scan the matches inside it from there (overviewItemsForActiveFilter), so the reach past the
 // ring has to start from the same place or it measures "nearest" from somewhere else entirely.
-function nearestSelectedFilterEntries() {
-  const origin = nearbyOrigin();
+function nearestSelectedFilterEntries(origin = nearbyOrigin()) {
   if (!origin) return [];
   if (state.overviewFilters.length === 0) return [];
   const entries = [];
@@ -6308,10 +7114,11 @@ function nearestSelectedFilterEntries() {
 }
 
 function nearestSelectedFilterPoints() {
-  const origin = nearbyOrigin();
+  // The same origin the map's highlighted reach set uses, so the camera frames what the map drew.
+  const origin = nearbyScanOrigin();
   if (!origin || !origin.point) return [];
   const points = [];
-  for (const entry of nearestSelectedFilterEntries()) {
+  for (const entry of nearestSelectedFilterEntries(origin)) {
     const point = nearestFitPointForEntry(entry, origin.point);
     if (point) points.push(point);
   }
@@ -6352,28 +7159,41 @@ function nearestSelectedFilterPoints() {
 // tapped: each tap re-narrowed state.clusterExpanded correctly, but the camera kept framing the
 // same floor-sized ring, so the same unsplit badge just redrew in the same spot. Reported as
 // "I get down to a cluster that does not expand". Fitting the group's own points instead lets
-// the camera zoom in exactly as far as separating them needs, capped at the same 220x-of-base
-// ceiling applyBoundsToViewport already enforces for the pinch gesture.
+// the camera zoom in exactly as far as separating them needs, up to clusterTapScaleCeiling (a free-panned
+// map's, far past the 220x-of-base a pinch is held to).
 function expandedClusterFitPoints(group) {
   const items = Object.values(clusterItemsByType(group)).flat();
   return items.map((item) => item.point).filter(Boolean);
 }
 
+// How far a tap on a cluster may zoom to separate it: as far as a free-panned map goes, as the Community tap does
+// (zoomToCommunityCluster), so a group of places metres apart still splits.
+const CLUSTER_TAP_LARGEST_SHARE = 0.6;
+const CLUSTER_TAP_SPLIT_MARGIN = 1.1;
+function clusterTapScaleCeiling() {
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  return base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
+}
+
 // The least scale the expanded group's camera may settle at: the one where the group's own
 // members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
 // real sub-clusters rather than the same badge again. Only for an expanded group; undefined
-// everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
+// everywhere else and when the group never splits within clusterTapScaleCeiling. The group is
 // a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
 // every heading-up frame.
 let _clusterSplitCache = null;
 function expandedClusterMinScale() {
   const group = state.clusterExpanded;
   if (!group || !(state.baseFitScale > 0)) return undefined;
-  const dpr = pixelRatio();
+  const ceiling = clusterTapScaleCeiling();
   const cache = _clusterSplitCache;
-  if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
-  const scale = clusterSplitScale(group, state.baseFitScale, state.baseFitScale * 220);
-  _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
+  // The split scale is in absolute map scale, so it holds across rotation and resize; it is solved again only
+  // when the ceiling it could not reach has moved.
+  if (cache && cache.group === group && (cache.ceiling === ceiling || (cache.scale !== undefined && cache.scale < cache.ceiling))) return cache.scale;
+  // The scale at which the group falls into pieces (none holding most of it), a little past it so the regrouped
+  // layout does not sit on the edge of merging; bounded in cost however large the group is (clusterTapScale).
+  const scale = clusterTapScale(group, state.baseFitScale, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
+  _clusterSplitCache = { group, ceiling, scale: scale == null ? undefined : scale };
   return _clusterSplitCache.scale;
 }
 
@@ -6386,6 +7206,14 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
+  if (radiusOffSurvey()) {
+    const surveyPoints = categorySurveyFitPoints();
+    if (surveyPoints.length) {
+      _surveyFramedCount = surveyPoints.length;
+      // The category's own box: every point, never absurdly tight (categorySurveyFramePoints).
+      return categorySurveyFramePoints();
+    }
+  }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is framed by a circle around you (the five-row auto-zoom frame on plain Nearby, the
   // configured walking radius otherwise). In particular, don't append out-of-radius fallback
@@ -8466,6 +9294,13 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   requestDraw();
 }
 
+// The visible map area (canvas minus the inspector panel or sheet) less the pin headroom at the top.
+function surveyFocusRect() {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const head = Math.min(SURVEY_PIN_HEADROOM_PX * pixelRatio(), rect.height / 4);
+  return { x: rect.x, y: rect.y + head, width: rect.width, height: rect.height - head };
+}
+
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded) return;
   if (!state.userLocation) return;
@@ -8507,8 +9342,14 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
-      padding: OVERVIEW_FIT_PADDING_PX,
+      // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
+      // breathing room, extra room above for the pins, and no scale floor.
+      customFocusRect: radiusOffSurvey() ? surveyFocusRect() : undefined,
+      minScale: radiusOffSurvey() ? undefined
+        : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
+      // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
+      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and
@@ -8595,24 +9436,66 @@ function setLocationRequestPending(pending) {
   updateCompassOverlay();
 }
 
-// Within this many metres of the find being walked to counts as arriving: a little more than a
-// phone's GPS spread under tree cover, so arriving is felt once rather than flickering in and out.
-const ARRIVAL_METRES = 20;
-
-// The native app's walking aids, re-evaluated on every fix and selection change (updateCompassOverlay):
-// the screen stays awake only while walking to a find in the foreground, and arriving there is felt
-// as one haptic, once per find. Both are no-ops on the web.
+// The native app's walking aid, re-evaluated on every fix and selection change (updateCompassOverlay):
+// the screen stays awake only while walking to a find in the foreground. A no-op on the web.
 function syncNativeWalkingAids() {
   const target = selectedCompassTarget();
   const navigating = Boolean(target) && canGuideToPlaces()
     && (typeof document === "undefined" || document.visibilityState !== "hidden");
   Native.keepAwake.set(navigating);
-  if (!navigating) return;
-  const metres = distanceFromUser(target);
-  if (Number.isFinite(metres) && metres <= ARRIVAL_METRES && state.arrivedAtTarget !== target) {
-    state.arrivedAtTarget = target;
-    Native.haptics.arrive();
+  syncArrival();
+}
+
+// The arrival moment (js/arrival.js): re-evaluated on every fix and selection change. Only a selected tree or
+// place, with directions on, can arrive. The distance is the one the check card judges (communityFixLatLon), so
+// "You've arrived" and "you can verify it" switch on at the same moment.
+function arrivalMetresTo(item) {
+  if (!item || !Number.isFinite(item.latitude) || !Number.isFinite(item.longitude)) return NaN;
+  const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;
+  return fix ? distanceMetres(fix.latitude, fix.longitude, item.latitude, item.longitude) : NaN;
+}
+
+function syncArrival() {
+  const kind = canGuideToPlaces() ? arrivalKindFor(state.selected) : "";
+  if (!kind) {
+    if (state.arrival) {
+      state.arrival = null;
+      arrivalPulseStop();
+      arrivalAnnounce("");
+      paintArrivalLine();
+    }
+    return;
   }
+  const item = state.selected.item;
+  if (!state.arrival || state.arrival.item !== item) {
+    if (state.arrival) { arrivalPulseStop(); arrivalAnnounce(""); }
+    state.arrival = { item, kind, step: null };
+  }
+  const before = state.arrival.step;
+  const next = arrivalStep(before, arrivalMetresTo(item), kind, arrivalFixAccurateEnough(arrivalFixAccuracy()));
+  state.arrival.step = next;
+  if (next.fire) {
+    appHaptic("arrive");
+    arrivalPulseStart(item);
+  }
+  if (arrivalLineText(before) !== arrivalLineText(next)) {
+    if (!(before && before.here) && next.here && next.how === "crossed") arrivalAnnounce(arrivalLineText(next));
+    else if (!next.here) arrivalAnnounce("");
+    paintArrivalLine();
+  }
+}
+
+function arrivalFixAccuracy() {
+  const fix = typeof communityFixLatLon === "function" ? communityFixLatLon() : state.userLocation;
+  return fix ? Number(fix.accuracy) : NaN;
+}
+
+// Puts the arrival line into the open detail's slot, and lets the check card stop repeating "you're near".
+function paintArrivalLine() {
+  const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
+  if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
+  if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
 function updateCompassOverlay() {
@@ -8794,7 +9677,7 @@ function refreshSelectedDetailForNearbyData() {
     latitude: item.latitude,
     longitude: item.longitude,
     name: selected.type === "tree" ? item.commonName || null : item.name,
-    subfilterKey: selected.type === "tree" ? "trees" : placePrimaryFilterKey(item),
+    subfilterKey: selected.type === "tree" ? "trees" : placeLabelFilterKey(item),
     findSlug: selected.type === "landmark" ? item.findSlug : null,
   });
   if (slot.innerHTML === html) return;
@@ -8808,6 +9691,15 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
+  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
+  // moved out of reach is seen as such (and one still in reach shows its new position).
+  if (state.selected && state.selected.type === "cow" && state.selected.item) {
+    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    if (current) state.selected.item = current;
+  }
+  pruneBeyondMapReach({ trees: false, landmarks: false });
+  cows = state.cows;
+  pastures = state.cowPastures;
   state.cowLastUpdatedAt = updatedAt;
 
   if (state.userLocation) {
@@ -9626,15 +10518,19 @@ function updateSelectedDetailFields() {
   // still building, item has no routable point e.g. a path/water feature, or no route
   // could be found) so the figure is never blank.
   const routedMetres = selectedRouteMetres(item);
+  const noWalkableRoute = routedMetres != null && state.routingGraphReady && state.routingGraph && item.point
+    && typeof selectedRouteIsFallback === "function" && selectedRouteIsFallback(item);
   const metres = routedMetres != null ? routedMetres : distanceFromUser(item);
   const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
   if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
-  if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
+  // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
+  const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
@@ -9666,8 +10562,11 @@ function formatEventWhen(event) {
   const dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
   const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Europe/London" });
 
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/London" });
+
   if (!validEnds) return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}`;
-  if (starts.toDateString() === validEnds.toDateString()) {
+  // Same day means the same UK calendar day, not the device's.
+  if (dayFmt.format(starts) === dayFmt.format(validEnds)) {
     return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}–${timeFmt.format(validEnds)}`;
   }
   return `${dateFmt.format(starts)} – ${dateFmt.format(validEnds)}`;
@@ -9744,32 +10643,37 @@ function growthModelForTree(tree) {
   return { cmPerYear: 2.9 };
 }
 
+// The tree register's GPS date arrives as an ISO day ("2006-12-12"), an Excel day serial ("42032"), a bare year ("2004") or junk ("0", "3.7").
+// Each is read by hand, never by new Date(text): engines disagree on those strings (Safari reads "0" as the year 0, which made a young tree
+// ~2000 years old). A date outside 1990 to next year is no GPS date, so the age falls back to the age at measurement.
+const TREE_GPS_FIRST_YEAR = 1990;
 function parseLooseDate(value) {
   if (!value) return null;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-
-  if (typeof value === "number") {
-    const fromNumber = new Date(value);
-    return Number.isNaN(fromNumber.getTime()) ? null : fromNumber;
-  }
+  const lastYear = new Date().getFullYear() + 1;
+  const inRange = (date) => (date && Number.isFinite(date.getTime()) && date.getFullYear() >= TREE_GPS_FIRST_YEAR && date.getFullYear() <= lastYear ? date : null);
+  if (value instanceof Date) return inRange(value);
 
   const text = String(value).trim();
-  if (!text) return null;
-
-  const direct = new Date(text);
-  if (!Number.isNaN(direct.getTime())) return direct;
-
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/);
+  if (iso) {
+    const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const parsed = new Date(year, month - 1, day);
+    return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
+  }
+  if (/^\d{4}$/.test(text)) return inRange(new Date(Number(text), 0, 1));
+  if (/^\d{5}$/.test(text)) {
+    // Excel counts days from 1899-12-30.
+    const serial = new Date(Date.UTC(1899, 11, 30 + Number(text)));
+    return inRange(new Date(serial.getUTCFullYear(), serial.getUTCMonth(), serial.getUTCDate()));
+  }
   const dayMonthYear = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (!dayMonthYear) return null;
-
   const day = Number(dayMonthYear[1]);
   const month = Number(dayMonthYear[2]);
   const rawYear = Number(dayMonthYear[3]);
   const year = rawYear < 100 ? 2000 + rawYear : rawYear;
   const parsed = new Date(year, month - 1, day);
-  if (Number.isNaN(parsed.getTime())) return null;
-  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
-  return parsed;
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
 }
 
 // normalizeFolkloreLocations, isGenericFolkloreLocation, parseFolkloreCoordinates → js/normalize.js

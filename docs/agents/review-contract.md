@@ -56,7 +56,7 @@ to provide a second narrator. CI results are separate receipts tied to the curre
 ## Mandatory local review
 
 Every batch head gets one full-scope `reviewer` run before it is pushed for ready and before a ready
-PR receives a repair push. The lead never selects or skips it. It is not a delta review: it covers the
+PR receives a repair push. The lead runs it automatically, without asking the owner, and never selects or skips it. A head whose `reviewer` pass is `not run` is never marked ready. It is not a delta review: it covers the
 whole aggregate diff against base, every changed file, Standards and Spec conformance, and
 security/data regressions. The CI reviewer it replaces did the same on every push. Its receipt (head
 SHA, base SHA, changed files reviewed out of the changed-file count, `complete`, open findings) goes in

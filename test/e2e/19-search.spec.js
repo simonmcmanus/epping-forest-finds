@@ -285,6 +285,18 @@ test.describe("Searching the map", () => {
     }
   });
 
+  test("tapping an example search runs it without raising the keyboard, and the field still takes focus when tapped", async ({ page }) => {
+    await page.click("#searchToggle");
+    await page.getByRole("button", { name: "Pub", exact: true }).click();
+
+    await expect(page.locator("#mapSearchInput")).toHaveValue("Pub");
+    await expect(page.locator("#mapSearchResults .nearest-item").first()).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).not.toBe("mapSearchInput");
+
+    await page.locator("#mapSearchInput").click();
+    await expect(page.locator("#mapSearchInput")).toBeFocused();
+  });
+
   test("clearing the field puts the prompt back", async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
@@ -502,6 +514,11 @@ test.describe("Searching while the tree data is still loading", () => {
   test("Search updates its results when the tree data arrives while it is open", async ({ page }) => {
     const releaseTrees = await openSearchWithTreesHeld(page);
     await expect(page.locator("#mapSearchResults")).toContainText("Still loading trees");
+    // The other map layers parse on the same main thread as the trees. Let them finish first, so the
+    // time left after the trees are let go is the trees' own (on a slow machine it is otherwise spent on roads).
+    for (const step of ["places", "paths", "roads", "environment"]) {
+      await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/done/);
+    }
     releaseTrees();
     await expect(page.locator('#mapSearchResults [data-search-type="tree"]').first()).toBeVisible();
     await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading trees");

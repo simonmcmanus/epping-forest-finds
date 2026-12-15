@@ -224,6 +224,15 @@ function settingsFormHtml() {
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
+    <section class="settings-section settings-appearance">
+      <h3 class="settings-section-title">Appearance</h3>
+      <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
+        <legend class="settings-label">Colour theme</legend>
+        <div class="settings-segments">${appearanceOptionsHtml()}</div>
+      </fieldset>
+      <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
+      <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
+    </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Map setup</h3>
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
@@ -272,14 +281,36 @@ function settingsFormHtml() {
   </div>`;
 }
 
+// Auto / Light / Dark (js/theme.js owns the stored choice and applies it). Plain radios in one group, so
+// the arrow keys move between them and the screen reader hears "Auto, 1 of 3".
+const APPEARANCE_OPTIONS = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
+
+function appearanceChoice() {
+  return typeof ForestFindsTheme !== "undefined" ? ForestFindsTheme.choice() : "auto";
+}
+
+function appearanceOptionsHtml() {
+  const chosen = appearanceChoice();
+  return APPEARANCE_OPTIONS.map(([value, label]) =>
+    `<label class="settings-segment"><input type="radio" name="settingsAppearance" value="${value}"${value === chosen ? " checked" : ""}><span>${label}</span></label>`).join("");
+}
+
+function setupSettingsAppearanceRow() {
+  for (const input of document.querySelectorAll('input[name="settingsAppearance"]')) {
+    input.addEventListener("change", () => {
+      if (input.checked && typeof ForestFindsTheme !== "undefined") ForestFindsTheme.set(input.value);
+    });
+  }
+}
+
 // The way back to the 3D view for someone who declined its card (MOTION_CHOICE_KEY). Only iPhone
 // browsers need the ask; once motion access is granted the row is gone. A refusal is remembered until the
 // browser is closed, so that case says to reopen it, and the button asks again.
 function settingsMotionRowHtml() {
   if (!compassPermissionCanBeRequested() || state.compassPermission === "granted") return "";
-  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Tilt your phone up to see the forest in 3D.";
-  return `<div id="settingsMotionRow">
-        <p id="settingsMotionText" class="settings-description"><strong>3D view</strong>. ${text}</p>
+  const text = state.compassPermission === "denied" ? MOTION_DENIED_TEXT : "Allow it so tilting your phone shows the forest in 3D.";
+  return `<div id="settingsMotionRow"${map3dPreferenceOn() ? "" : " hidden"}>
+        <p id="settingsMotionText" class="settings-description"><strong>Motion access</strong>. ${text}</p>
         <p id="settingsMotionStatus" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
         <button id="settingsMotionButton" class="settings-btn" type="button">Turn on 3D view</button>
       </div>`;
@@ -291,25 +322,34 @@ function settingsMotionRowHtml() {
 function settingsAccountHtml(account, note = "") {
   const early = typeof communityEnabled === "function" && communityEnabled();
   const noteHtml = note ? `<p class="report-note" role="status">${escapeHtml(note)}</p>` : "";
-  // Sign-in is a cookie session set by a redirect through the provider back to this site, which a
-  // page served from the app bundle can never come back from (spec-native.md "Not in the first release").
-  if (Native.isNative) {
-    return `<p class="settings-description">Signing in is not available in the app yet. Your Community stars are kept on this device.</p>${noteHtml}`;
+  // The app signs in through the system browser and a token (Native.auth, spec-native.md "Native sign-in
+  // (client)"); where the shell lacks that support it says so. There is no Merge here: the server refuses it.
+  if (Native.isNative && !Native.auth) {
+    return `<p class="settings-description">Signing in is not available in the app yet. Your Community coins are kept on this device.</p>${noteHtml}`;
+  }
+  if (Native.auth) {
+    if (account && account.signedIn) {
+      return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
+      <button id="settingsSignOut" class="settings-btn" type="button" data-action="native-signout">Sign out</button>${noteHtml}`;
+    }
+    const failed = typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
+    return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
+    ${communityNativeSigninButtonHtml("settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
   }
   if (account && account.signedIn) {
-    return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your stars follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
+    return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
       <a id="settingsSignOut" class="settings-btn settings-btn-link" href="/api/auth/logout?return=/settings">Sign out</a>
-      <p class="settings-description">Used a different login on another device? Sign in with it here to bring its stars and devices into this account.</p>
+      <p class="settings-description">Used a different login on another device? Sign in with it here to bring its coins and devices into this account.</p>
       <a id="settingsMerge" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings&amp;merge=1">Merge another sign-in</a>${noteHtml}`;
   }
   if (early) {
-    return `<p class="settings-description">You have early access to Community. Sign in to keep your stars on any device.</p>
+    return `<p class="settings-description">You have early access to Community. Sign in to keep your coins on any device.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
   // Sign-up is offered only when the answer is that Community is off; while it is unknown (no cache yet,
   // or the features request failed) a beta member must not be invited to sign up.
   if (typeof communityFeaturesKnown === "function" && !communityFeaturesKnown()) {
-    return `<p class="settings-description">Sign in to keep your Community stars on any device. You can still use the app without signing in.</p>
+    return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
   return `<p class="settings-description">Community features are in early access. Sign up to get an invite and weekly Ledger updates by email.</p>
@@ -326,6 +366,14 @@ function takeMergeOutcome() {
     }
   } catch {}
   return settingsMergeOutcome;
+}
+
+// Redraws the account section from what is known, without asking the network (sign-in progress changed).
+function settingsRepaintAccount() {
+  const body = document.getElementById("settingsAccountBody");
+  if (!body || typeof communityReadAccount !== "function") return;
+  const html = settingsAccountHtml(Native.auth ? Native.auth.account : communityReadAccount());
+  if (body.innerHTML !== html) body.innerHTML = html;
 }
 
 async function fillSettingsAccount() {
@@ -376,6 +424,15 @@ async function fillTesterId() {
 
 function bindSettingsHandlers() {
   refreshSettingsVersionDisplay();
+  const map3dToggle = document.getElementById("settingsMap3dToggle");
+  if (map3dToggle) {
+    map3dToggle.addEventListener("change", () => {
+      setMap3dPreference(map3dToggle.checked);
+      // The iPhone motion row only makes sense while 3D view is on.
+      const motionRow = document.getElementById("settingsMotionRow");
+      if (motionRow) motionRow.hidden = !map3dToggle.checked;
+    });
+  }
   const mapSetupButton = document.getElementById("settingsMapSetupButton");
   if (mapSetupButton) mapSetupButton.addEventListener("click", () => openFiltersScreen());
   const range = document.getElementById("settingsWalkMins");
@@ -435,6 +492,7 @@ function bindSettingsHandlers() {
       if (status) status.textContent = analyticsStatusLabel();
     });
   }
+  setupSettingsAppearanceRow();
   setupSettingsLocationRow();
   setupSettingsMotionRow();
   setupNativeDataRow();

@@ -650,6 +650,18 @@ test.describe("3D view for a returning visitor on iPhone", () => {
     expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
   });
 
+  test("with the Settings 3D view switch off, the 3D card is not offered; with it on, it is", async ({ page }) => {
+    await setStored(page, { "ff-3d-off-v1": "1" });
+    await gotoAndWaitForMap(page);
+    await waitForFrames(page, 60);
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+    await page.evaluate(() => localStorage.removeItem("ff-3d-off-v1"));
+    await page.reload();
+    await gotoAndWaitForMap(page);
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
+  });
+
   test("after motion access is refused, the 3D card is not offered on the next visit", async ({ page }) => {
     await setStored(page, { "forest-finds-compass-permission-v1": "denied" });
     await gotoAndWaitForMap(page);
@@ -1098,7 +1110,7 @@ test.describe("permission card copy and the way back from a decline", () => {
     await gotoAndWaitForMap(page, "/nearby/search");
     await expect(page.locator("#consentBanner")).toBeHidden();
     await page.locator("#settingsToggle").click();
-    await expect(page.locator("#settingsMotionRow")).toContainText("Tilt your phone up to see the forest in 3D.");
+    await expect(page.locator("#settingsMotionRow")).toContainText("Allow it so tilting your phone shows the forest in 3D.");
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await stored(page, "ff-motion-v1")).toBeNull();
@@ -1144,6 +1156,35 @@ test.describe("permission card copy and the way back from a decline", () => {
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+  });
+
+  const motionRowPage = async (page, stored) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "ff-motion-v1": "declined", ...stored });
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await page.locator("#settingsToggle").click();
+  };
+
+  test("on iPhone with the 3D view switch off, Settings hides the motion row from the start", async ({ page }) => {
+    await motionRowPage(page, { "ff-3d-off-v1": "1" });
+    await expect(page.getByRole("checkbox", { name: /3D view/ })).not.toBeChecked();
+    await expect(page.locator("#settingsMotionRow")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
+  });
+
+  test("on iPhone, flipping the 3D view switch hides and shows the motion row", async ({ page }) => {
+    await motionRowPage(page, {});
+    const row = page.locator("#settingsMotionRow");
+    await expect(row).toBeVisible();
+    await page.getByRole("checkbox", { name: /3D view/ }).uncheck();
+    await expect(row).toBeHidden();
+    await page.getByRole("checkbox", { name: /3D view/ }).check();
+    await expect(row).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeVisible();
   });
 
   test("where motion access cannot be asked for, Settings has no 3D view row", async ({ page }) => {

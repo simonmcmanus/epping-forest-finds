@@ -1,10 +1,14 @@
 // GET /api/auth/callback — the provider sends the user back here with a one-time code. We exchange it
 // on the server (the client secret never reaches the browser), read the subject id and name, and set
 // the session cookie.
+const crypto = require("crypto");
 const auth = require("./lib/auth-session");
 const adminAuth = require("./lib/admin-auth");
 const { openStore } = require("./lib/community-store");
 const { accountKey, accountOf, mergeAccounts } = require("./lib/community-account");
+
+const NATIVE_REDIRECT = "eppingforestfinds://auth";
+const NATIVE_CODE_MS = 2 * 60 * 1000;
 
 // Tests hand in a store of their own so nothing touches disk.
 let storeOverride = null;
@@ -24,7 +28,13 @@ exports.handler = async (event) => {
   const cleared = auth.clearStateCookie(secure);
   // Where a failed sign-in lands. The dashboard and the beta page each show their own message; anywhere else
   // the person goes back to where they started, with a one-time cookie the app turns into a visible error.
+  // A native app's sign-in ends at its own custom scheme, never at a page. The nstate was charset-checked at login
+  // and sealed in the signed cookie, so it cannot inject anything into this address. Only a callback whose provider
+  // state matches reports back to the app; anything else falls through to the ordinary failure below.
+  const nativeOk = Boolean(pending && pending.native && params.state === pending.state && /^[A-Za-z0-9_-]{16,64}$/.test(String(pending.nstate)) && /^[A-Za-z0-9_-]{43}$/.test(String(pending.challenge)));
+  const toApp = (query) => ({ statusCode: 302, headers: { Location: `${NATIVE_REDIRECT}?${query}&state=${pending.nstate}`, "Cache-Control": "no-store" }, multiValueHeaders: { "Set-Cookie": [cleared] }, body: "" });
   const fail = () => {
+    if (nativeOk) return toApp("error=failed");
     if (pending && pending.admin) return back(event, "/admin?signin=failed", [cleared]);
     const ret = pending && typeof pending.ret === "string" ? pending.ret : "";
     if (ret.startsWith("/beta/")) return back(event, `${ret.split(/[?#]/)[0]}?signin=failed`, [cleared]);
@@ -49,6 +59,16 @@ exports.handler = async (event) => {
     if (!profile.ok) throw new Error(`userinfo ${profile.status}`);
     const user = await profile.json();
     if (!user.sub) throw new Error("no subject");
+    if (nativeOk) {
+      // One-time code, redeemed at POST /api/auth/native-token with the app's verifier. It is stateless (signed), and
+      // single use is enforced there through the community store. No session cookie is set for a native sign-in.
+      const picture = auth.safePicture(user.picture);
+      const code = auth.sign({
+        kind: auth.NATIVE_CODE_KIND, sub: String(user.sub), name: auth.displayName(user), ...(picture ? { picture } : {}),
+        challenge: pending.challenge, jti: crypto.randomBytes(16).toString("base64url"), exp: Date.now() + NATIVE_CODE_MS,
+      }, config.secret);
+      return toApp(`code=${encodeURIComponent(code)}`);
+    }
     if (pending.admin) {
       // The dashboard's sign-in: only an allow-listed subject gets the admin cookie, and the community session
       // is neither created nor changed. The subject id is never put in the address; email is never read.

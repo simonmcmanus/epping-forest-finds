@@ -359,3 +359,32 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* Illustrated PNG icons sit in the existing 48px info tiles and 40px community tiles; less padding lets the artwork read at tile size. */
 .info-icon.icon-art { padding: 4px; }
 .community-icon.icon-art { padding: 3px; }
+
+/* /contribute artwork: coin fan, rank coins, badge grid, CTA flank */
+.coin-fan { display: flex; flex-wrap: wrap; justify-content: center; margin: 26px 0 0; padding-left: 14px; }
+.coin-fan img { width: 64px; height: 64px; margin-left: -14px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .35)); }
+@media (min-width: 480px) { .coin-fan img { width: 76px; height: 76px; margin-left: -16px; } }
+@media (min-width: 640px) { .coin-fan { justify-content: flex-start; } .coin-fan img { width: 88px; height: 88px; margin-left: -18px; } }
+.rank-card { background: linear-gradient(180deg, #fbf6e3, var(--surface) 70%); border-color: var(--gold-line); }
+.rank-card .info-icon.rank-coin { width: 88px; height: 88px; margin-bottom: 10px; padding: 0; border-radius: 50%; background: transparent; filter: drop-shadow(0 0 8px rgba(243, 211, 107, .85)) drop-shadow(0 3px 4px rgba(24, 28, 17, .3)); }
+.points-list li { align-items: center; }
+.coin-mini { flex: 0 0 auto; width: 22px; height: 22px; }
+.badge-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (min-width: 640px) { .badge-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; } }
+@media (min-width: 1000px) { .badge-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.badge-card { padding: 18px 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); text-align: center; }
+.badge-card img { display: block; width: 80px; height: 80px; margin: 0 auto 10px; }
+.badge-card h3 { margin: 0 0 4px; font-size: 1rem; line-height: 1.25; }
+.badge-card p { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.45; }
+.cta-panel-art { position: relative; overflow: hidden; }
+.cta-panel-art h2 { padding-right: 84px; }
+.cta-panel-art .cta-art { position: absolute; width: 56px; height: 56px; opacity: .9; pointer-events: none; }
+.cta-panel-art .cta-coin { top: 14px; right: 14px; }
+.cta-panel-art .cta-badge { display: none; background: url("/assets/home/badges/first-check.png") center / contain no-repeat; }
+@media (min-width: 760px) {
+  .cta-panel-art { padding-right: 190px; }
+  .cta-panel-art h2 { padding-right: 0; }
+  .cta-panel-art .cta-art { width: 72px; height: 72px; }
+  .cta-panel-art .cta-coin { top: 24px; right: 100px; }
+  .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
+}

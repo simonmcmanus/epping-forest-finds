@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -509,6 +509,28 @@ test.describe("Free-panned map snapshot", () => {
     });
   }
 
+  test("snapshot: selected place with no walking route", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // Only road in the data is ~1.5km from both the walker and the tree, so neither end can join a
+    // walkable path: there is no route to draw.
+    await page.route("**/data/local-roads.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [{
+        type: "Feature", properties: { highway: "residential", name: "Distant fixture road" },
+        geometry: { type: "LineString", coordinates: [[0.0450, 51.6800], [0.0460, 51.6800]] },
+      }] },
+    }));
+    await page.route("**/data/local-paths.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [] },
+    }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
+    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await expect(page.locator('[data-live-field="distance"]').first()).toContainText("No walking route");
+    await waitForUiToSettle(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("selected-place-no-walking-route.png", { fullPage: false });
+  });
+
   test("snapshot: selected place panned away with Back to route", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
@@ -833,20 +855,29 @@ test.describe("External link snapshots", () => {
       coordinates: { latitude: 51.6652, longitude: 0.0452 },
       story: "A fixture legend with references.",
       confidence: "high",
-      source_links: ["https://www.example.org/sources/legend-oak"],
-      external_links: [{ title: "Forest folklore archive", url: "https://www.example.org/archive/legend-oak" }],
+      source_links: ["https://www.example.org/sources/legend-oak", "https://www.untitled.test/notes"],
+      external_links: [{ title: "machine-made label", url: "https://www.example.org/archive/legend-oak" }],
+    };
+    const linkTitles = {
+      "https://www.example.org/sources/legend-oak": "The Legend of the Snapshot Oak",
+      "https://www.example.org/archive/legend-oak": "Forest folklore archive",
     };
     await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
-    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture] } }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture], link_titles: linkTitles } }));
     await setup(page, "/nearby?filters=false");
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-links-snapshot"));
     await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Links Oak" }).click();
     await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Links Oak");
     const links = page.locator("#inspectorBody .story-list .ext-link");
-    await expect(links).toHaveCount(2);
+    await expect(links).toHaveCount(3);
     await expect(links.first()).toBeVisible();
-    await expect(links.last()).toContainText("Forest folklore archive");
+    await expect(links.nth(0)).toContainText("The Legend of the Snapshot Oak");
+    await expect(links.nth(1)).toContainText("untitled.test");
+    await expect(links.nth(2)).toContainText("Forest folklore archive");
+    await links.last().scrollIntoViewIfNeeded();
     await settle(page);
+    await expect(links.first()).toBeInViewport();
+    await expect(links.last()).toBeInViewport();
     await expect(page).toHaveScreenshot("place-folklore-links.png", { fullPage: false });
   });
 
@@ -922,3 +953,45 @@ for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place
     await expect(page).toHaveScreenshot(`feedback-${name}-privacy-link.png`, { fullPage: false });
   });
 }
+
+// Underground and National Rail stations draw their own glyph on the pin head (white in light, dimmed white in dark,
+// see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the
+// walking radius shown, so every station stands alone and the scene does not depend on what else is nearby.
+test.describe("Station pin snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  const STATIONS = [["Buckhurst Hill", "underground"], ["Highams Park", "national_rail"]];
+
+  async function openStationScene(page) {
+    await setup(page, "/nearby");
+    const lone = await page.evaluate((stations) => {
+      state.showAllOutsideRadius = true;
+      setOverviewFilters(["underground", "national_rail"], { persist: false });
+      selectOverview();
+      stopViewportAnimation();
+      const places = stations.map(([name, type]) => state.landmarks.find((p) => p.name === name && isTransportCategory(p) && getTransportType(p) === type));
+      fitToPoints(places.map((p) => p.point), false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+      state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      resetMarkerGroupMemory();
+      const markers = buildActiveMapMarkers(worldToScreen);
+      return stations.map(([name]) => markers.some((m) => m.items.length === 1 && m.items[0].name === name));
+    }, STATIONS);
+    expect(lone, "the Underground and the National Rail station are each a single-item marker").toEqual([true, true]);
+    await page.evaluate(() => { settleClusterJoinAnimations(); });
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !mapPinFadeInProgress());
+    await settleMapIconsAndDraw(page);
+  }
+
+  test("snapshot: map, lone station pins", async ({ page }) => {
+    await openStationScene(page);
+    await expect(page).toHaveScreenshot("map-station-pins.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, map, lone station pins", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openStationScene(page);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await expectDimmedPinHeads(page, "the station pins are drawn on the dark map");
+    await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
+  });
+});

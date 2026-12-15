@@ -49,6 +49,24 @@
   path = "/api/*"
   excludedPath = ["/api/admin/*", "/api/auth/*", "/api/community/rebuild", "/api/community/validate"]
 
+# The native sign-in's token calls (bearer token in an Authorization header) are the only /api/auth paths opened.
+# login, callback and logout stay browser-navigated and are never CORS-enabled.
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/native-token"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/native-logout"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/me"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/link"
+
 [[edge_functions]]
   function = "native-cors"
   path = "/.netlify/functions/report-missing-data"
@@ -247,6 +265,18 @@
   force = true
 
 [[redirects]]
+  from = "/api/auth/native-token"
+  to = "/.netlify/functions/auth-native-token"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/native-logout"
+  to = "/.netlify/functions/auth-native-logout"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/auth/logout"
   to = "/.netlify/functions/auth-logout"
   status = 200
@@ -306,6 +336,23 @@
   [headers.values]
     Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache"
+
+# A place beyond the map's reach (3.5 km from the forest outline) is off the map and gets no page, so its old
+# /find/<slug>/ address goes to Nearby. test/find-redirects.test.js checks every such place has one.
+[[redirects]]
+  from = "/find/greensted-church-chipping-ongar/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/high-laver-and-the-favourite-connection/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/john-locke-at-high-laver/"
+  to = "/nearby/"
+  status = 301
 
 # Places merged as duplicates or renamed: their old /find/<slug>/ pages move to the
 # record's current page. Permanent, so search results and bookmarks follow the record.

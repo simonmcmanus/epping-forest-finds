@@ -52,12 +52,18 @@ test("a warmed app restarts from its cached shell and map data without a network
   // data cache before the offline restart below.
   await page.reload();
   await page.waitForFunction(() => state.dataLoaded === true && state.trees.length > 0, null, { timeout: 60_000 });
-  // The guide photos are cached in the background; wait for all 14 to be in the cache before going offline.
+  // The guide photos are cached in the background; wait for all 21 to be in the cache before going offline.
   await expect.poll(() => page.evaluate(async () => {
-    const keys = ["beech", "oak", "hornbeam", "holly", "wild-service", "field-maple", "ash"].flatMap((k) => [`${k}-bark`, `${k}-leaf`]);
+    const keys = ["beech", "oak", "hornbeam", "holly", "wild-service", "field-maple", "ash"].flatMap((k) => [`${k}-bark`, `${k}-leaf`, `${k}-fruit`]);
     const hits = await Promise.all(keys.map((k) => caches.match(`/data/trees/guide/${k}.webp`)));
     return hits.filter(Boolean).length;
-  }), { timeout: 60_000 }).toBe(14);
+  }), { timeout: 60_000 }).toBe(21);
+
+  // The badge pictures are cached the same way (first-check at its three sizes).
+  await expect.poll(() => page.evaluate(async () => {
+    const hits = await Promise.all([96, 192, 384].map((n) => caches.match(`/data/icons/badges/first-check-${n}.png`)));
+    return hits.filter(Boolean).length;
+  }), { timeout: 60_000 }).toBe(3);
 
   await context.setOffline(true);
   await page.reload();
@@ -65,6 +71,13 @@ test("a warmed app restarts from its cached shell and map data without a network
   await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
   await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
+  // A badge picture still draws with no network.
+  expect(await page.evaluate(() => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth);
+    img.onerror = () => resolve(0);
+    img.src = "/data/icons/badges/first-check-96.png";
+  }))).toBeGreaterThan(0);
 
   // The identification guide is bundled in the shell, so a tree's card still draws with no network.
   await page.evaluate(() => showTreeDetails(state.trees.find((tree) => tree.latinName === "Fagus sylvatica"), null));
@@ -75,6 +88,10 @@ test("a warmed app restarts from its cached shell and map data without a network
   const barkPhoto = page.locator("#inspectorBody .tree-guide .tree-guide-row-photo[data-photo='bark']");
   await expect(barkPhoto).toBeVisible();
   await expect.poll(() => barkPhoto.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
+  // The Buds & fruit photo is cached with the others, so its row draws a real image offline too.
+  const fruitPhoto = page.locator("#inspectorBody .tree-guide .tree-guide-row-photo[data-photo='fruit']");
+  await expect(fruitPhoto).toBeVisible();
+  await expect.poll(() => fruitPhoto.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth)).toBeGreaterThan(0);
 });
 
 test("a warmed app restarts offline from a link carrying the developer ?tilt= switch", async ({ page, context }) => {

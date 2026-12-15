@@ -57,8 +57,19 @@ async function selectPlace(page) {
   await page.waitForFunction(() => Boolean(state.selected));
 }
 
+/**
+ * These specs measure the camera fit, not the route. With no mapped path the selected line is the plain
+ * straight one, so the fit does not depend on how real streets happen to bend near the test location.
+ */
+async function withoutMappedPaths(page) {
+  const empty = (route) => route.fulfill({ json: { type: "FeatureCollection", features: [] } });
+  await page.route("**/data/local-roads.geojson*", empty);
+  await page.route("**/data/local-paths.geojson*", empty);
+}
+
 /** Selects the first place, optionally from a free pan, and returns where the camera settles. */
 async function selectAndMeasure(page, { heading, panFirst, flat = false }) {
+  await withoutMappedPaths(page);
   await setup(page, "/nearby");
   await pitch(page, { heading });
   if (flat) {

@@ -36,7 +36,8 @@ const UI_ONLY_ICONS = new Set([
 
 /** The registry entries that are drawn inside the map pointer. */
 function mapIconEntries(iconPaths) {
-  return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug));
+  // monarch-* are the tree history card's portraits: drawn in a badge in the inspector, never in a pin.
+  return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug) && !slug.startsWith("monarch-"));
 }
 
 /** Decode an 8-bit RGBA PNG far enough to read its alpha channel. */

@@ -8,7 +8,7 @@ filter-transport
 A red London double-decker in side profile, with two rows of windows and visible wheels
 
 filter-history
-A rolled historical scroll
+A Magna Carta parchment scroll with rolled ends and a small wax seal (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
 
 filter-locations
 A map pin
@@ -50,7 +50,7 @@ filter-historic-places
 A classical building with columns
 
 filter-royal
-A crown
+A British royal crown with a cross finial, gold arches and a few muted jewels
 
 filter-ww2
 A British Brodie helmet, without a star or crossed weapons
@@ -298,13 +298,13 @@ visible artwork to a consistent 0.48 content radius while preserving alpha.
 256x256 through headless Chromium, and takes a name fragment to do one at a
 time. `data/icons/src/_palette.md` holds the house palette, sampled from the
 original set: deep forest `#284830` for every outline, cream `#f8f0d0`, sage
-`#80a068`, warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
+`#80a068` (and its shaded `#5f8a55`), warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
 poppy red `#b23a2e`.
 
 **Every drawing sits inside a circle of radius 128 on the 256 viewBox**, and
 the generator fails rather than writing a PNG that does not. The renderer
 paints artwork at 1.85x the pin head's radius (`drawPngMapIcon`), so content
-past `1/1.85 = 0.541` of its own half-width reaches outside the white pointer,
+past `1/1.85 = 0.541` of its own half-width reaches outside the pin head (white in light, dimmed white in dark),
 which is what made the old full-width plaque rectangle sit wrong among the
 others. `scripts/lib/icon-fit.js` holds that rule and the 0.52 ceiling both
 scripts measure against — under the spill point, with room for the
@@ -329,7 +329,7 @@ the animation. Neither the PNG nor its registry entry is rewritten.
 ## Fitting the original artwork
 
 The set the app shipped with was drawn without the pointer rule, and 18 of its
-icons genuinely poked out of the white head — the restaurant's cutlery, the
+icons genuinely poked out of the pin head — the restaurant's cutlery, the
 drinking-water tap, the museum's columns, the beer froth. They also ranged from
 0.43 to 0.67, so a gate pin read half again the size of an art pin beside it on
 the same map.
@@ -375,7 +375,7 @@ It used to be silent *and* conspicuous. The glyph was painted straight onto
 the map with no pointer behind it, so 609 of 6,048 places — memorials as a
 candle, plaques as a red pushpin, every bicycle parking stand as a bicycle —
 floated at a different visual weight from every other marker. Two things fixed
-that: `drawEmojiMapPin` now draws the same white pointer and puts the glyph
+that: `drawEmojiMapPin` now draws the same pointer and puts the glyph
 inside it, so a place without artwork is still the same kind of marker; and
 the categories that were falling through got artwork of their own, taking the
 count from 609 to 7. The seven left are OSM `building=yes` records with no
@@ -442,14 +442,14 @@ columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
 illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) is a pill above the Community tab with
-a small decorative inline-SVG star before the number. That star (and every other star beside a points count) is drawn by
-`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the star icon and the word "star".
+a small decorative coin image before the number. That coin (and every other coin beside a points count) is drawn by
+`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the coin image (artwork: a gold coin with an oak leaf and an acorn, transparent PNGs in `data/icons/coin/` at 16, 32 and 64 px, each in `APP_SHELL`) and the word "coin". It is an `<img alt="" aria-hidden="true">`, not an SVG; the zero state greys it with a CSS filter. See "Coins" and "Coin motion" in `spec-community.md`.
 
 The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
 the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
 by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
 
-The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the star (`pointsCurrencyIconHtml`), the Nearby rail's chip circle and tick (`RAIL_CHIP_CHECK`, defined once in `js/categories.js` and shared by the live rail and `scripts/generate-find-pages.js`) and fold chevron (`RAIL_CHEVRON`, `js/app.js`; the static page draws an invisible placeholder instead), and the "How to identify" card's external-link and in-app chevron glyphs (inline SVG, `js/tree-guide.js`) and its Explore/Close pill chevron (a 12px `currentColor` CSS mask drawn from an inline data-URI SVG in `css/inspector.css`, so it can turn about its own centre; it falls back to `ButtonText` under forced colours). All use a 1.6 stroke. The card's closed-state photo stack, its Bark and Leaf row thumbnails and the viewer photo are the species photos (the stack and thumbnails are decorative, `alt=""`; the thumbnail's button carries the name), not icons; the enlarge glyph on each thumbnail, and the same glyph on the front photo of the closed stack, is another small `currentColor` UI glyph of this class. On the stack it is `aria-hidden`, `pointer-events: none` and purely visual (a tap on it is a tap on the photo), so the stack stays unfocusable and the summary's accessible name is unchanged; it stays on whichever photo is in front (the bark photo, or the single remaining photo when the other fails, so a leaf-only stack keeps its tap cue; it is hidden only when both fail and the stack goes) and sits on the photo's lower right at every size (the narrow and one-photo layouts move it with the photo).
+The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the Nearby rail's chip circle and tick (`RAIL_CHIP_CHECK`, defined once in `js/categories.js` and shared by the live rail and `scripts/generate-find-pages.js`) and fold chevron (`RAIL_CHEVRON`, `js/app.js`; the static page draws an invisible placeholder instead), and the "How to identify" card's external-link and in-app chevron glyphs (inline SVG, `js/tree-guide.js`) and its Explore/Close pill chevron (a 12px `currentColor` CSS mask drawn from an inline data-URI SVG in `css/inspector.css`, so it can turn about its own centre; it falls back to `ButtonText` under forced colours). All use a 1.6 stroke. The card's photos are the species photos, not icons: the closed stack (Buds & fruit in front, then bark, then leaf), its Bark, Leaf and Buds & fruit row thumbnails and the viewer photo. The stack and thumbnail images are decorative (`alt=""`; the thumbnail's button carries the name). The enlarge glyph on each row thumbnail is another small `currentColor` UI glyph of this class (`aria-hidden`, drawn on the thumbnail's lower right; the thumbnail button carries the name). Only the row thumbnails of the open card carry it: the closed stack has no glyph (it would promise a viewer the stack does not open), and a tap on a stack photo toggles the card like a tap anywhere on the summary.
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
@@ -537,6 +537,19 @@ top-left to #e2a13c bottom-right) and writes:
   independent homepage copies of the favicon and Apple touch icon, since the
   homepage never loads app assets.
 
+- Native app icons — the installed iOS and Android icons are the same oak on the
+  same gold, written by the same script, so they never drift from the PWA's:
+  `native/resources/icon-only.png` (1024, opaque, full bleed, leaf 62%),
+  `icon-background.png` (1024 gold gradient) and `icon-foreground.png` (1024
+  transparent, leaf 50% to stay in Android's safe zone); the iOS
+  `AppIcon-512@2x.png` (1024, opaque); and per density (mdpi to xxxhdpi) the
+  Android `ic_launcher.png` (48dp-based, rounded gold tile), `ic_launcher_round.png`
+  (circle-cropped) and the 108dp-based adaptive `ic_launcher_background.png` /
+  `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone. The
+  native launch screen is the same tile (rounded, about 30% of the short side)
+  centred on #24382f, written to `native/resources/splash*.png` and every iOS and
+  Android splash image at its existing size.
+
 Re-run the script whenever the oak art changes, so the home screen icon never
 drifts from the homepage mark.
 
@@ -548,3 +561,60 @@ Tree detail headings reuse the species artwork shown on map pins and Nearby entr
 The status artwork uses `data/icons/tree.png` and `data/icons/tree-dead.png`; both follow the shared app-icon opportunistic data cache, so optional artwork cannot block installation. The dead-tree master is retained under `data/icons/src/` and uses the existing icon rasterisation/fitting pipeline. Native packaging includes the generated icons and excludes source masters.
 
 Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a broad historic memorial category. Blue plaques use the blue roundel; other plaques use the plaque artwork. Blue colour identifies a blue plaque only when the object is already classified as a plaque.
+
+### Tree history card icons
+
+The tree detail history card uses a decorative portrait selected from the same reign lookup that generates the sentence. Every post-1066 entry has a named portrait; there are no era-level portrait fallbacks. The pre-1066 event-only line remains the existing scroll because it has no monarch.
+
+| First year | Reign | Icon |
+| --- | --- | --- |
+| 1066 | William I | monarch-william-i |
+| 1087 | William II | monarch-william-ii |
+| 1100 | Henry I | monarch-henry-i |
+| 1135 | Stephen | monarch-stephen |
+| 1154 | Henry II | monarch-henry-ii |
+| 1189 | Richard I | monarch-richard-i |
+| 1199 | King John | monarch-king-john |
+| 1216 | Henry III | monarch-henry-iii |
+| 1272 | Edward I | monarch-edward-i |
+| 1307 | Edward II | monarch-edward-ii |
+| 1327 | Edward III | monarch-edward-iii |
+| 1377 | Richard II | monarch-richard-ii |
+| 1399 | Henry IV | monarch-henry-iv |
+| 1413 | Henry V | monarch-henry-v |
+| 1422 | Henry VI | monarch-henry-vi |
+| 1461 | Edward IV | monarch-edward-iv |
+| 1483 | Richard III | monarch-richard-iii |
+| 1485 | Henry VII | monarch-henry-vii |
+| 1509 | Henry VIII | monarch-henry-viii |
+| 1547 | Edward VI | monarch-edward-vi |
+| 1553 | Mary I | monarch-mary-i |
+| 1558 | Elizabeth I | monarch-elizabeth-i |
+| 1603 | James I | monarch-james-i |
+| 1625 | Charles I | monarch-charles-i |
+| 1649 | Commonwealth / Oliver Cromwell | monarch-oliver-cromwell |
+| 1660 | Charles II | monarch-charles-ii |
+| 1685 | James II | monarch-james-ii |
+| 1689 | William III and Mary II | monarch-william-iii-mary-ii |
+| 1702 | Queen Anne | monarch-anne |
+| 1714 | George I | monarch-george-i |
+| 1727 | George II | monarch-george-ii |
+| 1760 | George III | monarch-george-iii |
+| 1820 | George IV | monarch-george-iv |
+| 1830 | William IV | monarch-william-iv |
+| 1837 | Queen Victoria | monarch-queen-victoria |
+| 1901 | Edward VII | monarch-edward-vii |
+| 1910 | George V | monarch-george-v |
+| 1936 | George VI | monarch-george-vi |
+| 1952 | Elizabeth II | monarch-elizabeth-ii |
+| 2022 | Charles III | monarch-charles-iii |
+
+William III and Mary II share one combined portrait because their reign is represented by one history-card slot. The Commonwealth entry uses Oliver Cromwell's portrait even though it was not a monarchy. All portraits are transparent, left-facing, and use the approved illustrated family.
+
+### Monarch portrait assets
+
+The tree history card uses one named portrait asset for every post-1066 reign; there are no era-level portrait fallbacks. Every reign in the table above has a portrait, registered in `js/categories.js` as `monarch-<slug>` where `<slug>` is the file name in `data/icons/monarchs/` (for example `monarch-henry-viii`, `monarch-william-iii-mary-ii`, `monarch-anne`); the 40 keys are exactly the 40 reigns in the table (William III and Mary II share one). The 192px served files live in `data/icons/monarchs/`: each master is cropped to its artwork and fitted to 96% of the height of a transparent square (and, where the shoulders would otherwise reach the square's corners, to 88% of its width: `anne`, `king-john`, `william-ii`, `william-iii-mary-ii` at 80%, `william-iv`; `queen-victoria`, a tight close-up master, also at 88%), centred across and flush with the bottom edge, for the card's 64px box at up to 2x. `npm run gen:icons` skips them and the map-pin fit check exempts them. The transparent source masters live in `data/icons/src/monarchs/` with the same slug: 1024px, except `queen-victoria` and `william-iii-mary-ii` at 384px and 16 at 768px (`anne`, `edward-iii`, `edward-iv`, `george-i`, `george-ii`, `george-iv`, `george-vi`, `henry-i`, `henry-v`, `james-i`, `james-ii`, `king-john`, `mary-i`, `richard-i`, `william-ii`, `william-iv`). All use the approved left-facing illustrated style.
+
+A portrait is drawn on a round badge (`.tree-history-badge`, 64px, 56px at 340px and under) built from a disc (`.tree-history-disc`), a clip wrapper (`.tree-history-clip`) holding the image (`.tree-history-portrait`), a ring (`.tree-history-ring`) and a shine (`.tree-history-shine`). The disc and ring are centred 62% down the box and 76% as wide. In light mode the disc is "moonlit": a radial gradient from `#eef3f9` to `#9fb4c8` with a 1.5px `#8e9eaf` ring; in dark mode (`:root[data-theme="dark"]`) it is a frosted tint, `rgba(127, 160, 120, 0.28)` with a 1.5px `#285f41` ring. The clip masks the image to the disc's inner edge plus a column above it, so the served PNGs stay unmasked art, and the ring sits behind the head. The head and crown rise above the badge's top edge into the gap above the history row (there is no horizontal rule between the measurements and the sentence), which then needs little height beyond the text; the shoulders are clipped along the inside of the ring; the badge never reaches the age and girth values.
+
+The card plays one entrance when it is inserted, with motion allowed (`prefers-reduced-motion: no-preference`): the age, girth and sentence fade up in turn (0.35s from 0s, 0.35s from 0.11s, 0.38s from 0.25s); the badge pops (0.42s from 0.38s, overshooting to 1.1x); the disc grows from its centre (0.46s from 0.38s); the head rises (0.46s from 0.5s); the ring draws round (0.69s from 0.42s, a conic mask on `--tree-history-sweep`); a shine crosses the disc (0.69s from 0.92s). Only transform, opacity and the ring mask move, and each animation fills backwards only (the start state holds through its delay, and every end state is the resting style), so a finished entrance leaves nothing in `document.getAnimations()`. It is CSS only, so it plays when the card is rendered and never again when slots inside it or the layout change; there is no tap to replay. With reduced motion the finished state shows at once.

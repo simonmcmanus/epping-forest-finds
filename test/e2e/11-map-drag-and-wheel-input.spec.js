@@ -279,20 +279,26 @@ test.describe("Dragging an anchored map", () => {
   for (const headingUp of [false, true]) {
     const mode = headingUp ? "heading-up" : "north-up";
 
-    test(`the ${mode} Nearby map follows the pointer while it is held`, async ({ page }) => {
-      const box = await openNearby(page, { headingUp });
-      const before = await userOnScreen(page);
+    test.describe(`${mode} on a phone-density screen`, () => {
+      // The canvas is in device pixels, the pointer in CSS pixels.
+      test.use({ deviceScaleFactor: 3 });
 
-      await dragAndHold(page, box, 120, 70);
-      await waitForFrames(page, 3);
+      test(`the ${mode} Nearby map follows the pointer while it is held`, async ({ page }) => {
+        const box = await openNearby(page, { headingUp });
+        const before = await userOnScreen(page);
 
-      const held = await userOnScreen(page);
-      // Device pixels, not CSS: the canvas scales by devicePixelRatio, so compare in the units
-      // the pointer moved in.
-      const dpr = await page.evaluate(() => pixelRatio());
-      expect((held.x - before.x) / dpr).toBeGreaterThan(110);
-      expect((held.y - before.y) / dpr).toBeGreaterThan(60);
-      await page.mouse.up();
+        await dragAndHold(page, box, 120, 70);
+        await waitForFrames(page, 3);
+
+        const held = await userOnScreen(page);
+        // Device pixels, not CSS: the canvas scales by devicePixelRatio, so compare in the units
+        // the pointer moved in.
+        const dpr = await page.evaluate(() => pixelRatio());
+        // One-to-one: the map moves by the finger's CSS distance (120, 70), give or take a few px.
+        expect(Math.abs((held.x - before.x) / dpr - 120)).toBeLessThan(6);
+        expect(Math.abs((held.y - before.y) / dpr - 70)).toBeLessThan(6);
+        await page.mouse.up();
+      });
     });
 
     test(`the ${mode} Nearby map stays where it is released until the recentre button eases it back`, async ({ page, context }) => {

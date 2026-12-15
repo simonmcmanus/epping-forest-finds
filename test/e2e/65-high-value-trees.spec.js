@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, tapCanvasPoint, holdRingFraming, renderedColor, token, transparent } = require("./helpers");
+const { expectDimmedPinHeads, waitForCameraStill, holdRingFraming, setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -32,10 +32,17 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 // slow, failing); otherwise it fails until a test sets `available`, so a scene can be measured before the overlay
 // reaches it. Entries are read at request time, so a test can change what the next fetch answers.
 async function mockOverlay(page, { loads = true } = {}) {
-  const overlay = { entries: {}, available: false };
-  await page.route(OVERLAY_URL, (route) => (loads && overlay.available
-    ? route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }))
-    : route.abort("failed")));
+  // While the overlay is not available a request is held, not failed: the app's own load a second after the page
+  // opens can land before or after the test flips `available`, and a failed one still in flight would be the one
+  // a later communityLoadOverlay() joins (it reuses the load in progress), so the overlay would never be applied.
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const overlay = { entries: {}, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
+  await page.route(OVERLAY_URL, async (route) => {
+    if (!loads) { await route.abort("failed"); return; }
+    await gate;
+    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }));
+  });
   await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
   return overlay;
 }
@@ -43,8 +50,11 @@ async function mockOverlay(page, { loads = true } = {}) {
 // Frame the trees near the walker so three of them stand alone as pins in the part of the map the sheet leaves
 // visible, and return those three (left to right) as { key, target }. The same data gives the same three.
 async function frameThreeLoneTrees(page) {
-  // The glow is on lone PINS. The default frame draws the nearest five trees as numbered dots, left out of the pins, so the scene
-  // starts from the zoomed-out view where the framed trees are pins.
+  // The location watch's first fix follows the camera once, a moment after boot, and would regroup the trees just framed
+  // (a pick merging into a group, or the camera moving under a reading). Frame after it has landed and the camera rests.
+  await page.waitForFunction(() => state.lastLocationUpdateAt != null);
+  await waitForCameraStill(page);
+  // The glow is on lone PINS: start from the zoomed-out view where the framed trees are pins.
   await holdRingFraming(page);
   const picks = await page.evaluate(() => {
     setOverviewFilters(["trees"]);
@@ -194,6 +204,25 @@ async function greenGain(page, keys, before) {
   return (await greenAroundPins(page, keys)).map((value, index) => value - before[index]);
 }
 
+// Which three trees stand alone depends on how the map groups what is on screen, so the trio is read from the layout;
+// what is pinned here is that each pick really is a lone marker (one item, its own pin) drawn on the canvas.
+async function expectPicksAreLoneMarkers(page, picks) {
+  const found = await page.evaluate((keys) => {
+    const markers = buildActiveMapMarkers(worldToScreen);
+    return keys.map((key) => {
+      const hits = markers.filter((m) => m.items.length === 1 && treeHashKey(m.items[0]) === key);
+      const m = hits[0];
+      return { count: hits.length, onCanvas: Boolean(m) && m.screenPt.x >= 0 && m.screenPt.y >= 0
+        && m.screenPt.x <= state.canvasLogicalWidth && m.screenPt.y <= state.canvasLogicalHeight };
+    });
+  }, picks.map((p) => p.key));
+  expect(new Set(picks.map((p) => p.key)).size, "three distinct framed trees").toBe(3);
+  found.forEach((entry, index) => {
+    expect(entry.count, `framed tree ${index + 1} is exactly one lone marker`).toBe(1);
+    expect(entry.onCanvas, `framed tree ${index + 1} is drawn on the canvas`).toBe(true);
+  });
+}
+
 async function openScene(page, { loads = true, entries = () => ({}) } = {}) {
   const overlay = await mockOverlay(page, { loads });
   await setup(page, "/nearby");
@@ -234,8 +263,8 @@ const roles = (picks) => ({
 });
 
 test.describe("High-value trees on the map", () => {
-  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
-  // tests are about a walker who has taken part, so they start with a star.
+  // The cue is held back for someone with no coins and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a coin.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
@@ -255,6 +284,33 @@ test.describe("High-value trees on the map", () => {
     const overlay = await mockOverlay(page);
     await setup(page, "/nearby");
     await frameThreeLoneTrees(page);
+    // The framing isolates three lone trees, and with clusters per kind none need be in view there. Zoom out a step at a time,
+    // about the middle of the visible map, until a group holding trees has its badge, and the ring round it, on the map.
+    const groupInView = await page.evaluate(() => {
+      stopViewportAnimation();
+      const dpr = pixelRatio();
+      const visible = () => {
+        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        return buildActiveMapMarkers(worldToScreen).some((m) => {
+          if (m.items.length < 2 || !m.itemsByType.tree) return false;
+          const reach = clusterBadgeGeometry(m.screenPt.x, m.screenPt.y, m.items.length, dpr, 1).size * 0.32 * 3.2;
+          return m.screenPt.x - reach > rect.x && m.screenPt.x + reach < rect.x + rect.width && m.screenPt.y - reach * 2 > rect.y && m.screenPt.y < rect.y + rect.height;
+        });
+      };
+      const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      for (let step = 0; step < 60 && !visible(); step += 1) {
+        const about = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 0.92;
+        const now = worldToScreen(about);
+        state.viewport.tx += centre.x - now.x;
+        state.viewport.ty += centre.y - now.y;
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        resetMarkerGroupMemory();
+      }
+      return visible();
+    });
+    expect(groupInView, "a group holding trees is on the map").toBe(true);
     await page.evaluate(() => { settleClusterJoinAnimations(); });
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
@@ -357,8 +413,7 @@ test.describe("High-value trees on the map", () => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks, keys, plain } = await openScene(page, { entries: roles });
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    // The picture must not shift silently if the tree data changes: the framed trees are pinned per project (as framed at the zoomed-out view, where they are pins).
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-glow.png", { fullPage: false });
@@ -407,7 +462,7 @@ test.describe("High-value trees on the map", () => {
     const { picks, keys, plain } = await openScene(page, { loads: false });
     expect(await page.evaluate(() => communityOverlay.generatedAt)).toBe(0);
     for (const gain of await goldGain(page, keys, plain)) expect(gain).toBeLessThan(NO_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
@@ -416,8 +471,8 @@ test.describe("High-value trees on the map", () => {
 });
 
 test.describe("High-value trees in the Nearby list", () => {
-  // The cue is held back for someone with no stars and no reports yet (see the "brand-new person" test); these
-  // tests are about a walker who has taken part, so they start with a star.
+  // The cue is held back for someone with no coins and no reports yet (see the "brand-new person" test); these
+  // tests are about a walker who has taken part, so they start with a coin.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       if (!localStorage.getItem("ff-community-score-v1")) { localStorage.setItem("ff-community-score-v1", JSON.stringify({ points: 1, verified: 1, confirmed: 0, generatedAt: 1 })); localStorage.setItem("ff-community-score-at-v1", String(Date.now())); }
@@ -473,7 +528,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.getByRole("button", { name: /Not checked yet/ })).toHaveCount(0);
   });
 
-  test("a person with a star sees Not checked yet again on a never-checked tree", async ({ page }) => {
+  test("a person with a coin sees Not checked yet again on a never-checked tree", async ({ page }) => {
     const overlay = await mockOverlay(page);
     await setup(page, "/nearby");
     const rows = await firstFiveRows(page);
@@ -579,7 +634,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     // The walker is at the tree here, so the sentence drops the walking instruction.
-    await expect(card).toContainText("Be the first to check this tree: earn two stars. One more once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn two coins. One more once another person confirms.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
     // The sentence sits under Verify, near the top of the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
@@ -592,13 +647,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
   });
 
-  test("an unchecked tree invites the first check and promises two stars, while the total rises by the verify star at once; a checked one does not", async ({ page }) => {
+  test("an unchecked tree invites the first check and promises two coins, while the total rises by the verify coin at once; a checked one does not", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const rows = await openList(page);
     await openTreePage(page, rows[0].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
-    await expect(card.locator(".community-high-value-note")).toContainText("earn two stars");
+    await expect(card.locator(".community-high-value-note")).toContainText("earn two coins");
     const pill = page.locator("#navPoints .nav-points-num");
     await expect(pill).toHaveText(/^\d+$/);
     const before = Number((await pill.textContent()).trim());
@@ -607,7 +662,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
-    // The optimistic total is the verify star only: the first-check star is paid when the server says who was first.
+    // The optimistic total is the verify coin only: the first-check coin is paid when the server says who was first.
     await expect(pill).toHaveText(String(before + 1));
     // A tree someone has already checked carries no invitation.
     await openTreePage(page, rows[1].key);
@@ -623,7 +678,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Be the first to check this tree: earn two stars. One more once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn two coins. One more once another person confirms.");
   });
 
   test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
@@ -637,8 +692,8 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +3 stars", "up to 3 stars if you verify it", "Be the first to check this tree: earn two stars. One more once another person confirms."],
-    ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 stars if you verify it", "Checked by one person. Earn two stars."],
+    ["unchecked", {}, "up to +3 coins", "up to 3 coins if you verify it", "Be the first to check this tree: earn two coins. One more once another person confirms."],
+    ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 coins if you verify it", "Checked by one person. Earn two coins."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
@@ -655,7 +710,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(chipEl).toHaveText(chip);
       await expect(chipEl).toHaveAttribute("aria-label", label);
       await expect(chipEl).toBeInViewport({ ratio: 1 });
-      await expect(toggle).not.toContainText(/Be the first to check|Checked by one person|stars need you/);
+      await expect(toggle).not.toContainText(/Be the first to check|Checked by one person|coins need you/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       // Opened (still far away), the plain sentence leads the open body.
       await toggle.click();
@@ -670,6 +725,88 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card.locator(".community-range")).toBeHidden();
     });
   }
+
+  // Geometry of the folded far card at a width (the title row, the distance and the walking row); the word "coins" counts as shown only with a real box.
+  async function foldedRow(page, width) {
+    await page.setViewportSize({ width, height: 740 });
+    const overlay = await mockOverlay(page);
+    overlay.available = true;
+    await setup(page, "/nearby#tree=r17338");
+    const toggle = page.locator("#inspectorBody .community-check").first().locator(".community-quiet-toggle");
+    const chip = toggle.locator(".community-high-value-lead .community-points-chip");
+    await chip.scrollIntoViewIfNeeded();
+    await expect(chip).toHaveAttribute("aria-label", "up to 3 coins if you verify it");
+    return toggle.evaluate((el) => {
+      const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const titleNode = el.querySelector(".community-quiet-title");
+      const range = document.createRange();
+      range.selectNodeContents(titleNode);
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+      const subLines = [...el.querySelectorAll("[data-community-sub] .community-sub-line")].map(rect);
+      return {
+        title: rect(titleNode), titleLines: lines,
+        chip: rect(el.querySelector(".community-high-value-lead .community-points-chip")),
+        word: rect(el.querySelector(".community-points-chip-word")),
+        // The copy column runs from the title's left edge to the chevron (the copy wrapper itself has no box of its own).
+        copy: (() => { const c = el.querySelector(".community-quiet-chevron").getBoundingClientRect(); const l = titleNode.getBoundingClientRect().left; return { left: l, right: c.left - 8, width: c.left - 8 - l }; })(),
+        tile: rect(el.querySelector(".community-head-icon")),
+        toggle: rect(el),
+        sub: subLines,
+        fits: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+  }
+
+  // The walking hint is its own row: wider than the copy column, starting at the shield tile's left edge, with room above and below.
+  function expectWalkRow(row) {
+    const walk = row.sub[1];
+    expect(walk.width, "the hint spans past the copy column").toBeGreaterThan(row.copy.width);
+    expect(Math.abs(walk.left - row.tile.left), "the hint starts under the shield tile").toBeLessThanOrEqual(1);
+    expect(walk.left).toBeLessThan(row.title.left - 20);
+    expect(walk.top - row.sub[0].bottom, "room above the hint").toBeGreaterThanOrEqual(19);
+    expect(row.toggle.bottom - walk.bottom, "room below the hint").toBeGreaterThanOrEqual(11);
+    expect(walk.top, "below the tile").toBeGreaterThanOrEqual(row.tile.bottom - 1);
+  }
+
+  test("far away the folded gold card puts the chip on the title row, drops the word 'coins' only when the copy is narrow, and gives the walking hint its own full-width row", async ({ page }) => {
+    const roomy = await foldedRow(page, 430);
+    expect(roomy.copy.width, "a roomy copy column").toBeGreaterThanOrEqual(240);
+    expect(roomy.word.width, "the word 'coins' is drawn").toBeGreaterThan(1);
+    expect(roomy.chip.left).toBeGreaterThanOrEqual(roomy.title.right - 1);
+    expect(Math.abs((roomy.chip.top + roomy.chip.bottom) / 2 - (roomy.title.top + roomy.title.bottom) / 2)).toBeLessThanOrEqual(4);
+    // The distance sits under the title in the copy column; the chip's box stays inside the title row, clear of the distance.
+    expect(roomy.sub[0].top).toBeGreaterThanOrEqual(roomy.title.bottom - 1);
+    expect(roomy.sub[0].top).toBeGreaterThanOrEqual(roomy.chip.bottom - 1);
+    expect(Math.abs(roomy.sub[0].left - roomy.title.left)).toBeLessThanOrEqual(1);
+    expectWalkRow(roomy);
+    expect(roomy.fits).toBe(true);
+
+    const narrow = await foldedRow(page, 320);
+    expect(narrow.copy.width, "a narrow copy column").toBeLessThan(240);
+    expect(narrow.word.width, "the word 'coins' is clipped away").toBeLessThanOrEqual(1);
+    expect(narrow.chip.width, "the chip is narrower without the word").toBeLessThan(roomy.chip.width);
+    expect(narrow.chip.right, "the chip stays inside the copy").toBeLessThanOrEqual(narrow.copy.right + 1);
+    // With under 12.4em (about 198px at default text size) of copy the chip takes its own row under a one-line title instead of squeezing it.
+    // Judged by width, not by a glyph-dependent line count: the title ends inside the copy column.
+    expect(narrow.title.right, "the title stays inside the copy column").toBeLessThanOrEqual(narrow.copy.right + 1);
+    expect(narrow.chip.top).toBeGreaterThanOrEqual(narrow.title.bottom - 1);
+    expect(narrow.sub[0].top).toBeGreaterThanOrEqual(narrow.chip.bottom - 1);
+    expectWalkRow(narrow);
+    expect(narrow.fits).toBe(true);
+  });
+
+  test("far away at 360 px the folded gold card keeps the whole chip beside the title", async ({ page }) => {
+    const row = await foldedRow(page, 360);
+    expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
+    expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
+    expect(row.chip.height).toBeGreaterThanOrEqual(26);
+    expect(row.word.width, "the word 'coins' is clipped on a copy column under 14.9em").toBeLessThanOrEqual(1);
+    // The chip is centred on the title block whether the title wraps to one line or two (a two-line title is about one line taller, so allow half a line and a little).
+    expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(row.title.height / 2 + 2);
+    expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
+    expectWalkRow(row);
+    expect(row.fits).toBe(true);
+  });
 
   const cardLook = (card) => card.evaluate((el) => {
     const style = getComputedStyle(el);
@@ -806,7 +943,13 @@ test.describe("High-value trees in the Nearby list", () => {
     await page.mouse.down();
     release();
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
-    await waitForFrames(page, 20);
+    // The positive signal that the refresh was tried and held back: the app's deferred-refresh retry timer fires
+    // (a new handle replaces the first) and re-arms because the card is still pressed. No frame counting.
+    await page.waitForFunction(() => {
+      if (communityRefreshRetry == null) return false;
+      window.__heldRetryFirst = window.__heldRetryFirst ?? communityRefreshRetry;
+      return communityRefreshRetry !== window.__heldRetryFirst;
+    }, null, { polling: 100 });
     await expect(card, "held back while the press is down").not.toHaveClass(/community-check-high-value/);
     await page.mouse.move(1, 1);
     await page.mouse.up();
@@ -850,24 +993,24 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("map-selected-high-value-pin.png", { fullPage: false });
   });
 
-  test("a verified-once tree's card says one person has checked it and that a check earns 2 stars", async ({ page }) => {
+  test("a verified-once tree's card says one person has checked it and that a check earns 2 coins", async ({ page }) => {
     const rows = await openList(page);
     await openTreePage(page, rows[1].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Checked by one person. Earn two stars.");
+    await expect(card).toContainText("Checked by one person. Earn two coins.");
   });
 
   test("a confirmed tree's card has no gold edge and says it has been verified", async ({ page }) => {
     const rows = await openList(page);
     await openTreePage(page, rows[2].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
-    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn two stars.");
+    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn two coins.");
   });
 
   for (const [which, index, words, name] of [
-    ["not checked yet", 0, "Be the first to check this tree: earn two stars. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
-    ["needs a second check", 1, "Checked by one person. Earn two stars.", "tree-detail-high-value-second.png"],
+    ["not checked yet", 0, "Be the first to check this tree: earn two coins. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
+    ["needs a second check", 1, "Checked by one person. Earn two coins.", "tree-detail-high-value-second.png"],
   ]) {
     test(`snapshot: tree detail, high-value check card, near (${which})`, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -877,7 +1020,10 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveClass(/community-check-high-value/);
       await expect(card).toContainText(words);
       await expect(card).toHaveAttribute("data-tier", "near");
-      await expect(card.locator(".community-range")).toContainText("You're within 10m of this tree");
+      // The arrival line says it, so the card does not repeat "You're within 10m of this tree" beneath it.
+      await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
+      await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You're here");
+      await expect(card.locator(".community-range")).not.toContainText("within 10m of this tree");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(name, { fullPage: false });
@@ -896,7 +1042,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toHaveClass(/community-check-high-value/);
     await expect(card.locator(".community-high-value-note, .community-high-value-lead")).toHaveCount(0);
     const text = await card.evaluate((el) => el.textContent);
-    expect(text.match(/\d+ stars?/g) || [], "exactly one stars figure").toHaveLength(1);
+    expect(text.match(/\d+ coins?/g) || [], "exactly one coins figure").toHaveLength(1);
     // Far from the tree the one figure is the zone's 0; the +10 shows once the walker is within 10 m (unit-tested).
     expect(text).not.toContain("once another person confirms");
   });
@@ -919,8 +1065,8 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toHaveAttribute("data-adventure", "1");
     await expect(card.locator(".community-high-value-note")).toHaveCount(0);
     await expect(card.locator(".community-high-value-lead")).toHaveCount(0);
-    // Far from the tree the one points figure is the range note's zero; it must survive the refresh.
-    await expect(card).toContainText(/You'll get .* from this (adventure|check)/);
+    // Far from the tree the one points figure is the range note's "Worth ..." line; it must survive the refresh.
+    await expect(card).toContainText(/Worth .* when you're within 10m/);
   });
 
   test("at 200% text on a 360 px phone the sentence is never cut and Verify can be reached", async ({ page }) => {
@@ -952,7 +1098,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
     const lead = card.locator(".community-high-value-lead .community-points-chip");
     await lead.scrollIntoViewIfNeeded();
-    await expect(lead).toHaveText("up to +3 stars");
+    await expect(lead).toHaveText("up to +3 coins");
     await expect(lead).toBeInViewport({ ratio: 1 });
     await expect(card.locator(".community-quiet-toggle [data-community-sub] .community-sub-line")).toHaveCount(2);
     await waitForUiToSettle(page);
@@ -960,14 +1106,78 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("tree-detail-high-value-far-folded.png", { fullPage: false });
   });
 
+  for (const [width, name, title] of [[430, "roomy", "tree-detail-high-value-far-folded-roomy.png"], [360, "narrow phone", "tree-detail-high-value-far-folded-narrow.png"]]) {
+    test(`snapshot: tree detail, high-value check card, far folded (${name})`, async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      await page.setViewportSize({ width, height: 640 });
+      await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+      const overlay = await mockOverlay(page);
+      overlay.available = true;
+      await setup(page, "/nearby#tree=r17338");
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveAttribute("data-tier", "far");
+      await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
+      const lead = card.locator(".community-high-value-lead .community-points-chip");
+      await expect(lead).toHaveText("up to +3 coins");
+      await waitForUiToSettle(page);
+      await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await expect(lead).toBeInViewport({ ratio: 1 });
+      const word = await card.locator(".community-points-chip-word").evaluate((el) => el.getBoundingClientRect().width);
+      const titleLines = await card.locator(".community-quiet-title").evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+      });
+      if (width === 430) { expect(word, "the word 'coins' is drawn").toBeGreaterThan(1); expect(titleLines, "a one-line title with a wide margin").toBe(1); }
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(title, { fullPage: false });
+    });
+  }
+
   test("snapshot: map, high-value cluster glow", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { picks } = await openScene(page, { entries: roles });
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-high-value-cluster-glow.png", { fullPage: false });
+  });
+
+  // Dark twins of the two map scenes above: the same framed trees and overlay, on the dark map with its dimmed-white pin heads. The
+  // gold gain is a light-ground measure, so the scene is judged by what is framed and by the pins being drawn.
+  test.describe("dark", () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    });
+    const expectFramed = async (page, picks) => {
+      expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+      await expectPicksAreLoneMarkers(page, picks);
+    };
+
+    test("snapshot: dark, map, high-value and confirmed tree pins", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const { picks } = await openScene(page, { entries: roles });
+      await expectFramed(page, picks);
+      // The overlay has reached the map: the second pin is verified once and the third is community-confirmed.
+      await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expectDimmedPinHeads(page, "the lone tree pins are drawn on the dark map");
+      await expect(page).toHaveScreenshot("dark-map-high-value-glow.png", { fullPage: false });
+    });
+
+    test("snapshot: dark, map, high-value cluster glow", async ({ page }) => {
+      await page.clock.setFixedTime(FROZEN_NOW);
+      const { picks } = await openScene(page, { entries: roles });
+      await expectFramed(page, picks);
+      await page.waitForFunction(() => buildActiveMapMarkers(worldToScreen).some((m) => m.items.length > 1 && clusterHasHighValueTree(m)));
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expectDimmedPinHeads(page, "the pins and the group are drawn on the dark map");
+      await expect(page).toHaveScreenshot("dark-map-high-value-cluster-glow.png", { fullPage: false });
+    });
   });
 
   const verifyEdge = (page) => page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
@@ -1122,7 +1332,7 @@ test.describe("High-value trees in the Nearby list", () => {
   for (const [title, name, build] of [
     ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
     ["snapshot: tree detail, high-value check card, far opened (needs a second check)", "tree-detail-high-value-far-opened-second.png", { entries: { "tree:17338": { s: "verified", n: 1, t: 1 } } }],
-    ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn two stars." }],
+    ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn two coins." }],
   ]) {
     test(title, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -1158,7 +1368,7 @@ test.describe("High-value trees in the Nearby list", () => {
       const card = page.locator("#inspectorBody .community-check").first();
       await expect(card).toHaveClass(/community-check-high-value/);
       await card.locator(".community-quiet-toggle").click();
-      await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
+      await expect(card.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn coins.");
       await expect(card.locator(".community-verify-note")).toBeVisible();
       await card.locator(".community-verify-note").scrollIntoViewIfNeeded();
       await waitForUiToSettle(page);
@@ -1207,7 +1417,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("tree-detail-confirmed-far-folded.png", { fullPage: false });
   });
 
-  test("the adventure tree's check card reads like the Nearby cue: heading, age, no pill or stars lead", async ({ page }) => {
+  test("the adventure tree's check card reads like the Nearby cue: heading, age, no pill or coins lead", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.setViewportSize({ width: 320, height: 640 });
     await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
@@ -1374,7 +1584,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await settleMapIconsAndDraw(page);
     await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeLessThan(NO_GAIN);
     expect((await goldGain(page, keys, plain))[1]).toBeGreaterThan(GLOW_GAIN);
-    expect(picks.map((p) => p.key), "the framed trees").toEqual(test.info().project.name === "mobile" ? ["r2001", "r8155", "r2017"] : ["r10692", "r9950", "r2017"]);
+    await expectPicksAreLoneMarkers(page, picks);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-unchecked-out-of-reach-plain.png", { fullPage: false });
@@ -1463,16 +1673,16 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page).toHaveScreenshot("map-selected-far-unchecked-pin-gold.png", { fullPage: false });
   });
 
-  test("a confirmed tree's card in range promises 2 stars with no gold", async ({ page, context }) => {
+  test("a confirmed tree's card in range promises 2 coins with no gold", async ({ page, context }) => {
     const { card } = await standingAtOpenTree(page, context, { "tree:17338": { s: "confirmed", n: 2, t: 1 } });
     await expect(card).not.toHaveClass(/community-check-high-value/);
-    await expect(card.locator(".community-range")).toContainText("You'll get 2 stars from this check");
+    await expect(card.locator(".community-range")).toContainText("You'll get 2 coins from this check");
   });
 
-  test("snapshot: tree detail, confirmed tree check card, near (2 stars, no gold)", async ({ page, context }) => {
+  test("snapshot: tree detail, confirmed tree check card, near (2 coins, no gold)", async ({ page, context }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { card } = await standingAtOpenTree(page, context, { "tree:17338": { s: "confirmed", n: 2, t: 1 } });
-    await expect(card.locator(".community-range")).toContainText("2 stars");
+    await expect(card.locator(".community-range")).toContainText("2 coins");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-confirmed-near-two-points.png", { fullPage: false });
@@ -1480,11 +1690,11 @@ test.describe("High-value trees in the Nearby list", () => {
 
   test("a confirmation that arrives after the card is open updates the points on it, with no glow change", async ({ page, context }) => {
     const { card, overlay } = await standingAtOpenTree(page, context, {}, { late: true });
-    await expect(card.locator(".community-range")).toContainText("1 star");
+    await expect(card.locator(".community-range")).toContainText("1 coin");
     overlay.entries = { "tree:17338": { s: "confirmed", n: 2, t: 1 } };
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
-    await expect(card.locator(".community-range")).toContainText("2 stars");
+    await expect(card.locator(".community-range")).toContainText("2 coins");
     await expect(card).not.toHaveClass(/community-check-high-value/);
   });
 });

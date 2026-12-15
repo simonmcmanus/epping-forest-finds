@@ -96,7 +96,7 @@
   width: 100%;
   max-width: 420px;
   background: var(--surface);
-  border: 1px solid rgba(36, 56, 47, 0.15);
+  border: 1px solid var(--edge-hairline);
   box-shadow: var(--shadow);
   border-radius: 16px;
   padding: 28px 24px 24px;
@@ -270,7 +270,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   width: 100%;
   max-width: 380px;
   background: var(--panel);
-  border: 1px solid rgba(36, 56, 47, 0.15);
+  border: 1px solid var(--edge-hairline);
   box-shadow: var(--shadow);
   border-radius: 20px;
   padding: 26px 24px 24px;
@@ -402,3 +402,10 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 @media (prefers-reduced-motion: reduce) {
   .loading-step.loading .step-icon::before { animation: none; }
 }
+
+/* Dark theme (tokens in css/base.css). */
+:root[data-theme="dark"] .loading-overlay { background: rgba(17, 20, 23, 0.88); }
+:root[data-theme="dark"] .loading-overlay.inline .loading-progress { background: rgba(96, 184, 129, 0.22); }
+:root[data-theme="dark"] .loading-progress { background: rgba(96, 184, 129, 0.2); }
+:root[data-theme="dark"] .loading-step.error .step-icon { background: #b95838; border-color: #b95838; }
+:root[data-theme="dark"] .consent-banner { box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35); }

@@ -141,7 +141,7 @@ test.describe("the native app shell", () => {
     await expect(page.locator("#refreshAppButton")).toBeHidden();
   });
 
-  test("Community, signed out in the native app, says stars stay on this device instead of waiting on a sign-in the app cannot reach", async ({ page }) => {
+  test("Community, signed out in the native app, says coins stay on this device instead of waiting on a sign-in the app cannot reach", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -152,7 +152,7 @@ test.describe("the native app shell", () => {
     await gotoAndWaitForMap(page, "/community");
     const account = page.locator("#communityAccount");
     // Signed out by design here: the app cannot reach /api/auth/*, so the signed-out account card is what shows.
-    await expect(account).toContainText("Your stars stay on this device");
+    await expect(account).toContainText("Your coins stay on this device");
     await expect(account.locator(".is-loading")).toHaveCount(0);
     await expect(account.locator("a[href^='/api/auth/login']")).toHaveCount(0);
     await expect(page.locator(".community-contributions")).toBeVisible();
@@ -221,6 +221,8 @@ test.describe("the native app shell", () => {
   });
 
   test("walking to a find keeps the screen awake, arriving is felt once, and leaving lets the screen sleep", async ({ page }) => {
+    // The suite runs under reduced motion: the arrival tick still plays (only the settle ring is skipped).
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -229,6 +231,10 @@ test.describe("the native app shell", () => {
     await expect.poll(async () => (await calls(page)).keepAwake.at(-1)).toBe("awake");
 
     const tree = await page.evaluate(() => ({ latitude: state.selected.item.latitude, longitude: state.selected.item.longitude }));
+    // Walk in: the first fix is about 60 m away (outside the 10 m reach), then the fix at the tree.
+    await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude + 0.00054, longitude), tree);
+    await waitForFrames(page, 5);
+    expect((await calls(page)).haptics.filter((h) => h === "arrive").length, "no tick while still walking up").toBe(0);
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
     await expect.poll(async () => (await calls(page)).haptics.filter((h) => h === "arrive").length).toBe(1);
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);

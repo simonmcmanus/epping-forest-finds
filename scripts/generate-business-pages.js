@@ -22,6 +22,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { loadAppRules } = require("./report/map-inventory.js");
+const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -85,7 +86,9 @@ const SCHEMA_TYPE = {
 
 function loadBusinessIndex() {
   if (!fs.existsSync(BUSINESS_SLUGS_PATH)) return [];
-  return JSON.parse(fs.readFileSync(BUSINESS_SLUGS_PATH, "utf8")).entries;
+  const withinReach = loadMapReach();
+  // A place beyond the map's reach (scripts/lib/map-reach.js) is not on the map, so it gets no page.
+  return JSON.parse(fs.readFileSync(BUSINESS_SLUGS_PATH, "utf8")).entries.filter((entry) => withinReach(entry.lon, entry.lat));
 }
 
 function slugForFilterKey(key) {

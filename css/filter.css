@@ -64,3 +64,6 @@
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px currentColor;
 }
+
+/* Dark theme (tokens in css/base.css). */
+:root[data-theme="dark"] .legend .dot { border-color: var(--surface); }

@@ -86,7 +86,7 @@ function slugFor(key) {
   return key.replace(/_/g, "-");
 }
 
-// Templates the same "Nearby <heading>" + type-line pair selectOverview()/overviewHeadingText()
+// Templates the same "<heading>" (or "Nearby" when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
 // -- app.html's own default there is the generic "Epping Forest Finds" placeholder with no icon
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
@@ -106,7 +106,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? escapeHtml(heading) : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
   return html;
 }
@@ -293,7 +293,10 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). There is no Everything link: plain
 // /nearby (the logo and the Nearby nav) is where Everything is reached without JS. The count string is the
 // same one js/app.js writes (railPeekCountText).
-const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
+const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+// Same key as RAIL_COLLAPSED_KEY in js/app.js ("0" = the reader unfolded the rail); test/find-pages.test.js checks they agree.
+const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
+const RAIL_START_FOLDED_SCRIPT = `<script>try{if(localStorage.getItem("${RAIL_COLLAPSED_KEY}")!=="0")document.documentElement.classList.add("rail-start-folded")}catch(e){document.documentElement.classList.add("rail-start-folded")}</script>`;
 const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
 function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
@@ -312,15 +315,29 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
       `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span>${!everything && chosen.has(s.key) ? '<span class="rail-chip-state"> (shown)</span>' : ""}${rules.RAIL_CHIP_CHECK}</a>`
     ).join("");
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
+      `<span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>` +
       `<div class="rail-peek-chips">${chips}</div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite">${count}</span>`;
   } else {
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+      `<span class="rail-peek-title" id="railPeekTitle"></span><div class="rail-peek-chips"></div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
   }
-  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${RAIL_PLACEHOLDER_FOLD}</div>${peek}${liveCount}</nav>`;
+  // No card open (plain /nearby): the booted rail starts folded to its slim bar unless the reader unfolded it
+  // (RAIL_COLLAPSED_KEY). The page is drawn unfolded, so no-JS readers and old browsers keep every category
+  // link, and the head script (RAIL_START_FOLDED_SCRIPT) adds .rail-start-folded to <html> before first paint
+  // for everyone else; css/inspector.css then draws this stand-in bar, which carries the same summary the live
+  // bar shows. A landing's open card means an unfolded rail, drawn as it always was.
+  let fold = RAIL_PLACEHOLDER_FOLD;
+  if (!displayedGroup) {
+    const groups = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
+    const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+    const rest = groups.length - 2;
+    const marks = everything ? "" : `<span class="rail-summary-icons" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
+    const text = everything ? "Everything" : (rest > 0 ? `${names} +${rest}` : names);
+    fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
+  }
+  return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${liveCount}</nav>`;
 }
 
 function categoryResultsHtml(label, content) {
@@ -509,26 +526,14 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> within 30 min walk of High Beach" mirrors overviewHeadingText()'s own
-  // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
-  // walking radius, not page.count's whole-forest total, so it only exists where a real
-  // within-radius computation already ran above (businesses, or a single nature filter). A group
-  // page never names a count here, matching that function's own multi-filter branch; a subfilter
-  // page outside both scopes (transport, history, stories -- same carve-out as the itemized list
-  // above) falls back to the no-count phrasing rather than a number this build has no way to
-  // compute correctly.
-  const withinRadiusCount = page.isGroup
-    ? null
-    : businesses.length
-      ? nearestBusinesses.length
-      : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
-  const RADIUS_LABEL = `${SHARED_RULES.formatWalkingRadius(SHARED_RULES.LANDING_PAGE_WALKING_DISTANCE_MINUTES)} walk`;
+  // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
+  // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
+  // category (categoryLandingSurvey), so it names no within-radius count. A group page names
+  // "selected filters" instead.
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
-    ? `Nearest selected filters within ${RADIUS_LABEL} of High Beach`
-    : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} within ${RADIUS_LABEL} of High Beach`
-        : `Nearest ${capitalizedTitle} around High Beach`);
+    ? "Nearest selected filters around High Beach"
+    : `Nearest ${capitalizedTitle} around High Beach`;
 
   const seoContent = chips + categoryResultsHtml(page.label,
     summarySentence +
@@ -671,7 +676,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
 }
 
 /**
- * Bare /nearby -- the plain Nearby screen, DEFAULT_FILTERS (js/app.js: trees, cows, events, pubs, churches, campsites) for a
+ * Bare /nearby -- the plain Nearby screen, DEFAULT_FILTERS (js/app.js: trees, cows, events, pubs, churches, campsites, plaques) for a
  * first-time visitor. Written to its own root file rather than nearby/index.html so Netlify's
  * clean-URL resolution cannot 301 /nearby to /nearby/ and serve this file directly, which would
  * bypass the alpha-gate edge function on /nearby (netlify.toml). Routed to it by /nearby alone.
@@ -691,7 +696,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
  */
 const NEARBY_INDEX_FILE_NAME = "nearby-index.html";
 // DEFAULT_FILTERS (js/app.js): the filter set a first-time visitor's Nearby list is built from.
-const NEARBY_INDEX_FILTERS = ["trees", "cows", "events", "pubs", "churches", "campsites"];
+const NEARBY_INDEX_FILTERS = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
 
 function renderNearbyIndexPage(appHtml, enrichment) {
   const { trees = [], rules = loadAppRules() } = enrichment;
@@ -711,7 +716,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
-  const typeLine = "Nearest selected filters within 30 min walk of High Beach";
+  const typeLine = "Nearest selected filters around High Beach";
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -720,7 +725,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Nearby">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, null, typeLine);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");

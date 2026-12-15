@@ -18,14 +18,18 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
 function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
   const requested = [];
+  const inits = [];
+  const timers = [];
   const listeners = new Map();
   const store = new Map(Object.entries(storage));
   const browserGeolocation = { getCurrentPosition() {}, watchPosition() {}, clearWatch() {} };
   const opened = [];
   const window = {
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       requested.push(url);
+      inits.push({ url, init });
       const route = routes[url];
+      if (typeof route === "function") return route(url, init);
       if (!route) return { ok: true };
       const bytes = Buffer.from(typeof route === "string" ? route : JSON.stringify(route));
       return {
@@ -44,7 +48,11 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   if (bundle) window.__FOREST_FINDS_BUNDLE__ = bundle;
   const context = {
     window,
+    setTimeout: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
+    clearTimeout: (timer) => { if (timer) timer.live = false; },
+    AbortSignal,
     navigator: {
+      onLine: true,
       geolocation: browserGeolocation,
       permissions: { query: async () => ({ state: permissionsState }) },
     },
@@ -55,6 +63,8 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     },
     crypto: globalThis.crypto,
     TextDecoder,
+    TextEncoder,
+    URLSearchParams,
     URL,
     Promise,
   };
@@ -62,10 +72,11 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);
   const fire = (type) => (listeners.get(type) || []).slice().forEach((fn) => fn({ type }));
-  return { Native: context.Native, window, requested, browserGeolocation, fire, store, opened, context };
+  const runTimers = () => { for (const timer of timers.splice(0)) if (timer.live) { timer.live = false; timer.fn(); } };
+  return { Native: context.Native, window, requested, inits, runTimers, browserGeolocation, fire, store, opened, context };
 }
 
-function fakeCapacitor({ platform = "ios", permission = "granted", position, failWith } = {}) {
+function fakeCapacitor({ platform = "ios", permission = "granted", position, failWith, plugins = {} } = {}) {
   const calls = { clearWatch: [] };
   let watchCallback = null;
   return {
@@ -83,6 +94,7 @@ function fakeCapacitor({ platform = "ios", permission = "granted", position, fai
         watchPosition: (options, callback) => { watchCallback = callback; return "watch-7"; },
         clearWatch: async ({ id }) => { calls.clearWatch.push(id); },
       },
+      ...plugins,
     },
   };
 }
@@ -253,6 +265,13 @@ test("sharing from the app sends the website address of the screen, never the ap
   assert.equal(shared[0].url, `${PRODUCTION_ORIGIN}/nearby#tree=r17338`);
 });
 
+test("the public site's address is the production origin whatever host the page runs on, so a share never points at a preview", () => {
+  for (const location of ["https://deploy-preview-12--forest.netlify.app/nearby", "http://localhost:8080/nearby", "capacitor://localhost/nearby"]) {
+    const { Native } = loadNative({ location });
+    assert.equal(Native.productionOrigin, PRODUCTION_ORIGIN);
+  }
+});
+
 test("the app reports the store version and build it was installed as", async () => {
   const App = { getInfo: async () => ({ version: "1.0.0", build: "42" }) };
   const { Native } = loadNative({ capacitor: withPlugins({ App }) });
@@ -344,7 +363,7 @@ test("on the web there are no data updates to make: the service worker keeps dat
 
 // --- What ships inside the binary ------------------------------------------------------------
 
-const { sync, compactJson } = require("../native/scripts/sync-www.js");
+const { sync, compactJson, FORBIDDEN } = require("../native/scripts/sync-www.js");
 let built;
 function builtWww() {
   if (!built) {
@@ -379,6 +398,12 @@ test("the app binary carries no admin dashboard, server code or source artwork",
   for (const forbidden of ["admin.html", "js/admin.js", "css/admin.css", "netlify", "server.js", "scripts", "spec", "test", "data/icons/src", "data/tracking"]) {
     assert.equal(fs.existsSync(path.join(out, forbidden)), false, forbidden);
   }
+});
+
+test("the site's root app-links.json is refused by the binary's never-ship list, and absent from the built app", () => {
+  assert.equal(FORBIDDEN.some((re) => re.test("app-links.json")), true);
+  assert.equal(FORBIDDEN.some((re) => re.test("js/app.js")), false);
+  assert.equal(fs.existsSync(path.join(builtWww().out, "app-links.json")), false);
 });
 
 test("every script, stylesheet and icon the app page links is in the app binary (cross-file invariant)", () => {
@@ -441,7 +466,7 @@ test("the app's preflight is answered for both native WebView origins", async ()
   const { default: handler } = await loadEdgeFunction();
   for (const origin of ["capacitor://localhost", "https://localhost"]) {
     const context = edgeContext();
-    const response = await handler(new Request("https://www.eppingforestfinds.uk/api/track", {
+    const response = await handler(new Request("https://www.eppingforestfinds.uk/api/cows", {
       method: "OPTIONS",
       headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" },
     }), context);
@@ -455,7 +480,7 @@ test("the app's preflight is answered for both native WebView origins", async ()
 
 test("a preflight asking for extra request headers is granted Content-Type only", async () => {
   const { default: handler } = await loadEdgeFunction();
-  const response = await handler(new Request("https://www.eppingforestfinds.uk/api/track", {
+  const response = await handler(new Request("https://www.eppingforestfinds.uk/api/cows", {
     method: "OPTIONS",
     headers: { Origin: "https://localhost", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type, authorization, x-admin-key" },
   }), edgeContext());
@@ -501,22 +526,599 @@ test("the data manifest lists the same datasets whether or not git can be asked 
   assert.deepEqual(Object.keys(withoutGit), Object.keys(withGit));
 });
 
-// The workflow's own path filters, as GitHub reads them: "**" crosses folders, "*" does not.
-function workflowPathFilters(event) {
+test("the native build workflow runs only when started by hand, with a platform choice", () => {
   const yaml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "native-build.yml"), "utf8");
-  const block = yaml.split(/\n(?=  \S)/).find((part) => part.startsWith(`  ${event}:`));
-  return [...block.matchAll(/^\s+- "([^"]+)"$/gm)].map(([, glob]) =>
-    new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*")}$`));
+  const on = yaml.match(/^on:\n((?:[ \t]+.*\n|\n)+)/m)[1];
+  const triggers = [...on.matchAll(/^  (\w+):/gm)].map(([, name]) => name);
+  assert.deepEqual(triggers, ["workflow_dispatch"]);
+  assert.match(on, /options: \[both, android, ios\]/);
+  assert.match(on, /default: both/);
+});
+
+// The installed home-screen icon is the PWA's: the oak leaf on the gold gradient tile.
+function readPng(file) {
+  const zlib = require("zlib");
+  const buf = fs.readFileSync(path.join(ROOT, file));
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  const colorType = buf[25];
+  assert.equal(buf[24], 8, `${file} is 8-bit`);
+  assert.ok(colorType === 2 || colorType === 6, `${file} is RGB or RGBA`);
+  const bpp = colorType === 6 ? 4 : 3;
+  const chunks = [];
+  for (let at = 8; at < buf.length; ) {
+    const len = buf.readUInt32BE(at);
+    if (buf.toString("ascii", at + 4, at + 8) === "IDAT") chunks.push(buf.subarray(at + 8, at + 8 + len));
+    at += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(chunks));
+  const stride = width * bpp;
+  const px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let i = 0; i < stride; i++) {
+      const x = raw[y * (stride + 1) + 1 + i];
+      const a = i >= bpp ? px[y * stride + i - bpp] : 0;
+      const b = y ? px[(y - 1) * stride + i] : 0;
+      const c = i >= bpp && y ? px[(y - 1) * stride + i - bpp] : 0;
+      let v = x;
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      px[y * stride + i] = v & 255;
+    }
+  }
+  const at = (x, y) => {
+    const o = y * stride + x * bpp;
+    return { r: px[o], g: px[o + 1], b: px[o + 2], a: bpp === 4 ? px[o + 3] : 255 };
+  };
+  return { width, height, at };
 }
 
-test("every file the app bundle ships, and the sync that builds it, triggers a native build on pull requests and on main", () => {
-  const { selectFiles } = require("../native/scripts/sync-www.js");
-  const { execFileSync } = require("child_process");
-  const files = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
-  const inputs = [...selectFiles(files), "native/scripts/sync-www.js", "scripts/lib/data-manifest.js"];
-  for (const event of ["pull_request", "push"]) {
-    const filters = workflowPathFilters(event);
-    const missed = inputs.filter((file) => !filters.some((re) => re.test(file)));
-    assert.deepEqual(missed, [], `${event} paths miss bundle inputs`);
+const near = (pixel, [r, g, b]) => Math.abs(pixel.r - r) < 4 && Math.abs(pixel.g - g) < 4 && Math.abs(pixel.b - b) < 4;
+const GOLD_TOP = [247, 220, 130];
+const GOLD_BOTTOM = [226, 161, 60];
+
+test("the native app icon is the oak leaf on the PWA's gold tile, full bleed and opaque", () => {
+  for (const file of ["native/resources/icon-only.png", "native/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"]) {
+    const icon = readPng(file);
+    assert.equal(icon.width, 1024);
+    assert.equal(icon.height, 1024);
+    assert.ok(near(icon.at(0, 0), GOLD_TOP), `${file} starts gold at the top left`);
+    assert.ok(near(icon.at(1023, 1023), GOLD_BOTTOM), `${file} ends gold at the bottom right`);
+    assert.equal(icon.at(0, 0).a, 255);
+    assert.equal(icon.at(1023, 0).a, 255);
+    const t = (512 + 512) / (2 * 1023);
+    const gradient = GOLD_TOP.map((a, i) => a + (GOLD_BOTTOM[i] - a) * t);
+    const centre = icon.at(512, 512);
+    const distance = Math.abs(centre.r - gradient[0]) + Math.abs(centre.g - gradient[1]) + Math.abs(centre.b - gradient[2]);
+    assert.ok(distance > 60, `${file} has the oak over the gold at the centre (differs by ${distance})`);
   }
+});
+
+test("the Android adaptive icon layers are a gold background and a transparent oak", () => {
+  const background = readPng("native/resources/icon-background.png");
+  assert.ok(near(background.at(0, 0), GOLD_TOP));
+  assert.ok(near(background.at(1023, 1023), GOLD_BOTTOM));
+  const foreground = readPng("native/resources/icon-foreground.png");
+  assert.equal(foreground.at(0, 0).a, 0);
+  assert.equal(foreground.at(1023, 1023).a, 0);
+  assert.ok(foreground.at(512, 512).a > 200, "the oak sits in the centre");
+  const layer = readPng("native/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png");
+  assert.equal(layer.width, 432);
+  assert.equal(layer.at(0, 0).a, 0);
+  const legacy = readPng("native/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png");
+  assert.equal(legacy.at(0, 0).a, 0, "the round icon is cropped to a circle");
+});
+
+test("the Android adaptive icons use the gold and oak layers directly, with no inset", () => {
+  for (const name of ["ic_launcher", "ic_launcher_round"]) {
+    const xml = fs.readFileSync(path.join(ROOT, "native/android/app/src/main/res/mipmap-anydpi-v26", `${name}.xml`), "utf8");
+    assert.ok(!/<inset/.test(xml), `${name} has no inset`);
+    assert.ok(/<background[^>]*android:drawable="@mipmap\/ic_launcher_background"/.test(xml));
+    assert.ok(/<foreground[^>]*android:drawable="@mipmap\/ic_launcher_foreground"/.test(xml));
+  }
+});
+
+test("the old tree-mark icon sources are gone", () => {
+  assert.equal(fs.existsSync(path.join(ROOT, "native/resources/icon.svg")), false);
+  assert.equal(fs.existsSync(path.join(ROOT, "native/resources/icon-foreground.svg")), false);
+});
+
+test("every native launch screen is the oak icon tile centred on the app's green, at its own size", () => {
+  const glob = (dir, match) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? glob(path.join(dir, e.name), match) : match(e.name) ? [path.join(dir, e.name)] : []);
+  const files = [
+    "native/resources/splash.png",
+    "native/resources/splash-dark.png",
+    ...glob("native/ios/App/App/Assets.xcassets/Splash.imageset", (n) => n.endsWith(".png")),
+    ...glob("native/android/app/src/main/res", (n) => n === "splash.png"),
+  ];
+  assert.ok(files.length >= 30, "iOS and every Android density are covered");
+  const GREEN = [36, 56, 47];
+  for (const file of files) {
+    const img = readPng(file);
+    const sized = file.match(/splash-(\d+)x(\d+)/);
+    if (sized) assert.deepEqual([img.width, img.height], [Number(sized[1]), Number(sized[2])]);
+    for (const [x, y] of [[0, 0], [img.width - 1, 0], [0, img.height - 1], [img.width - 1, img.height - 1]]) {
+      assert.ok(near(img.at(x, y), GREEN), `${file} corner is the app green`);
+    }
+    const side = Math.min(img.width, img.height);
+    const left = Math.floor((img.width - side * 0.30) / 2) + Math.ceil(side * 0.03);
+    const top = Math.floor((img.height - side * 0.30) / 2) + Math.ceil(side * 0.03);
+    const probe = img.at(left, top + Math.floor(side * 0.12));
+    assert.ok(probe.r > 200 && probe.g > 140 && probe.b < 150, `${file} shows the gold tile beside the oak`);
+    const centre = img.at(Math.floor(img.width / 2), Math.floor(img.height / 2));
+    assert.ok(!near(centre, GREEN), `${file} centre is not green`);
+  }
+});
+
+test("the installed app is named Forest Finds under the home-screen icon on iOS and Android", () => {
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
+  assert.equal(JSON.parse(read("native/capacitor.config.json")).appName, "Forest Finds");
+  const strings = read("native/android/app/src/main/res/values/strings.xml");
+  for (const key of ["app_name", "title_activity_main"]) {
+    assert.match(strings, new RegExp(`<string name="${key}">Forest Finds</string>`));
+  }
+  assert.match(read("native/ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Forest Finds<\/string>/);
+});
+
+// --- Native sign-in (spec/spec-native.md "Native sign-in (client)") ---
+
+const b64url = (buffer) => Buffer.from(buffer).toString("base64url");
+const SESSION_KEY = "ff-native-session-v1";
+
+// Browser, App (deep links) and SecureStorage as the shell exposes them.
+function authPlugins({ stored = null } = {}) {
+  const log = { opened: [], closed: 0, secure: new Map(), listeners: {} };
+  if (stored) log.secure.set(SESSION_KEY, JSON.stringify(stored));
+  const on = (event, callback) => { log.listeners[event] = callback; return Promise.resolve({ remove: async () => {} }); };
+  return {
+    log,
+    plugins: {
+      Browser: { open: async (options) => { log.opened.push(options.url); }, close: async () => { log.closed += 1; }, addListener: on },
+      App: { addListener: on, getLaunchUrl: async () => null },
+      SecureStorage: {
+        internalGetItem: async ({ prefixedKey }) => ({ data: log.secure.has(prefixedKey) ? log.secure.get(prefixedKey) : null }),
+        internalSetItem: async ({ prefixedKey, data }) => { log.secure.set(prefixedKey, data); },
+        internalRemoveItem: async ({ prefixedKey }) => ({ success: log.secure.delete(prefixedKey) }),
+      },
+    },
+  };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const jsonResponse = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body, clone() { return jsonResponse(status, body); } });
+const SIGNED_IN = { token: "tok.en", name: "Alex", picture: "https://example.com/a.png", account: "acct-1", expiresAt: Date.now() + 86400000 };
+
+function withAuth({ stored, routes = {}, ...rest } = {}) {
+  const fake = authPlugins({ stored });
+  const loaded = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }), routes, ...rest });
+  return { ...loaded, fake, link: (url) => fake.log.listeners.appUrlOpen({ url }) };
+}
+
+function loginParams(fake) {
+  assert.equal(fake.log.opened.length > 0, true, "the system browser was opened");
+  return new URL(fake.log.opened[fake.log.opened.length - 1]);
+}
+
+test("signing in is offered only where the shell has a browser, deep links and secure storage", () => {
+  assert.equal(loadNative().Native.auth, null, "never on the web");
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.auth, null, "not when the plugins are missing");
+  assert.notEqual(withAuth().Native.auth, null);
+});
+
+test("the sign-in challenge is the base64url SHA-256 of the verifier (RFC 7636 test vector)", async () => {
+  const { Native } = withAuth();
+  assert.equal(await Native.auth.challengeFor("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+});
+
+test("tapping sign in opens the system browser at the login page with a fresh challenge and state", async () => {
+  const { Native, fake } = withAuth();
+  await Native.auth.start();
+  const url = loginParams(fake);
+  assert.equal(url.origin + url.pathname, `${PRODUCTION_ORIGIN}/api/auth/login`);
+  assert.equal(url.searchParams.get("native"), "1");
+  assert.match(url.searchParams.get("challenge"), /^[A-Za-z0-9_-]{43}$/);
+  assert.match(url.searchParams.get("nstate"), /^[A-Za-z0-9_-]{16,64}$/);
+  assert.equal(Native.auth.status, "inProgress");
+  await Native.auth.start();
+  assert.notEqual(loginParams(fake).searchParams.get("nstate"), url.searchParams.get("nstate"), "a new attempt is a new state");
+});
+
+test("the link back with the right state trades the code and verifier for a token kept in secure storage", async () => {
+  const exchanged = [];
+  const { Native, fake, link, store } = withAuth({
+    routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: (url, init) => { exchanged.push(JSON.parse(init.body)); return jsonResponse(200, SIGNED_IN); } },
+  });
+  const changes = [];
+  Native.auth.onChange((event) => changes.push(event.status));
+  await Native.auth.start();
+  const params = loginParams(fake).searchParams;
+  await link(`eppingforestfinds://auth?code=CODE1&state=${params.get("nstate")}`);
+  await settle();
+  assert.equal(exchanged.length, 1);
+  assert.equal(exchanged[0].code, "CODE1");
+  assert.equal(b64url(crypto.createHash("sha256").update(exchanged[0].verifier).digest()), params.get("challenge"), "the verifier is the one the challenge came from");
+  assert.equal(Native.auth.status, "signedIn");
+  assert.equal(Native.auth.token(), "tok.en");
+  assert.deepEqual(changes.slice(-1), ["signedIn"]);
+  assert.equal(JSON.parse(fake.log.secure.get(SESSION_KEY)).token, "tok.en");
+  assert.equal([...store.values()].some((value) => value.includes("tok.en")), false, "the token never touches localStorage");
+  assert.equal(fake.log.closed > 0, true, "the browser sheet is dismissed");
+});
+
+test("a link with another state, another address, or no sign-in under way is ignored; the real one still works", async () => {
+  let posts = 0;
+  const { Native, fake, link } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { posts += 1; return jsonResponse(200, SIGNED_IN); } } });
+  await link("eppingforestfinds://auth?code=C&state=aaaaaaaaaaaaaaaaaaaa");
+  await settle();
+  assert.equal(posts, 0, "nothing pending");
+  assert.equal(Native.auth.status, "signedOut");
+  await Native.auth.start();
+  const state = loginParams(fake).searchParams.get("nstate");
+  for (const bad of [
+    `eppingforestfinds://auth?code=C&state=${state}x`,
+    `eppingforestfinds://auth?code=C`,
+    `eppingforestfinds://other?code=C&state=${state}`,
+    `eppingforestfinds://auth/extra?code=C&state=${state}`,
+    `otherscheme://auth?code=C&state=${state}`,
+    `https://www.eppingforestfinds.uk/auth?code=C&state=${state}`,
+  ]) { await link(bad); await settle(); }
+  assert.equal(posts, 0);
+  assert.equal(Native.auth.status, "inProgress", "a stray link does not end the real attempt");
+  await link(`eppingforestfinds://auth?code=C&state=${state}`);
+  await settle();
+  assert.equal(posts, 1);
+  assert.equal(Native.auth.status, "signedIn");
+});
+
+test("a link can be used once: replaying it, or a link from an abandoned attempt, does nothing", async () => {
+  let posts = 0;
+  const { Native, fake, link } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { posts += 1; return jsonResponse(200, SIGNED_IN); } } });
+  await Native.auth.start();
+  const first = loginParams(fake).searchParams.get("nstate");
+  await Native.auth.start();
+  const second = loginParams(fake).searchParams.get("nstate");
+  await link(`eppingforestfinds://auth?code=C&state=${first}`);
+  await settle();
+  assert.equal(posts, 0, "the first attempt was discarded by the second");
+  await link(`eppingforestfinds://auth?code=C&state=${second}`);
+  await settle();
+  await link(`eppingforestfinds://auth?code=C&state=${second}`);
+  await settle();
+  assert.equal(posts, 1);
+});
+
+test("a failed sign-in, a refused code and a failed exchange all end as 'failed', with nothing stored", async () => {
+  const refuse = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => jsonResponse(400, { error: "invalid_request" }) } });
+  await refuse.Native.auth.start();
+  await refuse.link(`eppingforestfinds://auth?code=C&state=${loginParams(refuse.fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(refuse.Native.auth.status, "failed");
+  assert.equal(refuse.Native.auth.failure, "failed");
+  assert.equal(refuse.fake.log.secure.size, 0);
+
+  const failed = withAuth();
+  await failed.Native.auth.start();
+  await failed.link(`eppingforestfinds://auth?error=failed&state=${loginParams(failed.fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(failed.Native.auth.status, "failed");
+
+  const down = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { throw new TypeError("network"); } } });
+  await down.Native.auth.start();
+  await down.link(`eppingforestfinds://auth?code=C&state=${loginParams(down.fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(down.Native.auth.status, "failed");
+  await down.Native.auth.start();
+  assert.equal(down.Native.auth.status, "inProgress", "Try again starts a fresh attempt");
+});
+
+test("closing the browser without finishing is a cancel, not an error; a link that lands just after still counts", async () => {
+  const { Native, fake, link, runTimers } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => jsonResponse(200, SIGNED_IN) } });
+  await Native.auth.start();
+  fake.log.listeners.browserFinished();
+  runTimers();
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(Native.auth.failure, null, "no error shown for a cancel");
+
+  await Native.auth.start();
+  const state = loginParams(fake).searchParams.get("nstate");
+  fake.log.listeners.browserFinished();
+  await link(`eppingforestfinds://auth?code=C&state=${state}`);
+  runTimers();
+  await settle();
+  assert.equal(Native.auth.status, "signedIn", "Android may report the tab closing before the link arrives");
+});
+
+test("cancelling from the app stops waiting, and offline there is no browser to open", async () => {
+  const { Native, fake, context } = withAuth();
+  await Native.auth.start();
+  Native.auth.cancel();
+  assert.equal(Native.auth.status, "signedOut");
+  context.navigator.onLine = false;
+  const opened = fake.log.opened.length;
+  await Native.auth.start();
+  assert.equal(fake.log.opened.length, opened);
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "offline");
+});
+
+test("the bearer token goes only to the endpoints that read the session, on the API origin", async () => {
+  const { window, inits } = withAuth({ stored: SIGNED_IN });
+  await settle();
+  for (const url of ["/api/auth/me", "/api/auth/link", "/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem", "/api/community/report", "/api/cows?center=1,2"]) await window.fetch(url, { headers: { "Content-Type": "application/json" } });
+  await window.fetch("https://evil.example/api/auth/me");
+  await window.fetch(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`);
+  await window.fetch("data/trees/index.json");
+  const header = (url) => {
+    const entry = inits.find((i) => i.url === url);
+    const headers = entry.init && entry.init.headers;
+    return headers && (typeof headers.get === "function" ? headers.get("Authorization") : headers.Authorization);
+  };
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/me`), "Bearer tok.en");
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/auth/link`), "Bearer tok.en");
+  for (const url of ["/api/community/overlay?me=x", "/api/features?id=1", "/api/track", "/api/beta/redeem"]) {
+    assert.equal(header(`${PRODUCTION_ORIGIN}${url}`), "Bearer tok.en", url);
+  }
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/community/report`) || null, null, "the CORS grant covers Authorization only where the session is read");
+  assert.equal(header(`${PRODUCTION_ORIGIN}/api/cows?center=1,2`) || null, null);
+  assert.equal(header("https://evil.example/api/auth/me") || null, null);
+  assert.equal(header(`${PRODUCTION_ORIGIN}.evil.example/api/auth/me`) || null, null);
+  assert.equal(inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/link`).init.headers["Content-Type"], "application/json", "the caller's own headers are kept");
+});
+
+test("on the web no request ever carries a bearer token", async () => {
+  const { window, inits } = loadNative();
+  await window.fetch("/api/auth/me");
+  assert.equal(inits[0].init, undefined);
+});
+
+test("a token the server rejects, or an account it says is signed out, is discarded; a good answer keeps it", async () => {
+  const me = (status, body) => withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(status, body) } });
+  for (const [status, body] of [[401, { error: "Sign in first." }], [200, { signedIn: false }]]) {
+    const { Native, window, fake } = me(status, body);
+    await settle();
+    assert.equal(Native.auth.status, "signedIn");
+    await window.fetch("/api/auth/me");
+    await settle();
+    assert.equal(Native.auth.status, "signedOut", `${status} ${JSON.stringify(body)}`);
+    assert.equal(Native.auth.token(), null);
+    assert.equal(fake.log.secure.has(SESSION_KEY), false);
+  }
+  const good = me(200, { signedIn: true, name: "Alex", account: "acct-1" });
+  await settle();
+  await good.window.fetch("/api/auth/me");
+  await settle();
+  assert.equal(good.Native.auth.status, "signedIn");
+  const flaky = me(503, { error: "down" });
+  await settle();
+  await flaky.window.fetch("/api/auth/me");
+  await settle();
+  assert.equal(flaky.Native.auth.status, "signedIn", "a server error is not a sign-out");
+});
+
+test("a token past its expiry is dropped at launch; a live one is restored", async () => {
+  const expired = withAuth({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1000 } });
+  await settle();
+  assert.equal(expired.Native.auth.status, "signedOut");
+  assert.equal(expired.fake.log.secure.has(SESSION_KEY), false);
+  const live = withAuth({ stored: SIGNED_IN });
+  await settle();
+  assert.equal(live.Native.auth.status, "signedIn");
+  assert.equal(live.Native.auth.account.name, "Alex");
+});
+
+test("signing out revokes the token on the server and forgets it here, even when the server cannot be reached", async () => {
+  const ok = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-logout`]: () => jsonResponse(200, { ok: true }) } });
+  await settle();
+  await ok.Native.auth.signOut();
+  const call = ok.inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/native-logout`);
+  assert.equal(call.init.method, "POST");
+  assert.equal(call.init.headers.Authorization, "Bearer tok.en");
+  assert.equal(ok.Native.auth.status, "signedOut");
+  assert.equal(ok.fake.log.secure.has(SESSION_KEY), false);
+
+  const down = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-logout`]: () => { throw new TypeError("offline"); } } });
+  await settle();
+  await down.Native.auth.signOut();
+  assert.equal(down.Native.auth.status, "signedOut");
+  assert.equal(down.Native.auth.token(), null);
+  assert.equal(down.fake.log.secure.has(SESSION_KEY), false);
+});
+
+test("a server error or a network failure on /me is not a sign-out: the token is kept", async () => {
+  const down = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => { throw new TypeError("offline"); } } });
+  await settle();
+  await assert.rejects(down.window.fetch("/api/auth/me"));
+  assert.equal(down.Native.auth.status, "signedIn");
+  const outage = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(503, { error: "Couldn't check" }) } });
+  await settle();
+  await outage.window.fetch("/api/auth/me");
+  assert.equal(outage.Native.auth.status, "signedIn");
+  assert.equal(outage.fake.log.secure.has(SESSION_KEY), true);
+  assert.equal(outage.Native.auth.endedNotice, false);
+});
+
+test("once the link is back and the code is being traded there is nothing to cancel", async () => {
+  let release;
+  const { Native, fake, link } = withAuth({ routes: { [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => new Promise((resolve) => { release = () => resolve(jsonResponse(200, SIGNED_IN)); }) } });
+  await Native.auth.start();
+  assert.equal(Native.auth.exchanging, false);
+  link(`eppingforestfinds://auth?code=C&state=${loginParams(fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(Native.auth.exchanging, true);
+  Native.auth.cancel();
+  assert.equal(Native.auth.status, "inProgress", "cancel does nothing mid-exchange");
+  release();
+  await settle();
+  assert.equal(Native.auth.status, "signedIn");
+  assert.equal(Native.auth.exchanging, false);
+});
+
+test("a keystore that never answers costs the launch its sign-in but discards nothing", async () => {
+  const fake = authPlugins({ stored: SIGNED_IN });
+  fake.plugins.SecureStorage.internalGetItem = () => new Promise(() => {});
+  const { Native, window, runTimers, inits } = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }) });
+  let ready = false;
+  Native.auth.ready.then(() => { ready = true; });
+  await settle();
+  assert.equal(ready, false);
+  runTimers();
+  await settle();
+  assert.equal(ready, true, "ready is bounded");
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(fake.log.secure.has(SESSION_KEY), true, "the stored sign-in is left alone");
+  await window.fetch("/api/auth/me");
+  const sent = inits.find((i) => i.url === `${PRODUCTION_ORIGIN}/api/auth/me`);
+  assert.equal(sent.init, undefined, "no token was sent for it");
+});
+
+test("a rejected or expired stored sign-in is announced once, and cleared by the next attempt", async () => {
+  const rejected = withAuth({ stored: SIGNED_IN, routes: { [`${PRODUCTION_ORIGIN}/api/auth/me`]: () => jsonResponse(401, {}) } });
+  await settle();
+  assert.equal(rejected.Native.auth.endedNotice, false);
+  await rejected.window.fetch("/api/auth/me");
+  assert.equal(rejected.Native.auth.endedNotice, true);
+  await rejected.Native.auth.start();
+  assert.equal(rejected.Native.auth.endedNotice, false);
+
+  const expired = withAuth({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1 } });
+  await settle();
+  assert.equal(expired.Native.auth.endedNotice, true);
+
+  const out = withAuth({ stored: SIGNED_IN });
+  await settle();
+  await out.Native.auth.signOut();
+  assert.equal(out.Native.auth.endedNotice, false, "signing out yourself is not an ended sign-in");
+});
+
+test("a late keystore answer about an expired sign-in never overwrites a sign-in the person has started", async () => {
+  const fake = authPlugins({ stored: { ...SIGNED_IN, expiresAt: Date.now() - 1000 } });
+  let answer;
+  const original = fake.plugins.SecureStorage.internalGetItem;
+  fake.plugins.SecureStorage.internalGetItem = (options) => new Promise((resolve) => { answer = () => resolve(original(options)); });
+  const { Native, runTimers } = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }) });
+  runTimers();
+  await Native.auth.ready;
+  await Native.auth.start();
+  assert.equal(Native.auth.status, "inProgress");
+  answer();
+  await settle();
+  assert.equal(Native.auth.status, "inProgress", "the attempt in progress is left alone");
+  assert.equal(Native.auth.endedNotice, true, "the expired sign-in is still reported once the attempt ends");
+});
+
+// --- iOS sign-in through the in-app ASWebAuthenticationSession plugin (spec/spec-native.md "Native sign-in (client)") ---
+
+// A ForestAuthSession whose open() stays pending until the test ends the "system sheet".
+function withAuthSession(options = {}) {
+  const sheet = { urls: [], schemes: [], cancels: 0, finish: null, fail: null };
+  const ForestAuthSession = {
+    open: ({ url, callbackScheme }) => new Promise((resolve, reject) => {
+      sheet.urls.push(url); sheet.schemes.push(callbackScheme);
+      sheet.finish = (callbackUrl) => resolve({ url: callbackUrl });
+      sheet.fail = (code) => reject(Object.assign(new Error(code), { code }));
+    }),
+    cancel: async () => { sheet.cancels += 1; },
+  };
+  const fake = authPlugins({ stored: options.stored });
+  fake.plugins.ForestAuthSession = ForestAuthSession;
+  const loaded = loadNative({ capacitor: fakeCapacitor({ plugins: fake.plugins }), routes: options.routes || {} });
+  return { ...loaded, fake, sheet, stateOf: () => new URL(sheet.urls[sheet.urls.length - 1]).searchParams.get("nstate") };
+}
+const tokenRoute = (posts) => ({ [`${PRODUCTION_ORIGIN}/api/auth/native-token`]: () => { posts.push(1); return jsonResponse(200, SIGNED_IN); } });
+
+test("on iOS the callback link from the system sign-in sheet signs the person in, without the browser plugin", async () => {
+  const posts = [];
+  const { Native, fake, sheet, stateOf } = withAuthSession({ routes: tokenRoute(posts) });
+  await Native.auth.start();
+  assert.equal(fake.log.opened.length, 0, "SFSafariViewController is not used");
+  assert.equal(sheet.schemes[0], "eppingforestfinds");
+  assert.equal(new URL(sheet.urls[0]).pathname, "/api/auth/login");
+  assert.equal(Native.auth.status, "inProgress");
+  sheet.finish(`eppingforestfinds://auth?code=CODE1&state=${stateOf()}`);
+  await settle(); await settle();
+  assert.equal(posts.length, 1);
+  assert.equal(Native.auth.status, "signedIn");
+  assert.equal(Native.auth.token(), "tok.en");
+});
+
+test("cancelling the iOS system sheet ends signed out with no failure note", async () => {
+  const { Native, sheet } = withAuthSession();
+  await Native.auth.start();
+  sheet.fail("cancelled");
+  await settle();
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(Native.auth.failure, null);
+});
+
+test("an iOS sheet callback with the wrong state is a failed attempt that Try again can restart", async () => {
+  const posts = [];
+  const { Native, sheet, stateOf } = withAuthSession({ routes: tokenRoute(posts) });
+  await Native.auth.start();
+  sheet.finish("eppingforestfinds://auth?code=C&state=not-the-state-not-the-state");
+  await settle(); await settle();
+  assert.equal(posts.length, 0);
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "failed");
+  await Native.auth.start();
+  assert.equal(Native.auth.status, "inProgress");
+  assert.equal(sheet.urls.length, 2);
+  assert.equal(stateOf().length > 0, true);
+});
+
+test("any other iOS sheet error is the failed state, and Cancel closes a live sheet", async () => {
+  const { Native, sheet } = withAuthSession();
+  await Native.auth.start();
+  sheet.fail("failed");
+  await settle();
+  assert.equal(Native.auth.status, "failed");
+  assert.equal(Native.auth.failure, "failed");
+  await Native.auth.start();
+  Native.auth.cancel();
+  await settle();
+  assert.equal(Native.auth.status, "signedOut");
+  assert.equal(sheet.cancels > 0, true, "the system sheet is dismissed");
+});
+
+test("without the iOS plugin, sign-in still uses the browser and deep link", async () => {
+  const { Native, fake, link } = withAuth({ routes: tokenRoute([]) });
+  await Native.auth.start();
+  assert.equal(fake.log.opened.length, 1);
+  await link(`eppingforestfinds://auth?code=C&state=${loginParams(fake).searchParams.get("nstate")}`);
+  await settle();
+  assert.equal(Native.auth.status, "signedIn");
+});
+
+test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fails; one finished in time never shows failure", async () => {
+  const stale = withAuthSession();
+  await stale.Native.auth.start();
+  stale.runTimers();
+  await settle();
+  assert.equal(stale.Native.auth.status, "failed");
+  assert.equal(stale.Native.auth.failure, "failed");
+  assert.equal(stale.sheet.cancels > 0, true, "the system sheet is dismissed");
+
+  const posts = [];
+  const timely = withAuthSession({ routes: tokenRoute(posts) });
+  await timely.Native.auth.start();
+  timely.sheet.finish(`eppingforestfinds://auth?code=C&state=${timely.stateOf()}`);
+  await settle(); await settle();
+  timely.runTimers();
+  await settle();
+  assert.equal(timely.Native.auth.status, "signedIn");
+
+  const cancelled = withAuthSession();
+  await cancelled.Native.auth.start();
+  cancelled.sheet.fail("cancelled");
+  await settle();
+  cancelled.runTimers();
+  await settle();
+  assert.equal(cancelled.Native.auth.status, "signedOut");
 });

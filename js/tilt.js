@@ -11,12 +11,31 @@ function tiltAllowedForCurrentScreen() {
   return true;
 }
 
+// The Settings "3D view" switch (default on). Off holds the pitch target at 0, so the camera eases flat and
+// stays flat however the phone is held; tiltActive() and everything keyed to the pitch then follow.
+let _map3dPreference = null;
+function map3dPreferenceOn() {
+  if (_map3dPreference === null) {
+    try { _map3dPreference = localStorage.getItem(MAP_3D_OFF_KEY) !== "1"; } catch { _map3dPreference = true; }
+  }
+  return _map3dPreference;
+}
+
+function setMap3dPreference(on) {
+  _map3dPreference = Boolean(on);
+  try { localStorage.setItem(MAP_3D_OFF_KEY, on ? "0" : "1"); } catch {}
+  state.tiltBetaTarget = on ? state.tiltBetaSensor : 0;
+  startCompassSmoothing();
+  requestDraw();
+}
+
 function tiltActive() {
   // Pitch is an independent motion axis. A browser may provide beta while its compass is
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay
   // north-up while still responding to the phone being lifted. Once a heading is available the
   // same path becomes the full heading-up radar view.
-  return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+  // A radius-off survey (category landing, Nearby All) frames the whole forest north-up and flat.
+  return Boolean(hasRealLocation()) && !radiusOffSurvey() && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see

@@ -220,11 +220,15 @@ Filter: Discard generic/imprecise locations.
 
 Coordinate accuracy is recorded per entry, not assumed from the presence of an address. Approximate street/town or postcode coordinates remain explicitly uncertain until checked against a location source. A matched OSM point is a mapped location, not a GPS survey. `npm run audit:plaques` reports uncertain coordinates and possible cross-source classification conflicts without changing identities.
 
+A point must also agree with the street its address names. `scripts/lib/place-geo.js` parses the street from `address` (dropping house numbers, building names, postcodes and "formerly ..." alternatives), finds every segment of that name in `data/local-roads.geojson` and measures the distance in metres to the nearest. `test/place-address-coordinates.test.js` (offline, in `npm test`) requires every addressed place to be within 50 m, or to be on `STREET_ALLOW_LIST` with a reason. An allow-listed place may not carry a precise label: `location_precision` of `mapped_plaque_point`, `gps_precise` or `geocoded_address`, or a `confidence` starting "high" that does not say the coordinate is approximate. Addresses whose street is not in the roads data are skipped, and the number skipped is capped so it cannot grow unnoticed. Two places with an address or a precise label within 3 m of each other (identical coordinates are the usual sign of a shared placeholder or postcode centroid) fail unless they share an address (two plaques on one building) or the pair is on `STACK_ALLOW_LIST` with a reason. Allow-list entries marked as waiting on another change are removed when that change lands.
+
+The geocoding scripts (`scripts/geocode_plaques.js`, `scripts/geocode_plaques_pass2.js`) gather every candidate and pass them to `decideGeocodeCandidate` in the same module (covered by `test/geocode-candidate-decision.test.js`). A candidate is accepted only when it is within 50 m of the named street and within 25 m of a building footprint (`data/local-environment-buildings.geojson`), and accepted candidates must agree with each other. Otherwise the place keeps its existing coordinates and a record (candidates, distances, reasons) is written to the gitignored `out/geocode-review.json` for a person to settle. Neighbouring house numbers are not checked, because no offline source of them is committed. When the address street is not found in the roads data, an OpenPlaques or Nominatim point is not applied: it goes to the review list instead. The data test (`test/place-address-coordinates.test.js`) skips such entries but caps how many it skips.
+
 #### Plaque classification and source reconciliation
 
 Both landmark regeneration scripts retain `memorial`, `memorial:type`, and `colour`. A plaque subtype takes precedence over `historic=memorial`; `memorial=blue_plaque` and a plaque explicitly coloured blue use the blue-plaque icon. Colour alone does not turn a statue or other memorial into a plaque. The loader applies the same rules to older cached data that already contains these tags.
 
-Reviewed local corrections live in `data/landmark-corrections.json`, keyed by OSM object ID, with corrected properties, source URL, verification date and reason. Both regeneration paths reapply them before writing output; corrections do not recreate features absent from the fetched source. The plaque audit fails CI for missing linked/corrected objects, overwritten corrections or contradictory linked classifications/coordinates.
+Reviewed local corrections live in `data/landmark-corrections.json`, keyed by OSM object ID, with corrected properties, an optional `coordinates` `[longitude, latitude]` override (with `coordinatesReason`) for points OSM places on the wrong building, source URL, verification date and reason. Both regeneration paths reapply them before writing output; corrections do not recreate features absent from the fetched source. A coordinates override must be a finite in-range `[longitude, latitude]` within 2 km of the OSM point it replaces; otherwise both paths keep the OSM point. Regeneration filters on the OSM position (an override never adds or drops a feature) but stores `distanceToForestBoundaryMetres` for the final overridden point, in metres to one decimal. The plaque audit (`node scripts/audit-plaques.js --check`) fails CI for missing linked/corrected objects, overwritten corrections, coordinate overrides the landmark data does not hold (to 1e-7 degrees) or contradictory linked classifications/coordinates.
 
 Only reviewed explicit `osm_id` links combine curated plaques with OSM points. Linked curated records have stable `id` values. The combined place keeps the OSM ID/location and curated history, plaque classification and source links, independently of response order. With either source unavailable, the available record remains usable. Curated IDs remain aliases for previously shared place links, including when the curated source is unavailable: reviewed corrections also persist the aliases in the OSM data. Business slug metadata can be resolved through these aliases. Co-located plaques, buildings and namesakes remain separate unless explicitly linked. No new runtime request is needed; links travel with the existing cached datasets.
 
@@ -244,12 +248,16 @@ Each item is normalized to:
   latitude, longitude,
   point: projectLonLat(longitude, latitude),
   folkloreSummary,
-  sourceLinks: [],
-  externalLinks: [],
+  sourceLinks: [{ url, title }],   // title = link_titles[url] or null
+  externalLinks: [{ url, title }], // same shape; never repeats a sourceLinks URL
   source: "Folklore dataset",
   dataSource: "folklore"
 }
 ```
+
+#### Folklore link titles
+
+Each link on a folklore place is shown as the linked page's title, not its address. The dataset carries a top-level `link_titles` object (URL to page title), filled at data time by `node scripts/fetch-link-titles.js`: English Wikipedia article URLs get "Article name - Wikipedia" from the URL, other pages have their `<title>` (or `og:title`) fetched, and `--import <file.json>` merges a reviewed URL-to-title map (`--no-fetch` skips the network). Titles are cleaned (entities decoded, whitespace collapsed, and, in an all-caps title, words of 4+ letters become Title case, 1-3 letter words stay upper case except a/an/and/at/by/for/in/of/on/or/the/to which are lowercased, the first word and the first word after a colon or dash are capitalised, words with digits are untouched, and apostrophes stay inside a word); empty titles and bot or error pages are left out, and entries for URLs no longer referenced are dropped. The loader builds `sourceLinks` (from `source_links` or `sources`) and `externalLinks` (from `external_links[].url`) as `{ url, title }`, ignoring the old machine-made `title`, removing repeats, and dropping from `externalLinks` any URL already in `sourceLinks`, so a page is listed once per place. No runtime fetch happens.
 
 Folklore topic classification detects: `blue_plaque`, `film_tv`, `ww2`, `royal`, `social_history` from text content.
 

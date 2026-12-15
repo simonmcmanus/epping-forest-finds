@@ -1843,8 +1843,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.056235,
-          51.6526439
+          0.057725,
+          51.651385
         ]
       },
       "properties": {
@@ -1866,7 +1866,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 43.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1880,8 +1880,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562509,
-          51.6526357
+          0.0577787,
+          51.6513983
         ]
       },
       "properties": {
@@ -1903,7 +1903,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.0,
+        "distanceToForestBoundaryMetres": 45.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1917,8 +1917,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562179,
-          51.6526527
+          0.0576713,
+          51.6513717
         ]
       },
       "properties": {
@@ -1927,7 +1927,7 @@
         "osmId": 13049742874,
         "name": "Edward Manley Cummings",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1940,9 +1940,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 42.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-156"
+        ]
       }
     },
     {
@@ -1951,8 +1954,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0563263,
-          51.6526299
+          0.057685,
+          51.651404
         ]
       },
       "properties": {
@@ -1961,7 +1964,7 @@
         "osmId": 13049742875,
         "name": "Christopher Cutchey",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1974,9 +1977,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 458.1,
+        "distanceToForestBoundaryMetres": 40.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-157"
+        ]
       }
     },
     {

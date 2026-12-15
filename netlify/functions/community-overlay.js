@@ -8,7 +8,7 @@ const { openStore } = require("./lib/community-store");
 const { reportOutcome, canonicalTarget, isPlaceTarget } = require("./lib/community-consensus");
 const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = require("./lib/community-computed");
 const { makeFetchJson } = require("./lib/community-fetch");
-const { sessionFrom } = require("./lib/auth-session");
+const { sessionFromStore } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
 const { isDeviceId } = require("./lib/device-id");
 
@@ -64,7 +64,7 @@ exports.handler = async (event) => {
   // "My score" reads one small shard; only the other views need the whole snapshot.
   if (me && !queryParam(event, "list")) {
     const store = open(event);
-    const devices = await devicesForRequest(store, me, sessionFrom(event));
+    const devices = await devicesForRequest(store, me, await sessionFromStore(event, () => open(event)));
     const score = mergeScores(await Promise.all(devices.map((d) => loadScore(store, d))));
     return {
       statusCode: 200,
@@ -75,7 +75,7 @@ exports.handler = async (event) => {
   const computed = await loadComputed(open(event), { fetchJson: makeFetchJson(event) });
   if (me && queryParam(event, "list")) {
     const store = open(event);
-    const devices = await devicesForRequest(store, me, sessionFrom(event));
+    const devices = await devicesForRequest(store, me, await sessionFromStore(event, () => open(event)));
     const mine = (await Promise.all(devices.map(async (d) => ((await store.get(`mine/${d}`)) || []).map((r) => ({ ...r, deviceId: d }))))).flat().sort((a, b) => b.ts - a.ts);
     const items = ((await store.get("validations")) || {}).items || [];
     const validatedKeys = new Set(items.filter((i) => i.kind === "register").map((i) => `${i.deviceId}|${i.target}|${i.status}`));
@@ -86,7 +86,7 @@ exports.handler = async (event) => {
     const movedConfirmPaid = Array.isArray(computed.movedConfirmPaid) ? new Set(computed.movedConfirmPaid) : null;
     // The +10 adventure reward is paid only to an eligible report; the walker's device shows it only once paid.
     const adventurePaid = new Set(Array.isArray(computed.adventureReports) ? computed.adventureReports : []);
-    // Which stars the server paid, per report. A snapshot from before these lists existed says nothing (the fields are
+    // Which coins the server paid, per report. A snapshot from before these lists existed says nothing (the fields are
     // left out), and the app keeps its older reading of the outcome for it.
     const firstCheckPaid = Array.isArray(computed.firstCheckPaid) ? new Set(computed.firstCheckPaid) : null;
     const confirmationPaid = Array.isArray(computed.confirmationPaid) ? new Set(computed.confirmationPaid) : null;

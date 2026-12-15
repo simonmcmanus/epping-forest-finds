@@ -19,7 +19,7 @@ exports.setStore = gate.setStore;
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return reply(405, { error: "Method not allowed" });
   // Signed-out callers get only this, so they cannot probe which codes exist.
-  const session = auth.sessionFrom(event);
+  const session = await auth.sessionFromStore(event, () => gate.storeFor(event));
   if (!session) return reply(401, { error: "Sign in first." });
   let body;
   try { body = JSON.parse(event.body || "{}"); } catch { return reply(400, { error: "That beta link isn't valid." }); }

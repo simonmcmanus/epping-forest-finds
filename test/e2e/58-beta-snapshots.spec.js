@@ -39,7 +39,7 @@ test.describe("Beta sign-in page snapshots", () => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
     await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
-    await expect(page.getByText("The beta adds Community")).toBeVisible();
+    await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeVisible();
     await capture(page, "beta-signed-out.png");
   });
 
@@ -117,6 +117,45 @@ test.describe("Beta sign-in page snapshots", () => {
     await expect(page.locator("#message")).toContainText("Storage unavailable. Try again.");
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
     await capture(page, "beta-storage-error.png");
+  });
+
+  test.describe("get the app choice", () => {
+    const IOS_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+    const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+    async function openChoice(page, links) {
+      await mockMe(page, true);
+      await mockRedeem(page, 200, { ok: true });
+      await page.route("**/app-links.json", (route) => json(route, 200, links));
+      await page.goto("/beta/a234e");
+      await expect(page.locator("#message")).toHaveText("You’re in the beta");
+    }
+
+    test.describe("iOS", () => {
+      test.use({ userAgent: IOS_UA });
+      test("snapshot: beta page, get the app choice on iOS", async ({ page }) => {
+        await openChoice(page, { ios: "https://testflight.apple.com/join/abc123", android: "" });
+        await expect(page.getByRole("link", { name: "Get the app on TestFlight" })).toBeVisible();
+        await capture(page, "beta-choice-ios.png");
+      });
+    });
+
+    test.describe("Android", () => {
+      test.use({ userAgent: ANDROID_UA });
+      test("snapshot: beta page, get the app choice on Android", async ({ page }) => {
+        await openChoice(page, { ios: "", android: "https://play.google.com/apps/internaltest/abc123" });
+        await expect(page.getByRole("link", { name: "Get the app on Google Play" })).toBeVisible();
+        await capture(page, "beta-choice-android.png");
+      });
+    });
+
+    test.describe("dark", () => {
+      test.use({ userAgent: IOS_UA, colorScheme: "dark" });
+      test("snapshot: beta page, get the app choice, dark", async ({ page }) => {
+        await openChoice(page, { ios: "https://testflight.apple.com/join/abc123", android: "" });
+        await expect(page.getByRole("link", { name: "Get the app on TestFlight" })).toBeVisible();
+        await capture(page, "beta-choice-dark.png");
+      });
+    });
   });
 
   test.describe("dark", () => {

@@ -46,9 +46,11 @@ test.describe("Onboarding", () => {
         await expect(page.locator("#onboardingOverlay")).toBeHidden();
         const rail = page.locator("#inspectorBody .filter-rail");
         await expect(rail).toBeVisible();
+        // A first visit starts with the rail folded to its bar; tapping the bar opens the icons.
+        await rail.locator(".rail-fold").click();
         const icon = rail.locator(".rail-ico").first();
         await expect(icon).toBeVisible();
-        await icon.click();
+        // Unfolding opens the first group's chip row with the strip.
         await expect(icon).toHaveAttribute("aria-expanded", "true");
         // The one-time nudge counts as met, so a reload does not bring any card back.
         expect(await page.evaluate(() => localStorage.getItem("forest-finds-onboarding-v1"))).toBe("declined");
