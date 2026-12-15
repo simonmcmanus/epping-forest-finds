@@ -5421,7 +5421,13 @@ document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
   // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
   const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
-  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); els.nearbyToggle.click(); return; }
+  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    // The places view is open (the Nearby button would only refit it): leave it first, which draws Nearby at its own address.
+    if (state.townChoosing) { dismissTownPicker(); if (!state.walksPage) return; }
+    els.nearbyToggle.click();
+    return;
+  }
   const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
   if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
