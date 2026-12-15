@@ -1708,8 +1708,7 @@ Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin
 
 A plain Nearby boot used to repaint its list several times (High Beach stand-in, real fix, dataset and tree arrivals).
 `boot()` now holds the list (`beginNearbySkeleton(mode)`, `js/inspector.js`) and the list renders once, at release. (A
-reader's own input during the static hold is applied at once, see below, so that path can render twice.)
-
+reader's own input during the static hold is applied at once, see below, so that path can render twice.) Cancel, Escape and Back return the sheet to the town it showed before (not the Epping Forest panel); picking a town replaces the picker's own history entry with the town's address, so one Back returns to the previous town. A camera fit made before the town sheet has rendered (the towns file just arrived) measures the sheet at the town sheet's height, so the whole town sits above it on a phone even under the first-run card.
 - **Where it applies.** Bare `/nearby` (the generated static index, the production entry URL) and an `app.html` launch.
   Not `/nearby/<slug>/` or `/find/<slug>/` landings, selection hashes, other screens, a non-default-filter static
   index, or a no-JS visitor.

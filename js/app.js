@@ -2337,6 +2337,14 @@ function settledExpandedInspectorRect() {
   probe.style.animation = "none";
   probe.style.visibility = "hidden";
   probe.style.pointerEvents = "none";
+  // The sheet's height rules can depend on what it holds (a town sheet keeps its half-screen height under the first-run card, :has(.town-sheet-line)):
+  // a childless copy would settle at the shorter default and the camera would frame the town under the real sheet. A town whose sheet has not rendered yet (the towns just arrived) counts too: it renders next.
+  if (live.querySelector(".town-sheet-line") || (!state.townChoosing && typeof townSheetContext === "function" && townSheetContext())) {
+    const stand = document.createElement("span");
+    stand.className = "town-sheet-line";
+    stand.hidden = true;
+    probe.appendChild(stand);
+  }
   live.parentNode.insertBefore(probe, live);
   const rect = probe.getBoundingClientRect();
   probe.remove();
@@ -4644,6 +4652,8 @@ function dismissTownPicker({ refit = true } = {}) {
     state.townChoosing = false;
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
+    // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
+    if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
     if (refit) ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
     requestDraw();
   }
@@ -4699,15 +4709,17 @@ function chooseTown(slug) {
   state.townArrivalPending = false;
   if (next) setOverviewFilters(everythingFilterKeys(), { persist: false, render: false });
   else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
+  const overviewPath = nearbyOverviewPath();
+  const url = `${overviewPath}${searchStringForPath(overviewPath)}`;
+  // The picker's own entry becomes the town's address before anything renders: the render syncs the address and would push
+  // a second entry for it, leaving the picker's entry behind for Back to land on.
+  if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
   if (!isOverviewScreenActive()) goToInitialView();
   selectOverview();
   // A different town starts at the top of its own panel, not part-way down the last one (a neighbouring town tapped at the foot of About).
   const scroller = document.querySelector(".inspector-scroll");
   if (scroller && next) scroller.scrollTop = 0;
-  const overviewPath = nearbyOverviewPath();
-  const url = `${overviewPath}${searchStringForPath(overviewPath)}`;
-  if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
-  else writeHistoryEntry("pushState", { ...(history.state || {}) }, url);
+  if (!wasPicker) writeHistoryEntry("pushState", { ...(history.state || {}) }, url);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
