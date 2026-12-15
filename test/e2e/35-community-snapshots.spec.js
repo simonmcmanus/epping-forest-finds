@@ -49,6 +49,20 @@ async function openYourFindsLog(page, count) {
 }
 
 test.describe("Community screen snapshots", () => {
+  test("snapshot: tree verification card with the numberless tag and red-cross choices", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const check = page.locator(".community-check");
+    await check.waitFor({ state: "attached" });
+    const quiet = check.locator(".community-quiet-toggle");
+    if (await quiet.isVisible() && (await quiet.getAttribute("aria-expanded")) !== "true") await quiet.click();
+    await check.locator(".community-or").click();
+    await expect(check.locator(".community-choices")).toBeVisible();
+    await expect(check.locator(".community-status-icon-wrong")).toHaveCount(2);
+    await expect(check.locator(".community-status-icon-wrong").first()).toBeVisible();
+    await expect(check.locator(".community-tree-tag-icon")).toHaveAttribute("src", "/data/icons/tree-tag.png");
+    await expect(check).toHaveScreenshot("tree-verification-card-choices.png", { animations: "disabled" });
+  });
+
   test("snapshot: community screen, signed out", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
