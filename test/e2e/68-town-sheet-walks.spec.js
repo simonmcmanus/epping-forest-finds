@@ -389,6 +389,19 @@ test.describe("town sheet and walks", () => {
     const badge = await page.locator("#inspector .title-icon").first().boundingBox();
     expect(badge.width).toBeGreaterThanOrEqual(66);
   });
+  test("a walk stop's Did you know box has a small icon on its right", async ({ page }) => {
+    await open(page, "/walks/save-the-forest");
+    await page.locator("[data-walk-stop]").first().click();
+    const fact = page.locator(".walk-stop-panel .walk-fact");
+    await expect(fact).toBeVisible();
+    const icon = fact.locator(".walk-fact-icon");
+    await expect(icon).toBeVisible();
+    const box = await fact.boundingBox();
+    const at = await icon.boundingBox();
+    expect(at.x + at.width / 2, "the icon is in the box's right half").toBeGreaterThan(box.x + box.width / 2);
+    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(at.width).toBeLessThanOrEqual(32);
+  });
   test("moving between stops keeps the progress bar in place and slides only the highlighted section along it", async ({ page }) => {
     await open(page, "/walks/save-the-forest");
     await page.locator("[data-walk-stop]").first().click();
