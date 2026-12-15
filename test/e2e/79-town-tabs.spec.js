@@ -1230,3 +1230,22 @@ test.describe("Leytonstone's frame in 2D", () => {
     expect(report.outside, "no boundary point is off screen").toBe(0);
   });
 });
+
+test.describe("Nearby filter taps on a town's long list", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("a subcategory with thousands of places lists a first stretch, then more as the reader asks", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "0"));
+    await open(page, "/places/loughton/nearby/");
+    const rows = page.locator("#inspectorBody .nearest-list > li:not([aria-hidden]):not(.nearest-more)");
+    await page.locator("#inspectorBody .filter-rail:not(.nearby-category-nav) .rail-ico").first().click();
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+    const more = page.locator("#inspectorBody [data-nearby-more]");
+    await expect(more).toBeVisible();
+    await waitForUiToSettle(page);
+    const first = await rows.count();
+    expect(first, "only a first stretch is painted").toBeLessThan(200);
+    expect(first).toBeGreaterThan(10);
+    await more.scrollIntoViewIfNeeded();
+    await expect.poll(() => rows.count(), "reaching the foot adds the next stretch").toBeGreaterThan(first);
+  });
+});

@@ -6204,6 +6204,31 @@ function overviewNearestListHtml() {
   return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
 }
 
+// How many rows of a town's list are painted at a time, and how many the reader has reached for this scope and filter set.
+const TOWN_LIST_CHUNK = 60;
+let townListShown = TOWN_LIST_CHUNK;
+let townListSig = "";
+let townListMoreObserver = null;
+
+// Adds the next stretch of the town list, patched in place so the rows already there keep their nodes.
+function loadMoreTownListRows() {
+  townListShown += TOWN_LIST_CHUNK;
+  railPatchPending = true;
+  selectOverview();
+}
+
+// The "Show more" row loads itself as it nears the screen; the button stays for keyboard and screen reader use.
+function armTownListMore() {
+  if (townListMoreObserver) { townListMoreObserver.disconnect(); townListMoreObserver = null; }
+  const button = els.inspectorBody && els.inspectorBody.querySelector("[data-nearby-more]");
+  if (!button || typeof IntersectionObserver !== "function") return;
+  const root = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  townListMoreObserver = new IntersectionObserver((records) => {
+    if (records.some((record) => record.isIntersecting)) loadMoreTownListRows();
+  }, { root: root || null, rootMargin: "0px 0px 600px 0px" });
+  townListMoreObserver.observe(button);
+}
+
 function overviewPlacesListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
@@ -6281,7 +6306,18 @@ function overviewPlacesListHtml() {
   }
 
 
-  const itemsHtml = renderNearestItemsWithBeyondLabel(entries);
+  // A town can hold thousands of rows (Trees in Loughton is over 12,000): painting them all at once froze the tap. The list
+  // shows a first stretch and adds the next one as the reader reaches the foot (loadMoreTownListRows).
+  if (townScope) {
+    const sig = `${townScope.town.slug}|${state.overviewFilters.join(",")}`;
+    if (sig !== townListSig) { townListSig = sig; townListShown = TOWN_LIST_CHUNK; }
+  }
+  const shownEntries = townScope ? entries.slice(0, townListShown) : entries;
+  const moreLeft = entries.length - shownEntries.length;
+  const moreHtml = moreLeft > 0
+    ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
+    : "";
+  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml;
 
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
