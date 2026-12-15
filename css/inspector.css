@@ -5578,19 +5578,23 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto 4px; } }
-/* The monarch's card: the portrait with the year under it floats left, and the sentence wraps beside and then under them. */
-.town-royal { clear: both; margin: 8px 0 14px; }
-.town-royal .tree-measurement-story { display: flow-root; margin: 0; padding: 8px 12px 6px; }
-.town-royal-year { float: left; margin: 0 12px 2px 0; }
+/* The monarch's card: the year floats top left and the monarch's badge floats bottom right, and the sentence flows round both. The body is the
+   card's only flex item, so it stretches to the card's height and its percentage-height spacer (zero wide, floated right) can push the badge
+   down to the bottom edge while the text beside it wraps. */
+.town-royal { clear: both; margin: 8px 0 14px; --royal-pic: 60px; }
+.town-royal .tree-measurement-story { display: flex; margin: 0; padding: 12px 14px; }
+.town-royal-body { flex: 1 1 auto; min-width: 0; }
+.town-royal-body::before { content: ""; float: right; width: 0; height: calc(100% - var(--royal-pic)); }
+.town-royal-year { float: left; margin: 0 14px 2px 0; padding-right: 14px; border-right: 2px solid color-mix(in srgb, var(--nav, #24382f) 35%, transparent); }
 .town-royal-year .tree-measurements { margin: 0; }
 .town-royal-year .tree-measurements dl { display: block; margin: 0; }
 .town-royal-year .tree-measurements .row { display: block; }
-.town-royal-year .tree-measurements dd { margin: 0; font-size: 1.5rem; line-height: 1.2; white-space: nowrap; }
-/* The monarch floats bottom right (it ends the sentence); the badge centres the picture on its circle (object-fit contain, centred). */
-.town-royal-aside { flex: none; display: block; width: 56px; height: 56px; margin: 0 0 0 10px; }
-.town-royal-aside .tree-history-badge { --portrait: 56px; margin: 0 auto; }
-.town-royal-aside .tree-history-icon { width: 56px; height: 56px; margin: 0; object-fit: contain; object-position: 50% 50%; }
-.town-royal .town-royal-fact { display: flex; align-items: flex-end; justify-content: space-between; margin: 0; font-size: 0.9rem; line-height: 1.4; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+.town-royal-year .tree-measurements dd { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.04em; white-space: nowrap; }
+/* The badge centres the picture on its circle (object-fit contain, centred). */
+.town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 12px; }
+.town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0 auto; }
+.town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
+.town-royal .town-royal-fact { margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
 .town-neighbours { clear: both; margin: 16px 0 28px; padding: 20px 18px; border: 1px solid var(--tile-border); border-radius: 14px; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 80%, var(--nav, #24382f) 20%); border-color: color-mix(in srgb, var(--nav, #24382f) 28%, transparent); }
 :root[data-theme="dark"] .town-neighbours { background: color-mix(in srgb, var(--surface, #1c2025) 70%, #000 30%); border-color: rgba(255, 255, 255, 0.16); }
 .town-neighbours h2, .town-neighbours h3 { margin: 0 0 14px; font-size: 1.05rem; line-height: 1.3; }
