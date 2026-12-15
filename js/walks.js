@@ -17,7 +17,7 @@ function validLonLat(lon, lat) {
 // at least two [lon, lat] pairs. Anything else is dropped here rather than letting a render throw on it.
 function isUsableWalk(walk) {
   if (!walk || typeof walk.id !== "string" || typeof walk.title !== "string" || typeof walk.town !== "string") return false;
-  if (!walk.start || !validLonLat(walk.start.lon, walk.start.lat)) return false;
+  if (!walk.start || typeof walk.start.name !== "string" || !validLonLat(walk.start.lon, walk.start.lat)) return false;
   if (!Array.isArray(walk.stops) || walk.stops.length < (walk.routeKind ? 1 : 2)) return false; // a trail walk (official route or start marker) has its start as its one stop
   if (!walk.stops.every((stop) => stop && typeof stop.name === "string" && validLonLat(stop.lon, stop.lat))) return false;
   if (walk.route != null && !(Array.isArray(walk.route) && walk.route.length >= 2
@@ -319,6 +319,27 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
 
+// The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
+// hundreds of backdrop points. A card is rebuilt only when what it shows changes: one remembered card per walk, valid for the same
+// walk object, progress, summary, town names, icon and `extra.backdropKey` (the map data behind its preview). `extra.backdrop`
+// may be a function so a hit never even gathers the backdrop.
+const walkCardMemo = new Map();
+function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
+  const key = [
+    extra.backdropKey == null ? "" : extra.backdropKey,
+    progress ? `${progress.status}/${progress.count}/${progress.total}/${(progress.reached || []).join(",")}` : "",
+    summary,
+    (extra.townNames || []).join("\u0001"),
+    extra.iconHtml || "",
+  ].join("\u0002");
+  const hit = walkCardMemo.get(walk.id);
+  if (hit && hit.walk === walk && hit.escape === escape && hit.key === key) return hit.markup;
+  const backdrop = typeof extra.backdrop === "function" ? extra.backdrop() : extra.backdrop;
+  const markup = walkCardMarkup(walk, progress, summary, escape, { ...extra, backdrop });
+  walkCardMemo.set(walk.id, { walk, escape, key, markup });
+  return markup;
+}
+
 // --- Walks as quests (the walk screen, the stop panel, completion, the score view, sharing) -------------------------------
 // Every walk is a quest: it earns coins (the walk's own `coins` in data/walks.json, which publicWalk() strips from every public
 // page) and a progress ring. Coins here are kept on this device with the progress; they are shown in the app only.
@@ -378,9 +399,13 @@ function walkCoinIconMarkup(coinIconHtml) {
   return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
 }
 
+// data/icons/walk-stops/ holds numbered plaques stop-01.png to stop-20.png; a longer walk shows the blank plaque past the twentieth.
+const WALK_STOP_PLAQUE_COUNT = 20;
+
 /** A compact plaque for a walk stop. The image is fixed-size and the wrapper names the stage without repeating the pixels. */
 function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy") {
-  const file = reached ? "blank.png" : "stop-" + String(stopNumber).padStart(2, "0") + ".png";
+  const hasPlaque = Number.isInteger(stopNumber) && stopNumber >= 1 && stopNumber <= WALK_STOP_PLAQUE_COUNT;
+  const file = reached || !hasPlaque ? "blank.png" : "stop-" + String(stopNumber).padStart(2, "0") + ".png";
   const label = reached ? "Stop reached" : "Stop " + stopNumber;
   return "<span class=\"" + className + (reached ? " is-reached" : "") + "\" role=\"img\" aria-label=\"" + escape(label) + "\">" +
     "<img src=\"data/icons/walk-stops/" + file + "\" alt=\"\" width=\"48\" height=\"48\" loading=\"" + loading + "\" decoding=\"async\">" +
@@ -658,6 +683,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    walkCardMarkupMemoised,
+    walkStopBadgeMarkup,
     isStartOnlyWalk,
     walkStartOnlyRowMarkup,
     walkMapPreviewSvg,

@@ -47,10 +47,6 @@ function handleMapClick(event) {
     return;
   }
 
-  // The Walks filter's start pins: a tap on one opens that walk.
-  const walkStart = typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
-  if (walkStart) { openWalk(walkStart.id); return; }
-
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
   if (tapLandsOnFrozenPaintedMarker(screen)) return;
@@ -94,6 +90,12 @@ function handleMapClick(event) {
   const world = screenToWorld(screen.x, screen.y);
   const geometryHit = findHit(screen, world);
   const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The Walks filter's walking lines (drawn only on the overview): a tap on one opens that walk. A pin under the finger wins
+  // (a place on the line opens as a place, and a group above was already handled); roads and paths under the line do not.
+  if (!foregroundPinTypes.includes(geometryHit.type)) {
+    const walkLine = typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+    if (walkLine) { openWalk(walkLine.id); return; }
+  }
   // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
   // an otherwise open tap on the puck toggles its optional label.
   if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
