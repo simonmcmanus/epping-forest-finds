@@ -5811,7 +5811,9 @@ function railPeekCountText(group, shown, everything) {
 function filterRailHtml() {
   const chosenKeys = railSelection();
   const chosen = new Set(chosenKeys);
-  const everything = chosenKeys.length === 0;
+  // On a walk's page nothing is shown until a category is picked, so an empty pick reads as "0 of N shown", not "everything".
+  const onWalkPage = Boolean(state.selected && state.selected.type === "walk");
+  const everything = !onWalkPage && chosenKeys.length === 0;
   const open = nearbyRailGroup();
   const icons = railItems().map((item) => {
     const shown = item.filterKeys.filter((key) => chosen.has(key)).length;
