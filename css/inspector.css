@@ -5630,26 +5630,21 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
    card's only flex item, so it stretches to the card's height and its percentage-height spacer (zero wide, floated right) can push the badge
    down to the bottom edge while the text beside it wraps. */
 .town-royal { clear: both; margin: 8px 0 14px; --royal-pic: 60px; }
-.town-royal .tree-measurement-story { display: flex; margin: 0; padding: 12px 14px; }
-.town-royal-body { flex: 1 1 auto; min-width: 0; }
-.town-royal-body::before { content: ""; float: right; width: 0; height: calc(100% - var(--royal-pic)); }
-.town-royal-year { float: left; margin: 0 14px 2px 0; padding-right: 14px; border-right: 2px solid color-mix(in srgb, var(--nav, #24382f) 35%, transparent); }
+.town-royal .tree-measurement-story { display: block; margin: 0; padding: var(--space-4); }
+.town-royal-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year pic" "fact fact"; align-items: center; column-gap: var(--space-3); row-gap: var(--space-3); min-width: 0; }
+.town-royal-year { grid-area: year; min-width: 0; }
 .town-royal-year .tree-measurements { margin: 0; }
 .town-royal-year .tree-measurements dl { display: block; margin: 0; }
 .town-royal-year .tree-measurements .row { display: block; }
 .town-royal-year .tree-measurements dd { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.04em; white-space: nowrap; }
 /* The badge centres the picture on its circle (object-fit contain, centred). */
-.town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 12px; }
+.town-royal-aside { grid-area: pic; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0; }
 .town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0 auto; }
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
-.town-royal .town-royal-fact { margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
-.town-neighbours { clear: both; margin: 16px 0 28px; padding: 20px 18px; border: 1px solid var(--tile-border); border-radius: 14px; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 80%, var(--nav, #24382f) 20%); border-color: color-mix(in srgb, var(--nav, #24382f) 28%, transparent); }
-:root[data-theme="dark"] .town-neighbours { background: color-mix(in srgb, var(--surface, #1c2025) 70%, #000 30%); border-color: rgba(255, 255, 255, 0.16); }
-.town-neighbours h2, .town-neighbours h3 { margin: 0 0 var(--space-4); font-size: 1.05rem; line-height: 1.3; }
+.town-royal .town-royal-fact { grid-area: fact; margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; hyphens: manual; }
+.town-neighbours { clear: both; margin: var(--space-4) 0 var(--space-5, 20px); }
+.town-about .town-neighbours .detail-section-heading { margin: 18px 0 6px; padding-top: 14px; font-size: 1rem; line-height: normal; }
 .town-neighbours ul { list-style: none; margin: 0; padding: 0; }
-.town-neighbours .place-part-of { margin-top: var(--tile-gap); min-height: 0; padding: var(--panel-row-padding); gap: var(--panel-row-gap); background: var(--surface-soft, #f6f5f2); border: 1px solid var(--tile-border); box-shadow: 0 1px 3px rgba(20, 40, 30, 0.14); }
-.town-neighbours .place-part-of-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); border: 0; background: none; border-radius: 0; }
-.town-neighbours .place-part-of-icon .app-icon, .town-neighbours .place-part-of > .app-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); }
 .town-about p.town-about-sources { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0 14px; border-top: 1px solid var(--border-soft); font-size: 0.9rem; line-height: 1.45; font-weight: 500; color: var(--muted); }
 .town-about-sources-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
 .town-about-sources-icon .app-icon { width: 20px; height: 20px; }
