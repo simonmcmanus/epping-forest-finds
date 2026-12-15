@@ -320,4 +320,7 @@ test("walk stage page shows the same coin total as the tile", () => {
   assert.match(tile, /3 coins/);
   assert.match(stage, /walk-coins-badge[^]*3 coins/);
   assert.equal(walksLib.walkCheckpointCoinTotal([]), 0);
+  const withDifficulty = walksLib.walkDetailMarkup({ walk: { ...walk, difficulty: "Moderate" }, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
+  assert.match(withDifficulty, /Moderate/, "the walk page shows its difficulty");
+  assert.match(withDifficulty, /walk-chip[^>]*>[^]*Moderate/, "the difficulty is the place page's square stat chip");
 });
