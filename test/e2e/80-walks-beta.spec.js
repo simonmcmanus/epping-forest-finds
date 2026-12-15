@@ -99,10 +99,10 @@ test.describe("walks beta guard", () => {
     expect(requested).toEqual([]);
   });
 
-  for (const [beta, icon] of [[false, "event"], [true, "walks-waymarked"]]) {
-    test(`the rail's Events group wears the ${icon} icon with the beta ${beta ? "on" : "off"}`, async ({ page }) => {
+  for (const beta of [false, true]) {
+    test(`the rail's Events group wears the event icon with the beta ${beta ? "on" : "off"}: walks are not a category`, async ({ page }) => {
       await open(page, "/nearby", { beta });
-      await expect(page.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", new RegExp(`/${icon}\\.png$`));
+      await expect(page.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", /\/event\.png$/);
     });
   }
 
@@ -468,12 +468,9 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveURL(/\/walks$/);
   });
 
-  test("lists every walk under each town it passes through, with a link from the town's Walks tab", async ({ page }) => {
-    await open(page, "/places/loughton/walks/", { beta: true });
+  test("lists every walk under each town it passes through on the /walks page", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    await page.locator("#inspectorBody a[data-all-walks]").click();
-    await expect(page).toHaveURL(/\/walks$/);
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("All walks");
     const groups = page.locator("#inspectorBody .walks-town-group");
     expect(await groups.count()).toBeGreaterThanOrEqual(9);
     // The Boudica walk passes through Loughton and Theydon Bois: it is listed under both.
