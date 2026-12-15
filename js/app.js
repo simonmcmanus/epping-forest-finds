@@ -1305,7 +1305,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
-  refreshWalkReachZone({ latitude, longitude });
+  refreshWalkReachZone();
   const point = state.userLocation.point;
   state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
@@ -4136,8 +4136,10 @@ function walkScreenHtml(walk, screen) {
 }
 
 // Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").
-function walkStopDistance(walk, stopIndex, from = null) {
-  const point = from || (hasRealLocation() ? state.userLocation : null);
+// Measured from the fix the device delivered (state.rawUserLocation), the same one walkFixCurrentlyTrusted judges, not from the
+// eased You marker: the control, the 10 s recheck and the tap on it all read one origin.
+function walkStopDistance(walk, stopIndex) {
+  const point = hasRealLocation() ? (state.rawUserLocation || state.userLocation) : null;
   const stop = walk.stops[stopIndex];
   if (!point || !stop) return null;
   const metres = distanceMetres(point.latitude, point.longitude, stop.lat, stop.lon);
@@ -4156,21 +4158,21 @@ const WALK_TRUST_RECHECK_MS = 10_000;
 
 // A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range). The text is
 // not a live region; #walkLive says only when the state changes (in range, out of range, waiting), never for a distance change.
-function refreshWalkReachZone(from = null) {
+function refreshWalkReachZone() {
   const screen = walkScreen();
   if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
   const walk = loadedWalkById(screen.walkId);
   const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
   if (!walk || !zone) return;
   const stop = walk.stops[screen.stopIndex];
-  const metres = walkStopDistance(walk, screen.stopIndex, from);
+  const metres = walkStopDistance(walk, screen.stopIndex);
   const trusted = walkFixCurrentlyTrusted();
-  const zoneState = walkReachZoneState(metres, trusted);
-  const template = document.createElement("template");
-  template.innerHTML = walkReachZoneMarkup(stop, metres, escapeHtml, trusted);
-  const fresh = template.content.firstElementChild;
   const key = `${screen.walkId}:${screen.stopIndex}`;
   const announced = walkAnnouncedZone && walkAnnouncedZone.key === key ? walkAnnouncedZone.state : null;
+  const zoneState = walkReachZoneState(metres, trusted, announced === "here" || announced === "waiting");
+  const template = document.createElement("template");
+  template.innerHTML = walkReachZoneMarkup(stop, metres, escapeHtml, trusted, announced === "here" || announced === "waiting");
+  const fresh = template.content.firstElementChild;
   if (fresh && (zone.dataset.walkZone !== fresh.dataset.walkZone || zone.textContent !== fresh.textContent)) {
     const hadFocus = zone.contains(document.activeElement);
     zone.replaceWith(fresh);
@@ -4316,6 +4318,9 @@ function setWalkView({ stopIndex = null, complete = false }) {
   if (!walk) return;
   screen.stopIndex = Number.isInteger(stopIndex) ? stopIndex : null;
   screen.complete = Boolean(complete);
+  // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
+  // (framed, held through fixes, with "Back to the walk" once the map is moved).
+  delete screen.navTarget;
   clearWalkBanner();
   renderWalkScreen();
   frameWalk(walk, screen.stopIndex);
@@ -4386,9 +4391,11 @@ function walkReachCurrentStop() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !Number.isInteger(screen.stopIndex)) return;
-  // The control may be a moment old: check in only if the reader is still in range on a fix that can be trusted.
+  // The control may be a moment old: check in only if the reader is still in range on a fix that can be trusted. The same
+  // rule as the control (range with its leave margin, one origin), so a tap on "I'm here" does what the control promised.
   const metres = walkStopDistance(walk, screen.stopIndex);
-  if (!(Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES && walkFixCurrentlyTrusted())) {
+  const shown = walkAnnouncedZone && walkAnnouncedZone.key === `${screen.walkId}:${screen.stopIndex}` ? walkAnnouncedZone.state : null;
+  if (!(walkStopInRange(metres, shown === "here" || shown === "waiting") && walkFixCurrentlyTrusted() === true)) {
     refreshWalkReachZone();
     return;
   }
@@ -4810,14 +4817,13 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const addressHtml = "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
     return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>${addressHtml}
+        </div>
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
@@ -10752,15 +10758,18 @@ function pixelRatio() {
   if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
   let observed = null;
   const measure = () => {
-    const strip = els.inspectorBody.querySelector(".town-tabs");
+    // The strip is a direct child of the body (townTabsHtml leads its markup), so only the body's own children are watched, and the
+    // variable goes (back to the stylesheet's default) when no town strip is on screen.
+    const strip = Array.from(els.inspectorBody.children).find((child) => child.classList.contains("town-tabs")) || null;
     if (strip !== observed) {
       if (observed) resizeObserver.unobserve(observed);
       observed = strip;
       if (strip) resizeObserver.observe(strip);
     }
     if (strip) document.documentElement.style.setProperty("--town-tabs-h", `${Math.ceil(strip.getBoundingClientRect().height)}px`);
+    else document.documentElement.style.removeProperty("--town-tabs-h");
   };
   const resizeObserver = new ResizeObserver(measure);
-  new MutationObserver(measure).observe(els.inspectorBody, { childList: true, subtree: true });
+  new MutationObserver(measure).observe(els.inspectorBody, { childList: true });
   measure();
 })();

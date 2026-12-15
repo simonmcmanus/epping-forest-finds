@@ -126,14 +126,6 @@ function townCategoryPlaces(places, towns, townSlug, filterKeys, labelKeyFor) {
 }
 
 /**
- * The address a town category row shows: the place's own, else the one the business index (data/business-slugs.json)
- * holds for it. The static list and the live list both go through this, so a row reads the same before and after boot.
- */
-function townPlaceAddress(place, businessAddress) {
-  return (place && place.address) || businessAddress || "";
-}
-
-/**
  * The heading over a category page's list: "Pubs, nearest the centre first" while the town centre stands in for the reader
  * (the static page always, and the live list until a real location is shared), "Pubs, nearest you first" once it is.
  */
@@ -155,24 +147,8 @@ function townCrumbMarkup(town, iconHtml, escape) {
   return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}">${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a></div>`;
 }
 
-// The sub-filter chips, in the one category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and
-// plaques, a rail group rather than a chip).
+// The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
 const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "cafes", "restaurants", "shops"];
-
-/**
- * The sub-filter chips of a town: one link per category that has places, to that category's page. `entries` is
- * [{ def, count, iconHtml }] in any order; `currentKey` is the category on screen.
- */
-function townSubfilterMarkup(town, entries, currentKey, escape) {
-  const chips = TOWN_SUBFILTER_CHIP_KEYS
-    .map((key) => entries.find((entry) => entry.def.key === key))
-    .filter((entry) => entry && entry.count > 0)
-    .map(({ def, count, iconHtml }) => {
-      const on = def.key === currentKey;
-      return `<a class="town-subchip${on ? " is-on" : ""}" href="${escape(townCategoryPathFor(town.slug, def))}"${on ? ' aria-current="page"' : ""}>${iconHtml || ""}<span class="town-subchip-label">${escape(def.label)}</span> <span class="town-subchip-count">${count}</span></a>`;
-    });
-  return chips.length ? `<nav class="town-subchips" aria-label="${escape(`Categories in ${town.name}`)}">${chips.join("")}</nav>` : "";
-}
 
 // --- The in-app town context (/towns/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
 
@@ -400,11 +376,9 @@ if (typeof module !== "undefined" && module.exports) {
     townPlaceIndex,
     townIndexPlaces,
     townCategoryPlaces,
-    townPlaceAddress,
     townCategoryResultsHeading,
     walksOriginCaption,
     townCrumbMarkup,
-    townSubfilterMarkup,
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,

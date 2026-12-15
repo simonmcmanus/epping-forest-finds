@@ -314,6 +314,54 @@ test.describe("walks as quests", () => {
     await expect(page.locator(".walk-away")).toHaveCount(0);
   });
 
+  test("a reader standing about 75 m from a stop gets a steady check-in control: noisy fixes between 70 and 90 m neither flap I'm here nor announce again, and tapping it checks in", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const panel = page.locator(".walk-stop-panel");
+    const here = panel.getByRole("button", { name: /I'm here/ });
+    await page.evaluate(() => {
+      window.__announced = [];
+      new MutationObserver(() => { const text = document.getElementById("walkLive").textContent; if (text) window.__announced.push(text); })
+        .observe(document.getElementById("walkLive"), { childList: true, characterData: true, subtree: true });
+    });
+    const announced = () => page.evaluate(() => window.__announced.slice());
+    await standAtStop(page, { offsetMetres: 120 });
+    await expect(panel).toContainText("away");
+    await expect.poll(announced).toEqual(["Out of range of Lopping Hall."]);
+    // Walking up to the stop but never inside 75 m: wandering fixes at 78-90 m keep saying away.
+    for (const offset of [85, 78, 90, 80]) {
+      await standAtStop(page, { offsetMetres: offset });
+      await expect(panel.locator(".walk-away"), `${offset} m is still out of range on the way in`).toContainText("get within 75 m to check in");
+      await expect(here).toHaveCount(0);
+    }
+    await expect.poll(announced).toHaveLength(1);
+    // Inside 75 m the control is offered, and stays while the same position reads 70-90 m.
+    await standAtStop(page, { offsetMetres: 70 });
+    await expect(here).toBeVisible();
+    await expect.poll(announced).toHaveLength(2);
+    for (const offset of [80, 72, 88, 78, 85]) {
+      await standAtStop(page, { offsetMetres: offset });
+      await expect(here, `${offset} m keeps I'm here once in range`).toBeVisible();
+      await expect(panel.locator(".walk-away")).toHaveCount(0);
+    }
+    expect(await announced(), "the noise announced nothing more").toHaveLength(2);
+    // The control that is showing does what it says.
+    await here.click();
+    await expect(page.locator("#walkLive")).toContainText("Stop reached");
+    expect((await storedProgress(page))[FOREST].reached, "the stop was checked in").toContain(0);
+  });
+
+  test("a reader who walks away from a stop past 90 m loses I'm here, announced once", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const panel = page.locator(".walk-stop-panel");
+    await standAtStop(page, { offsetMetres: 30 });
+    await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await standAtStop(page, { offsetMetres: 95 });
+    await expect(panel.locator(".walk-away")).toContainText("away");
+    await expect(page.locator("#walkLive")).toHaveText("Out of range of Lopping Hall.");
+  });
+
   test("marking a stop reached shows 'Stop reached +10 coins', remembers it on this device, and Next moves to the next stop", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await openForestWalk(page);
