@@ -3,10 +3,9 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeTappableProbe } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-test.beforeEach(async ({ page }) => { await installBadgeTappableProbe(page); });
 
 // These specs are about groups. The default Nearby frame draws the nearest five as ordinary pins in a close view, so each
 // starts from the zoomed-out view where group members collide into badges (holdRingFraming).
@@ -22,10 +21,8 @@ const FIND_GROUP = (preferSmall) => `(() => {
   // Only the part of the map a finger reaches: a cluster wholly under the sheet cannot be tapped until the map is panned.
   const rect = bestVisibleCanvasRect();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
-  if (${mode === true}) markers.sort((a, b) => a.items.length - b.items.length);
-  if (${mode === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
-  const nests = (items) => clusterFocusTarget(items).targetMinutes
-    > clusterFocusTarget(items.slice(0, Math.max(2, Math.ceil(items.length / 2)))).targetMinutes;
+  if (${preferSmall === "largest" ? "false" : Boolean(preferSmall)}) markers.sort((a, b) => a.items.length - b.items.length);
+  if (${preferSmall === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
     // A group small enough to open and, once expanded, to tell apart in the Nearby list.
@@ -91,7 +88,7 @@ const GROUP_SUMMARY = () => ({
   search: window.location.search,
 });
 
-async function tapGroupOnMap(page, mode = false) {
+async function tapGroupOnMap(page, preferSmall = false) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
   const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(preferSmall)}; })()`);
