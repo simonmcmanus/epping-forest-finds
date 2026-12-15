@@ -485,6 +485,47 @@ test.describe("town page tabs", () => {
     await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
   });
 
+  test("a pin that sits under a walk's line opens its place, not the walk", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    // The Walks chip stays on beside one category chip, so that category's pins are drawn where a walking line passes under them.
+    // The first category with a lone pin on a line, in a spot the sheet leaves open, is the one tapped.
+    const target = await page.evaluate(async () => {
+      // The first-visit cards are not what this journey is about, and one sits over the top of a phone's map.
+      for (const id of ["consentBanner", "locationInviteBanner", "adventureBanner"]) { const card = document.getElementById(id); if (card) card.hidden = true; }
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const box = els.canvas.getBoundingClientRect();
+      const factor = box.width / state.canvasLogicalWidth;
+      const scale = state.canvasMotion.scale;
+      const free = (x, y) => { const el = document.elementFromPoint(x, y); return el === els.canvas || el === els.overlayCanvas; };
+      for (const key of everythingFilterKeys()) {
+        setOverviewFilters([key, WALKS_FILTER_KEY], { persist: false });
+        await frame();
+        for (const marker of mapMarkersToPaint(worldToScreen, false)) {
+          if (marker.items.length !== 1 || !walkStartAtScreenPoint(marker.screenPt)) continue;
+          // The pin's head sits above its tip: the finger lands on the head.
+          for (let dy = 0; dy >= -24; dy -= 6) {
+            const screen = { x: marker.screenPt.x, y: marker.screenPt.y + dy * scale };
+            const hit = findHit(screen, screenToWorld(screen.x, screen.y));
+            if (!["landmark", "tree", "addedtree", "cow"].includes(hit.type) || !walkStartAtScreenPoint(screen)) continue;
+            const x = box.left + screen.x * factor;
+            const y = box.top + screen.y * factor;
+            if (free(x, y)) return { x, y, key, type: hit.type };
+          }
+        }
+      }
+      return null;
+    });
+    expect(target, "a category has a lone pin under a walking line in Loughton").not.toBeNull();
+    await settleMapIconsAndDraw(page);
+    await settleCamera(page);
+    await page.mouse.click(target.x, target.y);
+    await expect.poll(() => page.evaluate(() => state.selected && state.selected.type)).toBe(target.type);
+    await expect(page).not.toHaveURL(/\/walks\//);
+    await expect(page.locator(TITLE)).not.toHaveText(/^$/);
+    // With the place open the walking lines are off the map.
+    expect(await page.evaluate(() => walkMapLines().length)).toBe(0);
+  });
+
 });
 
 test.describe("the town About tab's layout and stability", () => {
