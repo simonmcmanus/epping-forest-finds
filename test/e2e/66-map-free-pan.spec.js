@@ -3168,6 +3168,8 @@ test.describe("Free pan, limits", () => {
 
   test("the pan scan is taken again when the window is resized", async ({ page }) => {
     test.setTimeout(240000);
+    // The sheet's own resize observer would answer a resize on a phone: take it out, so what is tested is the window resize.
+    await page.addInitScript(() => { window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
     const box = await openNearby(page);
     await dragMap(page, box, -Math.round(box.width * 0.2), 30);
     await waitForPanSettled(page);
@@ -3177,6 +3179,34 @@ test.describe("Free pan, limits", () => {
     await page.setViewportSize({ width: size.width - 120, height: size.height });
     await expect.poll(() => page.evaluate(() => ({ same: state.panReachRectKey === panVisibleRectKey() })), { message: "the scan follows the window resize" }).toEqual({ same: true });
     expect(await page.evaluate(() => panVisibleRectKey()), "the resize changed the visible map").not.toBe(first.rect);
+  });
+
+  test("the pan limit reads the sheet as the app's own writers leave it, in the same task", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the sheet is a phone layout");
+    await openNearby(page);
+    await page.evaluate(() => { els.inspector.style.transition = "none"; });
+    // Each writer is run in one task with a read of the visible map either side of it, as a gesture step would.
+    const through = (write) => page.evaluate((source) => {
+      const before = panVisibleRectKey();
+      eval(source);
+      return { before, after: panVisibleRectKey() };
+    }, write);
+    // The handle dragged up by a finger: a move of the pointer sets the height (setInspectorHeight), then the finger lifts.
+    const raised = await page.evaluate(() => {
+      const handle = els.inspectorDragHandle;
+      const fire = (type, clientY) => handle.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: 100, clientY, bubbles: true, cancelable: true }));
+      fire("pointerdown", window.innerHeight * 0.8);
+      const before = panVisibleRectKey();
+      fire("pointermove", window.innerHeight * 0.3);
+      const after = panVisibleRectKey();
+      fire("pointerup", window.innerHeight * 0.3);
+      return { before, after };
+    });
+    expect(raised.after, "raising the sheet with its handle (setInspectorHeight)").not.toBe(raised.before);
+    const restored = await through("restoreInspectorDefaultHeight()");
+    expect(restored.after, "putting the sheet back at its default height (restoreInspectorDefaultHeight)").not.toBe(restored.before);
+    const minimised = await through("setInspectorMinimized(true)");
+    expect(minimised.after, "minimising the sheet (setInspectorMinimized)").not.toBe(minimised.before);
   });
 
   test("a drag while the sheet changes height cannot walk the map off the data: the overshoot of a step is not the new allowance", async ({ page }, info) => {
