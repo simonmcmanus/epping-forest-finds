@@ -128,3 +128,41 @@ test("checkpoint names: a corner without a stored name still gets a plain number
   const html = walkCheckpointsMarkup({ id: "w" }, [{ walk: "w", order: 1, alongM: 1240, feature: { type: "corner" } }], [], String);
   assert.ok(html.includes("Checkpoint 1<"));
 });
+
+const ORIGINAL_COUNTS = {
+  "warlies-park-trail": 3, "chestnut-trail": 4, "gifford-wood-trail": 2, "holly-trail": 3, "hornbeam-trail": 2, "lime-trail": 2,
+  "oak-trail": 6, "rowan-trail": 3, "willow-trail": 3, "epping-forest-big-walk": 14, "london-loop-section-19": 4,
+  "london-loop-section-20": 8, "essex-way-epping-start": 7, "golden-hill-trail": 3,
+};
+
+test("checkpoints: no walk loses a checkpoint, and they run in walking order", () => {
+  for (const [walk, count] of Object.entries(ORIGINAL_COUNTS)) {
+    const list = checkpointsFor(walk, data);
+    assert.ok(list.length >= count, `${walk} has ${list.length}, had ${count}`);
+    const along = list.map((cp) => cp.alongM);
+    assert.deepEqual(along, [...along].sort((a, b) => a - b), `${walk} is in walking order`);
+  }
+});
+
+test("checkpoints: a tree checkpoint is a real register tree named for it, close to the route, and the only kind that earns a coin", () => {
+  const { checkpointCoinsEarned } = require("../js/walks.js");
+  const earns = (cp) => checkpointCoinsEarned([cp], [checkpointId(cp)], cp.walk) === 1;
+  let trees = 0;
+  for (const cp of data.checkpoints) {
+    const f = cp.feature;
+    if (f.type === "veteran-tree") {
+      trees++;
+      assert.ok(f.recordNumber && f.name && f.name !== "Veteran tree", `${checkpointId(cp)} is named by its tree`);
+      assert.ok(f.treeOffsetM <= 40, `${checkpointId(cp)} tree is ${f.treeOffsetM} m from the route`);
+      assert.ok(earns(cp));
+    } else {
+      assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
+    }
+  }
+  assert.ok(trees >= 29, "no tree checkpoint was lost");
+});
+
+test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had", () => {
+  const trees = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
+  assert.ok(trees.length >= 16, `the Big Walk lists ${trees.length} trees`);
+});
