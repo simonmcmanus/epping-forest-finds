@@ -11167,11 +11167,29 @@ function refreshOverviewBusStopName(place) {
   for (const nameEl of nameEls) nameEl.textContent = placeTitle(place);
 }
 
+// One pass over the landmarks, keyed like findPlaceByHashKey probes (lowercased primary key, then
+// `id:<alias>`), first place in state.landmarks order winning -- same result as calling
+// findPlaceByHashKey per key, without rescanning every landmark each time.
+function buildPlaceHashIndex(places) {
+  const index = new Map();
+  for (const place of places) {
+    const primary = placeHashKey(place).toLowerCase();
+    if (!index.has(primary)) index.set(primary, place);
+    for (const id of place.aliasIds || []) {
+      const alias = `id:${id}`.toLowerCase();
+      if (!index.has(alias)) index.set(alias, place);
+    }
+  }
+  return index;
+}
+
 function hydrateOverviewBusStopDirections() {
   if (shouldSkipOverviewBusStopHydration()) return;
   const items = els.inspectorBody.querySelectorAll('.nearest-item[data-overview-type="landmark"][data-overview-key]');
+  if (!items.length) return;
+  const placeIndex = buildPlaceHashIndex(state.landmarks);
   for (const item of items) {
-    const place = findPlaceByHashKey(item.dataset.overviewKey || "");
+    const place = placeIndex.get(String(item.dataset.overviewKey || "").trim().toLowerCase()) || null;
     if (!place || !isBusCategory(place)) continue;
     if (place.stopDirection || state.transportLookupCache.has(transportCacheKey(place, "bus"))) {
       refreshOverviewBusStopName(place);
