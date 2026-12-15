@@ -209,7 +209,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
     : "";
   // The sources close the page, under the neighbouring towns and the way on to the forest.
   const sources = town.story && town.story.text && (town.story.sources || []).length
-    ? `<p class="town-about-sources">Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
+    ? `<p class="town-about-sources">${typeof iconHtml === "function" ? `<span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span>` : ""}<span>Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</span></p>`
     : "";
   // No visible title (the tab strip and the header already say which town this is); the section keeps its name for assistive technology.
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for

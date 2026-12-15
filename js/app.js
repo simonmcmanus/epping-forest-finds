@@ -4437,7 +4437,7 @@ function walksFurtherAwayHtml(walks, town) {
   const towns = loadedTowns() || [];
   const townName = (walk) => { const t = towns.find((entry) => entry.slug === (walk.towns && walk.towns[0] || walk.town)); return t ? t.name : ""; };
   const rows = further.map((walk) => walkStartOnlyRowMarkup(walk, [townName(walk), walkSummaryText(walk, distanceMetres, pace)].filter(Boolean).join(" \u00b7 "), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
-  return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary><span class="walks-more-title">More walks to explore</span><span class="walks-more-chev" aria-hidden="true">\u203a</span><span class="walks-more-note">In other towns, further away \u00b7 ${further.length}</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
+  return `<section class="walks-more" aria-labelledby="walksMoreHeading"><h4 id="walksMoreHeading" class="walks-more-title">More walks to explore</h4><p class="walks-more-note">In other towns, further away \u00b7 ${further.length}</p><ul class="walk-row-list">${rows}</ul></section>`;
 }
 
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
@@ -4475,9 +4475,9 @@ function townNoticeHtml() {
 function walksSectionHtml() {
   const sheet = townCategoryContext();
   const walks = loadedWalks();
-  const heading = state.walksPage ? "All walks" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
+  const heading = state.walksPage ? "Walks in Epping Forest" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
   const wrap = (inner, { link = false, count = 0 } = {}) => {
-    const allLink = link && !state.walksPage ? `<a class="walks-all-link" href="${WALKS_PAGE_PATH}" data-all-walks>All walks<span class="walks-all-chev" aria-hidden="true">\u203a</span></a>` : "";
+    const allLink = "";
     const countPill = count ? `<span class="walks-count">${walksCountText(count)}</span>` : "";
     return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading"${sheet && !state.walksPage ? ' class="sr-only"' : ""}>${escapeHtml(heading)}</h3>${countPill}${allLink}</div>${inner}</section>`;
   };
@@ -5976,7 +5976,8 @@ function overviewRadiusChipHtml() {
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function overviewNearestListHtml() {
   const html = overviewPlacesListHtml();
-  return walksListActive() ? html + walksSectionHtml() : html;
+  // Walks only show on the Walks pages (a town's Walks tab, /walks), never under the Nearby places list.
+  return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
 }
 
 function overviewPlacesListHtml() {
