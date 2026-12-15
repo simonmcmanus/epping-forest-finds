@@ -507,8 +507,8 @@ test.describe("town sheet and walks", () => {
     await expect(card).not.toContainText(/\+\d/);
     const items = row.locator(".walk-card-shield, .walk-card-difficulty, .walk-card-coin-total");
     expect(await items.count()).toBeGreaterThanOrEqual(2);
-    const boxes = await items.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, h: r.height, left: r.left, right: r.right }; }));
-    for (const b of boxes) expect(Math.abs(b.top - boxes[0].top), "shields and chips share one top").toBeLessThanOrEqual(1);
+    const boxes = await items.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { mid: r.top + r.height / 2, h: r.height, left: r.left, right: r.right }; }));
+    for (const b of boxes) expect(Math.abs(b.mid - boxes[0].mid), "shields and chips share one centre line").toBeLessThanOrEqual(1);
     const shieldH = await shields.first().evaluate((el) => el.getBoundingClientRect().height);
     expect(shieldH, "the shield is clearly bigger than the old small badge").toBeGreaterThanOrEqual(40);
     const cardBox = await card.boundingBox();
@@ -625,19 +625,48 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(`${GOLDEN_HILL} .walk-card-coin-total`)).toBeVisible();
   }
 
-  test("a walk tile's difficulty and coin chips are the same size as its town chip", async ({ page }) => {
+  test("a walk tile's difficulty and coin chips are the same size as each other", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await coinTileReady(page);
     const boxes = await page.locator(`${GOLDEN_HILL} .walk-card-chips > span`).evaluateAll((chips) => chips.map((chip) => {
       const box = chip.getBoundingClientRect();
       return { cls: chip.className, h: Math.round(box.height), text: chip.textContent.trim() };
     }));
-    const town = boxes.find((chip) => !/difficulty|coin-total|more/.test(chip.cls));
     const difficulty = boxes.find((chip) => /difficulty/.test(chip.cls));
     const coins = boxes.find((chip) => /walk-card-coin-total/.test(chip.cls));
     expect(difficulty.text).toBe("Moderate");
-    expect(difficulty.h).toBe(town.h);
-    expect(coins.h).toBe(town.h);
+    expect(coins.h).toBe(difficulty.h);
+  });
+
+  test("the difficulty and coin chips on a walk tile and a walk page are the place page's stat chip: same height, corners and type size", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    const measure = (locator) => locator.evaluateAll((els) => els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { h: box.height, w: box.width, radius: parseFloat(style.borderTopLeftRadius), font: parseFloat(style.fontSize) };
+    }));
+    // The reference: the place page's walking-distance chip, once it has its figure.
+    await openCarpenters(page);
+    const place = page.locator(".place-detail .walk-chip--ready").first();
+    await expect(place).toBeVisible();
+    const [stat] = await measure(place);
+    expect(stat.h, "the place page's stat chip has a real size").toBeGreaterThan(20);
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    const tile = await measure(page.locator(`${GOLDEN_HILL} .walk-card-difficulty, ${GOLDEN_HILL} .walk-card-coin-total`));
+    expect(tile.length, "the tile shows both chips").toBe(2);
+    await page.locator(GOLDEN_HILL).click();
+    await expect(page.locator(".walk-coins-badge")).toBeVisible();
+    const walkPage = await measure(page.locator(".walk-detail-chips .walk-chip, .walk-detail .walk-stats .walk-chip"));
+    expect(walkPage.length, "the walk page shows difficulty, coins and its figures").toBeGreaterThanOrEqual(4);
+    for (const chip of [...tile, ...walkPage]) {
+      expect(Math.abs(chip.h - stat.h), `chip height ${chip.h} vs the place page's ${stat.h}`).toBeLessThanOrEqual(1);
+      expect(chip.radius, "corner radius").toBe(stat.radius);
+      expect(Math.abs(chip.font - stat.font), "type size").toBeLessThanOrEqual(0.5);
+    }
   });
 
   test("a walk tile shows the coin total with the coin image, and the walk's page shows the same count", async ({ page }) => {
@@ -1083,7 +1112,8 @@ test.describe("the towns page", () => {
     const text = await badge.locator("strong").boundingBox();
     expect(coinBox.x, "the coin is inside the chip").toBeGreaterThanOrEqual(chip.x);
     expect(coinBox.x + coinBox.width, "the coin sits beside its figure, not past it").toBeLessThanOrEqual(text.x + 1);
-    expect(chip.height, "the chip is the place page's 36px stat chip").toBeLessThanOrEqual(36.5);
+    const figures = await page.locator(".walk-detail .walk-stats .walk-chip").first().boundingBox();
+    expect(Math.abs(chip.height - figures.height), "the coins chip is as tall as the walk's figure chips").toBeLessThanOrEqual(1);
   });
 
   test("in dark mode the walk's Start the walk button text is readable on the button", async ({ page }) => {
