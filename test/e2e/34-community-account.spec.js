@@ -1107,6 +1107,11 @@ test.describe("Community reports during an undecided account switch", () => {
     const sent = [];
     const state = { links: [], releases: [], reports: sent };
     await page.addInitScript(({ sam, device }) => {
+      // The app gives up on a link that gets no answer after 6 s of real time (communityPostLink) and then files the report
+      // under the previous account's device. This route holds the answer on purpose, for as long as the test takes, and a
+      // loaded runner draws frames slowly enough for those 6 s to pass before the test looks. The hold is the thing under
+      // test, not the timeout, so it is never cut short here.
+      AbortSignal.timeout = () => new AbortController().signal;
       localStorage.setItem("ff-community-device-v1", device);
       localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
       localStorage.setItem("ff-community-linked-v1", `${device}|${sam.account}`);

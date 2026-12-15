@@ -19,11 +19,12 @@ const userOnScreen = (page) => page.evaluate(() => {
 });
 
 // Presses on the map, drags by (dx, dy) in CSS pixels and lets go.
-async function dragMap(page, box, dx, dy, { release = true } = {}) {
+// Each move redraws the map, so a caller on a heavy view can pass fewer steps.
+async function dragMap(page, box, dx, dy, { release = true, steps = 8 } = {}) {
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+  for (let i = 1; i <= steps; i++) await page.mouse.move(from.x + (dx * i) / steps, from.y + (dy * i) / steps);
   if (release) await page.mouse.up();
 }
 
@@ -2827,11 +2828,38 @@ test.describe("Free pan, limits", () => {
     }
   };
 
+  // Drags the same long drag again and again until the map stops moving: it has reached the clamp, and two more drags
+  // then push against it. Each move redraws the map, so a drag is two moves, not eight, and a stuck map ends the loop
+  // instead of spending the rest of a fixed count on drags that cannot move it.
+  const dragIntoTheEdge = async (page, box, dx, dy, limit) => {
+    const position = () => page.evaluate(() => `${state.viewport.tx.toFixed(3)},${state.viewport.ty.toFixed(3)}`);
+    let still = 0;
+    let moves = 0;
+    let before = await position();
+    for (let i = 0; i < limit && still < 2; i += 1) {
+      await dragMap(page, box, dx, dy, { steps: 2 });
+      await waitForPanSettled(page);
+      const after = await position();
+      if (after === before) still += 1;
+      else { still = 0; moves += 1; }
+      before = after;
+    }
+    expect(moves, "at least one long drag moved the map, so a drag that never started cannot pass").toBeGreaterThan(0);
+    expect(still, "the long drags end up against the edge, where the map no longer moves").toBe(2);
+    // Dragging left or up shows more of the right or bottom, so the far side runs out to the margin; right or down, the near side.
+    const view = await viewAgainstExtent(page);
+    for (const [name, d] of [["x", dx], ["y", dy]]) {
+      if (d === 0 || view[name].fits) continue;
+      const side = d < 0 ? "high" : "low";
+      expect(view[name][side], `the map rests at the margin limit on the ${side} ${name} side, not short of it`).toBeGreaterThan(view[name].allowed - 0.005);
+    }
+  };
+
   test("dragging the map a long way off in any direction stops at the edge of the data plus a small margin", async ({ page }) => {
     test.setTimeout(180000);
     const box = await openNearby(page);
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]]) {
-      for (let i = 0; i < 40; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.5);
+      await dragIntoTheEdge(page, box, dx * box.width * 0.9, dy * box.height * 0.5, 80);
       expectWithinMargin(await viewAgainstExtent(page), `dragged ${dx},${dy}`);
     }
   });
@@ -2842,7 +2870,7 @@ test.describe("Free pan, limits", () => {
     const close = await viewAgainstExtent(page);
     expect(close.x.fits || close.y.fits, "this is a close zoom, not a zoomed-out one").toBe(false);
     for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, 1], [1, -1]]) {
-      for (let i = 0; i < 60; i += 1) await dragMap(page, box, dx * box.width * 0.9, dy * box.height * 0.9);
+      await dragIntoTheEdge(page, box, dx * box.width * 0.9, dy * box.height * 0.9, 60);
       const view = await viewAgainstExtent(page);
       for (const name of ["x", "y"]) {
         expect(view[name].allowed, "the margin is 8% of the view").toBeCloseTo(0.08, 6);
@@ -3294,16 +3322,28 @@ test.describe("Free pan, limits", () => {
     // Left of the sheet, which covers the right of a desktop canvas.
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
     const start = await page.evaluate(() => state.viewport.scale);
-    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    // Control held is a trackpad pinch, which zooms four times as fast per tick, so far fewer redraws of
+    // the full tree layer reach the floor than the plain wheel's thirty.
+    await page.keyboard.down("Control");
+    try {
+      for (let i = 0; i < 6; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    } finally {
+      await page.keyboard.up("Control");
+    }
     await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
     const out = await viewAgainstExtent(page);
     expect(out.scale, "the wheel zoomed out").toBeLessThan(start / 3);
     expect(out.scale, "and stopped no further out than the data (plus margin) fills the view").toBeGreaterThanOrEqual(await page.evaluate(() => panExtentFitScale()) - 1e-6);
     expectWithinMargin(out, "zoomed right out");
-    for (let i = 0; i < 10; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    // Every move redraws the whole tree layer (about 1 s each here), so one big two-step drag per
+    // direction: each overshoots the data's edge, which is what the margin has to stop.
+    for (const [dx, dy] of [[-0.9, 0.5], [0.9, 0.5], [0.9, -0.5], [-0.9, -0.5]]) {
+      await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2 });
+      const view = await viewAgainstExtent(page);
+      expectWithinMargin(view, `dragged while zoomed out, ${dx},${dy}`);
+      expect(view.scale, `dragging ${dx},${dy} does not zoom`).toBeCloseTo(out.scale, 6);
+    }
     const after = await viewAgainstExtent(page);
-    expectWithinMargin(after, "dragged while zoomed out");
-    expect(after.scale, "dragging does not zoom").toBeCloseTo(out.scale, 6);
     await page.mouse.wheel(0, 300);
     await waitForFrames(page, 20);
     expect(await page.evaluate(() => state.viewport.scale), "zoom-out cannot go below the floor").toBeGreaterThanOrEqual(out.scale - 1e-6);
