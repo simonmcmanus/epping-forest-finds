@@ -174,9 +174,9 @@ function townWalksPathFor(townSlug) {
   return `/places/${townSlug}/walks/`;
 }
 
-/** The tabs in order, shared by every place, town and walk page: Places, Nearby, Walks. */
+/** The town page's tabs: Places is the town's own address, the others sit under it (labels live in js/section-tabs.js). */
 const TOWN_TABS = [
-  { key: "places", label: "Places" },
+  { key: "about", label: "Places" },
   { key: "nearby", label: "Nearby" },
   { key: "walks", label: "Walks" },
 ];
@@ -184,24 +184,16 @@ function townTabPathFor(townSlug, tab) {
   return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
-/**
- * The one tab strip (Places | Nearby | Walks): links (a tab is an address), the current one marked. `hrefs` is the address of each
- * tab; `walks` false leaves the Walks tab out; `allWalks` marks the Walks link as the forest-wide walks page (opened in the app).
- */
-function sectionTabsMarkup(label, current, hrefs, escape, { walks = true, allWalks = false } = {}) {
-  const tabs = TOWN_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
-    const on = tab.key === current;
-    const extra = tab.key === "walks" && allWalks ? " data-all-walks" : "";
-    return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(hrefs[tab.key])}"${extra} data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.label)}</a>`;
+/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (Places), "nearby" or "walks". */
+function townTabsMarkup(town, current, escape, { walks = true } = {}) {
+  const build = typeof sectionTabsMarkup === "function" ? sectionTabsMarkup : require("./section-tabs.js").sectionTabsMarkup;
+  return build({
+    current: current === "about" ? "places" : current,
+    hrefs: { places: townTabPathFor(town.slug, "about"), nearby: townTabPathFor(town.slug, "nearby"), walks: townTabPathFor(town.slug, "walks") },
+    label: `${town.name} sections`,
+    walks,
+    escape,
   });
-  return `<nav class="town-tabs" aria-label="${escape(label)}">${tabs.join("")}</nav>`;
-}
-
-/** A town's strip. `current` is "places" (the town's own page; "about" is accepted for it), "nearby" or "walks". */
-function townTabsMarkup(town, current, escape, options = {}) {
-  const hrefs = {};
-  for (const tab of TOWN_TABS) hrefs[tab.key] = townTabPathFor(town.slug, tab.key);
-  return sectionTabsMarkup(`${town.name} sections`, current === "about" ? "places" : current, hrefs, escape, options);
 }
 
 /**
@@ -350,18 +342,12 @@ function townPartOfMarkup(town, iconHtml, escape) {
     `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
 }
 
-/** The first sentence of a town's sourced story, for the town sheet's one line ("" when there is no story). */
+/** The first sentence of a town's sourced story, for the Places list and neighbour rows ("" when there is no story). */
 function townTagline(town) {
   const text = town && town.story && typeof town.story.text === "string" ? town.story.text.trim() : "";
   if (!text) return "";
   const sentence = /^.*?[.!?](?=\s|$)/.exec(text);
   return sentence ? sentence[0] : text;
-}
-
-/** The line under the town's name in the town sheet: the tagline of a sourced story, else nothing. It links nowhere. */
-function townSheetLineMarkup(town, escape) {
-  const tagline = townTagline(town);
-  return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
 }
 
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
@@ -494,7 +480,6 @@ if (typeof module !== "undefined" && module.exports) {
     TOWN_TABS,
     townTabPathFor,
     townTabsMarkup,
-    sectionTabsMarkup,
     townAboutMarkup,
     townExploreMarkup,
     townNeighbours,
@@ -503,7 +488,6 @@ if (typeof module !== "undefined" && module.exports) {
     townAwayLabel,
     townPartOfMarkup,
     townTagline,
-    townSheetLineMarkup,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,

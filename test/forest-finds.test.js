@@ -694,7 +694,6 @@ globalThis.__forestFindsTest = {
   selectOverview,
   ensureOverviewTargetsVisible,
   townFrameScope,
-  townSheetLineHtml,
   alignHeadingUpNavigationViewport,
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
@@ -1239,7 +1238,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -28133,21 +28132,6 @@ test("the Walks and Nearby tabs of one town share the category filters: Walks to
   assert.deepEqual(Array.from(app.townTabFilterSet("nearby", ["walks"])), Array.from(app.everythingFilterKeys()), "a walks-only view opens Nearby with everything, as before");
   assert.deepEqual(Array.from(app.townTabFilterSet("walks", ["trees"])), ["walks", "trees"], "the Walks tab keeps the category on the map");
   assert.deepEqual(Array.from(app.townTabFilterSet("walks", app.everythingFilterKeys())), ["walks"], "everything on Nearby opens Walks as the walks-only view, as before");
-});
-
-test("the town page header never says how far the reader is from the town, on any tab", () => {
-  const app = loadAppForTests();
-  resetData(app);
-  useSmallForest(app);
-  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
-  withRealFix(app, 51.508, -0.1281);
-  assert.equal(app.hasRealLocation(), true, "fixture: the reader has shared a real location, well outside the town");
-  app.state.townSlug = "epping";
-  for (const tab of ["about", "nearby", "walks"]) {
-    app.state.townTab = tab;
-    const html = app.townSheetLineHtml(app.townFrameScope());
-    assert.doesNotMatch(html, /of you|data-town-away/, `the ${tab} tab's header line has no distance from the reader`);
-  }
 });
 
 test("a town's button and list-row icon is its sign without the post, falling back to the full sign", () => {

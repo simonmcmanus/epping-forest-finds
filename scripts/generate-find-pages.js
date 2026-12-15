@@ -38,10 +38,11 @@ const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
+const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townTagline, townSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townTagline,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -321,7 +322,7 @@ const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill=
 const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
 const RAIL_START_FOLDED_SCRIPT = `<script>try{if(localStorage.getItem("${RAIL_COLLAPSED_KEY}")!=="0")document.documentElement.classList.add("rail-start-folded")}catch(e){document.documentElement.classList.add("rail-start-folded")}</script>`;
 const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
-function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
+function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
   const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
   const everything = chosen.size === 0 || chosen.size >= allKeys.length;
@@ -361,6 +362,20 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
     fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
   }
   return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${liveCount}</nav>`;
+}
+
+/**
+ * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Places | Nearby | Walks strip, as the live
+ * screen does (js/section-tabs.js); the Walks tab is a live-only beta feature, so the static page leaves it out.
+ */
+function staticFilterRailHtml(rules, options) {
+  return sectionTabsMarkup({
+    current: "nearby",
+    hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" },
+    label: "Epping Forest sections",
+    walks: false,
+    escape: escapeHtml,
+  }) + staticFilterRailOnlyHtml(rules, options);
 }
 
 function categoryResultsHtml(label, content) {
@@ -839,7 +854,7 @@ function renderTownCategoryPage(appHtml, context) {
     );
   });
   // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
-  const rail = staticFilterRailHtml(rules, { activeKeys: category.filterKeys });
+  const rail = staticFilterRailOnlyHtml(rules, { activeKeys: category.filterKeys });
   // A capped page says so, with the way to the rest: the pages for each category list every place in it.
   const cappedNote = count > entries.length
     ? `<p class="nearby-category-capped">Showing the nearest ${entries.length} of ${count} places. <a href="/places/${escapeHtml(town.slug)}/">See ${escapeHtml(town.name)} by category</a>, or open the app for the full list.</p>`
@@ -1011,9 +1026,8 @@ function renderTownHubPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  // The line under the name is the live town sheet's: the tagline of a sourced story (the way out to the towns map is at the foot of the About tab).
-  const typeHtml = townSheetLineMarkup(town, escapeHtml);
-  html = inspectorHeadingHtml(html, rules, heading, "", heading, typeHtml);
+  // Nothing sits under the name, as in the live town sheet (the way out to the towns map is at the foot of the About tab).
+  html = inspectorHeadingHtml(html, rules, heading, "", heading, "");
   // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
   // class, so the header is the same height before and after boot.

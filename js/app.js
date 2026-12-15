@@ -4299,9 +4299,8 @@ function townPageTab() {
 // On a town page Places is the town's own page; on the forest-wide /places/ and /walks pages it is the forest's.
 function townTabsHtml() {
   const context = townCategoryContext();
-  if (!context) return state.walksPage ? forestTabsHtml("walks") : "";
-  const tab = townPageTab();
-  const html = townTabsMarkup(context.town, tab === "about" ? "places" : tab, escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
+  if (!context) return forestSectionTabsHtml(state.townChoosing ? "places" : walksPageShowing() ? "walks" : "nearby");
+  const html = townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
   const enter = townEntranceAttrs("tabs", context.town.slug);
   return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
 }
@@ -4611,8 +4610,19 @@ function openWalksPage({ keepUrl = false } = {}) {
 
 // The forest-wide places view's panel (/places/, while state.townChoosing): the Places | Walks tabs and the plain list of places, each a
 // full-width button with its signpost (a tap goes to that place). The Walks tab is /walks. No walk cards here, no place list.
-function forestTabsHtml(current = "places") {
-  return sectionTabsMarkup("Epping Forest sections", current, { places: "/places/", nearby: NEARBY_PATH, walks: WALKS_PAGE_PATH }, escapeHtml, { walks: walksEnabled() || walksAnswerPending(), allWalks: true });
+function forestSectionTabsHtml(current) {
+  return sectionTabsMarkup({
+    current,
+    hrefs: { places: "/places/", nearby: "/nearby", walks: WALKS_PAGE_PATH },
+    label: "Epping Forest sections",
+    walks: walksEnabled() || walksAnswerPending(),
+    walksAttrs: "data-all-walks",
+    nearbyAttrs: "data-forest-nearby",
+    escape: escapeHtml,
+  });
+}
+function forestTabsHtml() {
+  return forestSectionTabsHtml("places");
 }
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
@@ -4620,18 +4630,14 @@ function forestPanelHtml() {
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="towns-index-list forest-place-list">${items}</ul></section>`;
 }
 
-// The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline
-// (a sourced story) or a plain "Place page" link. With no town on the sheet the Nearby header is unchanged.
+// The town sheet's header: the town's icon and name start choosing another town; nothing sits under the name.
+// With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
   return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
-}
-function townSheetLineHtml(context) {
-  // No tab's header says how far the reader is from the town: the page is about the place, not the reader.
-  return townSheetLineMarkup(context.town, escapeHtml);
 }
 
 // "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
@@ -5407,6 +5413,9 @@ function closeTownPicker({ viaHistory = false } = {}) {
 document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
+  // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
+  const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
+  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); els.nearbyToggle.click(); return; }
   const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
   if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
@@ -11718,3 +11727,5 @@ function parseLooseDate(value) {
 function pixelRatio() {
   return Number(els.canvas.dataset.dpr || cappedDevicePixelRatio());
 }
+
+

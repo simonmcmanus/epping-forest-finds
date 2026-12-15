@@ -47,6 +47,7 @@ const APP_SHELL = [
   "./js/data-cache-version.js",
   "./js/normalize.js",
   "./js/router-rules.js",
+  "./js/section-tabs.js",
   "./js/towns.js",
   "./js/walks.js",
   "./js/walk-progress.js",

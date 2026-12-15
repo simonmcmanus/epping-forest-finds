@@ -5197,29 +5197,25 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon .app-icon { width: 75px; height: 75px; }
 /* The signpost is 60px (the 40px title icon, 50% bigger) in a 48px box: the box is as tall as the picture and centred on the name and subtitle rows beside it. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: var(--space-2); }
-/* A compact header: the name row and one tagline row, with no reserved second line and little padding round them. */
+/* A compact header: the sign and the name on one row, the name centred on the sign. */
 /* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 18px; padding-bottom: 0; grid-template-rows: auto minmax(2.5rem, auto); min-height: 0; overflow: visible; box-sizing: border-box; border-bottom: 0; }
-/* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image or the tagline), so the header does not grow when the story and picture arrive. */
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 18px; padding-bottom: 0; grid-template-rows: auto; align-items: center; min-height: 0; overflow: visible; box-sizing: border-box; border-bottom: 0; }
+/* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image), so the header does not grow when the story and picture arrive. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { flex: none; overflow: visible; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji .app-icon { width: 75px; height: 75px; aspect-ratio: 1; }
 /* The City of London sign (Nearby, Places and Walks) takes the same fixed 75px header sign box as the town sheet's sign. */
 .inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; flex: none; overflow: visible; }
 .inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji .title-sign { width: 75px; height: 75px; aspect-ratio: 1; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) #inspectorTitle { margin-bottom: 0; }
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) #inspectorTitle { margin-bottom: 0; align-self: center; }
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { grid-row: 1; }
 /* The tab strip's upward cover (its box-shadow) reaches the header now that the two touch: the header paints over it. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) { position: relative; z-index: 4; }
 /* The name keeps a 44px tap area (the pseudo-element) in a slimmer line box. */
 .town-sheet-name { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; font-weight: 800; }
 .town-sheet-name::after { content: ""; position: absolute; inset: -7px 0; }
 .town-sheet-name svg { width: 12px; height: 12px; }
-/* The town sheet's line under the name: the tagline (one line) and the distance chip on one row. It must never clip the chip
-   (the ordinary subtitle is clamped to two lines). */
-.inspector.nearby-overview .type.town-sheet-line {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-height: none; overflow: visible; padding: 0;
-}
-.type.town-sheet-line .town-sheet-tagline { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; padding-bottom: var(--space-1); }
-.type.town-sheet-line .town-away-chip { margin: 0; }
+/* Nothing sits under the town's name: the line stays in the markup only as the hook the sheet-height rules read (.town-sheet-line). */
+.inspector.nearby-overview .type.town-sheet-line { display: none; }
 /* Explore the forest closes the About tab (a pill link, 44px tall). */
 .town-about .town-about-explore { margin: 20px 0 12px; }
 /* "Explore the forest": a full-width button at the foot of the About tab. The sign it carries is --town-explore-icon-size big and set on a
@@ -5597,8 +5593,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root { --explore-sign-disc: #fff; /* white in both themes: the sign is black, so it needs a light disc on the dark button */ }
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
-  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
-  background: var(--surface-soft);
+  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 36px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
    the tab strip drops in from just above. Not replayed by a GPS fix, a refresh or a tab change. */
@@ -5610,10 +5606,10 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--space-3); }
 .town-tab {
-  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center; overflow-wrap: anywhere;
-  font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
+  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere;
+  font-size: 0.9rem; font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
-.town-tab::after { content: ""; position: absolute; inset: 0 0 -7px; } /* the 40px strip keeps a 44px tap area (it reaches down: the header sits flush above) */
+.town-tab::after { content: ""; position: absolute; inset: 0 0 -8px; } /* the 36px strip keeps a 44px tap area (it reaches down: the header sits flush above) */
 .town-tab.is-on { color: var(--ink); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
