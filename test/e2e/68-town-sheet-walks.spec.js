@@ -1043,8 +1043,8 @@ test.describe("the towns page", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
@@ -1059,9 +1059,12 @@ test.describe("the towns page", () => {
 
   test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
+    // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 1).
+    const walk = page.locator('#inspectorBody .walk-card[data-walk-id="golden-hill-trail"]');
+    await expect(walk.locator(".walk-card-coin-total")).toHaveText(/1 coin/);
+    await walk.click();
     const badge = page.locator(".walk-coins-badge");
-    await expect(badge).toContainText("80 coins to earn");
+    await expect(badge).toContainText("1 coin to earn");
     const card = await badge.boundingBox();
     const coin = await badge.locator(".walk-coin-icon").boundingBox();
     expect(coin.x + coin.width / 2, "the coin is in the right half of its card").toBeGreaterThan(card.x + card.width / 2);
