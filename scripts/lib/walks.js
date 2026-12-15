@@ -12,8 +12,12 @@ const { townForPoint } = require("./towns.js");
 
 const APP_ROOT = path.join(__dirname, "..", "..");
 const WALKS_FILE = "data/walks.json";
+const TRAILS_FILE = "data/walks-trails.json";
 
 const WALK_TAGS = ["history", "legend", "wartime", "pubs", "archaeology", "trees", "nature", "cafes"];
+// The trails file (official routes, OpenStreetMap routes and start markers) is one tag and a few route kinds.
+const TRAIL_TAG = "trail";
+const TRAIL_ROUTE_KINDS = ["start-only", "official", "osm"];
 const STOP_KINDS = ["place", "tradition"];
 const ROUTE_QUALITIES = ["straight-leg"];
 // A tradition stop is a story tied to a place whose exact spot nobody knows; it always says so.
@@ -61,12 +65,15 @@ function formatWalkSummary(km) {
   return `${km.toFixed(1)} km · ${walkMinutes(km)} min`;
 }
 
-function fail(where, message) {
-  throw new Error(`${WALKS_FILE}: ${where}: ${message}`);
+function failWith(where, message, file = WALKS_FILE) {
+  throw new Error(`${file}: ${where}: ${message}`);
 }
+const fail = failWith;
 
-function inBounds(lon, lat) {
-  const b = SANITY_BOUNDS;
+// The trails reach past the forest itself (Roydon, Greensted, Nazeing): same sanity check, a wider box.
+const TRAIL_SANITY_BOUNDS = { west: -0.06, south: 51.5, east: 0.3, north: 51.85 };
+
+function inBounds(lon, lat, b = SANITY_BOUNDS) {
   return lon >= b.west && lon <= b.east && lat >= b.south && lat <= b.north;
 }
 
@@ -81,11 +88,12 @@ function nearestTown(towns, point) {
   return best;
 }
 
-function validateStop(stop, where) {
+function validateStop(stop, where, file = WALKS_FILE, bounds = SANITY_BOUNDS) {
+  const fail = (at, message) => failWith(at, message, file);
   if (!stop || typeof stop !== "object") fail(where, "must be an object");
   if (!isNonEmptyString(stop.name)) fail(where, "name is required");
   if (!isNumber(stop.lat) || !isNumber(stop.lon)) fail(where, "lat and lon must be finite numbers");
-  if (!inBounds(stop.lon, stop.lat)) fail(where, `(${stop.lat}, ${stop.lon}) is outside the Epping Forest area`);
+  if (!inBounds(stop.lon, stop.lat, bounds)) fail(where, `(${stop.lat}, ${stop.lon}) is outside the Epping Forest area`);
   if (!STOP_KINDS.includes(stop.kind)) fail(where, `kind must be one of ${STOP_KINDS.join(", ")}`);
   if (stop.kind === "tradition" && stop.locationNote !== TRADITION_LABEL) {
     fail(where, `a tradition stop must carry locationNote "${TRADITION_LABEL}"`);
@@ -101,14 +109,43 @@ function validateStop(stop, where) {
   }
 }
 
+/** The trail-only rules (see validateWalks). `sourcePages` maps a Visit Epping Forest product id to the trail that links it. */
+function validateTrail(walk, where, fail, sourcePages) {
+  if (walk.coins.perStop !== 0 || walk.coins.completion !== 0) fail(where, "trails earn no coins");
+  if (!TRAIL_ROUTE_KINDS.includes(walk.routeKind)) fail(where, `routeKind must be one of ${TRAIL_ROUTE_KINDS.join(", ")}`);
+  if (walk.routeKind === "start-only" && walk.route !== undefined) fail(where, "a start-only trail has no route line");
+  if (walk.routeKind !== "start-only" && walk.route === undefined) fail(where, `a ${walk.routeKind} trail needs its route line`);
+  const { attribution } = walk;
+  if (!attribution || !isNonEmptyString(attribution.text)) fail(where, "attribution text is required: say where the route comes from");
+  if (!Array.isArray(attribution.sourceLinks) || !attribution.sourceLinks.length
+    || !attribution.sourceLinks.every((url) => typeof url === "string" && /^https:\/\//.test(url))) {
+    fail(where, "attribution.sourceLinks must be https URLs");
+  }
+  for (const url of attribution.sourceLinks) {
+    const product = /visiteppingforest\.org\/things-to-do\/.*-(p\d+)$/.exec(url);
+    if (!product) continue;
+    if (sourcePages.has(product[1]) && sourcePages.get(product[1]) !== walk.id) {
+      fail(where, `links the same source page (${product[1]}) as ${sourcePages.get(product[1])}: one of them is the wrong page`);
+    }
+    sourcePages.set(product[1], walk.id);
+  }
+}
+
 /**
  * Throws on any schema violation. `options.towns` (loadTowns' result) lets it check the town and that the
  * walk really starts inside it; `options.iconExists(slug)` says whether an icon is in the registry with a
- * file behind it (loadWalks supplies the real check).
+ * file behind it (loadWalks supplies the real check). `options.trails` validates data/walks-trails.json instead: the
+ * "trail" tag, one stop (the start), no coins, a known routeKind, a route line only where the kind has one, credit
+ * linking https sources, and no two trails linking the same Visit Epping Forest page.
  */
 function validateWalks(doc, options = {}) {
   const towns = options.towns || null;
   const iconExists = options.iconExists || (() => true);
+  const trails = Boolean(options.trails);
+  const file = trails ? TRAILS_FILE : WALKS_FILE;
+  const bounds = trails ? TRAIL_SANITY_BOUNDS : SANITY_BOUNDS;
+  const fail = (where, message) => failWith(where, message, file);
+  const sourcePages = new Map();
   if (!doc || typeof doc !== "object" || doc.version !== 1) fail("document", "version must be 1");
   if (!Array.isArray(doc.walks) || !doc.walks.length) fail("document", "walks must be a non-empty array");
 
@@ -120,12 +157,12 @@ function validateWalks(doc, options = {}) {
     if (seen.has(walk.id)) fail(where, `duplicate id "${walk.id}"`);
     seen.add(walk.id);
     if (!isNonEmptyString(walk.title)) fail(where, "title is required");
-    if (!WALK_TAGS.includes(walk.tag)) fail(where, `tag must be one of ${WALK_TAGS.join(", ")}`);
+    if (trails ? walk.tag !== TRAIL_TAG : !WALK_TAGS.includes(walk.tag)) fail(where, `tag must be one of ${trails ? TRAIL_TAG : WALK_TAGS.join(", ")}`);
     if (typeof walk.icon !== "string" || !walk.icon || !iconExists(walk.icon)) fail(where, `icon "${walk.icon}" has no icon file`);
     if (walk.note !== undefined && !isNonEmptyString(walk.note)) fail(where, "note must be text when present");
 
-    if (!Array.isArray(walk.stops) || walk.stops.length < 2) fail(where, "a walk needs at least 2 stops");
-    walk.stops.forEach((stop, stopIndex) => validateStop(stop, `${where}.stops[${stopIndex}]`));
+    if (!Array.isArray(walk.stops) || (trails ? walk.stops.length !== 1 : walk.stops.length < 2)) fail(where, trails ? "a trail has one stop, its start" : "a walk needs at least 2 stops");
+    walk.stops.forEach((stop, stopIndex) => validateStop(stop, `${where}.stops[${stopIndex}]`, file, bounds));
 
     const { start } = walk;
     const first = walk.stops[0];
@@ -157,13 +194,15 @@ function validateWalks(doc, options = {}) {
     if (!coins || !Number.isInteger(coins.perStop) || coins.perStop < 0 || !Number.isInteger(coins.completion) || coins.completion < 0) {
       fail(where, "coins must be {perStop, completion} whole numbers");
     }
+    if (trails) validateTrail(walk, where, fail, sourcePages);
 
     if (walk.route !== undefined) {
       if (!Array.isArray(walk.route) || walk.route.length < 2
-        || !walk.route.every((pair) => Array.isArray(pair) && pair.length === 2 && isNumber(pair[0]) && isNumber(pair[1]) && inBounds(pair[0], pair[1]))) {
+        || !walk.route.every((pair) => Array.isArray(pair) && pair.length === 2 && isNumber(pair[0]) && isNumber(pair[1]) && inBounds(pair[0], pair[1], bounds))) {
         fail(where, "route must be [lon, lat] pairs inside the Epping Forest area");
       }
-      if (!isNumber(walk.km) || walk.km <= 0) fail(where, "a walk with a route needs its km");
+      // A clipped long-distance route (the Essex Way) states its length in distanceText instead of a km figure.
+      if ((!isNumber(walk.km) || walk.km <= 0) && !(trails && isNonEmptyString(walk.distanceText))) fail(where, "a walk with a route needs its km");
     }
     if (walk.routeQuality !== undefined && !ROUTE_QUALITIES.includes(walk.routeQuality)) {
       fail(where, `routeQuality must be one of ${ROUTE_QUALITIES.join(", ")}`);
@@ -187,6 +226,17 @@ function loadWalks(root = APP_ROOT) {
     return Boolean(file) && fs.existsSync(path.join(root, file));
   };
   return validateWalks(doc, { towns: loadTowns(root), iconExists }).walks;
+}
+
+/** Reads and validates data/walks-trails.json the same way, as trails. */
+function loadTrails(root = APP_ROOT) {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, TRAILS_FILE), "utf8"));
+  const { loadTowns } = require("./towns.js");
+  const iconExists = (name) => {
+    const file = loadIconPaths()[name];
+    return Boolean(file) && fs.existsSync(path.join(root, file));
+  };
+  return validateWalks(doc, { towns: loadTowns(root), iconExists, trails: true }).walks;
 }
 
 /** The walks that pass through a town (they start in it or cross it), in file order. */
@@ -262,6 +312,8 @@ module.exports = {
   formatWalkSummary,
   validateWalks,
   loadWalks,
+  loadTrails,
+  TRAILS_FILE,
   walksForTown,
   publicWalk,
   serializeWalks,

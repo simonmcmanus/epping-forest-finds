@@ -615,8 +615,11 @@ function applyRouteToScreen(raw, announceMissing) {
       return true;
     }
     // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).
-    // Not for ever: with no answer coming (retries spent, or offline) the link falls through to "not available" and Nearby.
-    if ((!communityFeaturesKnown() && !communityFeaturesGivenUp()) || (walksEnabled() && !walksRegistry.settled)) return true;
+    if (!communityFeaturesKnown()) {
+      scheduleWalkLinkFallback(params.get("walk"));
+      return true;
+    }
+    if (walksEnabled() && !walksRegistry.settled) return true;
     // Walks are on but could not be loaded (offline, a failed fetch): the shared link keeps its address and the walks page shows the
     // couldn't-load notice with Retry; a successful retry re-applies this route and opens the walk.
     if (walksEnabled() && !loadedWalks()) {
@@ -663,6 +666,23 @@ function applyRouteToScreen(raw, announceMissing) {
   goToInitialView(false);
   replaceHashInPlace("");
   return false;
+}
+
+// How long a shared /walks/<id> link waits for the feature answer (/api/features) before giving up. The request has its own 6 s
+// bound and the retries after it take longer still, so offline or with the endpoint failing the answer may never come.
+const WALK_LINK_FEATURES_WAIT_MS = 8000;
+let walkLinkFallbackTimer = 0;
+function scheduleWalkLinkFallback(walkId) {
+  if (walkLinkFallbackTimer) return;
+  walkLinkFallbackTimer = window.setTimeout(() => {
+    walkLinkFallbackTimer = 0;
+    // The answer came in (applyFeatureGates re-applied the link), or the reader has gone elsewhere: nothing to do.
+    if (communityFeaturesKnown() || state.selected || !launchRouteStillToApply()) return;
+    if (new URLSearchParams(routeValueFromLocation()).get("walk") !== walkId) return;
+    // Still no answer: the reader must not be left on a blank wait. Nearby, with the address saying so (replaced, so Back is unchanged).
+    goToInitialView(false);
+    replaceHashInPlace("");
+  }, WALK_LINK_FEATURES_WAIT_MS);
 }
 
 function showRoutedSelection(route, item) {

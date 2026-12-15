@@ -7,6 +7,48 @@ const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
+async function panMap(page, dx, dy) {
+  // Press on bare map: the first point on a coarse grid that is the canvas itself, not a card, banner or the sheet.
+  const from = await page.evaluate(() => {
+    const box = els.canvas.getBoundingClientRect();
+    for (const fy of [0.45, 0.35, 0.55, 0.25, 0.65]) for (const fx of [0.3, 0.5, 0.7]) {
+      const x = box.x + box.width * fx;
+      const y = box.y + box.height * fy;
+      if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
+    }
+    return null;
+  });
+  expect(from, "some bare map to drag").not.toBeNull();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+  await page.mouse.up();
+}
+// The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
+/** How many of the open walk's route points and stops are outside the map the sheet leaves (0 = the whole route is in view). */
+function routePointsOutsideVisibleMap(page, walkId = "loughton-pub-crawl") {
+  return page.evaluate((id) => {
+    const walk = loadedWalkById(id);
+    const box = els.canvas.getBoundingClientRect();
+    const f = box.width / state.canvasLogicalWidth;
+    const sheet = els.inspector.getBoundingClientRect();
+    const bottom = isBottomSheetLayout();
+    return walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).filter(([lon, lat]) => {
+      const at = worldToScreen(projectLonLat(lon, lat));
+      const x = box.left + at.x * f;
+      const y = box.top + at.y * f;
+      return !(x >= 0 && y >= 0 && x <= window.innerWidth && y <= (bottom ? sheet.top : window.innerHeight) && (bottom || x <= sheet.left));
+    }).length;
+  }, walkId);
+}
+
+async function clearPrompts(page) {
+  for (const name of ["OK", "Not now"]) {
+    const answer = page.getByRole("button", { name, exact: true });
+    if (await answer.first().isVisible()) await answer.first().click();
+  }
+}
+
 async function open(page, urlPath, { beta }) {
   await skipOnboarding(page);
   await mockCowApi(page);
@@ -57,6 +99,21 @@ test.describe("walks beta guard", () => {
     expect(requested).toEqual([]);
   });
 
+  for (const [beta, icon] of [[false, "event"], [true, "walks-waymarked"]]) {
+    test(`the rail's Events group wears the ${icon} icon with the beta ${beta ? "on" : "off"}`, async ({ page }) => {
+      await open(page, "/nearby", { beta });
+      await expect(page.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", new RegExp(`/${icon}\\.png$`));
+    });
+  }
+
+  test("the no-JS rail's Events group wears the event icon: the generated page is the page for a reader without the beta", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const noJsPage = await context.newPage();
+    await noJsPage.goto("/nearby/events/");
+    await expect(noJsPage.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", /\/event\.png$/);
+    await context.close();
+  });
+
   test("with the beta the Walks tab and the walks list are there", async ({ page }) => {
     await open(page, "/towns/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
@@ -89,6 +146,43 @@ test.describe("walks beta guard", () => {
     await page.goto("/walks/save-the-forest");
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest", { timeout: 20000 });
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+  });
+
+  test("a /walks/<id> link on a first visit whose feature answer never arrives lands on Nearby instead of waiting for ever", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", (route) => route.abort("failed"));
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => !/^\/walks/.test(window.location.pathname), null, { timeout: 30000 });
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
+    await expect(page.locator(".walk-detail")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Finding walks");
+  });
+
+  test("walks that fail to load again after the beta gate reopens leave one watch for the connection coming back, not one per failure", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+      window.__loaderOnlineWatches = 0;
+      const original = window.addEventListener.bind(window);
+      window.addEventListener = (type, ...rest) => {
+        if (type === "online" && /loader\.js/.test(new Error().stack || "")) window.__loaderOnlineWatches += 1;
+        return original(type, ...rest);
+      };
+    });
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/data/walks*.json", (route) => route.abort("failed"));
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
+    const afterFirstFailure = await page.evaluate(() => window.__loaderOnlineWatches);
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      // The gate closing and reopening starts the walks again, and this attempt fails too.
+      await page.evaluate(() => { walksRegistry.settled = false; walksFeatureChanged(); });
+      await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
+    }
+    expect(await page.evaluate(() => window.__loaderOnlineWatches), "more failures add no more watches").toBe(afterFirstFailure);
   });
 
   test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {
@@ -232,6 +326,28 @@ test.describe("trail walks in the app", () => {
         return inside(state.userLocation.point) && inside(state.selected.navTarget.point);
       })).toBe(true);
     });
+
+    test("a stop the reader was navigated to is let go when the walk moves on: All stops frames the walk again, holds it through a new fix, and Back to the walk returns after the map is moved", async ({ page, context }) => {
+      await open(page, "/walks/nazeing-country-walk", { beta: true });
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
+      await page.locator("#inspectorBody [data-walk-navigate]").click();
+      await expect.poll(() => page.evaluate(() => Boolean(selectedCompassTarget()))).toBe(true);
+      await page.locator("#inspectorBody [data-walk-end]").click();
+      await expect(page.locator("#inspectorBody .walk-detail [data-walk-navigate]")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => selectedCompassTarget()), "no stop is being navigated to any more").toBeNull();
+      await clearPrompts(page);
+      await settleCamera(page);
+      const viewport = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+      const framed = await viewport();
+      await context.setGeolocation({ latitude: 51.6432, longitude: 0.0801, accuracy: 10 });
+      await settleCamera(page);
+      const afterFix = await viewport();
+      expect(Math.abs(afterFix.scale / framed.scale - 1), "a new fix does not re-frame the walk").toBeLessThan(0.01);
+      expect(Math.abs(afterFix.tx - framed.tx) + Math.abs(afterFix.ty - framed.ty), "the walk stays framed").toBeLessThan(5);
+      await panMap(page, 90, 60);
+      await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+    });
   });
 });
 
@@ -248,19 +364,7 @@ test.describe("a walk's camera", () => {
       await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), "the pitch eases to flat").toBe(0);
       await waitForUiToSettle(page);
       await settleCamera(page);
-      const outside = await page.evaluate(() => {
-        const walk = loadedWalkById("loughton-pub-crawl");
-        const box = els.canvas.getBoundingClientRect();
-        const f = box.width / state.canvasLogicalWidth;
-        const sheet = els.inspector.getBoundingClientRect();
-        const bottom = isBottomSheetLayout();
-        return walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).filter(([lon, lat]) => {
-          const at = worldToScreen(projectLonLat(lon, lat));
-          const x = box.left + at.x * f;
-          const y = box.top + at.y * f;
-          return !(x >= 0 && y >= 0 && x <= window.innerWidth && y <= (bottom ? sheet.top : window.innerHeight) && (bottom || x <= sheet.left));
-        }).length;
-      });
+      const outside = await routePointsOutsideVisibleMap(page);
       expect(outside, "every route point and stop is inside the visible map").toBe(0);
     });
   }
@@ -278,30 +382,6 @@ test.describe("a walk's camera", () => {
 test.describe("a walk's map once the reader has moved it", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
   const canvasViewport = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
-  async function panMap(page, dx, dy) {
-    // Press on bare map: the first point on a coarse grid that is the canvas itself, not a card, banner or the sheet.
-    const from = await page.evaluate(() => {
-      const box = els.canvas.getBoundingClientRect();
-      for (const fy of [0.45, 0.35, 0.55, 0.25, 0.65]) for (const fx of [0.3, 0.5, 0.7]) {
-        const x = box.x + box.width * fx;
-        const y = box.y + box.height * fy;
-        if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
-      }
-      return null;
-    });
-    expect(from, "some bare map to drag").not.toBeNull();
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
-    await page.mouse.up();
-  }
-  // The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
-  async function clearPrompts(page) {
-    for (const name of ["OK", "Not now"]) {
-      const answer = page.getByRole("button", { name, exact: true });
-      if (await answer.first().isVisible()) await answer.first().click();
-    }
-  }
   async function openWalkAndSettle(page, scheme = "light") {
     await page.emulateMedia({ colorScheme: scheme });
     await open(page, "/nearby", { beta: true });
@@ -317,18 +397,21 @@ test.describe("a walk's map once the reader has moved it", () => {
     await openWalkAndSettle(page);
     const back = page.getByRole("button", { name: "Back to the walk" });
     await expect(back).toBeHidden();
-    const framed = await canvasViewport(page);
-    await panMap(page, 90, 60);
+    await panMap(page, 400, 300);
     await expect(back).toBeVisible();
     await clearPrompts(page);
+    const moved = await canvasViewport(page);
+    expect(await routePointsOutsideVisibleMap(page), "the reader has moved the route out of view").toBeGreaterThan(0);
     const size = await back.boundingBox();
     expect(size.height, "a touch-sized control").toBeGreaterThanOrEqual(44);
     await back.click();
     await expect(back).toBeHidden();
-    await expect.poll(async () => {
-      const now = await canvasViewport(page);
-      return Math.abs(now.tx - framed.tx) + Math.abs(now.ty - framed.ty) + Math.abs(now.scale - framed.scale);
-    }, "the map is framed on the walk route again").toBeLessThan(2);
+    // The whole route is in the map the sheet leaves *now*: the sheet's height is not the one it had when the walk first opened
+    // (a phone's consent banner and location invite come and go), so the frame is judged by what is in view, not by the first camera.
+    await expect.poll(() => routePointsOutsideVisibleMap(page), "the whole route is in view above the sheet again").toBe(0);
+    await settleCamera(page);
+    const framed = await canvasViewport(page);
+    expect(Math.abs(framed.tx - moved.tx) + Math.abs(framed.ty - moved.ty), "the map came back from where it was moved to").toBeGreaterThan(10);
   });
 
   test("a map the reader has moved stays where they put it: a new GPS fix and a resize neither snap it to them nor to the whole route", async ({ page, context }) => {

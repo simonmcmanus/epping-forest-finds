@@ -214,13 +214,22 @@ function selectedIconMotionFrame() {
 
 // A map icon that fails to load (a dropped request, a 5xx, a worker handing back a bad body) is retried
 // with backoff and the map redrawn when it arrives, so a transient failure never leaves blank pins for the
-// rest of the session. The failed entry stays cached while it waits so each frame does not re-request it.
+// rest of the session. The failed entry stays cached while it waits so each frame does not re-request it. Once the quick retries
+// are spent (a long outage) the entry is dropped after a cooldown, so a later frame asks for the image again from the start.
 const MAP_IMAGE_RETRY_DELAYS_MS = [800, 2500, 7000, 20000];
+const MAP_IMAGE_COOLDOWN_MS = 60000;
 function loadMapImage(src, attempt) {
   const img = new Image();
   img.onload = () => { if (typeof requestDraw === "function") requestDraw(); };
   img.onerror = () => {
-    if (attempt >= MAP_IMAGE_RETRY_DELAYS_MS.length) return;
+    if (attempt >= MAP_IMAGE_RETRY_DELAYS_MS.length) {
+      setTimeout(() => {
+        if (mapImageCache.get(src) !== img) return;
+        mapImageCache.delete(src);
+        if (typeof requestDraw === "function") requestDraw();
+      }, MAP_IMAGE_COOLDOWN_MS);
+      return;
+    }
     setTimeout(() => {
       if (mapImageCache.get(src) !== img) return;
       mapImageCache.set(src, loadMapImage(src, attempt + 1));
@@ -890,14 +899,15 @@ function walkWorldPoints(walk) {
 }
 
 // The Walks filter on the map: each walk's walking line (its route polyline), thin and themed, drawn only while the Walks chip is
-// on and no walk is open (the walks of the town on screen, else every walk). A tap on a line opens that walk
-// (walkStartAtScreenPoint, js/inspector.js). Start-point-only walks have no route and stay off the map.
+// on and the overview is showing (no walk or place open, no other screen over the map; the walks of the town on screen, else every
+// walk). A tap on a line opens that walk (walkStartAtScreenPoint, js/inspector.js), but a pin or group under the finger wins.
+// Start-point-only walks have no route and stay off the map.
 const WALK_LINE_TAP_REACH = 14;
 function walkMapLines() {
   if (typeof loadedWalks !== "function" || typeof walksListActive !== "function" || !walksListActive()) return [];
   if (state.selected && state.selected.type === "walk") return [];
   // Lines belong to the Nearby overview (and a town page): on a place, Settings, Search, Community or Report they stay off the map.
-  if (typeof isOverviewScreenActive === "function" && !isOverviewScreenActive()) return [];
+  if (state.townChoosing || (typeof isOverviewScreenActive === "function" && !isOverviewScreenActive())) return [];
   const walks = loadedWalks();
   if (!walks) return [];
   const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
@@ -907,17 +917,34 @@ function walkMapLines() {
     .map((walk) => ({ walk, route: walkWorldPoints(walk).route }));
 }
 
-// Traces a route as one path, leaving out points the projection cannot place (behind the camera on a tilted map): the line
-// breaks there instead of streaking across the screen.
-function traceScreenRoute(ctx, route, toScreen) {
-  ctx.beginPath();
-  let pen = false;
+// A route as runs of screen points, split wherever a point cannot be drawn: off the map (not finite), or on a tilted map past the
+// horizon's distance fade (its projected scale has fallen below TILT_FAR_FADE_RATIO and the ground there is already erased), so
+// a long route never draws a line out over the sky nor takes a tap there.
+function walkScreenRuns(route, toScreen) {
+  const horizonY = typeof tiltHorizonCanvasY === "function" ? tiltHorizonCanvasY() : null;
+  const farRatio = typeof TILT_FAR_FADE_RATIO === "number" ? TILT_FAR_FADE_RATIO : 0;
+  const runs = [];
+  let run = [];
   for (const world of route) {
     const point = toScreen(world);
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { pen = false; continue; }
-    if (pen) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
-    pen = true;
+    const drawable = Number.isFinite(point.x) && Number.isFinite(point.y)
+      && !(Number.isFinite(point.scale) && point.scale < farRatio)
+      && !(horizonY != null && point.y < horizonY);
+    if (drawable) {
+      run.push(point);
+    } else if (run.length) {
+      runs.push(run);
+      run = [];
+    }
   }
+  if (run.length) runs.push(run);
+  return runs.filter((points) => points.length >= 2);
+}
+
+// Traces a route as one path made of its drawable runs (see walkScreenRuns), so it breaks where the projection cannot place a point.
+function traceScreenRoute(ctx, route, toScreen) {
+  ctx.beginPath();
+  for (const points of walkScreenRuns(route, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
 }
 
 function drawWalkStarts(ctx, toScreen) {
@@ -928,6 +955,7 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   for (const { route } of lines) {
+    if (!walkScreenRuns(route, toScreen).length) continue;
     const trace = () => traceScreenRoute(ctx, route, toScreen);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
@@ -943,22 +971,27 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.restore();
 }
 
-// The walk whose line is under a tap (canvas pixels), or null.
+// The walk whose line is under a tap (canvas pixels), or null. Measured on the projection the line is drawn with (flat, rotated
+// or tilted), like the pins' hit test.
 function walkStartAtScreenPoint(screen) {
   const reach = WALK_LINE_TAP_REACH * pixelRatio();
+  const tilted = typeof tiltActive === "function" && tiltActive();
+  const toScreen = tilted && typeof worldToScreenForOverlayTilted === "function" ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive() && typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay
+      : worldToScreen;
   let best = null;
   for (const { walk, route } of walkMapLines()) {
-    const points = route.map((world) => worldToScreen(world));
-    for (let i = 1; i < points.length; i += 1) {
-      const a = points[i - 1];
-      const b = points[i];
-      if (![a.x, a.y, b.x, b.y].every(Number.isFinite)) continue;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const lengthSquared = dx * dx + dy * dy;
-      const t = lengthSquared ? Math.max(0, Math.min(1, ((screen.x - a.x) * dx + (screen.y - a.y) * dy) / lengthSquared)) : 0;
-      const distance = Math.hypot(a.x + t * dx - screen.x, a.y + t * dy - screen.y);
-      if (distance <= reach && (!best || distance < best.distance)) best = { walk, distance };
+    for (const points of walkScreenRuns(route, toScreen)) {
+      for (let i = 1; i < points.length; i += 1) {
+        const a = points[i - 1];
+        const b = points[i];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((screen.x - a.x) * dx + (screen.y - a.y) * dy) / lengthSquared)) : 0;
+        const distance = Math.hypot(a.x + t * dx - screen.x, a.y + t * dy - screen.y);
+        if (distance <= reach && (!best || distance < best.distance)) best = { walk, distance };
+      }
     }
   }
   return best ? best.walk : null;

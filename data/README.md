@@ -42,6 +42,12 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Edit stops, titles and coins freely; every stop must be a real place in `data/**` (`ref` is a landmark id, `folkloreId` a folklore record). Then run `node scripts/compute-walk-routes.js` to rebuild `route` and `km` (`--check` only reports whether they are current). `scripts/lib/walks.js` rejects a bad file; `npm test` runs it through `test/walks.test.js`.
   - Coins are for the app only; public pages read walks through `publicWalk()`, which removes them.
 
+- `walks-trails.json`
+  - What it is: the trail walks that are not stop-by-stop quests (38 walks: 10 official routes, 4 OpenStreetMap routes and 24 start markers). They open the same walk screen as `walks.json`, carry no coins, and are a beta feature fetched only where Community is on (see "Walks beta" in `spec/spec.md` and "Walks (data)" in `spec/spec-data-fetching.md`). Validated by `loadTrails` / `validateWalks(doc, { trails: true })` in `scripts/lib/walks.js`.
+  - Sources: the 10 official route geometries come from the public COMPASS_Epping GIS layer (City of London Corporation, simplified to about 6 m and rounded to 5 decimals). The 24 start markers come from Visit Epping Forest and other publishers' pages and are drawn as a start point only ("Route approximate / see source"). The 4 OpenStreetMap routes are OSM relations (ODbL, attribute OpenStreetMap contributors). Publisher leaflets, guides and GPX files are linked only, never copied.
+  - Reuse terms: UNCONFIRMED. Whether the COMPASS_Epping geometry and the publishers' start markers may be reused in this app has not been confirmed with the publishers; the owner needs to confirm the terms before the beta opens to everyone. Until then treat the data as link-and-credit only and keep the attribution on every walk.
+  - Not reproducible from this repo alone: `scripts/import-osm-walk-routes.js` takes its inputs (the OSM routes GeoJSON and the source-assets file) from the owner's walk-data branch, so the file cannot be regenerated from what is committed. Edit `data/walks-trails.json` directly for small corrections and keep the import inputs with the owner.
+
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.
   - Query: `local-paths.overpassql`

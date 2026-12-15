@@ -3,7 +3,7 @@ const { generate: generateFindPages, generateTownCategoryPages, removeStaleTownW
 const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
 const { generate: generateReportsIndex } = require("../../scripts/generate-reports-index.js");
 
-// /nearby/pubs/, /find/<slug>/, /towns/<slug>/, /towns/<slug>/<category>/ and /reports/ are gitignored build output (`npm run build`). This is the
+// /nearby/pubs/, /find/<slug>/, /towns/<slug>/, /towns/, /towns/<slug>/<category>/, /towns/<slug>/nearby/ and /reports/ are gitignored build output (`npm run build`). This is the
 // ONLY place e2e writes them: once, before any worker starts, so no worker ever reads a page while
 // another rewrites (truncates) it. Specs must never call these generators themselves. Unconditional so
 // the pages always match the current build.

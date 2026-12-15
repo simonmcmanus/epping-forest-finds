@@ -1305,7 +1305,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
-  refreshWalkReachZone({ latitude, longitude });
+  refreshWalkReachZone();
   const point = state.userLocation.point;
   state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
@@ -3876,6 +3876,7 @@ function walksOrigin() {
 // The map data behind a walk card's preview: the forest, water, roads and paths around the route, as [x, y] world points
 // (the same projection the map draws with), picked from what is loaded. Rebuilt when more of the map data has arrived.
 const _walkBackdropCache = new Map();
+// What the backdrop was built from: it changes only when more of that map data arrives.
 function walkBackdropKey() {
   const forestLayer = state.layers.find((layer) => layer.key === "forest");
   return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? 1 : 0}`;
@@ -3886,9 +3887,9 @@ function walkBackdropFor(walk) {
   const cached = _walkBackdropCache.get(walk.id);
   if (cached && cached.key === key) return cached.backdrop;
   const pts = walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat));
-  const margin = 0.0 + Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+  const spanX = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
   const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
-  const pad = Math.max(margin, spanY, 200) * 0.9;
+  const pad = Math.max(spanX, spanY, 200) * 0.9;
   const box = { minX: Math.min(...pts.map((p) => p.x)) - pad, maxX: Math.max(...pts.map((p) => p.x)) + pad, minY: Math.min(...pts.map((p) => p.y)) - pad, maxY: Math.max(...pts.map((p) => p.y)) + pad };
   const near = (list) => list.some((p) => p[0] >= box.minX && p[0] <= box.maxX && p[1] >= box.minY && p[1] <= box.maxY);
   const world = (coords) => coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
@@ -3920,32 +3921,22 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-// A card's markup is reused while nothing it shows has changed (its walk, progress, summary, towns, icon and the map data behind
-// its preview), so a GPS fix or another overview refresh does not rebuild every card and its SVG route preview.
-const _walkCardHtmlCache = new Map();
-function walkCardHtml(walk, pace, backdropKey) {
-  const progress = progressFor(walk.id, walk.stops.length);
-  const summary = walkSummaryText(walk, distanceMetres, pace);
-  const townNames = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; });
-  const iconHtml = appIconHtml(walk.icon, "app-icon walk-card-app-icon");
-  const key = JSON.stringify([summary, progress, townNames, iconHtml, backdropKey]);
-  const cached = _walkCardHtmlCache.get(walk.id);
-  if (cached && cached.walk === walk && cached.key === key) return cached.html;
-  const html = walkCardMarkup(walk, progress, summary, escapeHtml, {
-    iconHtml,
-    townNames,
-    backdrop: walkBackdropFor(walk),
-    project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
-  });
-  _walkCardHtmlCache.set(walk.id, { walk, key, html });
-  return html;
-}
-
 function walkCardsHtml(entries, { startOnly = true } = {}) {
   const pace = walkingDistanceToMetres(1);
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const backdropKey = real.length ? walkBackdropKey() : "";
-  const cards = real.length ? `<ul class="walk-list">${real.map(({ walk }) => walkCardHtml(walk, pace, backdropKey)).join("")}</ul>` : "";
+  const cards = real.length ? `<ul class="walk-list">${real.map(({ walk }) => walkCardMarkupMemoised(
+    walk,
+    progressFor(walk.id, walk.stops.length),
+    walkSummaryText(walk, distanceMetres, pace),
+    escapeHtml,
+    {
+      iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
+      townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
+      backdropKey: walkBackdropKey(),
+      backdrop: () => walkBackdropFor(walk),
+      project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
+    },
+  )).join("")}</ul>` : "";
   return cards + (startOnly ? walkStartOnlySectionHtml(entries.filter(({ walk }) => isStartOnlyWalk(walk)).map(({ walk }) => walk)) : "");
 }
 
@@ -4154,8 +4145,10 @@ function walkScreenHtml(walk, screen) {
 }
 
 // Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").
-function walkStopDistance(walk, stopIndex, from = null) {
-  const point = from || (hasRealLocation() ? state.userLocation : null);
+// Measured from the fix the device delivered (state.rawUserLocation), the same one walkFixCurrentlyTrusted judges, not from the
+// eased You marker: the control, the 10 s recheck and the tap on it all read one origin.
+function walkStopDistance(walk, stopIndex) {
+  const point = hasRealLocation() ? (state.rawUserLocation || state.userLocation) : null;
   const stop = walk.stops[stopIndex];
   if (!point || !stop) return null;
   const metres = distanceMetres(point.latitude, point.longitude, stop.lat, stop.lon);
@@ -4174,21 +4167,21 @@ const WALK_TRUST_RECHECK_MS = 10_000;
 
 // A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range). The text is
 // not a live region; #walkLive says only when the state changes (in range, out of range, waiting), never for a distance change.
-function refreshWalkReachZone(from = null) {
+function refreshWalkReachZone() {
   const screen = walkScreen();
   if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
   const walk = loadedWalkById(screen.walkId);
   const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
   if (!walk || !zone) return;
   const stop = walk.stops[screen.stopIndex];
-  const metres = walkStopDistance(walk, screen.stopIndex, from);
+  const metres = walkStopDistance(walk, screen.stopIndex);
   const trusted = walkFixCurrentlyTrusted();
-  const zoneState = walkReachZoneState(metres, trusted);
-  const template = document.createElement("template");
-  template.innerHTML = walkReachZoneMarkup(stop, metres, escapeHtml, trusted);
-  const fresh = template.content.firstElementChild;
   const key = `${screen.walkId}:${screen.stopIndex}`;
   const announced = walkAnnouncedZone && walkAnnouncedZone.key === key ? walkAnnouncedZone.state : null;
+  const zoneState = walkReachZoneState(metres, trusted, announced === "here" || announced === "waiting");
+  const template = document.createElement("template");
+  template.innerHTML = walkReachZoneMarkup(stop, metres, escapeHtml, trusted, announced === "here" || announced === "waiting");
+  const fresh = template.content.firstElementChild;
   if (fresh && (zone.dataset.walkZone !== fresh.dataset.walkZone || zone.textContent !== fresh.textContent)) {
     const hadFocus = zone.contains(document.activeElement);
     zone.replaceWith(fresh);
@@ -4334,7 +4327,9 @@ function setWalkView({ stopIndex = null, complete = false }) {
   if (!walk) return;
   screen.stopIndex = Number.isInteger(stopIndex) ? stopIndex : null;
   screen.complete = Boolean(complete);
-  screen.navTarget = null; // a route belongs to the stop it was drawn for
+  // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
+  // (framed, held through fixes, with "Back to the walk" once the map is moved).
+  delete screen.navTarget;
   clearWalkBanner();
   renderWalkScreen();
   frameWalk(walk, screen.stopIndex);
@@ -4408,9 +4403,11 @@ function walkReachCurrentStop() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !Number.isInteger(screen.stopIndex)) return;
-  // The control may be a moment old: check in only if the reader is still in range on a fix that can be trusted.
+  // The control may be a moment old: check in only if the reader is still in range on a fix that can be trusted. The same
+  // rule as the control (range with its leave margin, one origin), so a tap on "I'm here" does what the control promised.
   const metres = walkStopDistance(walk, screen.stopIndex);
-  if (!(Number.isFinite(metres) && metres <= WALK_STOP_RANGE_METRES && walkFixCurrentlyTrusted())) {
+  const shown = walkAnnouncedZone && walkAnnouncedZone.key === `${screen.walkId}:${screen.stopIndex}` ? walkAnnouncedZone.state : null;
+  if (!(walkStopInRange(metres, shown === "here" || shown === "waiting") && walkFixCurrentlyTrusted() === true)) {
     refreshWalkReachZone();
     return;
   }
@@ -4880,14 +4877,13 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const addressHtml = "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
     return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>${addressHtml}
+        </div>
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
@@ -10819,33 +10815,24 @@ function pixelRatio() {
 
 
 // The filter rail sticks right under the town tabs, whose height grows when labels wrap (large text, narrow phones):
-// the strip's real height drives --town-tabs-h so the two never overlap. A ResizeObserver on the strip does the measuring (no
-// forced layout read); the inspector's changes only look for a new or removed strip, at most once a frame, and leaving a town
-// clears the variable.
+// the strip's real height drives --town-tabs-h so the two never overlap. The strip is a direct child of the inspector body, so only
+// the body's own children are watched; leaving a town clears the variable.
 (function trackTownTabsHeight() {
   if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
-  const root = document.documentElement;
   let observed = null;
-  let scheduled = false;
-  const resizeObserver = new ResizeObserver((entries) => {
-    const entry = entries[entries.length - 1];
-    if (!entry || entry.target !== observed) return;
-    const size = entry.borderBoxSize && entry.borderBoxSize[0] ? entry.borderBoxSize[0].blockSize : entry.contentRect.height;
-    root.style.setProperty("--town-tabs-h", `${Math.ceil(size)}px`);
-  });
-  const sync = () => {
-    scheduled = false;
-    const strip = els.inspectorBody.querySelector(".town-tabs");
-    if (strip === observed) return;
-    if (observed) resizeObserver.unobserve(observed);
-    observed = strip;
-    if (strip) resizeObserver.observe(strip); // reports its size straight away
-    else root.style.removeProperty("--town-tabs-h");
+  const measure = () => {
+    // The strip is a direct child of the body (townTabsHtml leads its markup), so only the body's own children are watched, and the
+    // variable goes (back to the stylesheet's default) when no town strip is on screen.
+    const strip = Array.from(els.inspectorBody.children).find((child) => child.classList.contains("town-tabs")) || null;
+    if (strip !== observed) {
+      if (observed) resizeObserver.unobserve(observed);
+      observed = strip;
+      if (strip) resizeObserver.observe(strip);
+    }
+    if (strip) document.documentElement.style.setProperty("--town-tabs-h", `${Math.ceil(strip.getBoundingClientRect().height)}px`);
+    else document.documentElement.style.removeProperty("--town-tabs-h");
   };
-  new MutationObserver(() => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(sync);
-  }).observe(els.inspectorBody, { childList: true, subtree: true });
-  sync();
+  const resizeObserver = new ResizeObserver(measure);
+  new MutationObserver(measure).observe(els.inspectorBody, { childList: true });
+  measure();
 })();

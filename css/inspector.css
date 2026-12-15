@@ -5152,15 +5152,6 @@ body.nearby-missing-open { overflow: hidden; }
   color: var(--tile-name-ink); font-weight: 800; text-decoration: none;
 }
 .town-crumb-link .app-icon { width: 28px; height: 28px; }
-.town-subchips { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0; padding-bottom: 2px; scrollbar-width: none; }
-.town-subchips::-webkit-scrollbar { display: none; }
-.town-subchip {
-  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 4px 14px 4px 10px;
-  border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
-  color: var(--tile-name-ink); font-weight: 800; text-decoration: none; white-space: nowrap;
-}
-.town-subchip .app-icon { width: 24px; height: 24px; }
-.town-subchip.is-on { background: #24382f; border-color: #24382f; color: #fff; }
 
 /* Town sheet, walk cards, "Part of" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
@@ -5396,10 +5387,12 @@ body.nearby-missing-open { overflow: hidden; }
 /* The compact panel at a stop: no title block, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
    area's padding), never a fixed figure: the check-in states (Navigate and Open in Maps row, the away line) and the reached state
    differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
-   The three-class selector beats the first-run consent card's shorter-sheet rule (css/map-ui.css, a :has() selector). */
+   The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
+   an id in both selectors, then the one with more ids wins, with no repeated classes. */
 .inspector.is-walk-stop .inspector-title-section { display: none; }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
-  html body #inspector.is-walk-stop.is-walk-stop.is-walk-stop:not(.minimized) { height: auto; }
+  #inspector.is-walk-stop:not(.minimized),
+  body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }
 }
 .walk-btn-icon { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */

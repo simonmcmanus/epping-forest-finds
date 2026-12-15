@@ -67,7 +67,8 @@ const FILTER_GROUPS = [
       { key: "art", label: "Art", icon: "art", title: "art" },
     ],
   },
-  // Events and walks each held one thing, so they share one group, shown on the Walks icon. Walks are a list, not places on
+  // Events and walks each held one thing, so they share one group, shown on the Walks icon while the Walks chip is there (the
+  // Events icon without it: setWalksFilterAvailable). Walks are a list, not places on
   // the map: the Walks chip lists the walk cards (js/walks.js) and puts no pins out (WALK_FILTER_KEYS below).
   {
     key: "events",
@@ -90,6 +91,7 @@ const ALL_OVERVIEW_FILTER_KEYS = new Set(FILTER_SUBFILTERS.map((subfilter) => su
 // from the groups, setWalksFilterAvailable(true) puts it back. It starts available so the file works alone (unit tests).
 const WALKS_SUBFILTER = FILTER_GROUPS.find((group) => group.key === "events").subfilters.find((subfilter) => subfilter.key === "walks");
 const EVENTS_GROUP = FILTER_GROUPS.find((group) => group.key === "events");
+const EVENTS_SUBFILTER_ICON = EVENTS_GROUP.subfilters.find((subfilter) => subfilter.key === "events").icon;
 function setWalksFilterAvailable(on) {
   const has = EVENTS_GROUP.subfilters.includes(WALKS_SUBFILTER);
   if (on === has) return false;
@@ -97,12 +99,14 @@ function setWalksFilterAvailable(on) {
   if (on) {
     EVENTS_GROUP.subfilters.push(WALKS_SUBFILTER);
     EVENTS_GROUP.label = "Events & walks";
+    EVENTS_GROUP.icon = WALKS_SUBFILTER.icon;
     FILTER_SUBFILTERS.push(flat);
     FILTER_SUBFILTERS_BY_KEY.set("walks", flat);
     ALL_OVERVIEW_FILTER_KEYS.add("walks");
   } else {
     EVENTS_GROUP.subfilters.splice(EVENTS_GROUP.subfilters.indexOf(WALKS_SUBFILTER), 1);
     EVENTS_GROUP.label = "Events";
+    EVENTS_GROUP.icon = EVENTS_SUBFILTER_ICON;
     FILTER_SUBFILTERS.splice(FILTER_SUBFILTERS.findIndex((subfilter) => subfilter.key === "walks"), 1);
     FILTER_SUBFILTERS_BY_KEY.delete("walks");
     ALL_OVERVIEW_FILTER_KEYS.delete("walks");

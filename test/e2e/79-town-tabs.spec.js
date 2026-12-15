@@ -6,6 +6,17 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
+/** Resolves once the sheet's height has held still for 20 frames (it eases over 420 ms after a resize or a tab change). Frames, not a timer, like waitForCameraStill. */
+async function waitForSheetStill(page) {
+  await page.waitForFunction(() => {
+    const height = document.getElementById("inspector").getBoundingClientRect().height;
+    if (window.__sheetStillHeight !== undefined && Math.abs(window.__sheetStillHeight - height) < 0.5) window.__sheetStillRuns += 1;
+    else { window.__sheetStillHeight = height; window.__sheetStillRuns = 0; }
+    return window.__sheetStillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+  await page.evaluate(() => { delete window.__sheetStillHeight; delete window.__sheetStillRuns; });
+}
+
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
@@ -86,7 +97,7 @@ test.describe("town sheet header", () => {
           await page.setViewportSize(size);
           await waitForUiToSettle(page);
           // The sheet's own height eases (420ms) after a resize: measure it once it has stopped.
-          await sheetHeight(page);
+          await waitForSheetStill(page);
           if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
           await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
           await expect(page.locator(".town-tab.is-on")).toHaveCount(1);
@@ -527,22 +538,79 @@ test.describe("town page tabs", () => {
 
   test("the Walks filter draws each walk's walking line on the map (no start pin), and tapping the line opens that walk", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
+    // On a phone the first-visit cards (consent, then the notices after it) cover the whole line until they are answered:
+    // the reader answers each one, then taps the map.
+    await expect.poll(async () => {
+      if (!(await page.locator("#consentBanner").isVisible())) return "answered";
+      await page.locator("#consentBanner button:visible").last().click({ timeout: 2000 }).catch(() => {});
+      return "asking";
+    }, "the first-visit cards are answered").toBe("answered");
     await settleMapIconsAndDraw(page);
-    const lineMid = () => page.evaluate(() => {
+    // A point on the line that the reader can actually tap: on bare map, not under the sheet or a first-visit card,
+    // nearest the line's middle first.
+    const visibleLinePoint = () => page.evaluate(() => {
       const walk = loadedWalks().find((candidate) => candidate.id === "loughton-pub-crawl");
-      const mid = walk.route[Math.floor(walk.route.length / 2)];
-      const point = worldToScreen(projectLonLat(mid[0], mid[1]));
       const box = els.canvas.getBoundingClientRect();
       const factor = box.width / state.canvasLogicalWidth;
-      const [r, g, b] = els.overlayCanvas.getContext("2d").getImageData(Math.round(point.x * state.canvasMotion.scale), Math.round(point.y * state.canvasMotion.scale), 1, 1).data;
-      const start = worldToScreen(projectLonLat(walk.start.lon, walk.start.lat));
-      return { x: box.left + point.x * factor, y: box.top + point.y * factor, rgb: [r, g, b], startPin: [start.x, start.y] };
+      const middle = Math.floor(walk.route.length / 2);
+      const order = walk.route.map((_, index) => index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+      for (const index of order) {
+        const point = worldToScreen(projectLonLat(walk.route[index][0], walk.route[index][1]));
+        const x = box.left + point.x * factor;
+        const y = box.top + point.y * factor;
+        if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue;
+        const top = document.elementFromPoint(x, y);
+        if (top === els.canvas || top === els.overlayCanvas) return { x, y };
+      }
+      return null;
     });
     // The line is drawn on the map's canvas; no play-icon pin is.
     expect(await page.evaluate(() => typeof walkMapLines === "function" && walkMapLines().length > 0)).toBe(true);
-    const at = await lineMid();
+    const at = await visibleLinePoint();
+    expect(at, "some part of the walking line is on bare map").not.toBeNull();
     await page.mouse.click(at.x, at.y);
     await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
+  });
+
+  test("a pin that sits under a walk's line opens its place, not the walk", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    // The Walks chip stays on beside one category chip, so that category's pins are drawn where a walking line passes under them.
+    // The first category with a lone pin on a line, in a spot the sheet leaves open, is the one tapped.
+    const target = await page.evaluate(async () => {
+      // The first-visit cards are not what this journey is about, and one sits over the top of a phone's map.
+      for (const id of ["consentBanner", "locationInviteBanner", "adventureBanner"]) { const card = document.getElementById(id); if (card) card.hidden = true; }
+      const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const box = els.canvas.getBoundingClientRect();
+      const factor = box.width / state.canvasLogicalWidth;
+      const scale = state.canvasMotion.scale;
+      const free = (x, y) => { const el = document.elementFromPoint(x, y); return el === els.canvas || el === els.overlayCanvas; };
+      for (const key of everythingFilterKeys()) {
+        setOverviewFilters([key, WALKS_FILTER_KEY], { persist: false });
+        await frame();
+        for (const marker of mapMarkersToPaint(worldToScreen, false)) {
+          if (marker.items.length !== 1 || !walkStartAtScreenPoint(marker.screenPt)) continue;
+          // The pin's head sits above its tip: the finger lands on the head.
+          for (let dy = 0; dy >= -24; dy -= 6) {
+            const screen = { x: marker.screenPt.x, y: marker.screenPt.y + dy * scale };
+            const hit = findHit(screen, screenToWorld(screen.x, screen.y));
+            if (!["landmark", "tree", "addedtree", "cow"].includes(hit.type) || !walkStartAtScreenPoint(screen)) continue;
+            const x = box.left + screen.x * factor;
+            const y = box.top + screen.y * factor;
+            if (free(x, y)) return { x, y, key, type: hit.type };
+          }
+        }
+      }
+      return null;
+    });
+    expect(target, "a category has a lone pin under a walking line in Loughton").not.toBeNull();
+    await settleMapIconsAndDraw(page);
+    await settleCamera(page);
+    await page.mouse.click(target.x, target.y);
+    await expect.poll(() => page.evaluate(() => state.selected && state.selected.type)).toBe(target.type);
+    await expect(page).not.toHaveURL(/\/walks\//);
+    await expect(page.locator(TITLE)).not.toHaveText(/^$/);
+    // With the place open the walking lines are off the map.
+    expect(await page.evaluate(() => walkMapLines().length)).toBe(0);
   });
 
 });

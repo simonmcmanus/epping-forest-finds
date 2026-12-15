@@ -38,9 +38,6 @@ const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
-const { gettingThere } = require("./lib/town-transport.js");
-const { loadWalks, walksForTown, publicWalk } = require("./lib/walks.js");
-const walksLib = require("../js/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
   townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townSheetLineMarkup,
@@ -84,6 +81,8 @@ const APP_CANONICAL = '<link rel="canonical" href="https://www.eppingforestfinds
 const APP_OG_TITLE = '<meta property="og:title" content="Epping Forest Finds — offline map of Epping Forest">';
 const APP_OG_DESCRIPTION =
   '<meta property="og:description" content="A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest\'s grazing cattle — working with no phone signal.">';
+const APP_OG_IMAGE = '<meta property="og:image" content="https://www.eppingforestfinds.uk/data/icons/icon-512.png">';
+const TOWN_OG_IMAGE_ALT = "The Epping Forest Finds app icon: a green oak leaf on a gold tile";
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
   '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
@@ -202,7 +201,7 @@ function nearestWithinWalkingRadius(items, getLatLon) {
 // Footer matches renderNearestItemsHtml (js/app.js) part for part -- walk chip with its walking
 // icon, then the type and tree tag, then the direction arrow JS rotates once it knows the bearing
 // -- so the live list replaces these cards without any of them changing shape.
-function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null, origin = DEFAULT_LOCATION, address = "" } = {}) {
+function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null, origin = DEFAULT_LOCATION } = {}) {
   const walkingIcon = rules ? rules.appIconHtml("walking", "app-icon walk-icon") : "";
   const parts = [
     Number.isFinite(metres) ? `<span class="walk-chip">${SHARED_RULES.formatDistance(metres)} · ${walkTimeLabel(metres)}${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
@@ -219,8 +218,7 @@ function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = 
   const footer = parts.length || arrow
     ? `<div class="nearest-footer"><span class="nearest-meta">${parts.join(" · ")}</span>${arrow}</div>`
     : "";
-  const addressHtml = address ? `<span class="nearest-address">${escapeHtml(address)}</span>` : "";
-  const inner = `<span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${addressHtml}${footer}</div>`;
+  const inner = `<span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${footer}</div>`;
   // A place with no page of its own is a plain card, not a link to nowhere.
   return href ? `<a class="nearest-item" href="${escapeHtml(href)}">${inner}</a>` : `<div class="nearest-item nearest-item--static">${inner}</div>`;
 }
@@ -287,7 +285,7 @@ const STATIC_RAIL_EXCLUDED_KEYS = new Set(["walks"]);
 function staticRailGroups(rules) {
   // The Walks chip is beta-only, so the public group is plain "Events" (the booted rail without the beta reads the same).
   return rules.FILTER_GROUPS
-    .map((group) => ({ ...group, label: group.key === "events" ? "Events" : group.label, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
+    .map((group) => ({ ...group, label: group.key === "events" ? "Events" : group.label, icon: group.key === "events" ? "event" : group.icon, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
     .filter((group) => group.subfilters.length > 0);
 }
 
@@ -807,6 +805,11 @@ function townCategoryEntries(town, category, towns, places, rules) {
     .sort((a, b) => a.metres - b.metres || townPlaceName(a.place).localeCompare(townPlaceName(b.place)));
 }
 
+/** Town pages share app.html's og:image (the app icon): this adds the alt text spec-marketing section 10 requires beside it. */
+function withOgImageAlt(html) {
+  return replaceOnce(html, APP_OG_IMAGE, `${APP_OG_IMAGE}\n  <meta property="og:image:alt" content="${escapeHtml(TOWN_OG_IMAGE_ALT)}">`, "og:image");
+}
+
 /** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
 function renderTownCategoryPage(appHtml, context) {
   const { town, category, links, entries, rules, businessesById = new Map(), nearby = false, totalCount = null } = context;
@@ -861,6 +864,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
   // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
@@ -953,33 +957,9 @@ function removeStaleTownWalksPages(siteRoot = path.join(__dirname, "..")) {
 
 // --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
 // The app page itself under the town's address. The static content is for search engines and the moment before boot:
-// the town's story (when it has a sourced one), a count per category as in-app links, the walks starting here, how to
-// get there and links to the other towns. The live app replaces all of it at boot with the town panel. Every link
-// stays inside the app; none leads to a separate page.
-
-function formatMetres(metres) {
-  return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 10) * 10} m`;
-}
-
-function townHubStoryHtml(town) {
-  if (!town.story) return "";
-  const sources = town.story.sources.map((source) => `<a href="${escapeHtml(source.url)}" rel="noopener">${escapeHtml(source.label)}</a>`).join(", ");
-  return `<section class="town-hub-story" aria-labelledby="townStoryHeading"><h2 id="townStoryHeading">The story of ${escapeHtml(town.name)}</h2><p>${escapeHtml(town.story.text)}</p><p>Sources: ${sources}</p></section>`;
-}
-
-function townHubGettingThereHtml(town, transport) {
-  const { origin, stations, bus, parking, taxis, bicycle } = transport;
-  const from = origin.kind === "station" ? `${origin.name} station` : `the centre of ${town.name}`;
-  const rows = [
-    ...stations.map((item) => `${item.name} (${item.kind}, ${formatMetres(item.metres)})`),
-    ...bus.map((item) => `${item.name} bus stop, ${formatMetres(item.metres)}`),
-    ...parking.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
-    ...taxis.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
-    ...bicycle.map((item) => `${item.name}, ${formatMetres(item.metres)}`),
-  ];
-  if (!rows.length) return "";
-  return `<section class="town-hub-transport" aria-labelledby="townTransportHeading"><h2 id="townTransportHeading">Getting there</h2><p>Straight-line distances from ${escapeHtml(from)}, from our map data.</p><ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul></section>`;
-}
+// the town's About tab (a count per category as in-app links, its story when it has a sourced one) and links to the other
+// towns. The live app replaces all of it at boot with the town panel. Every link stays inside the app; none leads to a
+// separate page.
 
 /** Marks a town hub or walks page so the booted app keeps its content until the town sheet can render (js/inspector.js). */
 function markServerRenderedTown(html, town) {
@@ -1000,9 +980,9 @@ function fitDescription(full, fallback) {
   return text;
 }
 
-/** One town hub page. `context` is { town, links, walks, transport, allTowns, rules }; walks are already public. */
+/** One town hub page. `context` is { town, links, walks, allTowns, rules }; walks are already public. */
 function renderTownHubPage(appHtml, context) {
-  const { town, links, walks, transport, allTowns, rules } = context;
+  const { town, links, walks, allTowns, rules } = context;
   const canonical = `${SITE_ORIGIN}${townPagePathFor(town.slug)}`;
   const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
   const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
@@ -1010,7 +990,13 @@ function renderTownHubPage(appHtml, context) {
   // The static page and the app's About tab show places, the town's story and its neighbours: no transport (that claim is not made); every town has a royal fact, so "history" is true.
   const titleTag = `${town.name}: places and history | ${SITE_NAME}`;
   const list = counts.length ? counts.join(", ") : "the map";
-  const description = fitDescription(`${town.name} near Epping Forest: ${list}${walks.length ? `, ${walkText} starting here` : ""}, and a way on to each category and neighbouring town.`, `${town.name} near Epping Forest: places, history and neighbouring towns.`);
+  // The town's own counts, as many as fit in 160 characters: a town with many categories (Buckhurst Hill, Leytonstone) names the first few and "more" rather than falling back to wording every town shares.
+  const walkSuffix = walks.length ? `, ${walkText} starting here` : "";
+  let description = `${town.name} near Epping Forest: ${list}${walkSuffix}, and a way on to each category and neighbouring town.`;
+  for (let shown = counts.length - 1; description.length > 160 && shown >= 1; shown--) {
+    description = `${town.name} near Epping Forest: ${counts.slice(0, shown).join(", ")} and more, with its history and neighbouring towns.`;
+  }
+  description = fitDescription(description, `${town.name} near Epping Forest: places, history and neighbouring towns.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -1032,6 +1018,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   // The line under the name is the live town sheet's: the tagline of a sourced story (the way out to the towns map is at the foot of the About tab).
@@ -1055,7 +1042,6 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
   const places = loadPlaces(rules, siteRoot);
   const grouped = placesByTown(towns, places, (place) => rules.placeLabelFilterKey(place));
   const categories = townCategories(rules);
-  const walks = loadWalks(siteRoot).map(publicWalk);
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   return towns.map((town) => {
     const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug);
@@ -1064,7 +1050,6 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
       town, rules,
       links: townCategoryLinks(town.slug, grouped[town.slug], categories),
       walks: [], // walks are a beta feature: the public town page names none
-      transport: gettingThere(town, places, rules),
       allTowns: towns,
     }), "utf8");
     return town.slug;
@@ -1091,6 +1076,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Towns", `${towns.length} towns around Epping Forest`, "Towns");

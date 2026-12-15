@@ -319,6 +319,27 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
 
+// The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
+// hundreds of backdrop points. A card is rebuilt only when what it shows changes: one remembered card per walk, valid for the same
+// walk object, progress, summary, town names, icon and `extra.backdropKey` (the map data behind its preview). `extra.backdrop`
+// may be a function so a hit never even gathers the backdrop.
+const walkCardMemo = new Map();
+function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
+  const key = [
+    extra.backdropKey == null ? "" : extra.backdropKey,
+    progress ? `${progress.status}/${progress.count}/${progress.total}/${(progress.reached || []).join(",")}` : "",
+    summary,
+    (extra.townNames || []).join("\u0001"),
+    extra.iconHtml || "",
+  ].join("\u0002");
+  const hit = walkCardMemo.get(walk.id);
+  if (hit && hit.walk === walk && hit.escape === escape && hit.key === key) return hit.markup;
+  const backdrop = typeof extra.backdrop === "function" ? extra.backdrop() : extra.backdrop;
+  const markup = walkCardMarkup(walk, progress, summary, escape, { ...extra, backdrop });
+  walkCardMemo.set(walk.id, { walk, escape, key, markup });
+  return markup;
+}
+
 // --- Walks as quests (the walk screen, the stop panel, completion, the score view, sharing) -------------------------------
 // Every walk is a quest: it earns coins (the walk's own `coins` in data/walks.json, which publicWalk() strips from every public
 // page) and a progress ring. Coins here are kept on this device with the progress; they are shown in the app only.
@@ -492,6 +513,14 @@ function walkReachedBannerText(walk) {
 /** How close the reader must be to a stop to check in, in metres. */
 const WALK_STOP_RANGE_METRES = 75;
 
+/** Once in range the reader stays in it out to this far: GPS noise around the 75 m line must not flip the control back and forth. */
+const WALK_STOP_LEAVE_METRES = 90;
+
+/** Whether `metres` is in check-in range: 75 m to get in, and (once `wasInRange`) 90 m before it is lost again. */
+function walkStopInRange(metres, wasInRange = false) {
+  return Number.isFinite(metres) && metres <= (wasInRange ? WALK_STOP_LEAVE_METRES : WALK_STOP_RANGE_METRES);
+}
+
 /** A fix older than this is not where the reader is now (a stale position must not check them in). */
 const WALK_FIX_MAX_AGE_MS = 2 * 60 * 1000;
 
@@ -515,9 +544,9 @@ function walkFixIssue(fix, now = Date.now()) {
 }
 
 /** Which check-in control a stop shows: "here" (I'm here), "waiting" (in range, fix not trusted), "away" or "nolocation". */
-function walkReachZoneState(metres, fixTrusted = true) {
+function walkReachZoneState(metres, fixTrusted = true, wasInRange = false) {
   if (!Number.isFinite(metres)) return "nolocation";
-  if (metres > WALK_STOP_RANGE_METRES) return "away";
+  if (!walkStopInRange(metres, wasInRange)) return "away";
   return fixTrusted === true ? "here" : "waiting";
 }
 
@@ -527,9 +556,9 @@ function walkReachZoneState(metres, fixTrusted = true) {
  * "inaccurate" / "stale" (the reason, which picks what to do about it). None of the text is a live region: the one announcer is
  * #walkLive, told only when the state changes.
  */
-function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true) {
+function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true, wasInRange = false) {
   const name = escape(stop.name);
-  const state = walkReachZoneState(metres, fixTrusted);
+  const state = walkReachZoneState(metres, fixTrusted, wasInRange);
   if (state === "waiting") {
     const text = fixTrusted === "stale" ? "Waiting for a clearer location fix. Your last fix is out of date: it updates when your phone reports a new one." : "Waiting for a clearer location fix. Move into the open for a clearer fix.";
     return `<span class="walk-here walk-away" data-walk-here data-walk-zone="waiting">${text}</span>`;
@@ -678,6 +707,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    walkCardMarkupMemoised,
+    walkStopBadgeMarkup,
     isStartOnlyWalk,
     walkStartOnlyRowMarkup,
     walkMapPreviewSvg,
@@ -697,6 +728,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkReachZoneAnnouncement,
     walkDirectionsUrl,
     WALK_STOP_RANGE_METRES,
+    WALK_STOP_LEAVE_METRES,
+    walkStopInRange,
     walkReachedBannerText,
     walkCompleteMarkup,
     walksScoreMarkup,
