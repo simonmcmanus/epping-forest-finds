@@ -322,3 +322,49 @@ test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
     }
   }
 });
+
+test("town names on a 390x844 phone map never cover each other, and the open town stays put and on top", () => {
+  const { placeTownPlaques } = require("../js/towns.js");
+  const wanted = [
+    ["epping", 291, 68, 130], ["theydon-bois", 268, 136, 180], ["high-beach", 158, 157, 162], ["loughton", 211, 180, 148],
+    ["chingford", 101, 237, 152], ["buckhurst-hill", 175, 244, 180], ["woodford", 150, 310, 150], ["wanstead", 163, 380, 152],
+    ["leytonstone", 123, 387, 170],
+  ].map(([slug, x, y, width]) => ({ slug, x, y, width, height: 58, current: slug === "loughton" }));
+  const view = { x: 0, y: 0, width: 390, height: 456 };
+  const spots = placeTownPlaques(wanted, view, { margin: 6, gap: 3, step: 6, reach: 320 });
+  const boxes = wanted.map((p) => ({ slug: p.slug, ...spots[p.slug], width: p.width, height: p.height }));
+  for (const a of boxes) {
+    assert.ok(a.x >= 6 && a.y >= 6 && a.x + a.width <= 384 && a.y + a.height <= 450, `${a.slug} is inside the map`);
+    for (const b of boxes) {
+      if (a.slug >= b.slug) continue;
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      assert.ok(apart, `${a.slug} and ${b.slug} do not overlap`);
+    }
+  }
+  const loughton = boxes.find((b) => b.slug === "loughton");
+  assert.deepEqual([loughton.x, loughton.y], [211 - 74, 180 - 29], "the open town keeps its place");
+  for (const p of wanted) {
+    const b = boxes.find((x) => x.slug === p.slug);
+    assert.ok(Math.hypot(b.x + b.width / 2 - p.x, b.y + 29 - p.y) <= 250, `${p.slug} stays near its town`);
+  }
+  assert.deepEqual(placeTownPlaques(wanted.slice().reverse(), view, { margin: 6, gap: 3, step: 6, reach: 320 }), spots, "order of input does not matter");
+});
+
+test("town name placement is reused for an unchanged map and redone when the view, a name or the open town changes", () => {
+  const { placeTownPlaques } = require("../js/towns.js");
+  const options = { margin: 6, gap: 3, step: 6, reach: 320 };
+  const wanted = (current) => [["a-town", 100, 100, 140], ["b-town", 120, 110, 140], ["c-town", 110, 120, 140]]
+    .map(([slug, x, y, width]) => ({ slug, x, y, width, height: 58, current: slug === current }));
+  const view = { x: 0, y: 0, width: 390, height: 456 };
+  const first = placeTownPlaques(wanted("a-town"), view, options);
+  assert.equal(placeTownPlaques(wanted("a-town"), { ...view }, { ...options }), first, "a redraw with nothing moved reuses the placement");
+  assert.notEqual(placeTownPlaques(wanted("a-town"), { ...view, width: 380 }, options), first, "a resized map is placed again");
+  const moved = wanted("a-town"); moved[1].x += 30;
+  const shifted = placeTownPlaques(moved, { ...view, width: 380 }, options);
+  assert.notEqual(shifted, first, "a panned town is placed again");
+  const reopened = placeTownPlaques(wanted("c-town"), { ...view, width: 380 }, options);
+  assert.notEqual(reopened, shifted, "a different open town is placed again");
+  assert.deepEqual(Object.keys(reopened).sort(), ["a-town", "b-town", "c-town"]);
+  const wider = wanted("c-town"); wider[0].width = 200;
+  assert.notEqual(placeTownPlaques(wider, { ...view, width: 380 }, options), reopened, "a changed name width is placed again");
+});

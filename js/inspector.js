@@ -939,6 +939,8 @@ function townSheetReadyToRender() {
   return townsKnown && placesKnown && (!walksEnabled() || walksRegistry.settled || Boolean(loadedWalks()));
 }
 function serverRenderedNearbyListStillValid() {
+  // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
+  if (state.townChoosing || state.walksPage) return false;
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
@@ -1017,7 +1019,11 @@ function paintNearbyHold(animate = false) {
     return;
   }
   // A category landing keeps its own type line: "Finding places near you…" would flash over it.
-  if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
+  // Nor does a town sheet: its header is the sign and the name alone, and the line would sit half under the rail's skeleton.
+  // (The towns may not have loaded yet, so the address names the town as well as the context.)
+  const townSheetHeader = els.inspectorType.classList.contains("town-sheet-line") || Boolean(state.townSlug) || /^\/places\/[^/]+\/(?:nearby\/|walks\/)?$/.test(location.pathname) || (typeof townSheetContext === "function" && Boolean(townSheetContext()));
+  if (townSheetHeader && !_landingBlurbSnapshot) { els.inspectorType.textContent = ""; els.inspectorType.classList.add("town-sheet-line"); }
+  else if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -1243,8 +1249,9 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
-  // The town sheet's header is the sign and the name alone: nothing describes the town under it, and the reader's distance from it is not shown.
-  if ((townSheet && !categoryScope) || forestView) els.inspectorType.textContent = "";
+  // The town sheet's header is the sign and the name alone: nothing under the name (the line stays as an empty layout hook).
+  if (townSheet && !categoryScope) els.inspectorType.textContent = "";
+  else if (forestView) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
@@ -1390,7 +1397,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
 // after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
 // piece. Only transform, opacity and clip-path run per frame.
-// The clip reaches up past the rail by the grab overhang, so what paints in the gap above it while it is stuck is not clipped away mid-move.
+// The clip reaches up past the rail by the grab overhang, so the rail's own shadow (which paints the gap above it while stuck) is not clipped away mid-move and no list row shows there.
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).

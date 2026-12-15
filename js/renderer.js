@@ -34,7 +34,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
-  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)", townLabelChip: "rgba(255, 255, 255, 0.95)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
@@ -72,7 +72,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
-  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)", townLabelChip: "rgba(24, 29, 35, 0.95)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
@@ -904,6 +904,8 @@ function walkWorldPoints(walk) {
   if (!cached) {
     cached = {
       route: walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat)),
+      // The drawn runs of the route (walkRoutePieces): a leg with no walkable route is a gap between runs, never a line.
+      pieces: walkRoutePieces(walk).map((piece) => piece.map(([lon, lat]) => projectLonLat(lon, lat))),
       stops: walk.stops.map((stop) => projectLonLat(stop.lon, stop.lat)),
     };
     _walkWorldPoints.set(walk, cached);
@@ -927,9 +929,9 @@ function walkMapLines() {
   if (!walks) return [];
   const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
   return walks
-    .filter((walk) => !isStartOnlyWalk(walk) && walk.route && walk.route.length >= 2)
+    .filter((walk) => !isStartOnlyWalk(walk) && walkRoutePieces(walk).length)
     .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
-    .map((walk) => ({ walk, route: walkWorldPoints(walk).route, colour: walkLineColour(walk) }));
+    .map((walk) => ({ walk, route: walkWorldPoints(walk).route, pieces: walkWorldPoints(walk).pieces, colour: walkLineColour(walk) }));
 }
 
 // The walk's own route colour for the current theme (see walkColourFor, js/walks.js).
@@ -942,31 +944,34 @@ function walkLineColour(walk) {
 // A route as runs of screen points, split wherever a point cannot be drawn: off the map (not finite), or on a tilted map past the
 // horizon's distance fade (its projected scale has fallen below TILT_FAR_FADE_RATIO and the ground there is already erased), so
 // a long route never draws a line out over the sky nor takes a tap there.
-function walkScreenRuns(route, toScreen) {
+// `pieces` is a list of runs (walkWorldPoints().pieces); a gap between runs is never joined.
+function walkScreenRuns(pieces, toScreen) {
   const horizonY = typeof tiltHorizonCanvasY === "function" ? tiltHorizonCanvasY() : null;
   const farRatio = typeof TILT_FAR_FADE_RATIO === "number" ? TILT_FAR_FADE_RATIO : 0;
   const runs = [];
-  let run = [];
-  for (const world of route) {
-    const point = toScreen(world);
-    const drawable = Number.isFinite(point.x) && Number.isFinite(point.y)
-      && !(Number.isFinite(point.scale) && point.scale < farRatio)
-      && !(horizonY != null && point.y < horizonY);
-    if (drawable) {
-      run.push(point);
-    } else if (run.length) {
-      runs.push(run);
-      run = [];
+  for (const piece of pieces) {
+    let run = [];
+    for (const world of piece) {
+      const point = toScreen(world);
+      const drawable = Number.isFinite(point.x) && Number.isFinite(point.y)
+        && !(Number.isFinite(point.scale) && point.scale < farRatio)
+        && !(horizonY != null && point.y < horizonY);
+      if (drawable) {
+        run.push(point);
+      } else if (run.length) {
+        runs.push(run);
+        run = [];
+      }
     }
+    if (run.length) runs.push(run);
   }
-  if (run.length) runs.push(run);
   return runs.filter((points) => points.length >= 2);
 }
 
 // Traces a route as one path made of its drawable runs (see walkScreenRuns), so it breaks where the projection cannot place a point.
-function traceScreenRoute(ctx, route, toScreen) {
+function traceScreenRoute(ctx, pieces, toScreen) {
   ctx.beginPath();
-  for (const points of walkScreenRuns(route, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
+  for (const points of walkScreenRuns(pieces, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
 }
 
 // The walk the pointer is on (mouse hover) or the finger is long-pressing on the walks map, or null: the other walks fade so it stands out.
@@ -989,10 +994,10 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  for (const { walk, route, colour } of lines) {
-    if (!walkScreenRuns(route, toScreen).length) continue;
+  for (const { walk, pieces, colour } of lines) {
+    if (!walkScreenRuns(pieces, toScreen).length) continue;
     const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
-    const trace = () => traceScreenRoute(ctx, route, toScreen);
+    const trace = () => traceScreenRoute(ctx, pieces, toScreen);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
     ctx.globalAlpha = 0.7 * fade;
@@ -1016,8 +1021,8 @@ function walkStartAtScreenPoint(screen) {
     : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive() && typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay
       : worldToScreen;
   let best = null;
-  for (const { walk, route } of walkMapLines()) {
-    for (const points of walkScreenRuns(route, toScreen)) {
+  for (const { walk, pieces } of walkMapLines()) {
+    for (const points of walkScreenRuns(pieces, toScreen)) {
       for (let i = 1; i < points.length; i += 1) {
         const a = points[i - 1];
         const b = points[i];
@@ -1064,7 +1069,7 @@ function drawWalkRoute(ctx, toScreen) {
   const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
   if (!walk) return;
   const dpr = pixelRatio();
-  const { route, stops } = walkWorldPoints(walk);
+  const { pieces, stops } = walkWorldPoints(walk);
   // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
   const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
     ? checkpointsFor(walk.id, walkCheckpointsData) : null;
@@ -1076,7 +1081,7 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  const line = () => traceScreenRoute(ctx, route, toScreen);
+  const line = () => traceScreenRoute(ctx, pieces, toScreen);
   line();
   ctx.strokeStyle = MP.walkLineCasing;
   ctx.lineWidth = 4.5 * dpr;
@@ -1222,7 +1227,7 @@ const TOWN_MARKER_ICON_CSS_PX = 52;
 const TOWN_NAME_FONT_STACK = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const _townNameWidths = new Map();
 function townNameWidth(ctx, name) {
-  const key = `${ctx.font}|${name}`;
+  const key = `${ctx.font}|${ctx.letterSpacing}|${name}`;
   let width = _townNameWidths.get(key);
   if (width === undefined) { width = ctx.measureText(name).width; _townNameWidths.set(key, width); }
   return width;
@@ -1257,12 +1262,15 @@ function drawTownChoiceAreas(ctx) {
   const towns = loadedTowns();
   if (!towns) return;
   const dpr = pixelRatio();
-  const view = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
+  // Plaques go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
+    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
   ctx.save();
   ctx.lineJoin = "round";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `800 ${16 * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  ctx.font = `700 ${15 * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${0.25 * dpr}px`;
   const labels = [];
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
@@ -1287,29 +1295,41 @@ function drawTownChoiceAreas(ctx) {
     labels.push(town);
   }
   // Names go over every area (not under a neighbour's fill), each on its chip.
-  const padX = 10 * dpr, padY = 6 * dpr, gap = 6 * dpr, margin = 6 * dpr;
+  const padX = 14 * dpr, padIconX = 6 * dpr, padY = 3 * dpr, gap = 4 * dpr, margin = 6 * dpr;
   const iconSize = TOWN_MARKER_ICON_CSS_PX * dpr;
-  for (const town of labels) {
+  const plaques = labels.map((town) => {
     const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
     const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
     const image = iconSrc ? getMapImage(iconSrc) : null;
     const hasIcon = Boolean(image && image.complete && image.naturalWidth);
     const textWidth = townNameWidth(ctx, town.name);
-    const width = padX * 2 + textWidth + (hasIcon ? iconSize + gap : 0);
+    const width = padX + (hasIcon ? padIconX + iconSize + gap : padX) + textWidth;
     const height = Math.max(iconSize * (hasIcon ? 1 : 0), 16 * dpr) + padY * 2;
-    const x = Math.min(Math.max(anchor.x - width / 2, view.x + margin), Math.max(view.x + margin, view.x + view.width - width - margin));
-    const y = Math.min(Math.max(anchor.y - height / 2, view.y + margin), Math.max(view.y + margin, view.y + view.height - height - margin));
+    return { town, slug: town.slug, x: anchor.x, y: anchor.y, width, height, image, hasIcon, current: town.slug === state.townSlug };
+  });
+  // Nudged apart so no plaque covers another; the current town is drawn last, on top.
+  const spots = placeTownPlaques(plaques, view, { margin, gap: 3 * dpr, step: 6 * dpr, reach: 320 * dpr });
+  plaques.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
+  for (const { town, width, height, image, hasIcon } of plaques) {
+    const { x, y } = spots[town.slug];
+    const current = town.slug === state.townSlug;
     ctx.beginPath();
-    ctx.roundRect(x, y, width, height, Math.min(height / 2, 14 * dpr));
+    ctx.roundRect(x, y, width, height, Math.min(height / 2, 12 * dpr));
+    // A soft drop shadow lifts the plaque off the map; the fill and the thin border then sit on top of it.
+    ctx.save();
+    ctx.shadowColor = MP.townLabelShadow;
+    ctx.shadowBlur = 10 * dpr;
+    ctx.shadowOffsetY = 2 * dpr;
     ctx.fillStyle = MP.townLabelChip;
     ctx.fill();
-    ctx.lineWidth = (town.slug === state.townSlug ? 2.5 : 1.25) * dpr;
+    ctx.restore();
+    ctx.lineWidth = (current ? 2 : 1) * dpr;
     ctx.strokeStyle = MP.townBorder;
     ctx.stroke();
-    let textX = x + padX;
+    let textX = x + (hasIcon ? padIconX : padX);
     if (hasIcon) { ctx.drawImage(image, textX, y + (height - iconSize) / 2, iconSize, iconSize); textX += iconSize + gap; }
     ctx.fillStyle = MP.townLabelInk;
-    ctx.fillText(town.name, textX, y + height / 2);
+    ctx.fillText(town.name, textX, y + height / 2 + 0.5 * dpr);
   }
   ctx.restore();
 }

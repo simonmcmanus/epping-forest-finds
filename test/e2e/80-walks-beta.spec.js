@@ -4,6 +4,8 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const path = require("node:path");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -120,6 +122,22 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+  });
+  test("a first visit straight to a town's Walks tab shows the coin chip on a walk with tree checkpoints", async ({ page }) => {
+    // The checkpoints arrive after the list has drawn and everything else has settled, as on a slow connection.
+    let releaseCheckpoints;
+    const checkpointsHeld = new Promise((resolve) => { releaseCheckpoints = resolve; });
+    await page.route("**/data/walk-checkpoints.json", async (route) => { await checkpointsHeld; await route.continue(); });
+    await open(page, "/places/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const card = page.locator("#inspectorBody .walk-card", { hasText: "Golden Hill" }).first();
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(card.locator(".walk-card-coin-total"), "nothing to show until the checkpoints have loaded").toHaveCount(0);
+    releaseCheckpoints();
+    // The chip must appear when they land, with no other prompt.
+    await expect(card.locator(".walk-card-coin-total")).toBeVisible();
+    await expect(card.locator(".walk-card-coin-total")).toContainText(/\d+ coins?/);
   });
   test("searching the walks list by name finds a walk from part of its name, in any case, and says so when nothing matches", async ({ page }) => {
     await open(page, "/walks", { beta: true });
@@ -514,33 +532,22 @@ test.describe("the /walks page", () => {
     expect(total).toBeGreaterThanOrEqual(45);
   });
 
-  test("the /walks page has no title, no walk total and no nearest-to-you line, and groups the walks in a box under a full-size place badge", async ({ page }) => {
+  test("the /walks page has no title, no walk total and no nearest-to-you line, and heads each place's walks with the shared section heading", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     const group = page.locator("#inspectorBody .walks-town-group").first();
     await expect(group).toBeVisible();
     const body = page.locator("#inspectorBody");
-    await expect(body.locator(".nearby-walks h3")).toHaveCount(1);
-    expect((await body.locator(".nearby-walks h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
+    await expect(body.locator(".nearby-walks > .nearby-walks-head h3")).toHaveCount(1);
+    expect((await body.locator(".nearby-walks > .nearby-walks-head h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(body.locator(".walks-count")).toHaveCount(0);
     await expect(page.locator("#inspectorType")).not.toContainText(/nearest|around/i);
-    const badge = await group.locator(".walks-town-icon .app-icon").boundingBox();
-    expect(badge.width, "the place image is small, about 48 pixels square").toBeGreaterThanOrEqual(44);
-    expect(badge.width).toBeLessThanOrEqual(52);
-    const box = await group.boundingBox();
+    const heading = group.locator(".detail-section-heading");
+    await expect(heading).toBeVisible();
+    await expect(heading).not.toBeEmpty();
+    const headBox = await heading.boundingBox();
     const card = await group.locator(".walk-card").first().boundingBox();
-    const heading = await group.locator(".walks-town-heading").boundingBox();
-    expect(card.x - heading.x, "the walks are indented under the heading").toBeGreaterThan(12);
-    const name = await group.locator(".walks-town-name").boundingBox();
-    const count = await group.locator(".walks-town-count").boundingBox();
-    expect(name.x, "the name sits beside the image").toBeGreaterThanOrEqual(badge.x + badge.width - 2);
-    expect(count.y, "the walk count sits under the place name").toBeGreaterThanOrEqual(name.y + name.height - 2);
-    expect(Math.abs(count.x - name.x), "and lines up with it").toBeLessThanOrEqual(2);
-    const bar = await group.locator(".walk-list").first().evaluate((el) => parseFloat(getComputedStyle(el).borderLeftWidth));
-    expect(bar, "a bar down the walks' left edge ties them to the place").toBeGreaterThanOrEqual(2);
-    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(heading.y + heading.height - 1);
-    expect(card.x + card.width, "and inside the group's box").toBeLessThanOrEqual(box.x + box.width);
-    expect(card.y + card.height).toBeLessThanOrEqual(box.y + box.height);
+    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);
   });
 
   test("on a place's Walks tab the slim category bar says what a tap does", async ({ page }) => {
@@ -719,11 +726,11 @@ test.describe("the /walks page", () => {
     expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
   });
 
-  test("the walk screen keeps every line inside its box and offers Navigate to the start", async ({ page }) => {
+  test("the walk screen keeps every line inside its box and offers a single Start the walk button", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page, "/walks/save-the-forest", { beta: true });
-    await expect(page.getByRole("button", { name: "Navigate to the start" })).toBeVisible();
-    await expect(page.locator(".walk-detail-actions .walk-btn-icon-slot")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Navigate to the start" })).toHaveCount(0);
     const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
     expect(overflow).toEqual([]);
     await page.locator("[data-walk-stop='1']").click();
@@ -748,6 +755,30 @@ test.describe("the /walks page", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-page.png");
   });
+
+  // Walks are picked by the state they are in, not by id, so regenerating the routes cannot leave a snapshot on the wrong walk.
+  const WALK_DOC = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "walks.json"), "utf8"));
+  const walkInState = (state, predicate) => {
+    const walk = WALK_DOC.walks.find(predicate);
+    if (!walk) throw new Error(`data/walks.json has no walk ${state}; this snapshot needs one`);
+    return walk;
+  };
+  const GAP_STATES = [
+    ["a walk with no walkable route shows its stops and no line", "with no route", (w) => !w.route && !w.routeKind, "walk-no-route.png"],
+    ["a walk with one leg undrawn shows the gap, not a straight line", "with a gap inside its route", (w) => w.route && (w.routeGaps || []).some((g) => g < w.route.length - 1), "walk-route-gap.png"],
+    ["a walk whose last leg is undrawn ends where the road does", "with a gap at the end of its route", (w) => w.route && (w.routeGaps || []).includes(w.route.length - 1), "walk-route-end-gap.png"],
+  ];
+  for (const [label, state, predicate, shot] of GAP_STATES) {
+    test(`snapshot: ${label}`, async ({ page }) => {
+      const { id } = walkInState(state, predicate);
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, `/walks/${id}`, { beta: true });
+      await page.waitForFunction(() => loadedWalks());
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(shot);
+    });
+  }
 
   test("snapshot: trail walk, start marker only", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);

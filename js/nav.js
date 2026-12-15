@@ -1357,6 +1357,8 @@ function leaveTownForNearby() {
 }
 
 function setupFilterPanelHandlers() {
+  // The one slide between the Places | Nearby | Walks tabs, for every panel that has the strip (js/section-tabs.js).
+  if (typeof installSectionTabSlide === "function") installSectionTabSlide(els.inspectorBody);
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
@@ -1812,7 +1814,7 @@ function setupSearchAndNavHandlers() {
     // and is left to the browser untouched; so is a modified click (open in new tab/window),
     // same as any ordinary link.
     // API routes (sign-in, sign-out) are server redirects, not app screens: leave them to the browser.
-    const internalLink = event.target.closest("a[href^='/']:not([href^='/api/']):not([data-full-nav]):not([data-forest-town])");
+    const internalLink = event.target.closest("a[href^='/']:not([href^='/api/']):not([data-full-nav]):not([data-forest-town]):not([data-forest-nearby]):not([data-explore-forest])");
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();

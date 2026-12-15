@@ -181,12 +181,21 @@ test.describe("walks as quests", () => {
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
     await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
   });
-  test("a walk's page shows Part of its starting town, linking to that town's place page", async ({ page }) => {
+  test("a walk's page lists the checkpoints first, then Places as chips under the same small headings as Nearest and Related", async ({ page }) => {
     await openForestWalk(page);
-    const row = page.locator(".walk-detail .place-part-of").first();
-    await expect(row).toContainText("Part of");
-    await expect(row).toContainText("Loughton");
-    await expect(row).toHaveAttribute("href", "/places/loughton/");
+    const places = page.locator(".walk-detail .walk-places");
+    await expect(places.locator(".detail-section-heading")).toHaveText("Places");
+    const chip = places.locator("a.walk-card-towns").first();
+    await expect(chip).toContainText("Loughton");
+    await expect(chip).toHaveAttribute("href", "/places/loughton/");
+    const stopsList = page.locator(".walk-detail .walk-stops");
+    const order = await page.evaluate(() => {
+      const places = document.querySelector(".walk-detail .walk-places");
+      const stops = document.querySelector(".walk-detail .walk-stops");
+      return stops.compareDocumentPosition(places) & Node.DOCUMENT_POSITION_FOLLOWING ? "after" : "before";
+    });
+    expect(order, "Places sit under the stops and checkpoints").toBe("after");
+    await expect(stopsList.first()).toBeVisible();
   });
 
   test("a /walks/<id> link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {
@@ -249,7 +258,11 @@ test.describe("walks as quests", () => {
     const panel = page.locator(".walk-stop-panel");
     await expect(panel).toBeVisible();
     await expect(panel.locator(".walk-stop-title")).toHaveText("Lopping Hall");
-    await expect(panel).toContainText("Stop 1 of 3 · Save the forest");
+    await expect(panel).toContainText("Stop 1 of 3");
+    // The walk header (badge, title, kicker) stays at the top of the panel on every stage, the stop included.
+    await expect(page.locator("#inspectorTitle")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await expect(page.locator(".inspector-title-emoji")).toBeVisible();
     await expect(panel).toContainText("Did you know");
     await expect(panel.getByRole("button", { name: "Share" })).toBeVisible();
     await standAtStop(page);
@@ -258,7 +271,7 @@ test.describe("walks as quests", () => {
     if (testInfo.project.name === "mobile") {
       // The sheet eases to its height, so read it once it has settled.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeGreaterThan(170);
-      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(300);
+      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(470);
     }
   });
 
@@ -271,7 +284,7 @@ test.describe("walks as quests", () => {
     await standAtStop(page);
     await expect(button).toBeVisible();
     if (testInfo.project.name === "mobile") {
-      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(300);
+      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(470);
     }
     const inside = async () => {
       const box = await button.boundingBox();
@@ -304,7 +317,7 @@ test.describe("walks as quests", () => {
           return { clipped: scroll.scrollHeight - scroll.clientHeight, below: Math.round(panel.bottom - frame.bottom), sheet: Math.round(el.getBoundingClientRect().height) };
         }), `${label} at ${size.width}x${size.height}`).toMatchObject({ clipped: 0 });
         const sheet = await page.locator("#inspector").evaluate((el) => el.getBoundingClientRect().height);
-        expect(sheet, `${label}: a compact panel, not half the screen`).toBeLessThan(size.height * 0.5);
+        expect(sheet, `${label}: a compact panel under the walk header, not the whole screen`).toBeLessThan(size.height * 0.78);
         expect(await page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".inspector-scroll").getBoundingClientRect().bottom + 0.5), `${label}: panel bottom inside the frame`).toBe(true);
       };
       await fits("check in, no location");
