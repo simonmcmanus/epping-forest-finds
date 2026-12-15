@@ -2340,6 +2340,33 @@ function applyScreenTransition(direction, onDone) {
   }).catch(() => { /* cancelled by next transition */ });
 }
 
+// Rows of the Nearby list, kept (detached) when the body is replaced by another screen. Going to a place and back, or to
+// another tab and back, rebuilds the list from markup; the stashed row nodes (and their already-decoded icon <img>) are put
+// back in place of the freshly built ones, so the icons do not repaint blank. The latest list on screen wins.
+let _stashedOverviewRows = new Map();
+
+function overviewRowKey(li) {
+  return nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+}
+
+function stashOverviewRows() {
+  const list = els.inspectorBody && els.inspectorBody.querySelector(".nearest-list.overview-list");
+  if (!list || !list.children) return;
+  const rows = new Map();
+  Array.from(list.children).forEach((li) => {
+    if (li.getAttribute("aria-hidden") === "true") return;
+    const key = overviewRowKey(li);
+    if (key) rows.set(key, { el: li });
+  });
+  _stashedOverviewRows = rows;
+}
+
+function restoreStashedOverviewRows() {
+  const list = els.inspectorBody && els.inspectorBody.querySelector(".nearest-list.overview-list");
+  if (!list || !list.children || !_stashedOverviewRows.size) return;
+  mergeNearestList(list, _stashedOverviewRows, overviewRowKey, { animate: false });
+}
+
 function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
@@ -2357,7 +2384,9 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
+  stashOverviewRows();
   els.inspectorBody.innerHTML = newHtml;
+  restoreStashedOverviewRows();
   railAfterInsert();
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
   els.inspectorBody.removeAttribute("aria-busy");

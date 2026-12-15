@@ -336,10 +336,12 @@ function walkDifficultyIconSvg() {
 
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
-  // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
+  // One bigger town shield per place the walk passes through (no names, no "+N"); the shield carries the name as its label. A town
+  // with no shield falls back to the named badge chip. The difficulty and coin chips follow on the same row.
   const townIcons = extra.townIcons || [];
-  const townChips = towns.slice(0, 2).map((name, i) => `<span class="walk-card-towns">${townIcons[i] ? `<span class="walk-card-town-badge" aria-hidden="true">${townIcons[i]}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span></span>`).join("") +
-    (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
+  const townChips = towns.map((name, i) => (townIcons[i]
+    ? `<span class="walk-card-shield" role="img" aria-label="${escape(name)}">${townIcons[i]}</span>`
+    : `<span class="walk-card-towns"><span class="walk-card-town-name">${escape(name)}</span></span>`)).join("");
   // The difficulty and the coin total are the same chip as a town (.walk-card-towns: badge slot, then label), only tinted.
   const chipBadge = (html) => `<span class="walk-card-town-badge" aria-hidden="true">${html}</span>`;
   const coinTotal = Number(extra.coinTotal) || 0;
@@ -499,7 +501,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", townLinkFor = () => "", nearbyHtml = "" }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -511,12 +513,12 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   }
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);
-    return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-stop="${index}">` +
+    const townLink = townLinkFor(stop);
+    return `<li class="walk-stop-item${townLink ? " has-town" : ""}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-stop="${index}">` +
       `${walkStopBadgeMarkup(index + 1, reached, escape, "walk-stop-num", "lazy")}` +
-      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(stop.name)}</span>` +
-      `${stop.fact ? `<span class="walk-stop-fact">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact">${escape(stop.address)}</span>` : ""}` +
-      `${walkLabelMarkup(stop, escape)}</span>` +
-      `${reached ? `<span class="walk-stop-done">Reached</span>` : ""}<span class="walk-stop-chev" aria-hidden="true">\u203a</span></button></li>`;
+      `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(stop.name)}</span>` +
+      `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +
+      `${walkLabelMarkup(stop, escape)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button>${townLink}</li>`;
   }).join("");
   const trail = trailWalkMarkup(walk, escape);
   const primary = complete
@@ -531,7 +533,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}${partOfHtml || ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
-    `${trail ? `${checkpointsHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}`}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: a veteran tree's recorded girth (never an invented age), or a plain line for a bend,
@@ -587,8 +589,8 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "")
   return `<article class="walk-stop-panel walk-checkpoint-panel">` +
     `<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
-    `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
-    `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All checkpoints</button></div>` +
+    `<p class="walk-stop-sub">Stop ${cp.order} · ${escape(walk.title)}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
+    `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All stops</button></div>` +
     `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>` +
     `</div></article>`;
 }
@@ -598,19 +600,25 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "")
  * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
  * ids ("walk#order") already ticked. Empty when the walk has none.
  */
-function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "", townLinkFor = () => "") {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
     const feature = checkpointTitleText(cp);
     // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
-    return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
+    const townLink = townLinkFor(cp);
+    return `<li class="walk-stop-item${townLink ? " has-town" : ""}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy")}` +
-      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span></span>` +
-      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
+      `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
+      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button>${townLink}</li>`;
   }).join("");
-  return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
-    `<ol class="walk-stops">${items}</ol></section>`;
+  return `<section class="walk-checkpoints" aria-label="Stops along the way"><h3 class="detail-section-heading">Stops along the way</h3>` +
+    `<ul class="nearest-list related-cards walk-stops">${items}</ul></section>`;
+}
+
+/** The "Stops along the way" heading (same style as Nearest and Related on a place page) over a list of stop rows. */
+function walkStopsSectionMarkup(listHtml) {
+  return `<section class="walk-stops-section" aria-label="Stops along the way"><h3 class="detail-section-heading">Stops along the way</h3>${listHtml}</section>`;
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * The town page's tabs (About | Nearby | Walks), leaving a town, and the towns page.
+ * The town page's tabs (Places | Nearby | Walks), leaving a town, and the towns page.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -515,7 +515,7 @@ test.describe("the forest-wide towns map", () => {
 const tabs = (page) => page.locator("#inspectorBody .town-tabs");
 
 test.describe("town page tabs", () => {
-  test("a town opens on About; the tabs About, Nearby and Walks each change the page and the address", async ({ page }) => {
+  test("a town opens on Places; the tabs Places, Nearby and Walks each change the page and the address", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expect(page.locator(TITLE)).toContainText("Loughton");
     await expect(tabs(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
@@ -761,7 +761,7 @@ test.describe("the town About tab's layout and stability", () => {
 
 test.describe("the town sheet's height and header picture", () => {
 
-  test("About, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
+  test("Places, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const about = await sheetHeight(page);
@@ -780,7 +780,7 @@ test.describe("the town sheet's height and header picture", () => {
   });
 
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
-    test(`the tab strip keeps the same height and place on About, Nearby and Walks at ${size.width}px`, async ({ page }) => {
+    test(`the tab strip keeps the same height and place on Places, Nearby and Walks at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const strip = () => page.evaluate(() => {
@@ -1026,7 +1026,7 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
     await expect(page.locator(".town-choose-bar [data-town-picker-close]")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Nearby", "Walks"]);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     expect(await page.locator("[data-forest-town]").count()).toBeGreaterThan(3);

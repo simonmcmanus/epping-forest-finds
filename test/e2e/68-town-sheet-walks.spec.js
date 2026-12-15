@@ -459,10 +459,33 @@ test.describe("town sheet and walks", () => {
     expect(iconBox.y + iconBox.height / 2, "its centre is exactly on the map's bottom edge").toBeCloseTo(mapBox.y + mapBox.height, 0);
     const titleBox = await card.locator(".walk-card-title").boundingBox();
     expect(titleBox.y - (mapBox.y + mapBox.height), "the walk name sits directly below the map").toBeLessThan(20);
-    await expect(card.locator(".walk-card-towns").first()).toContainText("Loughton");
+    await expect(card.locator(".walk-card-shield img").first()).toBeVisible();
     await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
     // Real background detail: shapes from the forest, water, road and path data sit behind the route.
     await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
+  });
+
+  test("a walk crossing several places shows one shield per place, with the difficulty and coins, on one row inside the card", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    const card = page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]');
+    await card.scrollIntoViewIfNeeded();
+    const shields = card.locator(".walk-card-chips .walk-card-shield img");
+    await expect(shields).toHaveCount(2);
+    for (const img of await shields.all()) await expect(img).toBeVisible();
+    const row = card.locator(".walk-card-chips");
+    await expect(row).not.toContainText("High Beach");
+    await expect(row).not.toContainText("Loughton");
+    await expect(card).not.toContainText(/\+\d/);
+    const items = row.locator(".walk-card-shield, .walk-card-difficulty, .walk-card-coin-total");
+    expect(await items.count()).toBeGreaterThanOrEqual(2);
+    const boxes = await items.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, h: r.height, left: r.left, right: r.right }; }));
+    for (const b of boxes) expect(Math.abs(b.top - boxes[0].top), "shields and chips share one top").toBeLessThanOrEqual(1);
+    const shieldH = await shields.first().evaluate((el) => el.getBoundingClientRect().height);
+    expect(shieldH, "the shield is clearly bigger than the old small badge").toBeGreaterThanOrEqual(40);
+    const cardBox = await card.boundingBox();
+    for (const b of boxes) expect(b.right, "inside the card").toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
   });
 
   test("snapshot: walks list with map previews, dark mode", async ({ page }) => {
@@ -485,11 +508,11 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator("#inspectorBody")).not.toContainText("More walks to explore");
   });
 
-  test("each town chip on a walk card carries the place's badge image", async ({ page }) => {
+  test("each place a walk passes through is a shield image on its card", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    const chips = page.locator("#inspectorBody .walk-card .walk-card-towns:not(.walk-card-more)");
-    expect(await chips.count()).toBeGreaterThan(0);
-    for (const chip of await chips.all()) await expect(chip.locator(".walk-card-town-badge .app-icon").first()).toBeVisible();
+    const shields = page.locator("#inspectorBody .walk-card .walk-card-shield");
+    expect(await shields.count()).toBeGreaterThan(0);
+    for (const shield of await shields.all()) await expect(shield.locator("img").first()).toBeVisible();
   });
 
   test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {

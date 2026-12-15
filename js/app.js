@@ -4296,7 +4296,8 @@ function townPageTab() {
   return context.def ? "nearby" : state.townTab;
 }
 
-// The tab strip along the top of the town page: About | Nearby | Walks, each its own address.
+// The tab strip along the top of a place, town or walk page: Places | Nearby | Walks, each its own address (js/towns.js sectionTabsMarkup).
+// On a town page Places is the town's own page; on the forest-wide /places/ and /walks pages it is the forest's.
 function townTabsHtml() {
   const context = townCategoryContext();
   if (!context) return forestSectionTabsHtml(state.townChoosing ? "places" : walksPageShowing() ? "walks" : "nearby");
@@ -4725,7 +4726,24 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
+}
+
+// The town shield at the end of a stop's row: a link to the town page the stop is in (nothing until towns have loaded, or for a
+// stop outside every town).
+function walkStopTownLinkHtml(point) {
+  const towns = loadedTowns();
+  const town = towns && point ? townForPoint(towns, point.lon, point.lat) : null;
+  if (!town) return "";
+  const icon = appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon");
+  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(town.name)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
+}
+
+// The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
+function walkNearbyHtml(walk) {
+  const start = walk.start || walk.stops[0];
+  if (!start) return "";
+  return nearbySectionsHtml({ latitude: start.lat, longitude: start.lon, name: start.name });
 }
 
 // "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
@@ -4770,7 +4788,7 @@ function walkCheckpointsScreenHtml(walk) {
   if (!walkCheckpointsData) return "";
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
-  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml());
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), walkStopTownLinkHtml);
 }
 // Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
 function tickOpenWalkCheckpoints(latitude, longitude) {
