@@ -981,6 +981,16 @@ function isLandingPageArrival() {
 // top progress bar (the same element, styled via the "inline" class in css/loading.css) while
 // the same data loads behind the map and static content, which stay visible and interactive the
 // whole time.
+// The category filters a town tab opens with. The Walks and Nearby tabs share one filter set: categories picked on
+// Walks carry over to Nearby (where they list), and Walks keeps the categories on the map. A walks-only set (or
+// Everything) opens each tab as it always has: Walks lists walks alone, Nearby lists every place.
+function townTabFilterSet(tab, current) {
+  const points = (Array.isArray(current) ? current : []).filter((key) => !WALK_FILTER_KEYS.has(key));
+  const everything = points.length === 0 || points.length >= everythingFilterKeys().length;
+  if (tab === "walks") return everything ? [WALKS_FILTER_KEY] : [WALKS_FILTER_KEY, ...points];
+  return everything ? everythingFilterKeys() : points;
+}
+
 function applyShowFilterFromQuery({ render = true } = {}) {
   // /places/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
   // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
@@ -1016,7 +1026,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
       state.townArrivalPending = filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
     } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
       // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
-      setOverviewFilters(walksRoute.tab === "walks" ? [WALKS_FILTER_KEY] : everythingFilterKeys(), { persist: false, render: false });
+      setOverviewFilters(townTabFilterSet(walksRoute.tab, state.overviewFilters), { persist: false, render: false });
       if (render) selectOverview();
       return;
     }

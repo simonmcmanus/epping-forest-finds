@@ -598,6 +598,16 @@ test.describe("town page tabs", () => {
     await expect(page.getByRole("button", { name: "Choose a place" })).toHaveCount(0);
   });
 
+  test("the Walks tab clicked on the places page takes over the panel and the map from the towns map", async ({ page }) => {
+    await open(page, "/places/");
+    await page.locator('[data-all-walks][data-town-tab="walks"]').click();
+    await expect(page).toHaveURL(/\/walks\/?$/);
+    await expect.poll(() => page.evaluate(() => state.townChoosing), "the places page's choosing ends").toBe(false);
+    await expect(page.locator(".forest-place-list")).toHaveCount(0);
+    await expect(page.locator("#nearbyWalksHeading")).toBeAttached();
+    await expect.poll(() => page.evaluate(() => walkMapLines().length), "the walking lines are on the map").toBeGreaterThan(0);
+  });
+
   test("the Walks filter draws each walk's walking line on the map (no start pin), and tapping the line opens that walk", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     // On a phone the first-visit cards (consent, then the notices after it) cover the whole line until they are answered:
