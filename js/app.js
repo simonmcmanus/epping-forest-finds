@@ -4710,11 +4710,11 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml());
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), walkStopTownLinkHtml(cp));
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), townLinkHtml: walkStopTownLinkHtml(walk.stops[screen.stopIndex]), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
@@ -4878,7 +4878,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
-  // At a stop out of range there is no primary button (I'm here waits for a fix), and the title block is hidden: use the stop's heading.
+  // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
   const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
   if (!target) return;
   if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");

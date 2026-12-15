@@ -5389,6 +5389,8 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
 .walk-stop-item.has-town .walk-stop-row { padding-right: calc(var(--tile-padding, 12px) + 44px); }
 .walk-stop-town { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
+/* In a step's own view the town badge sits in the heading, under the stop line, not at the end of a list row. */
+.walk-stop-heading .walk-stop-town { position: static; transform: none; width: 44px; height: 44px; margin-top: 2px; }
 .walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
 .walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
 .walk-stops-section, .walk-checkpoints { display: block; }
@@ -5482,6 +5484,10 @@ body.nearby-missing-open { overflow: hidden; }
    differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
    The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
    an id in both selectors, then the one with more ids wins, with no repeated classes. */
+/* At a stop the walk header keeps its badge and title but a tighter measure, so the sheet stays compact. */
+.inspector.is-walk-stop .inspector-title-section { padding-top: 8px; padding-bottom: 8px; align-items: center; }
+.inspector.is-walk-stop .inspector-title-emoji:has(.walk-title-icon) { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
+.inspector.is-walk-stop .title-icon.walk-title-icon { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   #inspector.is-walk-stop:not(.minimized),
   body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }

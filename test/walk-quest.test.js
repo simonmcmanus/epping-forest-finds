@@ -146,7 +146,7 @@ test("the shared walk link names the walk and the shared card carries its stop's
   const forest = walk("save-the-forest");
   assert.equal(walksLib.walkSharePath(forest), "/walks/save-the-forest");
   const card = walksLib.walkShareCardMarkup({ walk: forest, stopIndex: 1, townName: "Loughton", iconHtml: "" }, esc);
-  assert.match(card, /Stop 2 of 3/);
+  assert.match(card, /Stop 2 of 3 · Save the forest/);
   assert.match(card, /Thomas Willingale, the lopper who helped save Epping Forest/);
   assert.match(card, /Loughton · Epping Forest Finds/);
   assert.doesNotMatch(card, /coin/i, "a shared card carries no coins");

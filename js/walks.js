@@ -582,12 +582,12 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
   return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">Coin earned</span></span>';
 }
 
-function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "") {
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", townLinkHtml = "") {
   const fact = checkpointFactText(cp);
   return `<article class="walk-stop-panel walk-checkpoint-panel">` +
     `<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
-    `<p class="walk-stop-sub">Stop ${cp.order}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
+    `<p class="walk-stop-sub">Stop ${cp.order}</p>${townLinkHtml || ""}${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
     `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All stops</button></div>` +
     `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>` +
     `</div></article>`;
@@ -733,7 +733,7 @@ function walkStopTravelMarkup(metres, escape) {
  * name, progress segments, Navigate and Open in Maps side by side, Share and the reach / next action, and its fact.
  * `shareIconHtml` and `externalIconHtml` are the app's own glyphs (the share glyph the place screen uses).
  */
-function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true, townLinkHtml = "" }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
@@ -751,7 +751,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   const bars = `<div class="walk-segments-row">${stepArrow(-1, "Previous stop", stopIndex <= 0)}<div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}${marker}</div>${stepArrow(1, "Next stop", stopIndex >= walk.stops.length - 1)}</div>`;
   return `<article class="walk-stop-panel">${bars}<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
-    `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length}</p></div>` +
+    `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length}</p>${townLinkHtml || ""}</div>` +
     `<button class="walk-end" type="button" data-walk-end><span class="walk-end-back" aria-hidden="true">\u2039</span> All stops</button></div>` +
     `${reached ? "" : `${walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
