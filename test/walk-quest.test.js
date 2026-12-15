@@ -121,7 +121,7 @@ test("the score view totals coins and walks done, and says nothing before a firs
   const markup = walksLib.walksScoreMarkup(WALKS, progressOf, esc);
   assert.match(markup, /Walk progress/);
   assert.match(markup, /100 coins/, "80 for the finished walk and 20 for the two stops on the crawl");
-  assert.match(markup, /1 of \d+ walks/);
+  assert.match(markup, /1 of \d+ done/);
 });
 
 test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {
