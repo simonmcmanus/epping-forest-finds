@@ -11950,6 +11950,8 @@ test("service worker never overwrites the installed app shell from a navigation,
     fetch: async () => ({ ok: true, clone: () => ({}) }),
     console,
     URL,
+    setTimeout,
+    clearTimeout,
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, "js", "app-cache-version.js"), "utf8"), context);
