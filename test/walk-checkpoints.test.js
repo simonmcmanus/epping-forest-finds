@@ -71,7 +71,12 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.ok(list.length >= 2, "Golden Hill has checkpoints in the data");
   const escape = (value) => String(value);
   const checkpointsHtml = walkCheckpointsMarkup(walk, list, [], escape);
-  const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml }, escape);
+  const { walkPlacesMarkup } = require("../js/walks.js");
+  const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], escape);
+  const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
+  assert.ok(html.indexOf('aria-label="Checkpoints"') < html.indexOf('aria-label="Places"'), "Places come under the checkpoints");
+  assert.match(html, /<h3 class="detail-section-heading">Checkpoints<\/h3>/, "same small heading as Nearest and Related");
+  assert.match(html, /<h3 class="detail-section-heading">Places<\/h3>/);
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });

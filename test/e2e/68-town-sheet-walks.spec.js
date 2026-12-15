@@ -492,6 +492,22 @@ test.describe("town sheet and walks", () => {
     for (const chip of await chips.all()) await expect(chip.locator(".walk-card-town-badge .app-icon").first()).toBeVisible();
   });
 
+  test("on a phone a walk card's towns flow side by side, and the difficulty chip is as tall and as wide as the town chips", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/buckhurst-hill/walks/");
+    const card = (title) => page.locator("#inspectorBody .walk-card", { has: page.locator(".walk-card-title", { hasText: title }) });
+    const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; }));
+    const two = await boxes(card("Turpin tradition").locator(".walk-card-towns"));
+    expect(two.length).toBe(2);
+    expect(two[1].top, "two towns sit on one row").toBe(two[0].top);
+    const rowan = card("Rowan");
+    await rowan.scrollIntoViewIfNeeded();
+    const [town] = await boxes(rowan.locator(".walk-card-towns").first());
+    const [difficulty] = await boxes(rowan.locator(".walk-card-difficulty"));
+    expect(difficulty.height).toBe(town.height);
+    expect(difficulty.width).toBeGreaterThanOrEqual(104);
+  });
+
   test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {
     await open(page, "/walks");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
