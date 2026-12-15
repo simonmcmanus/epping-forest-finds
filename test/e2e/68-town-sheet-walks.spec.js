@@ -947,10 +947,9 @@ test.describe("town sheet and walks", () => {
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 
-  test("the Walks chip with no town lists the walks under a plain 'Walks' heading, with no ordering caption", async ({ page }) => {
-    await open(page, "/nearby");
-    await page.evaluate(() => setOverviewFilters(["walks"], { persist: false }));
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks");
+  test("the all-walks page, with no town, lists the walks under a 'Walks in Epping Forest' heading, with no ordering caption", async ({ page }) => {
+    await open(page, "/walks");
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Epping Forest");
     await expect(page.locator("#inspectorBody .walks-caption")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first/i);
     expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
