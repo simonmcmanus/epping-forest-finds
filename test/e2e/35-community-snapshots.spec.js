@@ -162,8 +162,12 @@ test.describe("Community screen snapshots", () => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     const walks = page.locator("[data-hero='walks']");
     await expect(walks).toContainText("Your walks");
-    await expect(walks.locator("[data-walk-progress='loughton-pub-crawl']")).toContainText("2 of 5 stops reached");
+    await expect(walks.locator("[data-walk-progress='loughton-pub-crawl']")).toContainText("2 of 5 stops");
     await expect(walks.locator("[data-walk-progress='save-the-forest']")).toContainText("Done");
+    await expect(walks.getByRole("heading", { name: "Your walks" })).toBeVisible();
+    await expect(walks.locator("[data-walk-progress='loughton-pub-crawl'] .walk-progress-ring")).toBeVisible();
+    await walks.locator("[data-walk-progress='loughton-pub-crawl'] a").click();
+    await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
   });
 
   test("snapshot: community screen, signed in with walk progress", async ({ page }) => {

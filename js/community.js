@@ -4333,10 +4333,15 @@ function communityWalksProgressHtml() {
     if (!rows.length) return "";
     const done = rows.filter(({ progress }) => progress.status === "complete").length;
     const items = rows.map(({ walk, progress }) => {
-      const text = progress.status === "complete" ? "Done" : `${progress.count} of ${progress.total} stops reached`;
-      return `<li data-walk-progress="${escapeHtml(walk.id)}"><strong>${escapeHtml(walk.title)}</strong> · ${escapeHtml(text)}</li>`;
+      const complete = progress.status === "complete";
+      const text = complete ? `All ${progress.total} stops \u00b7 Done` : `${progress.count} of ${progress.total} stops`;
+      const icon = typeof appIconHtml === "function" ? appIconHtml(walk.icon) : "";
+      const ring = typeof walkProgressMarkup === "function" ? walkProgressMarkup(progress, escapeHtml) : "";
+      return `<li data-walk-progress="${escapeHtml(walk.id)}"><a class="place-walk-row community-walk-row" href="/walks/${encodeURIComponent(walk.id)}">${icon}` +
+        `<span class="place-walk-text"><span class="place-walk-title">${escapeHtml(walk.title)}</span><span class="place-walk-meta">${escapeHtml(text)}</span></span>${ring}</a></li>`;
     }).join("");
-    return `<p class="community-walks-head"><strong>Your walks</strong> · ${rows.length} started, ${done} done</p><ul class="community-collections-list">${items}</ul>`;
+    return `<div class="community-walks-heading"><h3 id="communityWalksHeading">Your walks</h3><span class="walks-count">${rows.length} started \u00b7 ${done} done</span></div>` +
+      `<ul class="community-walks-list" aria-labelledby="communityWalksHeading">${items}</ul>`;
   } catch { return ""; }
 }
 
