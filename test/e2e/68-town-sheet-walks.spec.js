@@ -105,7 +105,8 @@ test.describe("town sheet and walks", () => {
       expect(hit.name.reachable, "the town name takes the tap").toBe(true);
       expect(hit.sign.reachable, "the sign is not under the handle").toBe(true);
       expect(hit.sign.top, "the whole sign sits below the handle").toBeGreaterThanOrEqual(hit.handleBottom - 0.5);
-      await page.locator("#inspectorTitle .town-sheet-name").click({ timeout: 3000 });
+      // The click opens the town picker (a navigation): only the phone sizes, where the handle could have covered the name, need it.
+      if (size.width < 600) await page.locator("#inspectorTitle .town-sheet-name").click({ timeout: 3000, noWaitAfter: true });
     });
   }
 
