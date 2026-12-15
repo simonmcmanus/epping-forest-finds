@@ -15,9 +15,10 @@ const CORS = {
 };
 
 // failRevokeSet / failRevokeRead: the secure store refuses to write, or to read, the sign-out revoke queue. hangRevokeRead / hangRevokeWrite: it never
-// answers a read, or a write or remove, of the queue. The app's 4 s bound on that call (and only that one: the timer created right
-// after the hung call) is held, and window.__revokeHung counts the hung calls. Once the test calls __fourSecondsPass() the held
-// bounds fire and later ones fire at once, as if the time had passed.
+// answers a read, or a write or remove, of the queue. The app's 4 s bound on that call (and only that one: the app starts the call
+// and then creates the bound's timer, so the next 4 s timer after a hung call is its bound) is held. window.__revokeHung counts the
+// hung calls and window.__heldBounds() the bounds currently held. Once the test calls __fourSecondsPass() the held bounds fire and
+// later ones fire at once, as if the time had passed.
 async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false, failRevokeSet = false, failRevokeRead = false, hangRevokeRead = false, hangRevokeWrite = false } = {}) {
   await page.addInitScript(({ stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead, hangRevokeWrite }) => {
     // The keystore outlives a reload (a relaunch of the app): mirrored into sessionStorage.
@@ -92,6 +93,7 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
         held.push(fn);
         return 0;
       };
+      window.__heldBounds = () => held.length;
       window.__fourSecondsPass = () => { passed = true; held.splice(0).forEach((fn) => fn()); };
     }
     navigator.geolocation.getCurrentPosition = () => {};
@@ -330,8 +332,9 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await page.locator("#communitySignOut").click();
     await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-    // A read is hung and its 4 s bound is held; the test lets the time pass once.
-    await page.waitForFunction(() => window.__revokeHung > 0);
+    // A read is hung and its 4 s bound is held: nothing is sent while it is held. Then the test lets the time pass once.
+    await page.waitForFunction(() => window.__revokeHung > 0 && window.__heldBounds() >= 1);
+    expect(seen.logouts).toEqual([]);
     await page.evaluate(() => window.__fourSecondsPass());
     await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
   });
@@ -341,8 +344,9 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await page.locator("#communitySignOut").click();
     await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-    // The write is hung and its 4 s bound is held; the test lets the time pass once.
-    await page.waitForFunction(() => window.__revokeHung > 0);
+    // The write is hung and its 4 s bound is held: nothing is sent while it is held. Then the test lets the time pass once.
+    await page.waitForFunction(() => window.__revokeHung > 0 && window.__heldBounds() >= 1);
+    expect(seen.logouts).toEqual([]);
     await page.evaluate(() => window.__fourSecondsPass());
     await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
   });

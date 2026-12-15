@@ -466,7 +466,9 @@
     const KEYSTORE_NO_ANSWER = Symbol("no answer");
     async function revokeBounded(call) {
       let timer;
-      const pending = Promise.resolve().then(call);
+      // The call starts synchronously, so the bound's timer is always created after it.
+      let pending;
+      try { pending = Promise.resolve(call()); } catch (e) { pending = Promise.reject(e); }
       pending.catch(() => {});
       try {
         return await Promise.race([pending, new Promise((resolve) => { timer = setTimeout(() => resolve(KEYSTORE_NO_ANSWER), AUTH_RESTORE_TIMEOUT_MS); })]);
