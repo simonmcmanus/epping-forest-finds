@@ -687,10 +687,20 @@ function landmarkIconSlug(place) {
 // The checkbox-like circle at a Nearby rail chip's end, after its label: always drawn so a chip is the same width on or off (hollow ring off, filled disc with a tick on). The one definition: js/app.js's live chips and scripts/generate-find-pages.js's static ones both use it (the generator reads it through loadAppRules). Styled by css/inspector.css (.rail-chip-ring, .rail-chip-tick) and listed in spec/spec-icons.md.
 const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-hidden="true"><circle class="rail-chip-ring" cx="8" cy="8" r="7.25"/><path class="rail-chip-tick" pathLength="1" d="m4.6 8.3 2.3 2.3 4.5-4.9"/></svg>`;
 
-function appIconHtml(name, className = "app-icon") {
+// An icon in a list, rail or chip loads lazily (the browser fetches it when it nears the screen, so a list's below-the-fold
+// icons do not compete with the data the page is waiting on). The header's icon (a "title-icon" class, or the town crumb's,
+// which passes { eager: true }) is on the first screen and loads at once. An "app-icon" has its size in CSS (1em); the
+// width/height attributes only give the box its square shape before the stylesheet applies, so nothing shifts as it loads.
+function iconImgHtml(src, className, eager) {
+  const size = /(^|\s)app-icon(\s|$)/.test(className) ? ' width="64" height="64"' : "";
+  const load = eager || /(^|\s)title-icon(\s|$)/.test(className) ? 'loading="eager" decoding="sync"' : 'loading="lazy" decoding="async"';
+  return `<img class="${className}" src="${src}" alt=""${size} ${load}>`;
+}
+
+function appIconHtml(name, className = "app-icon", options = {}) {
   const src = iconPath(name);
   if (!src) return "";
-  return `<img class="${className}" src="${src}" alt="" loading="eager" decoding="sync">`;
+  return iconImgHtml(src, className, Boolean(options.eager));
 }
 
 // A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
@@ -707,7 +717,7 @@ function treeSpeciesIconPath(commonName, latinName) {
 
 function treeSpeciesIconHtml(commonName, latinName, className = "app-icon tree-species-icon") {
   const src = treeSpeciesIconPath(commonName, latinName);
-  return src ? `<img class="${className}" src="${src}" alt="" loading="eager" decoding="sync">` : "";
+  return src ? iconImgHtml(src, className, false) : "";
 }
 
 function filterKindColor(kind) {

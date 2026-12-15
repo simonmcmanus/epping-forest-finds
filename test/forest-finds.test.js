@@ -3824,6 +3824,20 @@ test("treeSpeciesIconHtml returns leaf icon for known species", () => {
   assert.equal(fn("Unknown species", ""), "");
 });
 
+test("list and rail icons load lazily at a fixed size, and the header icon loads at once", () => {
+  const attr = (html, name) => (html.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1];
+  const row = app.appIconHtml("tree");
+  assert.equal(attr(row, "loading"), "lazy", "a list or rail icon waits until it nears the screen");
+  assert.equal(attr(row, "width"), "64");
+  assert.equal(attr(row, "height"), "64", "its box is reserved so nothing shifts as it loads");
+  const species = app.treeSpeciesIconHtml("English Oak", "Quercus robur");
+  assert.equal(attr(species, "loading"), "lazy");
+  const header = app.appIconHtml("tree", "app-icon title-icon");
+  assert.equal(attr(header, "loading"), "eager", "the header icon is on the first screen");
+  assert.equal(attr(header, "decoding"), "sync");
+  assert.equal(attr(app.appIconHtml("tree", "app-icon", { eager: true }), "loading"), "eager", "the town crumb asks for eager");
+});
+
 test("the identification guide resolves each recorded species from realistic register values", () => {
   const name = (common, latin) => app.treeGuideFor(common, latin)?.name ?? null;
   assert.equal(name("Common Beech", "Fagus sylvatica"), "Common Beech");
