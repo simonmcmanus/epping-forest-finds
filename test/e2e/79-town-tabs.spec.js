@@ -1247,5 +1247,28 @@ test.describe("Nearby filter taps on a town's long list", () => {
     expect(first).toBeGreaterThan(10);
     await more.scrollIntoViewIfNeeded();
     await expect.poll(() => rows.count(), "reaching the foot adds the next stretch").toBeGreaterThan(first);
+    // Another filter starts again at the first stretch.
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="cows"]').click();
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+    await expect.poll(() => rows.count()).toBeLessThanOrEqual(first);
+  });
+
+  test("Show more by keyboard keeps focus in the list, and a row's focus ring is not clipped", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "0"));
+    await open(page, "/places/loughton/nearby/");
+    await page.locator("#inspectorBody .filter-rail:not(.nearby-category-nav) .rail-ico").first().click();
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+    const more = page.locator("#inspectorBody [data-nearby-more]");
+    await expect(more).toBeVisible();
+    await waitForUiToSettle(page);
+    const before = await page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)").count();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)").count()).toBeGreaterThan(before);
+    expect(await page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest(".nearest-list")))).toBe(true);
+    // The row's ring can show: its list item leaves room around the card.
+    const room = await page.evaluate(() => { const li = document.querySelector("#inspectorBody .nearest-list > li:not(.nearest-more)"); const a = li.getBoundingClientRect(), b = li.querySelector(".nearest-item").getBoundingClientRect(); return b.left - a.left; });
+    expect(room).toBeGreaterThanOrEqual(4);
   });
 });

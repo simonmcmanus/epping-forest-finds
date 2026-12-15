@@ -6212,9 +6212,18 @@ let townListMoreObserver = null;
 
 // Adds the next stretch of the town list, patched in place so the rows already there keep their nodes.
 function loadMoreTownListRows() {
+  const rows = () => els.inspectorBody.querySelectorAll(".nearest-list > li:not(.nearest-more):not([aria-hidden])");
+  const before = rows().length;
+  const hadFocus = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-nearby-more]"));
   townListShown += TOWN_LIST_CHUNK;
   railPatchPending = true;
   selectOverview();
+  railPatchPending = false; // a render that bailed out must not leave the next, unrelated one patching
+  // The button was replaced by the new stretch's own: keep the keyboard reader's place at the first new row.
+  const first = hadFocus ? rows()[before] : null;
+  const target = first && first.querySelector("button, a");
+  // After the key's own events: focus moved during Enter's keydown would let its keypress activate the row.
+  if (target) setTimeout(() => target.focus(), 0);
 }
 
 // The "Show more" row loads itself as it nears the screen; the button stays for keyboard and screen reader use.
@@ -6234,6 +6243,9 @@ function overviewPlacesListHtml() {
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
   lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
+  // A new town or filter set starts again at the first stretch, whatever the render goes on to show (an empty result included).
+  const listSig = townScope ? `${townScope.town.slug}|${state.overviewFilters.join(",")}` : "";
+  if (listSig !== townListSig) { townListSig = listSig; townListShown = TOWN_LIST_CHUNK; }
   // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
@@ -6308,10 +6320,6 @@ function overviewPlacesListHtml() {
 
   // A town can hold thousands of rows (Trees in Loughton is over 12,000): painting them all at once froze the tap. The list
   // shows a first stretch and adds the next one as the reader reaches the foot (loadMoreTownListRows).
-  if (townScope) {
-    const sig = `${townScope.town.slug}|${state.overviewFilters.join(",")}`;
-    if (sig !== townListSig) { townListSig = sig; townListShown = TOWN_LIST_CHUNK; }
-  }
   const shownEntries = townScope ? entries.slice(0, townListShown) : entries;
   const moreLeft = entries.length - shownEntries.length;
   const moreHtml = moreLeft > 0
