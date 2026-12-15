@@ -56,12 +56,12 @@
   {
    "walk": "chestnut-trail",
    "order": 2,
-   "lat": 51.56886,
-   "lon": 0.04941,
-   "alongM": 2158,
+   "lat": 51.56917,
+   "lon": 0.0495,
+   "alongM": 2123,
    "feature": {
     "type": "corner",
-    "turnDeg": 83
+    "turnDeg": 117
    }
   },
   {
@@ -385,28 +385,17 @@
   {
    "walk": "epping-forest-big-walk",
    "order": 1,
-   "lat": 51.56993,
-   "lon": 0.01701,
-   "alongM": 3867,
+   "lat": 51.552602,
+   "lon": 0.046602,
+   "alongM": 0,
    "feature": {
-    "type": "corner",
-    "turnDeg": 114
+    "type": "start",
+    "name": "Manor Park Car Park"
    }
   },
   {
    "walk": "epping-forest-big-walk",
    "order": 2,
-   "lat": 51.58814,
-   "lon": 0.00777,
-   "alongM": 6229,
-   "feature": {
-    "type": "corner",
-    "turnDeg": 120
-   }
-  },
-  {
-   "walk": "epping-forest-big-walk",
-   "order": 3,
    "lat": 51.61332,
    "lon": 0.01033,
    "alongM": 9390,
@@ -422,7 +411,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 4,
+   "order": 3,
    "lat": 51.63063,
    "lon": 0.02019,
    "alongM": 11661,
@@ -438,7 +427,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 5,
+   "order": 4,
    "lat": 51.64349,
    "lon": 0.02495,
    "alongM": 13311,
@@ -454,7 +443,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 6,
+   "order": 5,
    "lat": 51.65004,
    "lon": 0.02866,
    "alongM": 14096,
@@ -470,7 +459,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 7,
+   "order": 6,
    "lat": 51.65504,
    "lon": 0.03529,
    "alongM": 14865,
@@ -486,7 +475,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 8,
+   "order": 7,
    "lat": 51.66279,
    "lon": 0.04107,
    "alongM": 16010,
@@ -502,7 +491,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 9,
+   "order": 8,
    "lat": 51.6646,
    "lon": 0.04842,
    "alongM": 16763,
@@ -518,7 +507,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 10,
+   "order": 9,
    "lat": 51.66257,
    "lon": 0.05469,
    "alongM": 17528,
@@ -534,7 +523,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 11,
+   "order": 10,
    "lat": 51.66575,
    "lon": 0.06112,
    "alongM": 18278,
@@ -550,7 +539,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 12,
+   "order": 11,
    "lat": 51.67023,
    "lon": 0.0696,
    "alongM": 19076,
@@ -566,7 +555,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 13,
+   "order": 12,
    "lat": 51.67676,
    "lon": 0.07457,
    "alongM": 19965,
@@ -582,7 +571,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 14,
+   "order": 13,
    "lat": 51.6824,
    "lon": 0.08015,
    "alongM": 20792,
@@ -598,24 +587,13 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 15,
-   "lat": 51.68905,
-   "lon": 0.09253,
-   "alongM": 22181,
-   "feature": {
-    "type": "corner",
-    "turnDeg": 170
-   }
-  },
-  {
-   "walk": "epping-forest-big-walk",
-   "order": 16,
+   "order": 14,
    "lat": 51.69376,
    "lon": 0.11371,
    "alongM": 24266,
    "feature": {
-    "type": "corner",
-    "turnDeg": 180
+    "type": "end",
+    "name": "End of the walk"
    }
   },
   {
