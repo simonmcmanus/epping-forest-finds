@@ -4559,16 +4559,16 @@ function openWalksPage({ keepUrl = false } = {}) {
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
-// The forest-wide towns view's panel (/places/, while state.townChoosing): about Epping Forest (the app's own description of the
-// forest, nothing more), every town with its signpost beside its name (a tap goes to that town), and, with the walks beta, the walks.
-// No place list.
-const FOREST_ABOUT_TEXT = "A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle.";
+// The forest-wide places view's panel (/places/, while state.townChoosing): the Places | Walks tabs and the plain list of places, each a
+// full-width button with its signpost (a tap goes to that place). The Walks tab is /walks. No walk cards here, no place list.
+function forestTabsHtml() {
+  const walksTab = walksEnabled() || walksAnswerPending() ? `<a class="town-tab" href="${WALKS_PAGE_PATH}" data-all-walks data-town-tab="walks">Walks</a>` : "";
+  return `<nav class="town-tabs" aria-label="Epping Forest sections"><a class="town-tab is-on" href="/places/" data-town-tab="places" aria-current="page">Places</a>${walksTab}</nav>`;
+}
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
-  const items = towns.map((town) => `<li><button class="town-link forest-town" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="town-link-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span>${escapeHtml(town.name)}</span></button></li>`).join("");
-  const walks = walksEnabled() ? walksSectionHtml() : "";
-  return `<section class="town-about forest-about" data-forest-panel aria-labelledby="forestAboutHeading"><h3 id="forestAboutHeading">About Epping Forest</h3><p>${escapeHtml(FOREST_ABOUT_TEXT)}</p>` +
-    `<h4 class="forest-towns-heading">Places around the forest</h4><ul class="towns-index-list">${items}</ul></section>${walks}`;
+  const items = towns.map((town) => `<li><button class="forest-place-btn" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="forest-place-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="forest-place-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button></li>`).join("");
+  return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="towns-index-list forest-place-list">${items}</ul></section>`;
 }
 
 // The town sheet's header: the town's icon and name start choosing another town; the line under it is the tagline

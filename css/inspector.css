@@ -5659,3 +5659,12 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 .walks-explore-towns { margin: 18px 0 8px; text-align: center; font-weight: 800; }
 .walks-explore-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
+
+/* The places page (/places/): each place a full-width button with a big signpost, like the Nearby rows. */
+.forest-place-list { gap: 10px; }
+.forest-place-btn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 10px 16px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--surface-soft); color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; text-align: left; cursor: pointer; }
+.forest-place-btn:hover { background: var(--surface-tint); }
+.forest-place-btn:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
+.forest-place-icon .app-icon { width: 52px; height: 52px; flex: none; }
+.forest-place-name { flex: 1; min-width: 0; }
+.forest-subtitle { color: var(--muted); font-weight: 600; }

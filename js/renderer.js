@@ -2197,7 +2197,8 @@ const RING_FADE_MS = 200;
 const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
 function walkingRingHiddenOnScreen() {
-  return typeof communityScreenOpen === "function" && communityScreenOpen();
+  // The places map (/places/) shows the whole forest clear of any circle.
+  return (typeof communityScreenOpen === "function" && communityScreenOpen()) || Boolean(state.townChoosing);
 }
 
 function walkingRingOpacity(now = performance.now()) {

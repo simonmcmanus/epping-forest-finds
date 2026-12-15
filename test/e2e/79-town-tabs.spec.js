@@ -932,3 +932,31 @@ test.describe("the town tab strip", () => {
     for (const tab of result) { expect(tab.clippedX).toBe(false); expect(tab.outside).toBe(false); }
   });
 });
+
+test.describe("the places page (/places/)", () => {
+  test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
+    await open(page, "/places/");
+    await expect(page.locator(TITLE)).toHaveText("Epping Forest");
+    await expect(page.locator(".forest-subtitle")).toHaveText("Local places, towns and villages in Epping Forest");
+    await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
+    await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
+    await expect(page.locator(".town-choose-bar [data-town-picker-close]")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
+    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
+    expect(await page.locator("[data-forest-town]").count()).toBeGreaterThan(3);
+    const widths = await page.evaluate(() => {
+      const body = document.querySelector("#inspectorBody").getBoundingClientRect();
+      const button = document.querySelector("[data-forest-town]").getBoundingClientRect();
+      return { body: body.width, button: button.width };
+    });
+    expect(widths.button, "place buttons run the full width of the panel").toBeGreaterThan(widths.body * 0.8);
+    expect(await page.evaluate(() => walkingRingHiddenOnScreen()), "no walking-radius circle over the map").toBe(true);
+  });
+
+  test("the Walks tab goes to /walks", async ({ page }) => {
+    await open(page, "/places/");
+    await page.locator("#inspectorBody .town-tab", { hasText: "Walks" }).click();
+    await expect(page).toHaveURL(/\/walks\/?$/);
+  });
+});
