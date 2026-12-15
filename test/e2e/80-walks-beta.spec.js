@@ -89,6 +89,14 @@ test.describe("walks beta guard", () => {
     });
   }
 
+  test("the no-JS rail's Events group wears the event icon: the generated page is the page for a reader without the beta", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const noJsPage = await context.newPage();
+    await noJsPage.goto("/nearby/events/");
+    await expect(noJsPage.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", /\/event\.png$/);
+    await context.close();
+  });
+
   test("with the beta the Walks tab and the walks list are there", async ({ page }) => {
     await open(page, "/towns/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
