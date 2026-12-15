@@ -75,3 +75,23 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });
+
+test("walk page: stops sit under a 'Stops along the way' heading, each linking to its town, with Nearby underneath", () => {
+  const { walkDetailMarkup, walkCheckpointsMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks.json").walks.find((w) => w.id === "save-the-forest");
+  const escape = (value) => String(value);
+  const progress = { status: "not-started", reached: [], count: 0, total: walk.stops.length };
+  const townLinkFor = () => '<a class="walk-stop-town" href="/places/loughton/" aria-label="Loughton">shield</a>';
+  const html = walkDetailMarkup({ walk, progress, summary: "", stats: [], townLinkFor, nearbyHtml: '<h3 class="detail-section-heading">Nearest</h3>' }, escape);
+  assert.match(html, /<h3 class="detail-section-heading">Stops along the way<\/h3>/);
+  assert.equal((html.match(/class="walk-stop-town"/g) || []).length, walk.stops.length);
+  assert.ok(html.indexOf("Stops along the way") < html.indexOf(">Nearest<"), "Nearby comes after the stops");
+  assert.ok(!/Checkpoints/.test(html));
+
+  const trail = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpointsFor(trail.id, data);
+  const cpHtml = walkCheckpointsMarkup(trail, list, [], escape, "", townLinkFor);
+  assert.match(cpHtml, /Stops along the way/);
+  assert.ok(!/Checkpoints/.test(cpHtml));
+  assert.equal((cpHtml.match(/class="walk-stop-town"/g) || []).length, list.length);
+});

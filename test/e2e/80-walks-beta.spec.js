@@ -64,7 +64,7 @@ test.describe("walks beta guard", () => {
   test("without the beta the town page has no Walks tab and /places/<town>/walks/ shows the town page", async ({ page }) => {
     await open(page, "/places/loughton/walks/", { beta: false });
     await expect(page.locator("#inspectorTitle")).toContainText("Loughton");
-    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["Places", "Nearby"]);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-walks, #inspectorBody .walk-card")).toHaveCount(0);
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
@@ -117,7 +117,7 @@ test.describe("walks beta guard", () => {
   test("with the beta the Walks tab and the walks list are there", async ({ page }) => {
     await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
@@ -165,7 +165,7 @@ test.describe("walks beta guard", () => {
     await page.goto("/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible({ timeout: 20000 });
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
-    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
   });
 
   test("a /walks/<id> link on a first visit whose feature answer is still unknown opens the walk once the beta answer arrives", async ({ page }) => {
@@ -245,7 +245,7 @@ test.describe("walks beta guard", () => {
     await page.goto("/places/loughton/walks/");
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
     const tabs = page.locator("#inspectorBody .town-tabs");
-    await expect(tabs.getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
     await expect(tabs.locator("[aria-current=page]")).toHaveText("Walks");
     await expect(page.locator("#inspectorBody")).toContainText("Finding walks");
     release();
@@ -275,7 +275,7 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .town-tabs [aria-current=page]")).toHaveText("Walks");
     release();
     await expect(page).toHaveURL(/\/places\/loughton\/$/, { timeout: 20000 });
-    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["Places", "Nearby"]);
   });
 
   test("snapshot: interim Walks tab, Finding walks while the feature answer is unknown", async ({ page }) => {
@@ -735,7 +735,7 @@ test.describe("the /walks page", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/", { beta: false });
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
-    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
+    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["Places", "Nearby"]);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-beta-off-town-page.png");
   });

@@ -42,7 +42,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   userLabelStroke: "rgba(20, 33, 29, 0.18)", userLabelInk: "#14211d",
   pinFill: "white",
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
-  routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
+  routeHalo: "rgb(255, 255, 255)", routeLine: "rgb(158, 45, 12)", routeWidth: 5, routeHaloExtra: 4,
   footprint: "#233d30",
   rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
@@ -78,7 +78,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
   pinFill: "#cfd4da",
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
-  routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
+  routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)", routeWidth: 3, routeHaloExtra: 3,
   footprint: "#98bba9",
   rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
   ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)",
@@ -2531,8 +2531,8 @@ function drawSelectedRoute(ctx) {
 
   const dpr = pixelRatio();
   const points = selectedRoutePoints(target).map(worldToScreen);
-  const routeLineWidth = 3 * dpr;
-  const haloLineWidth = routeLineWidth + 3 * dpr;
+  const routeLineWidth = MP.routeWidth * dpr;
+  const haloLineWidth = routeLineWidth + MP.routeHaloExtra * dpr;
 
   ctx.save();
   ctx.lineCap = "round";

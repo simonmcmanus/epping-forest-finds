@@ -5383,8 +5383,15 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-trail-assets { list-style: none; padding-left: 0; }
 .walk-trail-assets { margin: 0; }
 .walk-trail-asset-note { font-size: 0.78rem; }
-.walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
+/* Stops are the shared Nearby tile (.nearest-item in .nearest-list) under a .detail-section-heading; only what is specific to a stop is set here. */
+.walk-stops { margin: 8px 0 0; }
+.walk-stop-item { position: relative; }
+.walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
+.walk-stop-item.has-town .walk-stop-row { padding-right: calc(var(--tile-padding, 12px) + 44px); }
+.walk-stop-town { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
+.walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
+.walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
+.walk-stops-section, .walk-checkpoints { display: block; }
 .walk-stop-num, .walk-stop-badge { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; }
 .walk-stop-num > img, .walk-stop-badge > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .walk-stop-check { position: absolute; inset: 0; display: grid; place-items: center; color: #1f6b43; font-size: 1rem; font-weight: 900; line-height: 1; text-shadow: 0 0 2px rgba(255, 255, 255, 0.9); }
@@ -5557,14 +5564,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
 
-/* The town page's tabs: About | Nearby | Walks along the top of the panel body, each its own address. */
-/* The strip pins under the drag handle's grab area while the list scrolls (the filter rail sticks right under it) and paints
-   its own background over the rail's upward shadow, so the labels are never half hidden. */
-:root { --town-tabs-h: 40px; }
+/* The tab strip shared by every place, town and walk page: Places | Nearby | Walks along the top of the panel body, each its own address.
+   It scrolls away with the list (never pinned); the filter rail below it is the one sticky band. */
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
   display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
-  position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
+  background: var(--surface-soft);
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
    the tab strip drops in from just above. Not replayed by a GPS fix, a refresh or a tab change. */
@@ -5573,7 +5578,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in 340ms ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
-.town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }
+.town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--space-3); }
 .town-tab {
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center; overflow-wrap: anywhere;
