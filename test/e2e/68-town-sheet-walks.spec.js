@@ -391,7 +391,8 @@ test.describe("town sheet and walks", () => {
     // The icon sits in the foot beside the title, not over the map's route.
     const iconBox = await card.locator(".walk-card-icon").boundingBox();
     const mapBox = await card.locator(".walk-card-map").boundingBox();
-    expect(iconBox.y, "the walk icon is below the map preview").toBeGreaterThanOrEqual(mapBox.y + mapBox.height - 1);
+    expect(iconBox.y, "the badge starts on the map preview").toBeLessThan(mapBox.y + mapBox.height);
+    expect(iconBox.y + iconBox.height, "and runs on below its bottom edge, onto the foot").toBeGreaterThan(mapBox.y + mapBox.height);
     await expect(card.locator(".walk-card-towns").first()).toContainText("Loughton");
     await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
     // Real background detail: shapes from the forest, water, road and path data sit behind the route.
@@ -407,40 +408,25 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-dark-loughton.png");
   });
 
-  test("start-point-only walks sit in a folded 'More walks to explore' section as compact rows, with no map card, and they never draw on the map", async ({ page }) => {
+  test("a town's Walks tab ends with a folded 'More walks to explore': walks in other towns, further away, never the town's own", async ({ page }) => {
     await open(page, "/towns/epping/walks/");
     const more = page.locator("#inspectorBody details.walks-more");
     await expect(more).toHaveCount(1);
     await expect(more.locator("summary")).toContainText("More walks to explore");
-    await expect(more.locator("summary")).toContainText("Start point only, no route");
+    await expect(more.locator("summary")).toContainText("other towns");
     await expect(more.locator(".walk-row").first()).toBeHidden();
-    // No start-only walk is a map card, and none is a pin yet.
-    await expect(page.locator("#inspectorBody .walk-card", { hasText: "Nazeing Country Walk" })).toHaveCount(0);
-    // Start-only walks have no route, so they are never a line on the map, open or not.
-    const lines = () => page.evaluate(() => walkMapLines().map((line) => line.walk.routeKind || "route"));
-    expect(await lines()).not.toContain("start-only");
     await more.locator("summary").click();
-    await expect(more.locator(".walk-row").first()).toBeVisible();
-    await expect(more.locator(".walk-row-source").first()).toContainText("route source");
-    expect(await lines()).not.toContain("start-only");
+    const count = await more.locator(".walk-row").count();
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(5);
+    // None of them is a walk shown above as one of this town's own cards.
+    const own = await page.locator("#inspectorBody .walk-card").evaluateAll((cards) => cards.map((card) => card.dataset.walkId));
+    const further = await more.locator(".walk-row").evaluateAll((rows) => rows.map((row) => row.dataset.walkId));
+    for (const id of further) expect(own).not.toContain(id);
+    await expect(more.locator(".walk-row-meta").first()).not.toHaveText(/^Epping\b/);
   });
 
-  test("the all-walks page ends with 'More walks to explore': each start-point-only walk's name and town, and no section when there are none", async ({ page }) => {
-    await open(page, "/walks");
-    const more = page.locator("#inspectorBody details.walks-more");
-    await expect(more).toHaveCount(1);
-    await more.locator("summary").click();
-    const row = more.locator(".walk-row", { hasText: "Nazeing Country Walk" });
-    await expect(row).toBeVisible();
-    await expect(row.locator(".walk-row-meta")).toContainText("Epping");
-  });
-
-  test("the all-walks page has no 'More walks to explore' section when there are no start-point-only walks", async ({ page }) => {
-    await page.route("**/data/walks-trails.json", async (route) => {
-      const response = await route.fetch();
-      const doc = await response.json();
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ ...doc, walks: doc.walks.filter((walk) => walk.routeKind !== "start-only") }) });
-    });
+  test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {
     await open(page, "/walks");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page.locator("#inspectorBody details.walks-more")).toHaveCount(0);

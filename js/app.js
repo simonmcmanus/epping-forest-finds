@@ -3921,7 +3921,7 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-function walkCardsHtml(entries, { startOnly = true } = {}) {
+function walkCardsHtml(entries) {
   const pace = walkingDistanceToMetres(1);
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
   const cards = real.length ? `<ul class="walk-list">${real.map(({ walk }) => walkCardMarkupMemoised(
@@ -3938,18 +3938,24 @@ function walkCardsHtml(entries, { startOnly = true } = {}) {
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
     },
   )).join("")}</ul>` : "";
-  return cards + (startOnly ? walkStartOnlySectionHtml(entries.filter(({ walk }) => isStartOnlyWalk(walk)).map(({ walk }) => walk)) : "");
+  return cards;
 }
 
-// "More walks to explore": the walks that are only a start point (no route), kept apart from the real walks, folded away until
-// opened. They are compact rows with no map preview and no quest; their pins draw on the map only while this is open.
-function walkStartOnlySectionHtml(walks) {
-  if (!walks.length) return "";
+// "More walks to explore": on a town's Walks tab, the nearest walks in OTHER towns (up to five, measured from the town centre), kept
+// apart from the town's own walks and folded away until opened. Compact rows with no map preview. Hidden when there are none.
+const WALKS_FURTHER_AWAY_MAX = 5;
+function walksFurtherAwayHtml(walks, town) {
+  if (!town || !walks) return "";
+  const linked = (walk) => (walk.towns && walk.towns.length ? walk.towns : [walk.town]).includes(town.slug);
+  const origin = walksOrigin();
+  const further = walksByStartDistance(walks.filter((walk) => !isStartOnlyWalk(walk) && !linked(walk)), origin, distanceMetres)
+    .slice(0, WALKS_FURTHER_AWAY_MAX).map(({ walk }) => walk);
+  if (!further.length) return "";
   const pace = walkingDistanceToMetres(1);
   const towns = loadedTowns() || [];
   const townName = (walk) => { const t = towns.find((entry) => entry.slug === (walk.towns && walk.towns[0] || walk.town)); return t ? t.name : ""; };
-  const rows = walks.map((walk) => walkStartOnlyRowMarkup(walk, [townName(walk), walkSummaryText(walk, distanceMetres, pace)].filter(Boolean).join(" \u00b7 "), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
-  return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary><span class="walks-more-title">More walks to explore</span><span class="walks-more-chev" aria-hidden="true">\u203a</span><span class="walks-more-note">Start point only, no route \u00b7 ${walks.length}</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
+  const rows = further.map((walk) => walkStartOnlyRowMarkup(walk, [townName(walk), walkSummaryText(walk, distanceMetres, pace)].filter(Boolean).join(" \u00b7 "), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
+  return `<details class="walks-more"${state.walksMoreOpen ? " open" : ""}><summary><span class="walks-more-title">More walks to explore</span><span class="walks-more-chev" aria-hidden="true">\u203a</span><span class="walks-more-note">In other towns, further away \u00b7 ${further.length}</span></summary><ul class="walk-row-list">${rows}</ul></details>`;
 }
 
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
@@ -4007,7 +4013,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another town, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}`, { link: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? walksFurtherAwayHtml(walks, sheet.town) : ""}`, { link: true });
 }
 
 function walksCountText(count) {
@@ -4019,12 +4025,11 @@ function walksPageGroupsHtml(walks) {
   const towns = loadedTowns();
   const groups = towns ? walksGroupedByTown(walks, towns) : [];
   const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
-  const more = walkStartOnlySectionHtml(walks.filter(isStartOnlyWalk));
-  if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })), { startOnly: false }) + more;
+  if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
     `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button><span class="walks-town-count">${walksCountText(inTown.length)}</span></h4>` +
-    `${walkCardsHtml(inTown.map((walk) => ({ walk })), { startOnly: false })}</section>`).join("") + more;
+    `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
