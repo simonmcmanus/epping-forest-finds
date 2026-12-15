@@ -4817,14 +4817,13 @@ function renderNearestItemsHtml(entries) {
     const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
     const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const addressHtml = "";
     const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
     return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
       <span class="nearest-icon" aria-hidden="true">${emoji}</span>
       <div class="nearest-content">
         <div class="nearest-header">
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>${addressHtml}
+        </div>
         <div class="nearest-footer">
           <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
@@ -10759,15 +10758,18 @@ function pixelRatio() {
   if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
   let observed = null;
   const measure = () => {
-    const strip = els.inspectorBody.querySelector(".town-tabs");
+    // The strip is a direct child of the body (townTabsHtml leads its markup), so only the body's own children are watched, and the
+    // variable goes (back to the stylesheet's default) when no town strip is on screen.
+    const strip = Array.from(els.inspectorBody.children).find((child) => child.classList.contains("town-tabs")) || null;
     if (strip !== observed) {
       if (observed) resizeObserver.unobserve(observed);
       observed = strip;
       if (strip) resizeObserver.observe(strip);
     }
     if (strip) document.documentElement.style.setProperty("--town-tabs-h", `${Math.ceil(strip.getBoundingClientRect().height)}px`);
+    else document.documentElement.style.removeProperty("--town-tabs-h");
   };
   const resizeObserver = new ResizeObserver(measure);
-  new MutationObserver(measure).observe(els.inspectorBody, { childList: true, subtree: true });
+  new MutationObserver(measure).observe(els.inspectorBody, { childList: true });
   measure();
 })();

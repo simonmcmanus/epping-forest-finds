@@ -1201,12 +1201,11 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
-  const chooseTownHtml = nearbyChooseTownHtml();
-  const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
+  const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else els.inspectorType.textContent = forestView ? "" : overviewHeadingText();
-  const listKey = overviewListKeyOf(listHtml + sunsetHtml + chooseTownHtml);
+  const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
   syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
   // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
@@ -1236,12 +1235,6 @@ function selectOverview(animate = false) {
   // goToInitialView() still calls syncHashFromSelection() after this function when the reader
   // explicitly navigates back to ordinary Nearby.
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
-}
-
-// A quiet "Choose a town" control at the foot of Nearby when no town is set (the picker, js/app.js); with a town the header opens it.
-function nearbyChooseTownHtml() {
-  // Towns are reached from the map (a town's name opens the towns page), not from a button at the foot of the list.
-  return "";
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
