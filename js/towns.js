@@ -356,12 +356,6 @@ function townTagline(town) {
   return sentence ? sentence[0] : text;
 }
 
-/** The line under the town's name in the town sheet: the tagline of a sourced story, else nothing. It links nowhere. */
-function townSheetLineMarkup(town, escape) {
-  const tagline = townTagline(town);
-  return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
-}
-
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
 // `towns` is null until the file arrives; `failed` once the first attempt could not be read in time (offline and
 // never cached, or slower than the loader's bound), after which a town path shows the ordinary Nearby list for its
@@ -418,7 +412,6 @@ if (typeof module !== "undefined" && module.exports) {
     townAwayLabel,
     townPartOfMarkup,
     townTagline,
-    townSheetLineMarkup,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,

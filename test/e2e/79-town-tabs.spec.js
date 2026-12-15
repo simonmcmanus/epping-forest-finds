@@ -51,7 +51,7 @@ async function expectHeaderUnclipped(page, label) {
     const header = document.querySelector(".inspector-title-section").getBoundingClientRect();
     const strip = document.querySelector(".town-tabs").getBoundingClientRect();
     const tabEl = document.querySelector(".town-tab"); const mid = tabBox.left + tabBox.width / 2; let slop = 0; while (slop < 6 && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5) && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5).closest(".town-tab") === tabEl) slop += 1;
-    return { slop, tabsBottomFromSheet: document.querySelector(".town-tabs").getBoundingClientRect().bottom - frame.top, problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, headerHeight: header.height, headerBottom: header.bottom, stripLeft: strip.left - frame.left, stripRight: frame.right - strip.right, hasExplore: !!document.querySelector("#inspectorType .town-explore-btn"), frameWidth: frame.width };
+    return { slop, tabsBottomFromSheet: document.querySelector(".town-tabs").getBoundingClientRect().bottom - frame.top, problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, nameBottom: document.querySelector("#inspectorTitle").getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, headerHeight: header.height, headerBottom: header.bottom, stripLeft: strip.left - frame.left, stripRight: frame.right - strip.right, hasExplore: !!document.querySelector("#inspectorType .town-explore-btn"), frameWidth: frame.width };
   });
   expect(result.problems, `${label}: nothing in the header is clipped`).toEqual([]);
   expect(result.tabHeight, `${label}: tabs are slim but whole`).toBeGreaterThanOrEqual(TAB_VISUAL_MIN);
@@ -61,7 +61,7 @@ async function expectHeaderUnclipped(page, label) {
     expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(160);
     expect(result.headerHeight, `${label}: the header is slim`).toBeLessThan(110);
   }
-  expect(result.tabsTop, `${label}: the tabs start below the tagline row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
+  expect(result.tabsTop, `${label}: the tabs start below the name`).toBeGreaterThanOrEqual(result.nameBottom - 0.5);
   expect(Math.abs(result.tabsTop - result.headerBottom), `${label}: no gap between the header and the tabs`).toBeLessThanOrEqual(1);
   expect(result.stripLeft, `${label}: the tabs run to the panel's left edge`).toBeLessThanOrEqual(2);
   expect(result.stripRight, `${label}: the tabs run to the panel's right edge`).toBeLessThanOrEqual(2);

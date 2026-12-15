@@ -1243,8 +1243,8 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
-  if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
-  else if (forestView) els.inspectorType.textContent = "";
+  // The town sheet's header is the sign and the name alone: nothing describes the town under it, and the reader's distance from it is not shown.
+  if ((townSheet && !categoryScope) || forestView) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
@@ -1390,7 +1390,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
 // after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
 // piece. Only transform, opacity and clip-path run per frame.
-// The clip reaches up past the rail by the grab overhang, so the rail's own shadow (which paints the gap above it while stuck) is not clipped away mid-move and no list row shows there.
+// The clip reaches up past the rail by the grab overhang, so what paints in the gap above it while it is stuck is not clipped away mid-move.
 const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).

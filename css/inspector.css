@@ -5167,13 +5167,6 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-name { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; font-weight: 800; }
 .town-sheet-name::after { content: ""; position: absolute; inset: -7px 0; }
 .town-sheet-name svg { width: 12px; height: 12px; }
-/* The town sheet's line under the name: the tagline (one line) and the distance chip on one row. It must never clip the chip
-   (the ordinary subtitle is clamped to two lines). */
-.inspector.nearby-overview .type.town-sheet-line {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-height: none; overflow: visible; padding: 0;
-}
-.type.town-sheet-line .town-sheet-tagline { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; padding-bottom: var(--space-1); }
-.type.town-sheet-line .town-away-chip { margin: 0; }
 /* Explore the forest closes the About tab (a pill link, 44px tall). */
 .town-about .town-about-explore { margin: var(--space-5) 0 var(--space-3); }
 .town-explore-btn { display: inline-flex; align-items: center; min-height: 44px; padding: var(--space-1) var(--space-5); border-radius: 999px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; text-decoration: none; }
