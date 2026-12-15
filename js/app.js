@@ -509,7 +509,6 @@ const state = {
   },
   selectionMapTransitionToken: null,
   // The walks list's "More walks to explore" (start-point-only walks) is open: only then do their pins draw on the map.
-  walksMoreOpen: false,
   viewportAnimationFrame: null,
   viewportAnimationFrom: null,
   viewportAnimationTo: null,
@@ -4451,23 +4450,6 @@ function walkCardsHtml(entries) {
   return cards;
 }
 
-// "More walks to explore": on a town's Walks tab, the nearest walks in OTHER towns (up to five, measured from the town centre), kept
-// apart from the town's own walks and folded away until opened. Compact rows with no map preview. Hidden when there are none.
-const WALKS_FURTHER_AWAY_MAX = 5;
-function walksFurtherAwayHtml(walks, town) {
-  if (!town || !walks) return "";
-  const linked = (walk) => (walk.towns && walk.towns.length ? walk.towns : [walk.town]).includes(town.slug);
-  const origin = walksOrigin();
-  const further = walksByStartDistance(walks.filter((walk) => !isStartOnlyWalk(walk) && !linked(walk)), origin, distanceMetres)
-    .slice(0, WALKS_FURTHER_AWAY_MAX).map(({ walk }) => walk);
-  if (!further.length) return "";
-  const pace = walkingDistanceToMetres(1);
-  const towns = loadedTowns() || [];
-  const townName = (walk) => { const t = towns.find((entry) => entry.slug === (walk.towns && walk.towns[0] || walk.town)); return t ? t.name : ""; };
-  const rows = further.map((walk) => walkStartOnlyRowMarkup(walk, [townName(walk), walkSummaryText(walk, distanceMetres, pace)].filter(Boolean).join(" \u00b7 "), appIconHtml(walk.icon, "app-icon walk-row-app-icon"), escapeHtml)).join("");
-  return `<section class="walks-more" aria-labelledby="walksMoreHeading"><h4 id="walksMoreHeading" class="walks-more-title">More walks to explore</h4><p class="walks-more-note">In other places, further away \u00b7 ${further.length}</p><ul class="walk-row-list">${rows}</ul></section>`;
-}
-
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
 // same .town-notice surface the towns pages use for their own errors.
 function walksUnavailableHtml() {
@@ -4523,7 +4505,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? walksFurtherAwayHtml(walks, sheet.town) : ""}`, { link: true, search: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
 }
 
 // The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.

@@ -5262,6 +5262,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
 .walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.walks-see-all { margin: 18px 0 8px; text-align: center; font-weight: 800; }
+.walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
+.walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
 .walk-card-towns, .walk-card-difficulty { padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
 /* The difficulty is a tinted chip, set apart from the town chips. */
 .walk-card-difficulty { display: inline-flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; min-width: 96px; background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
@@ -5663,10 +5666,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .walks-skeleton .walk-list > li { animation: none; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
-/* "More walks to explore": start-point-only walks, folded away, as compact rows. */
-.walks-more { margin: 22px 0 6px; }
-.walks-more-title { margin: 0 0 2px; font-size: 1.05rem; line-height: 1.2; }
-.walks-more-note { margin: 0 0 10px; color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+/* Start-point-only walks as compact rows. */
 .walk-row-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .walk-row-item { display: grid; gap: 0 8px; padding: 8px 12px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); box-shadow: var(--walk-card-shadow); }
 .walk-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
