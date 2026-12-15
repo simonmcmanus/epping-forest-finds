@@ -5383,8 +5383,15 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-trail-assets { list-style: none; padding-left: 0; }
 .walk-trail-assets { margin: 0; }
 .walk-trail-asset-note { font-size: 0.78rem; }
-.walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
+/* Stops are the shared Nearby tile (.nearest-item in .nearest-list) under a .detail-section-heading; only what is specific to a stop is set here. */
+.walk-stops { margin: 8px 0 0; }
+.walk-stop-item { position: relative; }
+.walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
+.walk-stop-item.has-town .walk-stop-row { padding-right: calc(var(--tile-padding, 12px) + 44px); }
+.walk-stop-town { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
+.walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
+.walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
+.walk-stops-section, .walk-checkpoints { display: block; }
 .walk-stop-num, .walk-stop-badge { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; }
 .walk-stop-num > img, .walk-stop-badge > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .walk-stop-check { position: absolute; inset: 0; display: grid; place-items: center; color: #1f6b43; font-size: 1rem; font-weight: 900; line-height: 1; text-shadow: 0 0 2px rgba(255, 255, 255, 0.9); }
