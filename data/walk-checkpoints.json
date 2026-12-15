@@ -5,36 +5,6 @@
  "treeVerifyRadiusM": 10,
  "checkpoints": [
   {
-   "walk": "golden-hill-trail",
-   "order": 1,
-   "lat": 51.66131,
-   "lon": 0.05924,
-   "alongM": 839,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Hornbeam",
-    "latin": "Carpinus betulus",
-    "recordNumber": 2521,
-    "named": null,
-    "treeOffsetM": 2
-   }
-  },
-  {
-   "walk": "golden-hill-trail",
-   "order": 2,
-   "lat": 51.66367,
-   "lon": 0.05935,
-   "alongM": 1642,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Common Beech",
-    "latin": "Fagus sylvatica",
-    "recordNumber": 8225,
-    "named": null,
-    "treeOffsetM": 9
-   }
-  },
-  {
    "walk": "warlies-park-trail",
    "order": 1,
    "lat": 51.69277,
@@ -326,16 +296,31 @@
   {
    "walk": "rowan-trail",
    "order": 2,
-   "lat": 51.6216,
-   "lon": 0.04083,
-   "alongM": 1555,
+   "lat": 51.6214,
+   "lon": 0.04063,
+   "alongM": 1529,
    "feature": {
     "type": "veteran-tree",
-    "name": "Hornbeam",
-    "latin": "Carpinus betulus",
-    "recordNumber": 21522,
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 22110,
     "named": null,
-    "treeOffsetM": 2
+    "treeOffsetM": 6
+   }
+  },
+  {
+   "walk": "rowan-trail",
+   "order": 3,
+   "lat": 51.62234,
+   "lon": 0.03308,
+   "alongM": 2286,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 21588,
+    "named": null,
+    "treeOffsetM": 8
    }
   },
   {
@@ -822,6 +807,43 @@
    "feature": {
     "type": "corner",
     "turnDeg": 99
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 1,
+   "lat": 51.663168,
+   "lon": 0.065479,
+   "alongM": 0,
+   "feature": {
+    "type": "start",
+    "name": "Golding’s Hill Pond"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 2,
+   "lat": 51.65965,
+   "lon": 0.06104,
+   "alongM": 577,
+   "feature": {
+    "type": "far-point",
+    "name": "Far point of the walk"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 3,
+   "lat": 51.66266,
+   "lon": 0.05569,
+   "alongM": 1229,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 20828,
+    "named": null,
+    "treeOffsetM": 9
    }
   }
  ]
