@@ -677,12 +677,19 @@ globalThis.__forestFindsTest = {
   bestVisibleCanvasRect,
   walkingRadiusCirclePoints,
   drawWalkingRadius,
+  drawWalkRoute,
+  openNearestTownWhenFar,
+  showFarFromForestNotice,
+  setLoadedWalks,
+  walkColourFor,
   walkingRadiusScreenGeometry,
   drawWalkingRadiusLimitFeedback,
   walkingRadiusLimitOpacity,
   nearbyUserCone,
   selectOverview,
   ensureOverviewTargetsVisible,
+  townFrameScope,
+  townSheetLineHtml,
   alignHeadingUpNavigationViewport,
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
@@ -820,6 +827,7 @@ globalThis.__forestFindsTest = {
   landmarkIconSlug,
   iconPath,
   appIconHtml,
+  townButtonIconName,
   matchesPlaceFilter,
   normalizeFolkloreLocations,
   buildOsmCategoryTags,
@@ -27694,6 +27702,32 @@ test("a footprint's outline skips the edges cut along a cell seam or a neighbour
   assert.deepEqual(Array.from(app.footprintCutEdges(piece, [])), [false, false, false, false], "nothing cut leaves every edge outlined");
 });
 
+test("a town's page stays flat in 2D on every tab and while one of its places is open, whatever the phone's tilt", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.state.userLocation = makePoint(app, 51.6415, 0.0780);
+  app.state.compassHeading = null;
+  app.state.tiltBetaTarget = 60;
+  app.state.tiltBetaSmoothed = 45;
+  const settle = () => { for (let frame = 0; frame < 600; frame += 1) app.tiltAdvanceBeta(1 / 60); };
+  app.state.townSlug = "loughton";
+  for (const tab of ["about", "nearby"]) {
+    app.state.townTab = tab;
+    app.state.tiltBetaSmoothed = 45;
+    app.location.pathname = "/places/loughton/";
+    settle();
+    assert.equal(Math.round(app.state.tiltBetaSmoothed), 0, `the ${tab} tab eases to flat`);
+    assert.equal(app.tiltActive(), false, `the ${tab} tab draws no tilt`);
+  }
+  app.state.townSlug = null;
+  app.location.pathname = "/nearby";
+  app.state.tiltBetaSmoothed = 45;
+  settle();
+  assert.equal(Math.round(app.state.tiltBetaSmoothed), 60, "off a town page the phone's tilt still applies");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
@@ -27937,4 +27971,122 @@ test("on a secondary screen the highlighted nearest match and the camera fit sta
   } finally {
     reachApp.swapGlobalFunction("nearestOverviewEntryForFilter", real);
   }
+});
+
+test("an open walk's route line is drawn in that walk's own colour, the one its card wears", () => {
+  const app = loadAppForTests();
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walks.json"), "utf8"));
+  app.setLoadedWalks(doc);
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  try {
+    const walk = doc.walks.filter((w) => w.route && w.route.length > 2)[1];
+    const expected = app.walkColourFor(walk, doc.walks).light;
+    const first = app.walkColourFor(doc.walks[0], doc.walks).light;
+    assert.notEqual(expected, first, "fixture: the walk is not the first colour");
+    app.state.selected = { type: "walk", walkId: walk.id };
+    const strokes = [];
+    const ctx = new Proxy({ strokeStyle: "" }, { get: (t, k) => (k === "stroke" ? () => strokes.push(t.strokeStyle) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+    app.drawWalkRoute(ctx, (p) => ({ x: p.x * 1e3, y: p.y * 1e3, scale: 1 }));
+    assert.ok(strokes.includes(expected), `the route is stroked in ${expected}, got ${strokes.join(", ")}`);
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.state.selected = null;
+  }
+});
+
+function farVisitorOnNearby(app, { towns = true, pathname = "/nearby" } = {}) {
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns(towns ? { towns: TOWN_FIXTURE_TOWNS() } : null);
+  app.windowStub.location.pathname = pathname;
+  app.state.townSlug = null;
+  app.state.farNoticeShown = false;
+  app.state.farTownPending = false;
+  if (app.els.consentBanner) app.els.consentBanner.hidden = true;
+  withRealFix(app, 51.508, -0.1281);
+  app.state.farNoticeShown = false;
+  app.state.farNoticeOpen = false;
+}
+
+test("far from the forest the visitor is taken to the nearest town's screen, with the notice still raised", () => {
+  const app = loadAppForTests();
+  farVisitorOnNearby(app);
+  assert.equal(app.isFarFromForest(), true, "fixture: the visitor is far from the forest");
+  app.showFarFromForestNotice();
+  assert.equal(app.state.farNoticeOpen, true, "the notice is raised");
+  assert.equal(app.state.townSlug, "loughton", "the town whose centre is nearest the visitor is open");
+  assert.equal(app.windowStub.location.pathname === "/nearby", false, "the address is the town's");
+});
+
+test("far from the forest with the towns still loading, the nearest town opens when they arrive", () => {
+  const app = loadAppForTests();
+  farVisitorOnNearby(app, { towns: false });
+  app.showFarFromForestNotice();
+  assert.equal(app.state.townSlug, null, "no town yet");
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.openNearestTownWhenFar();
+  assert.equal(app.state.townSlug, "loughton");
+});
+
+test("far from the forest a visitor already on a town or another screen is left where they are", () => {
+  const app = loadAppForTests();
+  farVisitorOnNearby(app, { pathname: "/places/epping/" });
+  app.state.townSlug = "epping";
+  app.showFarFromForestNotice();
+  assert.equal(app.state.townSlug, "epping", "their own town stays");
+  farVisitorOnNearby(app, { pathname: "/nearby/pubs/" });
+  app.showFarFromForestNotice();
+  assert.equal(app.state.townSlug, null, "a category landing stays");
+});
+
+test("the 2D map on the Leytonstone town page frames the whole town, its centre and every corner of its bounds", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  const realTowns = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "towns.json"), "utf8"));
+  const leytonstone = realTowns.towns.find((town) => town.slug === "leytonstone");
+  app.setLoadedTowns({ towns: realTowns.towns });
+  app.state.map3dEnabled = false;
+  app.state.canvasVisibleWidth = 390;
+  app.state.canvasVisibleHeight = 520;
+  app.state.townSlug = "leytonstone";
+  app.state.townTab = "about";
+  const [west, south, east, north] = leytonstone.bounds;
+  for (const fix of [null, [51.5683, 0.0095], [51.5560, 0.0300]]) {
+    if (fix) withRealFix(app, fix[0], fix[1]);
+    else app.state.userLocation = { ...makePoint(app, leytonstone.centre.lat, leytonstone.centre.lon), isDefault: true };
+    app.state.townSlug = "leytonstone";
+    app.ensureOverviewTargetsVisible({ animate: false, force: true });
+    const rect = app.bestVisibleCanvasRect();
+    const inside = ([lon, lat], what) => {
+      const p = app.worldToScreen(app.projectLonLat(lon, lat));
+      assert.ok(p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height,
+        `${what} is on the map (fix ${JSON.stringify(fix)}): ${p.x},${p.y} in ${JSON.stringify(rect)}`);
+    };
+    inside([leytonstone.centre.lon, leytonstone.centre.lat], "the centre of Leytonstone");
+    for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) inside([lon, lat], "a corner of Leytonstone");
+  }
+});
+
+test("the town page header never says how far the reader is from the town, on any tab", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  withRealFix(app, 51.508, -0.1281);
+  assert.equal(app.hasRealLocation(), true, "fixture: the reader has shared a real location, well outside the town");
+  app.state.townSlug = "epping";
+  for (const tab of ["about", "nearby", "walks"]) {
+    app.state.townTab = tab;
+    const html = app.townSheetLineHtml(app.townFrameScope());
+    assert.doesNotMatch(html, /of you|data-town-away/, `the ${tab} tab's header line has no distance from the reader`);
+  }
+});
+
+test("a town's button and list-row icon is its sign without the post, falling back to the full sign", () => {
+  const { townButtonIconName, iconPath } = app;
+  assert.equal(townButtonIconName("town-loughton-sign"), "town-loughton-sign-no-post");
+  assert.ok(iconPath(townButtonIconName("town-loughton-sign")), "the no-post sign is a registered icon");
+  assert.equal(townButtonIconName("nearby"), "nearby", "an icon with no no-post form is unchanged");
+  assert.equal(townButtonIconName(null), null);
 });

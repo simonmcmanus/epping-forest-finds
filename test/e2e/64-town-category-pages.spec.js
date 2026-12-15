@@ -104,6 +104,18 @@ test.describe("town category pages", () => {
     await expect(page.locator("#inspectorBody .town-crumb")).toHaveCount(0);
   });
 
+  test("the header's count line is fully readable: the tab strip's upward cover does not paint over it", async ({ page }) => {
+    await openLive(page, PUBS);
+    await waitForUiToSettle(page);
+    const line = await page.locator("#inspectorType").boundingBox();
+    const clip = { x: line.x, y: line.y - 2, width: line.width, height: line.height + 4 };
+    const asShown = await page.screenshot({ clip });
+    // The same pixels with the strip's cover taken away: if the cover reached the line, they differ.
+    await page.addStyleTag({ content: ".town-tabs { box-shadow: none !important; }" });
+    const withoutCover = await page.screenshot({ clip });
+    expect(asShown.equals(withoutCover)).toBe(true);
+  });
+
   test("the booted app lists the same places as the page, and the panel does not change at the handoff", async ({ browser, baseURL, page }) => {
     const staticNames = (await staticList(browser, baseURL, PUBS)).map((place) => place.name);
     const staticContext = await browser.newContext({ baseURL, javaScriptEnabled: false });

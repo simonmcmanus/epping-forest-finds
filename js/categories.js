@@ -373,22 +373,31 @@ const ICON_PATHS = {
   "town-loughton": "data/icons/town-loughton.png",
   "town-loughton-sign": "data/icons/town-loughton-sign.png",
   "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
+  "town-loughton-sign-no-post": "data/icons/town-loughton-sign-no-post.png",
   "town-epping": "data/icons/town-epping.png",
   "town-epping-sign": "data/icons/town-epping-sign.png",
+  "town-epping-sign-no-post": "data/icons/town-epping-sign-no-post.png",
   "town-buckhurst-hill": "data/icons/town-buckhurst-hill.png",
   "town-buckhurst-hill-sign": "data/icons/town-buckhurst-hill-sign.png",
+  "town-buckhurst-hill-sign-no-post": "data/icons/town-buckhurst-hill-sign-no-post.png",
   "town-theydon-bois": "data/icons/town-theydon-bois.png",
   "town-theydon-bois-sign": "data/icons/town-theydon-bois-sign.png",
+  "town-theydon-bois-sign-no-post": "data/icons/town-theydon-bois-sign-no-post.png",
   "town-chingford": "data/icons/town-chingford.png",
   "town-chingford-sign": "data/icons/town-chingford-sign.png",
+  "town-chingford-sign-no-post": "data/icons/town-chingford-sign-no-post.png",
   "town-woodford": "data/icons/town-woodford.png",
   "town-woodford-sign": "data/icons/town-woodford-sign.png",
+  "town-woodford-sign-no-post": "data/icons/town-woodford-sign-no-post.png",
   "town-wanstead": "data/icons/town-wanstead.png",
   "town-wanstead-sign": "data/icons/town-wanstead-sign.png",
+  "town-wanstead-sign-no-post": "data/icons/town-wanstead-sign-no-post.png",
   "town-leytonstone": "data/icons/town-leytonstone.png",
   "town-leytonstone-sign": "data/icons/town-leytonstone-sign.png",
+  "town-leytonstone-sign-no-post": "data/icons/town-leytonstone-sign-no-post.png",
   "town-high-beach": "data/icons/town-high-beach.png",
   "town-high-beach-sign": "data/icons/town-high-beach-sign.png",
+  "town-high-beach-sign-no-post": "data/icons/town-high-beach-sign-no-post.png",
 
   // Landmarks
   gate: "data/icons/gate.png",
@@ -682,6 +691,12 @@ function appIconHtml(name, className = "app-icon") {
   const src = iconPath(name);
   if (!src) return "";
   return `<img class="${className}" src="${src}" alt="" loading="eager" decoding="sync">`;
+}
+
+// A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
+function townButtonIconName(signpost) {
+  const name = signpost ? `${signpost}-no-post` : "";
+  return name && iconPath(name) ? name : signpost || null;
 }
 
 function treeSpeciesIconPath(commonName, latinName) {

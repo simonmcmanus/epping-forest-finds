@@ -531,7 +531,7 @@ function searchTownsHtml(needle) {
   if (!hits.length) return "";
   return `<ul class="nearest-list search-towns">${hits.map((town) =>
     `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
-    `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(town.signpost)}</span>` : ""}` +
+    `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost))}</span>` : ""}` +
     `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
 }
 

@@ -1252,7 +1252,7 @@ function selectOverview(animate = false) {
   // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
-  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel]")) return;
+  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
@@ -2439,6 +2439,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspector.classList.remove("nearby-overview");
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
   els.inspector.classList.remove("is-walk-stop");
+  els.inspector.style.removeProperty("--walk-colour");
+  els.inspector.style.removeProperty("--walk-colour-dark");
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
   // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
   // So does the town breadcrumb above the heading.

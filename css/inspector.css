@@ -5178,6 +5178,8 @@ body.nearby-missing-open { overflow: hidden; }
   grid-template-rows: auto auto minmax(2.2rem, auto);
 }
 .inspector.nearby-overview .inspector-title-section > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
+/* The tab strip's upward cover (its box-shadow) reaches the header here too: the header paints over it, so the count line is whole. */
+.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) { position: relative; z-index: 4; }
 .inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-title-emoji { grid-row: 2 / span 2; }
 .inspector.nearby-overview .inspector-title-section:has(> .town-crumb) #inspectorTitle { grid-row: 2; }
 .inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .type { grid-row: 3; }
@@ -5231,8 +5233,9 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-walks .walks-search { margin-top: 16px; margin-bottom: 16px; }
 /* One corner radius for every walk surface, and one soft shadow like the place rows. */
 :root { --walk-card-radius: 16px; --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
+/* The card is its own stacking context: its badge (z-index 2) scrolls under the sticky filter bar instead of over it. */
 .walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.walk-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
+.walk-card { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
   border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer;
   box-shadow: var(--walk-card-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .walk-card:active { transform: scale(0.985); }
@@ -5359,7 +5362,7 @@ a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 .walk-stat { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 10px 8px; border: 1px solid var(--tile-border); border-radius: 0; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.9rem; font-weight: 600; }
-.walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--forest-deep, var(--ink)); }
+.walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--walk-colour, var(--forest-deep, var(--ink))); }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
 .walk-stat strong { color: var(--ink); font-weight: 800; }
 .walk-coins-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
@@ -5377,8 +5380,9 @@ a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 .walk-start-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
 .walk-start-heading { margin: 0; font-size: 1rem; }
 .walk-start-name { margin: 0; font-weight: 700; }
-.walk-start-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; text-align: center; line-height: 1.25; }
-:root[data-theme="dark"] .walk-start-cta { color: var(--ink); }
+.walk-start-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; background: var(--walk-colour, var(--accent, #2e3a46)); border-color: var(--walk-colour, var(--accent, #2e3a46)); color: #fff; text-align: center; line-height: 1.25; }
+:root[data-theme="dark"] .walk-start-cta { color: #11161b; background: var(--walk-colour-dark, var(--accent, #2e3a46)); border-color: var(--walk-colour-dark, var(--accent, #2e3a46)); }
+:root[data-theme="dark"] .walk-stat-icon { color: var(--walk-colour-dark, var(--ink)); }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
 .walk-btn-icon-slot svg { width: 20px; height: 20px; }
 .walk-detail-actions { margin-block: 6px; gap: 12px; }
@@ -5414,7 +5418,7 @@ a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: 10px; align-items: stretch; }
 .walk-btn { min-height: 44px; padding: 6px 18px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface, #fff); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
-.walk-btn-primary { flex: 1; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; }
+.walk-btn-primary { flex: 1; background: var(--walk-colour, var(--accent, #2e3a46)); border-color: var(--walk-colour, var(--accent, #2e3a46)); color: #fff; }
 .walk-stop-head { display: flex; align-items: center; gap: 10px; }
 .walk-stop-head .app-icon { width: 64px; height: 64px; flex: none; }
 .walk-stop-badge { width: 72px; height: 72px; }
@@ -5502,7 +5506,7 @@ a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
-:root[data-theme="dark"] .walk-btn-primary { color: #11161b; }
+:root[data-theme="dark"] .walk-btn-primary { color: #11161b; background: var(--walk-colour-dark, var(--accent, #2e3a46)); border-color: var(--walk-colour-dark, var(--accent, #2e3a46)); }
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
 :root[data-theme="dark"] .walk-ring-track { stroke: #4a525b; }
@@ -5731,10 +5735,10 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 /* The places page (/places/): each place a full-width button with a big signpost, like the Nearby rows. */
 .forest-place-list { gap: 10px; }
-.forest-place-btn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 112px; padding: 8px 16px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--surface-soft); color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; text-align: left; cursor: pointer; }
+.forest-place-btn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 8px 12px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--surface-soft); color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; text-align: left; cursor: pointer; }
 .forest-place-btn:hover { background: var(--surface-tint); }
 .forest-place-btn:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
-.forest-place-icon .app-icon { width: 96px; height: 96px; flex: none; }
+.forest-place-icon .app-icon { width: 67px; height: 67px; flex: none; }
 .forest-place-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .forest-place-name { min-width: 0; font-family: var(--town-name-font); font-size: 1.2rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
 .forest-place-snippet { font-size: 0.8rem; line-height: 1.3; font-weight: 500; color: var(--muted, #5b6560); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

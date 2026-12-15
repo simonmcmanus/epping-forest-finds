@@ -110,12 +110,12 @@ test.describe("town sheet and walks", () => {
     });
   }
 
-  test("arriving at a town from the towns map centres on that town alone, and a chip says how far and which way you are", async ({ page }) => {
+  test("arriving at a town from the towns map centres on that town alone, and the header does not say how far you are", async ({ page }) => {
     await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
-    await expect(page.locator("#inspectorType [data-town-away]")).toHaveText(/^\d+(\.\d)? (km|m) (N|NE|E|SE|S|SW|W|NW) of you$/);
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await page.evaluate(() => draw());
     await settleMapIconsAndDraw(page);
     const offset = await page.evaluate(() => {
@@ -146,17 +146,17 @@ test.describe("town sheet and walks", () => {
     await expect(reset).toContainText("Back to Loughton");
   });
 
-  test("the chip is hidden anywhere inside the town's area (a kilometre from its centre), and shown when you are outside it", async ({ page, context }) => {
+  test("the header shows no distance chip, inside the town's area or outside it", async ({ page, context }) => {
     // About 1 km north of Loughton's centre, still inside its border.
     await context.setGeolocation({ latitude: 51.6572, longitude: 0.0556, accuracy: 10 });
     await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .town-about .town-explore-btn")).toBeVisible();
     await expect(page.locator("#inspectorType .town-explore-btn")).toHaveCount(0);
-    // Outside the area the chip says how far and which way.
+    // Outside the area there is still no distance in the header.
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await open(page, "/places/epping/");
-    await expect(page.locator("#inspectorType [data-town-away]")).toHaveText(/^\d+(\.\d)? (km|m) (N|NE|E|SE|S|SW|W|NW) of you$/);
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
   });
   });
 

@@ -363,6 +363,7 @@ const state = {
   farNoticeShown: false,
   farNoticeOpen: false,
   farNoticeWaiting: false,
+  farTownPending: false,
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
   // Nearby is centred on High Beach and no directions are offered.
   farFromForest: false,
@@ -1580,6 +1581,33 @@ function showFarFromForestNotice() {
     recordsChoice: false,
     onClose: () => { state.farNoticeOpen = false; },
   });
+  openNearestTownWhenFar();
+}
+
+// Far from the forest the visitor is taken to the screen of the town whose centre is nearest their real fix, so they can look
+// around (the notice above stays over it). Only from the plain Nearby overview: a town, a place, a category or any other
+// screen the visitor is already on is theirs and stays. The towns can arrive after the fix, so it waits for them
+// (state.farTownPending, retried by the loader once they land) and is done once per page load with the notice.
+function nearestTownToFix(towns, latitude, longitude) {
+  let best = null;
+  let bestMetres = Infinity;
+  for (const town of towns || []) {
+    if (!town.centre) continue;
+    const metres = distanceMetres(latitude, longitude, town.centre.lat, town.centre.lon);
+    if (metres < bestMetres) { best = town; bestMetres = metres; }
+  }
+  return best;
+}
+
+function openNearestTownWhenFar() {
+  if (!state.farTownPending && !state.farNoticeOpen) return;
+  if (!isFarFromForest() || !hasRealLocation()) { state.farTownPending = false; return; }
+  const towns = loadedTowns();
+  if (!towns) { state.farTownPending = true; return; }
+  state.farTownPending = false;
+  if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
+  const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
+  if (town) chooseTown(town.slug);
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -4256,7 +4284,7 @@ function townCategoryChipEntries(context) {
 
 // The breadcrumb, then (after the rail) the sub-filter chips: the two pieces of town chrome around the rail.
 function townCrumbHtml(context) {
-  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(context.town.signpost) : "", escapeHtml);
+  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(townButtonIconName(context.town.signpost)) : "", escapeHtml);
 }
 
 // The town page's open tab ("about", "nearby" or "walks"), or null when no town page is open. A category page (/places/<town>/pubs/)
@@ -4322,7 +4350,7 @@ function townAboutHtml() {
   const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
-  const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) }));
+  const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
   return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours });
 }
 
@@ -4438,7 +4466,7 @@ function walkCardFor(walk, pace = walkingDistanceToMetres(1)) {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
-      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
       checkpointCoins: walkCheckpointCoinsTotal(walk),
       coinHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
@@ -4507,7 +4535,7 @@ function walksSectionHtml() {
   if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
-    const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
+    const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
     if (!sheet) return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p></div>`);
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
@@ -4553,7 +4581,7 @@ function walksPageGroupsHtml(walks) {
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
-    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
+    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 
@@ -4583,7 +4611,7 @@ function forestTabsHtml() {
 }
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
-  const items = towns.map((town) => `<li><button class="forest-place-btn" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="forest-place-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="forest-place-text"><span class="forest-place-name">${escapeHtml(town.name)}</span>${townTagline(town) ? `<span class="forest-place-snippet">${escapeHtml(townTagline(town))}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button></li>`).join("");
+  const items = towns.map((town) => `<li><button class="forest-place-btn" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="forest-place-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon")}</span><span class="forest-place-text"><span class="forest-place-name">${escapeHtml(town.name)}</span>${townTagline(town) ? `<span class="forest-place-snippet">${escapeHtml(townTagline(town))}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button></li>`).join("");
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="towns-index-list forest-place-list">${items}</ul></section>`;
 }
 
@@ -4597,10 +4625,8 @@ function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 function townSheetLineHtml(context) {
-  // The Walks tab is not about the reader: no Explore button and no "km away from you" chip there.
-  if (townWalksTabShowing()) return townSheetLineMarkup(context.town, escapeHtml);
-  const away = hasRealLocation() ? townAwayLabel(state.userLocation, context.town, formatDistance) : "";
-  return townSheetLineMarkup(context.town, escapeHtml) + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
+  // No tab's header says how far the reader is from the town: the page is about the place, not the reader.
+  return townSheetLineMarkup(context.town, escapeHtml);
 }
 
 // "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
@@ -4608,7 +4634,7 @@ function placePartOfHtml(place) {
   const towns = loadedTowns();
   if (!towns || !place) return "";
   const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
-  return town ? townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml) : "";
+  return town ? townPartOfMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
 }
 
 // "On the <walk>" rows for a place that is a stop of one or more walks.
@@ -4691,7 +4717,7 @@ function walkScreenHtml(walk, screen) {
 function walkPartOfHtml(walk) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
   return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => ({ name: town.name, iconHtml: appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
+    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -4816,6 +4842,10 @@ function renderWalkScreen({ inPlace = false } = {}) {
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
   els.inspector.classList.toggle("is-walk-stop", (Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
+  // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
+  const walkColour = walkColourFor(walk);
+  els.inspector.style.setProperty("--walk-colour", walkColour.light);
+  els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
   transitionInspectorBody(walkScreenHtml(walk, screen), "forward", null, { preserveScroll: inPlace });
   walkAnnouncedZone = null;
   refreshWalkReachZone();
@@ -4893,10 +4923,10 @@ function walkBackToRoute() {
   frameWalk(walk, Number.isInteger(screen.stopIndex) ? screen.stopIndex : null, { animate: !prefersReducedMotion() });
 }
 
-// Screens whose map is always flat: a walk, and the forest-wide towns map. The pitch eases to 0 there (the phone's own
-// tilt is ignored) and the 3D view returns on leaving.
+// Screens whose map is always flat: a walk, the walks pages (/walks and a town's Walks tab), the forest-wide towns map and a town's own
+// page on any tab (and a place opened inside that town). The pitch eases to 0 there (the phone's own tilt is ignored) and the 3D view returns on leaving.
 function tiltFlatScreenActive() {
-  return Boolean(walkScreen()) || Boolean(state.townChoosing);
+  return Boolean(walkScreen()) || Boolean(state.townChoosing) || walksPageShowing() || Boolean(townFrameScope());
 }
 
 function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
@@ -10304,7 +10334,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
       customFocusRect: radiusOffSurvey() ? surveyFocusRect() : undefined,
-      minScale: radiusOffSurvey() ? undefined
+      // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
+      minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
       // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.

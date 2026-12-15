@@ -84,6 +84,18 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
+  for (const [tab, path] of [["About", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
+    test(`snapshot: the header on the ${tab} tab shows no distance from the reader, even when they are elsewhere`, async ({ page, context }) => {
+      await context.grantPermissions(["geolocation"]);
+      await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });
+      await open(page, path);
+      await expect(page.locator(".town-tab.is-on")).toHaveText(tab);
+      await expect(page.locator("#inspectorType")).toContainText("Epping");
+      await expect(page.locator("#inspectorType")).not.toContainText(/\bof you\b/);
+      await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
+    });
+  }
+
   for (const located of [true, false]) {
     test(`the header and the tab labels are fully visible and flush at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, async ({ page, context }) => {
       if (located) {
@@ -98,7 +110,7 @@ test.describe("town sheet header", () => {
           await waitForUiToSettle(page);
           // The sheet's own height eases (420ms) after a resize: measure it once it has stopped.
           await waitForSheetStill(page);
-          if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+          await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
           await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
           await expect(page.locator(".town-tab.is-on")).toHaveCount(1);
         }
@@ -106,13 +118,13 @@ test.describe("town sheet header", () => {
     });
   }
 
-  test("snapshot: town sheet header, light, with the distance chip", async ({ page, context }) => {
+  test("snapshot: town sheet header, light, located reader, no distance", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.emulateMedia({ colorScheme: "light" });
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/epping/nearby/");
-    await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-header-light.png");
   });
@@ -127,13 +139,13 @@ test.describe("town sheet header", () => {
     await expect(page).toHaveScreenshot("town-sheet-nearby-loughton.png");
   });
 
-  test("snapshot: town sheet header, dark, with the distance chip", async ({ page, context }) => {
+  test("snapshot: town sheet header, dark, located reader, no distance", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/epping/nearby/");
-    await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
+    await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-sheet-header-dark.png");
   });
@@ -379,7 +391,8 @@ test.describe("the town's landmark picture", () => {
       await expect.poll(() => figure.evaluate((img) => img.naturalWidth), "the picture loads").toBeGreaterThan(0);
       expect(await figure.getAttribute("src")).toContain("town-loughton.png");
       expect(await target.locator("#inspectorBody .town-about-figure").evaluate((el) => !el.closest(".inspector-title-section"))).toBe(true);
-      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the signpost").toContain("sign");
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the signpost").toMatch(/town-[a-z-]+-sign\.png/);
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header sign keeps its post").not.toContain("no-post");
     };
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
@@ -1017,6 +1030,13 @@ test.describe("the places page (/places/)", () => {
     await expect(page).not.toHaveURL(/\/places\/$/);
   });
 
+  test("button and list-row towns use the sign without its post, so they take less height", async ({ page }) => {
+    await open(page, "/places/");
+    const row = page.locator(".forest-place-icon img").first();
+    await expect(row).toBeVisible();
+    expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-sign-no-post\.png/);
+  });
+
   test("a town's signpost in the places list is large and its name uses the app's face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
@@ -1058,5 +1078,37 @@ test.describe("the places page (/places/)", () => {
     await open(page, "/places/");
     await page.locator("#inspectorBody .town-tab", { hasText: "Walks" }).click();
     await expect(page).toHaveURL(/\/walks\/?$/);
+  });
+});
+
+test.describe("Leytonstone's frame in 2D", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  const leytonstoneInFrame = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("leytonstone");
+    const rect = bestVisibleCanvasRect();
+    const visible = ([lon, lat]) => {
+      const p = worldToScreen(projectLonLat(lon, lat));
+      return p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+    };
+    return { flat: Math.round(state.tiltBetaSmoothed) === 0, centre: visible([town.centre.lon, town.centre.lat]), outside: town.border.filter((point) => !visible(point)).length };
+  });
+  test("the page opened by its address shows the whole of Leytonstone, its centre and its boundary", async ({ page }) => {
+    await open(page, "/places/leytonstone/");
+    await settleCamera(page);
+    await waitForUiToSettle(page);
+    const report = await leytonstoneInFrame(page);
+    expect(report.flat, "the map is in 2D").toBe(true);
+    expect(report.centre, "its centre is on screen").toBe(true);
+    expect(report.outside, "no boundary point is off screen").toBe(0);
+  });
+  test("choosing Leytonstone from the forest page shows the whole of it too", async ({ page }) => {
+    await open(page, "/places/");
+    await page.evaluate(() => chooseTown("leytonstone"));
+    await expect(page).toHaveURL(/\/places\/leytonstone\/?$/);
+    await settleCamera(page);
+    await waitForUiToSettle(page);
+    const report = await leytonstoneInFrame(page);
+    expect(report.centre, "its centre is on screen").toBe(true);
+    expect(report.outside, "no boundary point is off screen").toBe(0);
   });
 });
