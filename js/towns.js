@@ -373,7 +373,23 @@ function setLoadedTowns(doc) {
 // on the order given. Returns
 // { slug: { x, y } } as top-left corners. A plaque with no free spot within `reach` keeps its clamped wanted spot.
 const _placeSpotCache = new Map();
-function placeTownPlaques(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220 } = {}) {
+// The last placement, kept for the next frame: the map redraws every animation frame, most with nothing moved. The key is every input the
+// placement reads (each plaque's slug, wanted centre, size and current flag; the view; the options), so a pan, zoom, resize, new name width
+// or a different open town is a miss and the result is always what a fresh run would give. The returned object is shared: callers read it only.
+let _placedPlaques = null;
+function townPlaquesKey(plaques, view, options) {
+  return [view.x, view.y, view.width, view.height, options.margin, options.gap, options.step, options.reach,
+    ...plaques.map((p) => `${p.slug}:${p.x}:${p.y}:${p.width}:${p.height}:${p.current ? 1 : 0}`)].join("|");
+}
+function placeTownPlaques(plaques, view, options = {}) {
+  const { margin = 0, gap = 0, step = 8, reach = 220 } = options;
+  const key = townPlaquesKey(plaques, view, { margin, gap, step, reach });
+  if (_placedPlaques && _placedPlaques.key === key) return _placedPlaques.result;
+  const result = placeTownPlaquesUncached(plaques, view, { margin, gap, step, reach });
+  _placedPlaques = { key, result };
+  return result;
+}
+function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220 } = {}) {
   const rings = Math.ceil(reach / step);
   const spotKey = `${rings}|${step}`;
   let spots = _placeSpotCache.get(spotKey);

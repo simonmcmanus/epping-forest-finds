@@ -349,3 +349,22 @@ test("town names on a 390x844 phone map never cover each other, and the open tow
   }
   assert.deepEqual(placeTownPlaques(wanted.slice().reverse(), view, { margin: 6, gap: 3, step: 6, reach: 320 }), spots, "order of input does not matter");
 });
+
+test("town name placement is reused for an unchanged map and redone when the view, a name or the open town changes", () => {
+  const { placeTownPlaques } = require("../js/towns.js");
+  const options = { margin: 6, gap: 3, step: 6, reach: 320 };
+  const wanted = (current) => [["a-town", 100, 100, 140], ["b-town", 120, 110, 140], ["c-town", 110, 120, 140]]
+    .map(([slug, x, y, width]) => ({ slug, x, y, width, height: 58, current: slug === current }));
+  const view = { x: 0, y: 0, width: 390, height: 456 };
+  const first = placeTownPlaques(wanted("a-town"), view, options);
+  assert.equal(placeTownPlaques(wanted("a-town"), { ...view }, { ...options }), first, "a redraw with nothing moved reuses the placement");
+  assert.notEqual(placeTownPlaques(wanted("a-town"), { ...view, width: 380 }, options), first, "a resized map is placed again");
+  const moved = wanted("a-town"); moved[1].x += 30;
+  const shifted = placeTownPlaques(moved, { ...view, width: 380 }, options);
+  assert.notEqual(shifted, first, "a panned town is placed again");
+  const reopened = placeTownPlaques(wanted("c-town"), { ...view, width: 380 }, options);
+  assert.notEqual(reopened, shifted, "a different open town is placed again");
+  assert.deepEqual(Object.keys(reopened).sort(), ["a-town", "b-town", "c-town"]);
+  const wider = wanted("c-town"); wider[0].width = 200;
+  assert.notEqual(placeTownPlaques(wider, { ...view, width: 380 }, options), reopened, "a changed name width is placed again");
+});
