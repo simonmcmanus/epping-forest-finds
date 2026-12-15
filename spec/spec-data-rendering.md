@@ -1584,19 +1584,15 @@ shows exactly the category's chips (`townCategoryScope()`):
   category (no town chrome); a late arrival re-renders into the town-scoped list.
 - **Where from.** The town centre while the reader has not shared a real location (or is far from the forest), as a
   stand-in origin like High Beach (`townStandIn`, js/nav.js, `nearbyOrigin()`); the reader's own position once they
-  have. Rows show name, address, distance and walk time, nearest first. The order is never turned to face the reader's
+  have. Rows show name, distance and walk time, nearest first (no address line). The order is never turned to face the reader's
   compass heading in a town category (`headsUpSortedEntries` skips it), so the live list keeps the static list's order.
-  The address is `townPlaceAddress(place, businessAddress)`, the place's own, else the business index's
-  (`businessAddress`, attached by the loader beside `findSlug`), the same helper the generated page uses.
 - **Chrome.** The panel heading is "<Category> in <Town>" and its line "N pubs in the parish" ("in the area" when the town's `borderQuality` is `approximate`, static page and live app alike); the document title
-  follows. The "‹ <Town>" breadcrumb with the caption "Town page" ("Town page and story" when the town has a story) links to `/towns/<town>/` and is a full
+  follows. The "‹ <Town>" breadcrumb (no caption) links to `/towns/<town>/` and is a full
   navigation (`data-full-nav` is skipped by the inspector's in-app link handler). It is the **first element of the panel
   header, above the heading** (child of `.inspector-title-section`, the header grid gaining a row for it), drawn by
   the same builder (`townCrumbMarkup`) on the generated page and in the live render (`syncTownCrumb`, js/inspector.js,
   which keeps an identical node and removes the crumb when the town scope or the Nearby screen is left). No rail
-  card opens (the sub-filter chips sit under the rail). Under it, the sub-filter chips (Pubs, Restaurants, Cafés, Shops
-  with places, each with its count in this town) navigate in the app (`navigateInApp`, no reload) to the sibling
-  category's path. `patchOverviewBody` puts anything the new list markup has before the rail (the place-data note)
+  card opens, and there is no second strip of sub-filter chips: the rail is the way to the town's other categories. `patchOverviewBody` puts anything the new list markup has before the rail (the place-data note)
   before the kept rail, not after it.
 - **Camera and map.** Frames the town's bounds (`townFitPoints`), and draws the town's border from `towns.json` as a
   two-stroke line over the land and under the pins (`drawTownBorder`, js/renderer.js, colours `townBorder` in both
@@ -1647,7 +1643,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   app: there is no "Town page" caption or link and no link to a static page. The walking-radius/All toggle is replaced by the town tab strip (About, Nearby, Walks when the beta is on), whose Walks tab goes to `/towns/<slug>/walks/`. **Height:** the sheet opens at the ordinary bottom-sheet footprint, half the screen (the
   34% first-run card height applies to other screens only while the consent card is up; a town sheet stays at half so its header and tabs are not clipped), with the header and the tab strip in view at 390x844 and 360x640. "Explore the forest" sits at the header's top right (label "Explore", "the forest" kept for assistive technology; absolutely positioned in the title section, in the live sheet and the generated hub alike; a 32px pill with a 44px tap area). The header is compact: the signpost icon is 64px, the tagline clamps to two lines and the distance chip shares its row, so the tab strip's bottom edge is under 200px from the sheet top on a 390px phone. The tab strip is slim (`--town-tabs-h`, 40px drawn, a 44px tap area through a pseudo-element hit slop) and sticky under the drag handle's grab area (the filter rail sticks right under it, at `--grab-overhang` + the strip's measured height in `--town-tabs-h`), and paints its own background over the rail's upward shadow, so the labels are never half hidden; signed out (no beta) it has two tabs, with the beta three, laid out whole at 360px wide.
   **One height for every tab:** About, Nearby and Walks share the sheet's footprint (half the screen, or the height the reader dragged it to; a screen change springs it back); choosing a filter never grows it, and each tab's content scrolls inside it rather than sizing the sheet. The header's signpost icon is centred vertically on the header block (`.town-sheet-icon`, css/inspector.css). Under the filter rail and the town's places list: **Walks through <Town>** (the heading names the town, with "All walks ›" as a real link at its right), a card per walk passing through the town (its `towns` array), as its own panel (never above the list).
-- **Walks chip.** The `walks` chip of the one "Events & walks" group (key `events`, icon `walks-waymarked`; its other chip is Events) in the ordinary filter rail and Filters screen. Events and walks each held one thing, so they share one rail icon: seven groups, as before Walks existed. Map setup shows only the group's Events chip and the static no-JS rail links only Events (`/nearby/events/`). It
+- **Walks chip.** The `walks` chip of the one "Events & walks" group (key `events`, on the `walks-waymarked` icon while walks are available to the reader and on the Events icon otherwise, in the live rail and the generated no-JS rail alike; its other chip is Events) in the ordinary filter rail and Filters screen. Events and walks each held one thing, so they share one rail icon: seven groups, as before Walks existed. Map setup shows only the group's Events chip and the static no-JS rail links only Events (`/nearby/events/`). It
   is a list, not a map layer (`WALK_FILTER_KEYS`: never a point filter, no pins, never counted by the weekly report). It is listed when
   chosen on its own or with other chips; "Everything" does not choose it. With a town the list is that town's walks, nearest start
   first from the Nearby origin; with no town, every walk nearest start first under a plain "Walks" heading ("Nearest you first" is said once, by the caption under it, never also in the heading). Origin is the reader's real
