@@ -310,7 +310,10 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Mirrors netlify.toml's /walks/:id rewrites: a walk's generated page is served as the file; a walk with no page is the app shell.
   if (/^\/walks\/[^/]+\/?$/.test(url.pathname)) {
+    const walkFile = path.join(ROOT, "walks", url.pathname.split("/")[2], "index.html");
+    if (/^[a-z0-9-]+$/.test(url.pathname.split("/")[2]) && fs.existsSync(walkFile)) { sendAppHtml(res, walkFile); return; }
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
     sendAppHtml(res, appFile);

@@ -436,6 +436,18 @@ test.describe("serving requests", () => {
     }
   });
 
+  test("online, a walk's own page shows its generated content, never the generic shell, and is never cached as the shell", async () => {
+    const sw = loadServiceWorker({ network: (url) => new Response(`network ${new URL(url).pathname}`) });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks/buckhurst-hill-pub-crawl/", "/walks/golden-hill-trail"]) {
+      const { handled, response } = await sw.request(pathname, { mode: "navigate" });
+      assert.ok(handled, `${pathname} should be answered by the worker`);
+      assert.equal(await body(response), `network ${pathname}`);
+    }
+    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/walks/")).length, 0, "a walk page is never written into the shell cache");
+  });
+
   test("offline, a walk's own page, /walks/<id>, opens this release's app shell", async () => {
     const sw = loadServiceWorker({ network: offline });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
