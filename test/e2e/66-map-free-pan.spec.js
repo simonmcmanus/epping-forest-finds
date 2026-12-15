@@ -2949,7 +2949,8 @@ test.describe("Free pan, limits", () => {
     expect(out.scale, "the wheel zoomed out").toBeLessThan(start / 3);
     expect(out.scale, "and stopped no further out than the data (plus margin) fills the view").toBeGreaterThanOrEqual(await page.evaluate(() => panExtentFitScale()) - 1e-6);
     expectWithinMargin(out, "zoomed right out");
-    for (let i = 0; i < 20; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    // Each drag repaints the whole zoomed-out forest (about 9 s on CI), so a dozen is enough to prove the data cannot leave the margin inside the 180 s limit.
+    for (let i = 0; i < 12; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
     const after = await viewAgainstExtent(page);
     expectWithinMargin(after, "dragged while zoomed out");
     expect(after.scale, "dragging does not zoom").toBeCloseTo(out.scale, 6);
