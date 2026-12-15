@@ -4,6 +4,8 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const path = require("node:path");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -754,14 +756,27 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveScreenshot("walks-page.png");
   });
 
-  for (const [id, label] of [["wanstead-flats-at-war", "a walk with no walkable route shows its stops and no line"], ["forest-edge-ponds", "a walk with one leg undrawn shows the gap, not a straight line"]]) {
+  // Walks are picked by the state they are in, not by id, so regenerating the routes cannot leave a snapshot on the wrong walk.
+  const WALK_DOC = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "walks.json"), "utf8"));
+  const walkInState = (state, predicate) => {
+    const walk = WALK_DOC.walks.find(predicate);
+    if (!walk) throw new Error(`data/walks.json has no walk ${state}; this snapshot needs one`);
+    return walk;
+  };
+  const GAP_STATES = [
+    ["a walk with no walkable route shows its stops and no line", "with no route", (w) => !w.route && !w.routeKind, "walk-no-route.png"],
+    ["a walk with one leg undrawn shows the gap, not a straight line", "with a gap inside its route", (w) => w.route && (w.routeGaps || []).some((g) => g < w.route.length - 1), "walk-route-gap.png"],
+    ["a walk whose last leg is undrawn ends where the road does", "with a gap at the end of its route", (w) => w.route && (w.routeGaps || []).includes(w.route.length - 1), "walk-route-end-gap.png"],
+  ];
+  for (const [label, state, predicate, shot] of GAP_STATES) {
     test(`snapshot: ${label}`, async ({ page }) => {
+      const { id } = walkInState(state, predicate);
       await page.clock.setFixedTime(FIXED_NOW);
       await open(page, `/walks/${id}`, { beta: true });
       await page.waitForFunction(() => loadedWalks());
       await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
       await settleMapIconsAndDraw(page);
-      await expect(page).toHaveScreenshot(`walk-${id}.png`);
+      await expect(page).toHaveScreenshot(shot);
     });
   }
 

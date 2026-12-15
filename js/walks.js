@@ -22,6 +22,10 @@ function isUsableWalk(walk) {
   if (!walk.stops.every((stop) => stop && typeof stop.name === "string" && validLonLat(stop.lon, stop.lat))) return false;
   if (walk.route != null && !(Array.isArray(walk.route) && walk.route.length >= 2
     && walk.route.every((point) => Array.isArray(point) && validLonLat(point[0], point[1])))) return false;
+  if (walk.routeGaps != null) {
+    const n = Array.isArray(walk.route) ? walk.route.length : 0;
+    if (!Array.isArray(walk.routeGaps) || !walk.routeGaps.every((gap, i, all) => Number.isInteger(gap) && gap >= 1 && gap < n && (i === 0 || gap > all[i - 1]))) return false;
+  }
   return true;
 }
 

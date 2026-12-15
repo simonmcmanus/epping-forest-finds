@@ -686,6 +686,8 @@ globalThis.__forestFindsTest = {
   openNearestTownWhenFar,
   showFarFromForestNotice,
   setLoadedWalks,
+  walkScreenRuns,
+  isUsableWalk,
   walkColourFor,
   walkingRadiusScreenGeometry,
   drawWalkingRadiusLimitFeedback,
@@ -27991,6 +27993,25 @@ test("on a secondary screen the highlighted nearest match and the camera fit sta
   } finally {
     reachApp.swapGlobalFunction("nearestOverviewEntryForFilter", real);
   }
+});
+
+test("a walk route drawn in two pieces stays two runs, and a single-point piece is dropped", () => {
+  const app = loadAppForTests();
+  const toScreen = (p) => ({ x: p[0], y: p[1], scale: 1 });
+  const runs = app.walkScreenRuns([[[0, 0], [1, 1]], [[5, 5], [6, 6]]], toScreen);
+  assert.equal(runs.length, 2, "the gap between pieces is never joined");
+  assert.equal(JSON.stringify(runs.map((run) => run.map((p) => p.x))), "[[0,1],[5,6]]");
+  assert.equal(app.walkScreenRuns([[[0, 0], [1, 1]], [[9, 9]]], toScreen).length, 1, "a lone point draws nothing");
+});
+
+test("a walk with malformed route gaps is dropped from the list, as the walks file validation refuses it", () => {
+  const app = loadAppForTests();
+  const good = { id: "w", title: "W", town: "loughton", start: { name: "S", lon: 0.05, lat: 51.65 }, stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.051, lat: 51.651 }], route: [[0.05, 51.65], [0.051, 51.651], [0.052, 51.652]] };
+  assert.equal(app.isUsableWalk({ ...good, routeGaps: [1] }), true);
+  for (const bad of [[0], [3], [2, 1], [1, 1], ["1"], [1.5], "1", {}]) {
+    assert.equal(app.isUsableWalk({ ...good, routeGaps: bad }), false, JSON.stringify(bad));
+  }
+  assert.equal(app.isUsableWalk({ ...good, routeGaps: [1] , route: undefined }), false, "gaps with no route");
 });
 
 test("an open walk's route line is drawn in that walk's own colour, the one its card wears", () => {
