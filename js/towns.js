@@ -184,13 +184,15 @@ function townTabPathFor(townSlug, tab) {
   return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
-/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (Places), "nearby" or "walks". */
+/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (the town's own page, whose tab reads About), "nearby" or "walks". */
 function townTabsMarkup(town, current, escape, { walks = true } = {}) {
   const build = typeof sectionTabsMarkup === "function" ? sectionTabsMarkup : require("./section-tabs.js").sectionTabsMarkup;
   return build({
     current: current === "about" ? "places" : current,
     hrefs: { places: townTabPathFor(town.slug, "about"), nearby: townTabPathFor(town.slug, "nearby"), walks: townTabPathFor(town.slug, "walks") },
     label: `${town.name} sections`,
+    // The town's own page is its About tab; the forest-wide strips call the same first tab Places.
+    placesLabel: "About",
     walks,
     escape,
   });
@@ -278,9 +280,10 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
   if (!neighbours.length) return "";
   const rows = neighbours.map((other) => {
     const icon = typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "";
-    return `<li><a class="forest-place-btn place-part-of" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon ? `<span class="forest-place-icon" aria-hidden="true">${icon}</span>` : ""}<span class="forest-place-text"><span class="forest-place-name place-part-of-name">${escape(other.name)}</span>${other.tagline ? `<span class="forest-place-snippet">${escape(other.tagline)}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">›</span></a></li>`;
+    return `<li><a class="nearest-item nearby-link town-neighbour" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}"><span class="nearest-icon" aria-hidden="true">${icon}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(other.name)}</span></div>${other.tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(other.tagline)}</span></div>` : ""}</div></a></li>`;
   }).join("");
-  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${headingLevelOf(explore)} id="neighboursHeading">Neighbouring places</h${headingLevelOf(explore)}><ul>${rows}</ul></nav>`;
+  const level = headingLevelOf(explore);
+  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${level} class="detail-section-heading" id="neighboursHeading">Neighbouring places</h${level}><ul class="nearest-list related-cards">${rows}</ul></nav>`;
 }
 
 /**

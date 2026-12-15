@@ -726,11 +726,11 @@ test.describe("the /walks page", () => {
     expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
   });
 
-  test("the walk screen keeps every line inside its box and offers Navigate to the start", async ({ page }) => {
+  test("the walk screen keeps every line inside its box and offers a single Start the walk button", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page, "/walks/save-the-forest", { beta: true });
-    await expect(page.getByRole("button", { name: "Navigate to the start" })).toBeVisible();
-    await expect(page.locator(".walk-detail-actions .walk-btn-icon-slot")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Navigate to the start" })).toHaveCount(0);
     const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
     expect(overflow).toEqual([]);
     await page.locator("[data-walk-stop='1']").click();

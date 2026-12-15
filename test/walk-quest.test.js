@@ -225,13 +225,16 @@ test("a walk's screen figures are Stops, Distance and Time, and a trail walk sho
   assert.ok(!walksLib.walkStatTiles(start, distanceMetres, 5000 / 60).some((tile) => /Stop/.test(tile.label)));
 });
 
-test("the stop panel's step bars are buttons for every stop, the open one marked, and the walk screen offers a way to the start", () => {
+test("the stop panel's step bars are buttons for every stop, the open one marked, and the walk screen names the start without a second button", () => {
   const forest = walk("save-the-forest");
   const panel = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), distanceMetres: 12 }, esc);
   assert.equal((panel.match(/<button class="walk-segment[^"]*" type="button" data-walk-segment="/g) || []).length, forest.stops.length);
   assert.match(panel, /data-walk-segment="1"[^>]*aria-current="step"/);
   const detail = walksLib.walkDetailMarkup({ walk: forest, progress: none(forest), summary: "", startLine: "" }, esc);
-  assert.match(detail, /Getting to the start[\s\S]*data-walk-nav-start[\s\S]*Navigate to the start/);
+  assert.match(detail, /Getting to the start/);
+  assert.equal((detail.match(/data-walk-start\b|data-walk-nav-start/g) || []).length, 1, "the walk page has a single start button");
+  assert.match(detail, /<button[^>]*data-walk-start[^>]*>[\s\S]*Start the walk/);
+  assert.ok(!/Navigate to the start/.test(detail));
 });
 
 test("a walk stop's bars have back and forth arrows, disabled at the ends, that step to the neighbouring stop", () => {
