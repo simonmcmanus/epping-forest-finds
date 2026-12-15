@@ -83,7 +83,8 @@ test("walk page: stops sit under a 'Stops along the way' heading, each linking t
   const progress = { status: "not-started", reached: [], count: 0, total: walk.stops.length };
   const townLinkFor = () => '<a class="walk-stop-town" href="/places/loughton/" aria-label="Loughton">shield</a>';
   const html = walkDetailMarkup({ walk, progress, summary: "", stats: [], townLinkFor, nearbyHtml: '<h3 class="detail-section-heading">Nearest</h3>' }, escape);
-  assert.match(html, /<h3 class="detail-section-heading">Stops along the way<\/h3>/);
+  assert.match(html, /<h3 class="detail-section-heading"[^>]*>Stops along the way<\/h3>/);
+  assert.ok(!/aria-label="Stops along the way"/.test(html), "the section is named by its visible heading");
   assert.equal((html.match(/class="walk-stop-town"/g) || []).length, walk.stops.length);
   assert.ok(html.indexOf("Stops along the way") < html.indexOf(">Nearest<"), "Nearby comes after the stops");
   assert.ok(!/Checkpoints/.test(html));
