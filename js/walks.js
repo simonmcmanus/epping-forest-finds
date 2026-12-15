@@ -767,6 +767,7 @@ if (typeof module !== "undefined" && module.exports) {
     nextWalkAfter,
     walkKickerText,
     walkDetailMarkup,
+    walkCheckpointsMarkup,
     walkStatTiles,
     walkStopPanelMarkup,
     walkReachZoneMarkup,
