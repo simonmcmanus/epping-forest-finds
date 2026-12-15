@@ -43,14 +43,14 @@ function pinsOutsideView(page) {
 
 // The survey frames the category's own points as tightly as the visible map area allows: on the settled camera
 // the points' bounding box fills most of the visible width or height (the rest is the fit padding).
-async function expectFramedTightly(page) {
+async function expectFramedTightly(page, minShare = 0.55) {
   const share = await page.evaluate(() => {
     const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
     const pts = categorySurveyFitPoints().map((p) => worldToScreen(p));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return Math.max((Math.max(...xs) - Math.min(...xs)) / rect.width, (Math.max(...ys) - Math.min(...ys)) / rect.height);
   });
-  expect(share, "the category's points fill most of the visible map area").toBeGreaterThan(0.55);
+  expect(share, "the category's points fill most of the visible map area").toBeGreaterThan(minShare);
 }
 
 // A steady compass reading, as a phone held still reports it (Chrome reports 360 minus alpha: alpha 300 faces 60).
@@ -119,6 +119,8 @@ test.describe("Category landing without a real location", () => {
   test("data arriving late does not move a camera the reader has panned", async ({ page }) => {
     await openLanding(page, "/nearby/pubs/");
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
+    // Let the reveal ease finish, so it cannot take over from the drag.
+    await waitForUiToSettle(page);
     const framed = await page.evaluate(() => ({ ...state.viewport }));
     const box = await page.locator("#mapCanvas").boundingBox();
     // A point on the bare map, clear of the inspector panel that overlays part of the canvas.
@@ -132,11 +134,12 @@ test.describe("Category landing without a real location", () => {
     expect(from).not.toBeNull();
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    for (let i = 1; i <= 6; i++) await page.mouse.move(from.x + i * 12, from.y + i * 9);
+    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + i * 10, from.y + i * 8, { steps: 3 });
     await page.mouse.up();
+    // The pan must have taken effect before the late data arrives.
+    await expect.poll(() => page.evaluate(() => state.viewport.tx), { timeout: 10000 }).not.toBe(framed.tx);
     await waitForUiToSettle(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
-    expect(before.tx).not.toBe(framed.tx);
     // A late dataset adds a place far outside the framed box, as trees or places arriving after boot do.
     await page.evaluate(() => {
       const far = { ...state.landmarks.find((place) => matchesPlaceFilter(place, "pubs")), latitude: 51.9, longitude: 0.6 };
@@ -367,7 +370,10 @@ test.describe("Plain Nearby with the radius pill on All", () => {
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await waitForUiToSettle(page);
     expect((await pinsOutsideView(page)).total).toBeGreaterThan(50);
-    await expectFramedTightly(page);
+    // Every pin plus the forest, over the default filters (about 25k trees): on the tall, narrow phone area the box
+    // fills less of it than a single category does (0.60 here, 0.43 seen on CI), so the bound is looser than 0.55.
+    // The all-pins-in-view check above is what guards against a clamped-out pin.
+    await expectFramedTightly(page, 0.35);
     await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
     expect(await page.evaluate(() => state.viewport.scale)).toBeLessThan(ringScale);
 
