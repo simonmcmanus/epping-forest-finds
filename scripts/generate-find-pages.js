@@ -999,7 +999,7 @@ function renderTownHubPage(appHtml, context) {
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
+  const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1069,7 +1069,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Places", `${towns.length} places around Epping Forest`, "Places");
+  html = inspectorHeadingHtml(html, rules, "Places", "", "Places");
   return titleAsH1(html);
 }
 

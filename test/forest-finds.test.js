@@ -614,6 +614,11 @@ globalThis.__forestFindsTest = {
   selectionCameraTransitionActive,
   headsUpSortedEntries,
   headsUpScore,
+  overviewNearestListHtml,
+  getActivePointFilterKeys,
+  walkScreenHtml,
+  drawUser,
+  townTabFilterSet,
   nearbyListHeading,
   syncNearbyListHeading,
   refreshNearbyListForHeading,
@@ -3817,6 +3822,22 @@ test("treeSpeciesIconHtml returns leaf icon for known species", () => {
   assertShowsImage(fn("Common Beech", "Fagus sylvatica"), "trees/beach.png");
   assertShowsImage(fn("Hornbeam", "Carpinus betulus"), "trees/hornbeam.png");
   assert.equal(fn("Unknown species", ""), "");
+});
+
+test("list and rail icons load lazily at a fixed size, and the header icon loads at once", () => {
+  const attr = (html, name) => (html.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1];
+  const row = app.appIconHtml("tree");
+  assert.equal(attr(row, "loading"), "lazy", "a list or rail icon waits until it nears the screen");
+  assert.notEqual(attr(row, "decoding"), "async", "an already-cached list icon paints as it is inserted, with no blank frame while it decodes");
+  assert.notEqual(attr(app.treeSpeciesIconHtml("English Oak", "Quercus robur"), "decoding"), "async");
+  assert.equal(attr(row, "width"), "64");
+  assert.equal(attr(row, "height"), "64", "its box is reserved so nothing shifts as it loads");
+  const species = app.treeSpeciesIconHtml("English Oak", "Quercus robur");
+  assert.equal(attr(species, "loading"), "lazy");
+  const header = app.appIconHtml("tree", "app-icon title-icon");
+  assert.equal(attr(header, "loading"), "eager", "the header icon is on the first screen");
+  assert.equal(attr(header, "decoding"), "sync");
+  assert.equal(attr(app.appIconHtml("tree", "app-icon", { eager: true }), "loading"), "eager", "the town crumb asks for eager");
 });
 
 test("the identification guide resolves each recorded species from realistic register values", () => {
@@ -28066,6 +28087,52 @@ test("the 2D map on the Leytonstone town page frames the whole town, its centre 
     inside([leytonstone.centre.lon, leytonstone.centre.lat], "the centre of Leytonstone");
     for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) inside([lon, lat], "a corner of Leytonstone");
   }
+});
+
+test("the Walks tab's panel lists walks only: the category filters draw on the map, and the places list stays on Nearby", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  withRealFix(app, 51.6, 0.05);
+  app.state.townSlug = "epping";
+  app.state.townTab = "walks";
+  app.setOverviewFilters(["walks", "trees"], { persist: false, render: false });
+  const html = app.overviewNearestListHtml();
+  assert.ok(!html.includes("nearby-category-results"), "the Walks tab's panel has no places list (no 'No trees found' or tree rows)");
+  assert.ok(html.includes("nearby-walks"), "the Walks tab's panel still lists the walks");
+  assert.ok(app.getActivePointFilterKeys().includes("trees"), "the tree filter still applies to the map");
+});
+
+test("a walk's page shows no 'No location selected' line when no filter is picked", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  const walk = { id: "test-walk", name: "Test walk", title: "Test walk", town: "epping", towns: ["epping"], stops: [{ name: "The start", latitude: 51.6, longitude: 0.05 }], route: [], distanceMetres: 1000, minutes: 30 };
+  const html = app.walkScreenHtml(walk, {});
+  assert.doesNotMatch(html, /No location selected/, "the walk page does not say 'No location selected'");
+});
+
+test("the reader's blue dot is drawn on the walks pages too, without moving the camera", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  withRealFix(app, 51.6, 0.05);
+  app.state.walksPage = true;
+  app.state.userInMapArea = true;
+  const calls = [];
+  const stub = () => new Proxy(function () {}, { get: (_t, prop) => (prop === Symbol.toPrimitive ? () => 0 : (typeof prop === "string" && prop !== "then" ? (prop === "canvas" ? undefined : stubFn(prop)) : undefined)), apply: () => stub() });
+  const stubFn = (name) => { calls.push(name); return stub(); };
+  const ctx = stub();
+  app.drawUser(ctx, null, false, "all");
+  assert.ok(calls.length > 0, "the reader's dot is painted on the walks page");
+});
+
+test("the Walks and Nearby tabs of one town share the category filters: Walks to Nearby keeps the chosen categories", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  assert.deepEqual(Array.from(app.townTabFilterSet("nearby", ["walks", "trees"])), ["trees"], "a category picked on Walks is the Nearby list's filter");
+  assert.deepEqual(Array.from(app.townTabFilterSet("nearby", ["walks"])), Array.from(app.everythingFilterKeys()), "a walks-only view opens Nearby with everything, as before");
+  assert.deepEqual(Array.from(app.townTabFilterSet("walks", ["trees"])), ["walks", "trees"], "the Walks tab keeps the category on the map");
+  assert.deepEqual(Array.from(app.townTabFilterSet("walks", app.everythingFilterKeys())), ["walks"], "everything on Nearby opens Walks as the walks-only view, as before");
 });
 
 test("the town page header never says how far the reader is from the town, on any tab", () => {

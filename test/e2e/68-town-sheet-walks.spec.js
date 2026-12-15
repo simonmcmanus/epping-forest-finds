@@ -586,6 +586,55 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("town-choose-dark.png");
   });
 
+  // The coin total on a tile needs the checkpoints file; a tile is read only once it has arrived.
+  const GOLDEN_HILL = '#inspectorBody .walk-card[data-walk-id="golden-hill-trail"]';
+  async function coinTileReady(page) {
+    await expect(page.locator(`${GOLDEN_HILL} .walk-card-coin-total`)).toBeVisible();
+  }
+
+  test("a walk tile's difficulty and coin chips are the same size as its town chip", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    const boxes = await page.locator(`${GOLDEN_HILL} .walk-card-chips > span`).evaluateAll((chips) => chips.map((chip) => {
+      const box = chip.getBoundingClientRect();
+      return { cls: chip.className, h: Math.round(box.height), text: chip.textContent.trim() };
+    }));
+    const town = boxes.find((chip) => !/difficulty|coin-total|more/.test(chip.cls));
+    const difficulty = boxes.find((chip) => /difficulty/.test(chip.cls));
+    const coins = boxes.find((chip) => /walk-card-coin-total/.test(chip.cls));
+    expect(difficulty.text).toBe("Moderate");
+    expect(difficulty.h).toBe(town.h);
+    expect(coins.h).toBe(town.h);
+  });
+
+  test("a walk tile shows the coin total with the coin image, and the walk's page shows the same count", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    const chip = page.locator(`${GOLDEN_HILL} .walk-card-coin-total`);
+    await expect(chip.locator("img.walk-coin-img")).toBeVisible();
+    const tileText = (await chip.innerText()).trim();
+    expect(tileText).toMatch(/^1 coin$/);
+    await page.locator(GOLDEN_HILL).click();
+    const badge = page.locator("#inspectorBody .walk-coins-badge");
+    await expect(badge).toBeVisible();
+    await expect(badge.locator("img.walk-coin-img")).toBeVisible();
+    await expect(badge).toContainText(tileText);
+  });
+
+  test("a walk with no coin-paying checkpoints shows no coin chip on its tile", async ({ page }) => {
+    await open(page, "/places/wanstead/walks/");
+    await coinTileReady(page).catch(() => {});
+    await expect(page.locator('#inspectorBody .walk-card[data-walk-id="chestnut-trail"] .walk-card-coin-total')).toHaveCount(0);
+  });
+
+  test("snapshot: walks list with coin totals, Loughton", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-coins-loughton.png");
+  });
+
   test("snapshot: walks list with progress, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
@@ -709,7 +758,7 @@ test.describe("town sheet and walks", () => {
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
     release();
     await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
-    await expect(body.locator(".town-tab.is-on")).toHaveText("About");
+    await expect(body.locator(".town-tab.is-on")).toHaveText("Places");
     await expect(body.locator(".town-tab[data-town-tab='walks']")).toBeVisible();
     await expect(body.locator(".town-hub-walks")).toHaveCount(0);
     expect(await page.evaluate(() => window.__sawSkeleton), "no loading skeleton between the server content and the live sheet").toBe(false);

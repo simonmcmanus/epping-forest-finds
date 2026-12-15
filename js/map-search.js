@@ -535,15 +535,14 @@ function searchTownsHtml(needle) {
     `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
 }
 
-// Walks whose title contains the query (case- and punctuation-insensitive), each the shared walk card, which opens the walk
-// like any other walk card (js/nav.js). Nothing without the walks beta or until walks.json has arrived.
+// Walks whose title contains the query (case- and punctuation-insensitive), each the standard walk tile the walks list shows
+// (walkCardTileHtml, js/app.js); tapping it opens the walk like any walk card (js/nav.js). Nothing until walks.json has arrived.
 function searchWalksHtml(needle) {
   const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
   if (!walks) return "";
   const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
   if (!hits.length) return "";
-  // The same card every walk list uses (walkCardFor, js/app.js), so a walk found by name looks like it does everywhere else.
-  return `<ul class="walk-list search-walks">${hits.map((walk) => walkCardFor(walk)).join("")}</ul>`;
+  return `<ul class="walk-list search-walks">${hits.map((walk) => walkCardTileHtml(walk)).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the

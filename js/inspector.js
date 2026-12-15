@@ -1203,7 +1203,7 @@ function selectOverview(animate = false) {
   // The forest-wide towns view is the Epping Forest panel, not a town sheet and not the places list.
   const forestView = Boolean(state.townChoosing);
   const townSheet = forestView ? null : townSheetContext();
-  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("town-epping-forest-sign", "app-icon title-icon"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1244,7 +1244,7 @@ function selectOverview(animate = false) {
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
-  else if (forestView) els.inspectorType.innerHTML = `<span class="forest-subtitle">Local places, towns and villages in Epping Forest</span>`;
+  else if (forestView) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
@@ -2288,12 +2288,12 @@ function applyScreenTransition(direction, onDone) {
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
   // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
-  const slideTarget = screen.querySelector(".walk-stop-panel > .walk-segments") && ghost.querySelector(".walk-stop-panel > .walk-segments")
+  const slideTarget = screen.querySelector(".walk-stop-panel .walk-segments") && ghost.querySelector(".walk-stop-panel .walk-segments")
     ? screen.querySelector(".walk-stop-body") : null;
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
-  if (slideTarget) ghost.querySelector(".walk-stop-panel > .walk-segments").style.visibility = "hidden";
+  if (slideTarget) ghost.querySelector(".walk-stop-panel .walk-segments").style.visibility = "hidden";
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";
