@@ -4442,6 +4442,8 @@ function walkCardsHtml(entries) {
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      checkpointCoins: walkCheckpointCoinsTotal(walk),
+      coinHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
@@ -4700,6 +4702,7 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
+    else if (data && typeof notifyInteractiveDataChange === "function") notifyInteractiveDataChange();
   }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
@@ -4709,6 +4712,11 @@ function walkCheckpointCoinsNow(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   return checkpointCoinsEarned(list, reached, walk.id);
+}
+// What a walk's checkpoints can pay in all (0 until the checkpoints have loaded, or when it has none): the walk card's coin chip.
+function walkCheckpointCoinsTotal(walk) {
+  ensureWalkCheckpointsLoaded();
+  return walkCheckpointsData ? checkpointCoinsTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";

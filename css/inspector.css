@@ -5282,6 +5282,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-towns, .walk-card-difficulty, .walk-card-coins-chip { box-sizing: border-box; min-height: 36px; min-width: 104px; justify-content: center; padding: 2px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
 .walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 4px; }
 .walk-card-more { min-width: 0; }
+.walk-card-coins-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--gold-tint); border-color: color-mix(in srgb, var(--gold-ink) 35%, transparent); color: var(--gold-ink); }
+.walk-card-coins-icon { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; }
+.walk-card-coins-icon .walk-coin-img { width: 22px; height: 22px; }
 /* The walk screen's Places list: the same chips, as links, wrapping in a row under a Nearest/Related-style heading. */
 .walk-places-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .walk-places-list > li { display: contents; }
