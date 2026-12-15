@@ -86,7 +86,7 @@ function slugFor(key) {
   return key.replace(/_/g, "-");
 }
 
-// Templates the same "Nearby <heading>" + type-line pair selectOverview()/overviewHeadingText()
+// Templates the same "<heading>" (or "Nearby" when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
 // -- app.html's own default there is the generic "Epping Forest Finds" placeholder with no icon
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
@@ -106,7 +106,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine) {
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? escapeHtml(heading) : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
   return html;
 }
@@ -526,25 +526,14 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> around High Beach" mirrors overviewHeadingText()'s own
-  // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
-  // walking radius, not page.count's whole-forest total, so it only exists where a real
-  // within-radius computation already ran above (businesses, or a single nature filter). A group
-  // page never names a count here, matching that function's own multi-filter branch; a subfilter
-  // page outside both scopes (transport, history, stories -- same carve-out as the itemized list
-  // above) falls back to the no-count phrasing rather than a number this build has no way to
-  // compute correctly.
-  const withinRadiusCount = page.isGroup
-    ? null
-    : businesses.length
-      ? nearestBusinesses.length
-      : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
+  // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
+  // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
+  // category (categoryLandingSurvey), so it names no within-radius count. A group page names
+  // "selected filters" instead.
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
     ? "Nearest selected filters around High Beach"
-    : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} around High Beach`
-        : `Nearest ${capitalizedTitle} around High Beach`);
+    : `Nearest ${capitalizedTitle} around High Beach`;
 
   const seoContent = chips + categoryResultsHtml(page.label,
     summarySentence +

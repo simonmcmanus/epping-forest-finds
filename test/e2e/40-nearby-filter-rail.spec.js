@@ -218,7 +218,7 @@ test.describe("Nearby filter rail", () => {
     await expect(chip(page, "trees")).toHaveCount(0);
     await watchForPanelSlide(page);
     await chip(page, "cafes").click();
-    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "false");
     await expect(chip(page, "pubs")).toHaveCount(1);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
@@ -387,7 +387,7 @@ test("a category link opens with its card open and its subcategories available",
   await expect(chip(page, "pubs")).toHaveAttribute("aria-pressed", "true");
   await expect(chip(page, "trees")).toHaveCount(0);
   await chip(page, "cafes").click();
-  await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+  await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
   await expect(chip(page, "pubs")).toHaveCount(1);
 });
 

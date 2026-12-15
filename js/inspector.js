@@ -887,6 +887,11 @@ let _serverRenderedNearbyList = false;
 // True on bare /nearby's generated index (scripts/generate-find-pages.js, renderNearbyIndexPage),
 // whose list is built for the default filters from the no-fix High Beach origin only.
 let _staticNearbyIndex = false;
+// True on a /nearby/<slug>/ landing whose generated page carries only a blurb and no list rows (a category
+// with nothing within the High Beach walk, e.g. plaques). Nothing there is worth keeping, so boot holds a
+// skeleton and the live survey list replaces it as soon as the data is in.
+let _landingStaticListEmpty = false;
+// Until the data is in, such a landing's blurb is all there is and stays valid (a failed boot, an unanswered bound).
 
 // The static index is only a valid stand-in for the default filter set (DEFAULT_FILTERS, js/app.js).
 function staticNearbyIndexFiltersAreDefault() {
@@ -897,7 +902,7 @@ function staticNearbyIndexFiltersAreDefault() {
 // Whether the server-rendered list may stay on screen: no real location fix yet, and for bare
 // /nearby the filters still match the ones it was built for. Anything else rebuilds the live list.
 function serverRenderedNearbyListStillValid() {
-  if (!_serverRenderedNearbyList || hasRealLocation()) return false;
+  if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }
 
@@ -927,6 +932,7 @@ let _nearbyHoldMode = "skeleton";
 // it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
 let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
+let _landingBlurbSnapshot = null;
 
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
@@ -967,7 +973,8 @@ function paintNearbyHold(animate = false) {
     setNearbyBusy(!_nearbyHoldLocating);
     return;
   }
-  els.inspectorType.textContent = "Finding places near you…";
+  // A category landing keeps its own type line: "Finding places near you…" would flash over it.
+  if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -991,7 +998,12 @@ function beginNearbySkeleton(mode = "skeleton") {
   _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
   els.inspector.classList.add("nearby-overview");
   if (mode === "skeleton") {
-    els.inspectorTitle.textContent = "Nearby";
+    // A blurb-only category landing keeps its heading and type line (no Plaques -> Nearby -> Plaques flash) and
+    // remembers its server-rendered blurb so a failed boot or an unanswered bound can put it back.
+    _landingBlurbSnapshot = _landingStaticListEmpty
+      ? { body: els.inspectorBody.innerHTML, title: els.inspectorTitle.textContent, type: els.inspectorType.textContent }
+      : null;
+    if (!_landingBlurbSnapshot) els.inspectorTitle.textContent = "Nearby";
     paintNearbyHold();
   } else {
     els.inspectorBody.setAttribute("aria-busy", "true");
@@ -1001,6 +1013,18 @@ function beginNearbySkeleton(mode = "skeleton") {
 // Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
 // pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
 // draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+// Puts a blurb-only landing's server-rendered content back over a skeleton that no data will replace.
+function restoreLandingBlurb() {
+  const snap = _landingBlurbSnapshot;
+  _landingBlurbSnapshot = null;
+  if (!snap || !nearbySkeletonShowing()) return;
+  els.inspectorBody.innerHTML = snap.body;
+  els.inspectorTitle.textContent = snap.title;
+  els.inspectorType.textContent = snap.type;
+  _overviewListKey = undefined;
+  if (typeof swapStaticChipsForRail === "function") swapStaticChipsForRail();
+}
+
 function endNearbyHold(keepPendingCue = false) {
   if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
   clearTimeout(_nearbySkeletonTimer);
@@ -1034,6 +1058,10 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
     return;
   }
   endNearbyHold(true);
+  // No data by the bound: show the landing's blurb again rather than a skeleton that never resolves. Data that
+  // arrives later still draws the live list (selectOverview).
+  if (!state.dataLoaded) restoreLandingBlurb();
+  else _landingBlurbSnapshot = null;
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
   if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
@@ -1131,7 +1159,7 @@ function selectOverview(animate = false) {
   // below the sheet chrome instead of leaving a blank band above it.
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
-  els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  els.inspectorTitle.textContent = categoryLabel || "Nearby";
   if (nearbySkeletonHolding()) {
     // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
     syncHeaderRadiusPill("");

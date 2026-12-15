@@ -288,6 +288,7 @@ async function loadMapData() {
         refreshSelectedDetailForNearbyData();
       }
       requestDraw();
+      refitCategorySurveyAfterData();
     }
   });
 
@@ -305,6 +306,7 @@ async function loadMapData() {
       else selectOverview();
     }
     requestDraw();
+    refitCategorySurveyAfterData();
   };
 
   const businessById = new Map();
@@ -483,7 +485,7 @@ async function loadMapData() {
         .sort((a, b) => FEATURE_LAYERS.findIndex((layer) => layer.key === a.key) - FEATURE_LAYERS.findIndex((layer) => layer.key === b.key));
       // A cold load's GPS fix usually lands before the boundary does, and the far-from-the-forest
       // check needs the boundary, so run it again now for a fix that is already in.
-      if (resolved.key === "forest") pruneBeyondMapReach({ lines: true });
+      if (resolved.key === "forest" && pruneBeyondMapReach({ lines: true })) refitCategorySurveyAfterData();
       if (resolved.key === "forest" && hasRealLocation()) {
         updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
       }

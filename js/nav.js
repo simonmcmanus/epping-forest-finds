@@ -1818,7 +1818,7 @@ function applyWalkingRadiusChange(minutes, options = {}) {
 // precisely when it had to reach past the radius to find anything at all.
 function nearbyRadiusIsEmpty() {
   // "Show all distances" deliberately ignores the radius, so there is no empty ring to fix.
-  if (state.showAllOutsideRadius) return false;
+  if (walkingRadiusOff()) return false;
   const entries = overviewItemsForActiveFilter();
   return state.overviewOutsideRadiusFallback || entries.length === 0;
 }
@@ -2939,12 +2939,12 @@ function endNearbyRadiusGesture() {
 
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
 // anywhere else (a real selection, which replaces the view) the wheel still zooms the map as it
-// always has. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
+// always has. A category survey landing has no ring, so its wheel/pinch zooms the map too. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
 //
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && !communityScreenOpen() && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean(state.userLocation && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3623,6 +3623,7 @@ function setupMapCanvasHandlers() {
         };
       }
       state.moved = true;
+      markSurveyCameraMoved();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;

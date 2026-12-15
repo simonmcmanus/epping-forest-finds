@@ -711,17 +711,17 @@ branches.
   `inspectorHeadingHtml` (`scripts/generate-find-pages.js`) templates
   `#inspectorTitleEmoji`/`#inspectorTitle`/`#inspectorType` — the exact same
   three elements `selectOverview()` (`js/inspector.js`) sets live — to read
-  "Nearby `<Category>`" (e.g. "Nearby Pubs & bars") with the generic "nearby"
+  "`<Category>`" alone (e.g. "Pubs & bars"; the tab and SEO title keep "Nearby") with the generic "nearby"
   pin icon, instead of app.html's own pre-boot placeholder ("Epping Forest
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
   path, so the two never show a different heading moments apart. The type
-  line itself is "`<count>` `<Category>` around High Beach"
-  where a real within-radius count exists at build time (a business list, or
-  a single nature filter) and falls back to the honest no-count "Nearest
-  `<Category>` around High Beach" where it doesn't (transport, history,
-  stories) — mirroring `overviewHeadingText()`'s (`js/app.js`) own branches,
-  which say "around High Beach" only
+  line itself is the radius-free "Nearest `<Category>` around High Beach"
+  (a group page: "Nearest selected filters around High Beach"), never a
+  within-radius count: a category landing is a survey, with or without a real location,
+  of the whole category (`categoryLandingSurvey()`, `js/app.js`; spec.md), so
+  the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
+  and says "around High Beach" only
   while `state.userLocation.isDefault`.
 - **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a

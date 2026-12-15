@@ -286,6 +286,7 @@ const state = {
   // than held as a flag so picking a different location hands the camera straight back,
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
+  surveyCameraMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -793,6 +794,9 @@ async function boot() {
   // _serverRenderedNearbyList, js/inspector.js); keep it there until a real fix or the reveal.
   _staticNearbyIndex = Boolean(document.querySelector("[data-server-rendered-nearby]"));
   _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
+  _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
+    && !document.querySelector("#inspectorBody .nearest-list li");
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
@@ -803,7 +807,8 @@ async function boot() {
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
-  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+  if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -1042,6 +1047,8 @@ async function boot() {
       // first so a quick fix still transitions from the same stable High Beach starting view.
       const locResult = await withBootLocationTimeout(locationPromise);
       await fallbackRevealPromise;
+      // The survey list needs no fix: it lists the whole category from High Beach and re-sorts when the fix lands.
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
 
       if (locResult.ok) {
         // Read before applyLocationFix(), which ends the landing's pending state itself.
@@ -1130,6 +1137,7 @@ async function boot() {
       // tap on the landing card has already started a request of its own.
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
     // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
     // reorder the list, so give them a short bound before the one real render replaces the skeleton.
@@ -1155,6 +1163,7 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
+    restoreLandingBlurb();
     // A landing page already carries real, working server-rendered content: a failed boot must not
     // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
@@ -1957,6 +1966,18 @@ function deliberateMoveIsLarge(from, target, focusPoint) {
   return shorterSide > 0 && travelPx >= shorterSide * DELIBERATE_ARC_MIN_TRAVEL_SHARE;
 }
 
+// A move across a large zoom range (forest-wide to a street, a survey into a place) is a journey and has to
+// read as one: past ZOOM_DURATION_MIN_RATIO its length grows with the log of the zoom ratio, from
+// ZOOM_JOURNEY_MIN_MS up to ZOOM_JOURNEY_MAX_MS at ZOOM_JOURNEY_FULL_RATIO (and beyond). Smaller zooms are untouched.
+const ZOOM_JOURNEY_MIN_MS = 550;
+const ZOOM_JOURNEY_MAX_MS = 1900;
+const ZOOM_JOURNEY_FULL_RATIO = 80;
+function zoomJourneyDurationMs(zoomRatio) {
+  if (!(zoomRatio > ZOOM_DURATION_MIN_RATIO)) return 0;
+  const share = clamp(Math.log(zoomRatio / ZOOM_DURATION_MIN_RATIO) / Math.log(ZOOM_JOURNEY_FULL_RATIO / ZOOM_DURATION_MIN_RATIO), 0, 1);
+  return Math.round(ZOOM_JOURNEY_MIN_MS + (ZOOM_JOURNEY_MAX_MS - ZOOM_JOURNEY_MIN_MS) * share);
+}
+
 function zoomAwareDurationMs(baseMs, zoomRatio) {
   if (!(zoomRatio > ZOOM_DURATION_MIN_RATIO)) return baseMs;
   const extraDoublings = Math.log2(zoomRatio) - Math.log2(ZOOM_DURATION_MIN_RATIO);
@@ -2058,14 +2079,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
     && !prefersReducedMotion()
     && deliberateMoveIsLarge(from, targetViewport, focusPoint);
   const arc = cinematic || deliberateArc;
+  let journeyMs = 0;
   // Not while a browse-origin slide is running: its callers pass a duration chosen so the tween and the
   // slide land on the same frame (see nearbyRevealInProgress), and stretching one would pull them apart.
   if (!cinematic && !options.fixedDuration && !state.nearbyOriginTransition
     && from.scale > 0 && targetViewport.scale > 0) {
     const zoomRatio = Math.max(from.scale / targetViewport.scale, targetViewport.scale / from.scale);
     safeDuration = zoomAwareDurationMs(safeDuration, zoomRatio);
+    journeyMs = zoomJourneyDurationMs(zoomRatio);
+    safeDuration = Math.max(safeDuration, journeyMs);
   }
-  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, DELIBERATE_ARC_MAX_MS);
+  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, Math.max(DELIBERATE_ARC_MAX_MS, journeyMs));
 
   // A normal viewport tween interpolates the transform components directly. That is right for
   // small refits, but it makes a High Beach -> GPS handoff feel like a hard yank when both the
@@ -2389,6 +2413,7 @@ function zoomAt(factor, screenPoint) {
 
 function zoomAtNow(factor, screenPoint) {
   if (!state.bounds) return;
+  markSurveyCameraMoved();
   // Read before stopViewportAnimation, which ends any wheel glide already in flight.
   const priorChase = state.zoomChase;
   if (!priorChase) beginPanLimitGesture();
@@ -3012,6 +3037,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
   // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
   state.overviewFiltersEphemeral = !persist;
+  if (persist) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -3604,7 +3630,7 @@ function overviewItemsForActiveFilter() {
     return expandedClusterOverviewEntries(state.clusterExpanded, latitude, longitude);
   }
 
-  if (state.showAllOutsideRadius) {
+  if (walkingRadiusOff()) {
     state.overviewOutsideRadiusFallback = false;
     // "All" is every match of the active filters, nearest first -- not a per-type top-N, which showed
     // fewer places than the radius did. A full-dataset sort per call would cost a frame (the renderer
@@ -3858,7 +3884,7 @@ function overviewHeadingText() {
   // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
   // says at a glance how many the radius holds. With the radius off there is no radius to count in.
   if (singleFilterTitle) {
-    return state.showAllOutsideRadius
+    return walkingRadiusOff()
       ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
       : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
@@ -3867,8 +3893,8 @@ function overviewHeadingText() {
     : `Nearest ${aroundOrigin}`;
 }
 
-// The category label a /nearby/<slug>/ landing page's own heading names ("Nearby Nature",
-// "Nearby Pubs & bars") in place of the generic "Nearby" the plain screen, or a reader's own
+// The category label a /nearby/<slug>/ landing page's own heading names ("Nature",
+// "Pubs & bars") in place of the generic "Nearby" the plain screen, or a reader's own
 // filter choice, keeps -- the same URL-path match used by nearbyRailGroup(), so the live rail and
 // the heading can never name different categories.
 // The category a plain Nearby view is about, as its label: exactly one subcategory picked. A whole group,
@@ -3969,6 +3995,150 @@ function allEntriesForFilterKey(filterKey) {
 // sets, and the no-location fallbacks below need every one of them listed, not just the first.
 // A place matching two active filters at once is listed under each, same as the normal
 // with-location path (overviewItemsForActiveFilter) already does -- not deduplicated here either.
+// A /nearby/<slug>/ category landing (one subfilter's page or a whole group's) is a survey of every place in
+// that category round the forest, with or without a real fix: it frames them all and applies no radius (no
+// ring, no pill, the Nearby list is the "All" nearest-first list), and a real GPS fix does not end it (it only
+// re-sorts the list from the fix). It holds only while the filters are still the page's own ephemeral lens, with
+// no cluster expanded and no explicit ?radius=; a filter the reader changed or any other screen gets the ordinary
+// radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
+let _surveyMemo = null;
+function categoryLandingSurvey() {
+  // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
+  const filters = state.overviewFilters;
+  const memo = _surveyMemo;
+  if (memo && memo.filters === filters && memo.length === filters.length
+    && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
+    && memo.anchored === Boolean(state.nearbyAnchor)
+    && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
+  const result = computeCategoryLandingSurvey();
+  _surveyMemo = {
+    filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
+    expanded: state.clusterExpanded, anchored: Boolean(state.nearbyAnchor), pathname: window.location.pathname, search: window.location.search, result,
+  };
+  return result;
+}
+
+function computeCategoryLandingSurvey() {
+  if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
+  // A landing browsing a tapped spot (#near=) is "places around there": the ring around that spot, not the survey.
+  if (state.nearbyAnchor) return false;
+  // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
+  if (new URLSearchParams(window.location.search).has("radius")) return false;
+  const landing = filterKeysFromFindPath(window.location.pathname);
+  return landing.length > 0
+    && landing.length === state.overviewFilters.length
+    && landing.every((key) => state.overviewFilters.includes(key));
+}
+
+// The projected position of every located place matching the active filters, for the survey's camera
+// fit. Memoized per filter set and the datasets those filters read (trees, water, places): /nearby/trees
+// (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
+// camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
+let _surveyFitCache = null;
+function categorySurveyFitPoints() {
+  const filters = state.overviewFilters;
+  const key = filters.join(",");
+  const wantsTrees = filters.includes("trees");
+  const wantsWater = filters.includes("ponds_streams");
+  const wantsPlaces = filters.some((filterKey) => filterKey !== "trees" && filterKey !== "ponds_streams");
+  const trees = wantsTrees ? state.trees : null;
+  const water = wantsWater ? state.waterFeatures : null;
+  const places = wantsPlaces ? state.landmarks : null;
+  const cache = _surveyFitCache;
+  if (cache && cache.key === key && cache.trees === trees && cache.landmarks === places
+    && cache.waterFeatures === water) return cache.points;
+  const points = [];
+  const add = (item) => {
+    const { latitude, longitude } = item;
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) points.push(projectLonLat(longitude, latitude));
+  };
+  for (const filterKey of filters) {
+    if (filterKey === "trees") state.trees.forEach(add);
+    else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
+    else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
+  }
+  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water };
+  return points;
+}
+
+// A survey frames EVERY located point of the active filters (a shop or station well beyond the forest is
+// still in view; nothing is clamped out), and never zooms in past this many metres across.
+const SURVEY_MIN_SPAN_METRES = 1500;
+// A pin is drawn above the point it marks, so a point at the fit's top edge would have its pin cut off by the
+// canvas edge. The survey fit leaves this much extra room above the points (CSS px, on top of the fit padding).
+const SURVEY_PIN_HEADROOM_PX = 44;
+
+// The box the survey camera frames: the bounding box of every one of the category's own points, never narrower than
+// SURVEY_MIN_SPAN_METRES (a few clustered monuments still show the ground round them). Returned as its four
+// corners, cached with the points so the ~25k-point scan is not rerun on every fit request.
+let _surveyFrameCache = null;
+function categorySurveyFramePoints() {
+  const points = categorySurveyFitPoints();
+  const cache = _surveyFrameCache;
+  if (cache && cache.points === points) return cache.corners;
+  let box = null;
+  for (const point of points) {
+    box = box
+      ? { minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x), minY: Math.min(box.minY, point.y), maxY: Math.max(box.maxY, point.y) }
+      : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
+  }
+  if (!box) return [];
+  const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  const minSpan = metresToWorldUnits(SURVEY_MIN_SPAN_METRES, unprojectPoint(centre).latitude);
+  const halfX = Math.max((box.maxX - box.minX) / 2, minSpan / 2);
+  const halfY = Math.max((box.maxY - box.minY) / 2, minSpan / 2);
+  const corners = [
+    { x: centre.x - halfX, y: centre.y - halfY }, { x: centre.x + halfX, y: centre.y - halfY },
+    { x: centre.x - halfX, y: centre.y + halfY }, { x: centre.x + halfX, y: centre.y + halfY },
+  ];
+  _surveyFrameCache = { points, corners };
+  return corners;
+}
+
+// The reader has panned or zoomed this survey by hand (a plain pan on a map with no location sets no
+// free-pan state): late data must not pull the camera back. Keyed on the filter set, like
+// manualCameraOverrideFor is on the selection, so another landing hands the camera back.
+function markSurveyCameraMoved() {
+  if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+}
+
+function surveyCameraMovedByReader() {
+  return state.surveyCameraMovedFor != null && state.surveyCameraMovedFor === state.overviewFilters.join(",");
+}
+
+// Trees, water and places arrive after the first reveal and join the map without moving the camera, so
+// a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
+// whatever was there. When more points are in play than the camera last framed, refit once, unless the
+// reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
+let _surveyFramedCount = -1;
+function refitCategorySurveyAfterData() {
+  if (!radiusOffSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
+  const count = categorySurveyFitPoints().length;
+  if (count === _surveyFramedCount) return;
+  _surveyFramedCount = count;
+  if (state.freePan || manualCameraOverrideActive() || surveyCameraMovedByReader()) return;
+  if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
+    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  }
+}
+
+// The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
+// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
+// All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
+function radiusOffSurvey() {
+  const filters = state.overviewFilters;
+  const on = categoryLandingSurvey()
+    || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
+  // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
+  if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
+  return on;
+}
+
+// No walking radius applies: the reader's own "All" choice, or the category survey above.
+function walkingRadiusOff() {
+  return state.showAllOutsideRadius || categoryLandingSurvey();
+}
+
 function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
@@ -4039,6 +4209,8 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // Set by a filter save so the next selectOverview() patches the rail and list in place rather than
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
+// True once a rail pick on a category landing made the set the page's own lens (see toggleRailSubfilter).
+let railLensActive = false;
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
@@ -4256,7 +4428,19 @@ function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
   appHaptic("rail");
   pinRailGroup();
-  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+  const next = railNextFilters(railSelection(), [subKey]);
+  // On a category landing (or a lens already picked from one) the rail is the page's own lens: the set stays a
+  // view, and the URL, chips and map follow it together. Everything is the reader's own set again: saved.
+  if (state.overviewFiltersEphemeral && (isNearbyCategoryLandingPath() || railLensActive) && next.length < ALL_OVERVIEW_FILTER_KEYS.size) {
+    railLensActive = true;
+    pushRailLensUrl(next);
+    railPatchPending = true;
+    setOverviewFilters(next, { persist: false });
+    // The reader's pick is still saved, as any rail pick is; only the page-lens semantics (survey, URL) stay.
+    saveFilterState();
+    return;
+  }
+  saveFilterSet(next, { railTap: true });
 }
 
 function railNavElement() {
@@ -4402,6 +4586,7 @@ let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
 function overviewRadiusChipHtml() {
+  if (categoryLandingSurvey()) return "";
   const radiusActive = !state.showAllOutsideRadius;
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const chipTitle = radiusActive
@@ -5730,6 +5915,7 @@ function nearbyHeadingUpActive() {
   return Boolean(
     state.userLocation
     && !selectedCompassTarget()
+    && !radiusOffSurvey()
     && Number.isFinite(state.compassHeading)
   );
 }
@@ -5757,7 +5943,8 @@ function headingUpActive() {
 // inconsistency in reverse: boot would use one fit and a later GPS update would use
 // another, before a heading ever arrived.
 function nearbyNavigationAnchorActive() {
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly());
+  // The category survey frames every matching place as a plain bounding box, not around the High Beach stand-in.
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey());
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -6983,6 +7170,14 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
+  if (radiusOffSurvey()) {
+    const surveyPoints = categorySurveyFitPoints();
+    if (surveyPoints.length) {
+      _surveyFramedCount = surveyPoints.length;
+      // The category's own box: every point, never absurdly tight (categorySurveyFramePoints).
+      return categorySurveyFramePoints();
+    }
+  }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append
   // out-of-radius fallback matches here: selecting a category can name a distant nearest item
@@ -8469,6 +8664,13 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   requestDraw();
 }
 
+// The visible map area (canvas minus the inspector panel or sheet) less the pin headroom at the top.
+function surveyFocusRect() {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const head = Math.min(SURVEY_PIN_HEADROOM_PX * pixelRatio(), rect.height / 4);
+  return { x: rect.x, y: rect.y + head, width: rect.width, height: rect.height - head };
+}
+
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded) return;
   if (!state.userLocation) return;
@@ -8510,10 +8712,14 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
+      // breathing room, extra room above for the pins, and no scale floor.
+      customFocusRect: radiusOffSurvey() ? surveyFocusRect() : undefined,
+      minScale: radiusOffSurvey() ? undefined
+        : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
       // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
       maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
-      padding: OVERVIEW_FIT_PADDING_PX,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and

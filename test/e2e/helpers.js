@@ -499,7 +499,44 @@ async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLO
   expect(count, message).toBeGreaterThan(floor);
 }
 
+/** Starts recording camera moves and direct viewport writes from now on. */
+async function startCameraTrace(page) {
+  await page.evaluate(() => {
+    window.__cameraTrace = [];
+    const t0 = performance.now();
+    const log = (entry) => window.__cameraTrace.push({ t: Math.round(performance.now() - t0), ...entry });
+    const origTween = window.moveCamera;
+    window.moveCamera = function (target, ms, cb, opts) {
+      const entry = { kind: "tween", fromScale: state.viewport.scale, toScale: target.scale, ms,
+        restarting: state.viewportAnimationTo != null };
+      const outcome = origTween.apply(this, arguments);
+      // The duration the move was actually given: a big zoom is stretched beyond the requested ms.
+      if (state.viewportAnimationTo != null) entry.ms = state.viewportAnimationDuration;
+      log(entry);
+      return outcome;
+    };
+    const vp = state.viewport;
+    let current = vp.scale;
+    Object.defineProperty(vp, "scale", {
+      configurable: true,
+      get() { return current; },
+      set(next) {
+        // A write outside any tween is an un-animated camera jump.
+        if (next !== current && state.viewportAnimationTo == null) log({ kind: "direct", to: next });
+        current = next;
+      },
+    });
+  });
+}
+
+/** Camera moves recorded since startCameraTrace, without the raw timestamps. */
+async function cameraMoves(page) {
+  return page.evaluate(() => window.__cameraTrace.map(({ t, ...rest }) => rest));
+}
+
 module.exports = {
+  startCameraTrace,
+  cameraMoves,
   dimmedPinHeadPixels,
   expectDimmedPinHeads,
   DIMMED_HEAD_PIXEL_FLOOR,

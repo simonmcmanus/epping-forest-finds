@@ -515,6 +515,10 @@ globalThis.__forestFindsTest = {
   toPathFeature,
   extractWaterFeatures,
   overviewNearestHtml,
+  overviewRadiusChipHtml,
+  walkingRadiusOff,
+  radiusOffSurvey,
+  categoryLandingSurvey,
   filterRailHtml,
   railSelection,
   railNextFilters,
@@ -573,6 +577,7 @@ globalThis.__forestFindsTest = {
   loadStoredOverviewFilters,
   applyShowFilterFromQuery,
   filterKeysFromFindPath,
+  nearbyLandingPathForFilters,
   filterKeysFromQuery,
   isLandingPageArrival,
   allEntriesForFilterKey,
@@ -918,6 +923,10 @@ globalThis.__forestFindsTest = {
   zoomAlongTween,
   viewportAlongTween,
   zoomAwareDurationMs,
+  zoomJourneyDurationMs,
+  categorySurveyFramePoints,
+  SURVEY_MIN_SPAN_METRES,
+  metresPerWorldUnit,
   rotateScreenPoint,
   navigationMapRotationDegrees,
   drawLandmarkIcon,
@@ -3514,6 +3523,72 @@ test("a big zoom is given more time than a small one, up to a cap", () => {
   assert.equal(app.zoomAwareDurationMs(500, 100000), 1200, "capped so a huge zoom does not drag");
 });
 
+test("a journey across a large zoom range takes longer the further it zooms, on a log scale, and small zooms are untouched", () => {
+  assert.equal(app.zoomJourneyDurationMs(1.2), 0, "a small zoom has no journey duration");
+  assert.equal(app.zoomJourneyDurationMs(3), 0, "nor does one at the minimum ratio");
+  const ten = app.zoomJourneyDurationMs(10);
+  const forty = app.zoomJourneyDurationMs(40);
+  assert.ok(ten >= 550 && ten < forty, `10x ${ten} should be shorter than 40x ${forty}`);
+  assert.ok(forty < app.zoomJourneyDurationMs(80) + 1, "80x is the longest");
+  assert.equal(app.zoomJourneyDurationMs(80), 1900, "a forest-wide to street-level zoom takes the full 1.9s");
+  assert.equal(app.zoomJourneyDurationMs(100000), 1900, "capped so a huge zoom does not drag");
+  assert.ok(app.zoomJourneyDurationMs(80) - app.zoomJourneyDurationMs(40) < app.zoomJourneyDurationMs(40) - app.zoomJourneyDurationMs(20) + 400, "growth is logarithmic, not linear");
+});
+
+// --- The category survey frame: the category's own points, held inside the forest ---------------------
+
+function surveyFrameBox(app) {
+  const corners = app.categorySurveyFramePoints();
+  if (!corners.length) return null;
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+}
+
+function surveyFixture({ forest, trees }) {
+  const survey = loadAppForTests();
+  survey.state.overviewFilters = ["trees"];
+  survey.state.trees = trees.map(([longitude, latitude]) => ({ longitude, latitude }));
+  survey.state.layers = forest
+    ? [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [forest] } }] } }]
+    : [];
+  return survey;
+}
+
+// A forest roughly 0.2 degrees of longitude wide (about 14 km) and 0.12 tall, near High Beach.
+const SURVEY_FOREST_RING = [[0.0, 51.6], [0.2, 51.6], [0.2, 51.72], [0.0, 51.72], [0.0, 51.6]];
+
+test("a category survey frames every located point, including one far outside the forest", () => {
+  const trees = [[0.05, 51.64], [0.1, 51.68], [0.15, 51.7], [0.9, 51.2]];
+  const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees });
+  const frame = surveyFrameBox(survey);
+  for (const [longitude, latitude] of trees) {
+    const p = survey.projectLonLat(longitude, latitude);
+    assert.ok(p.x >= frame.minX - 1e-9 && p.x <= frame.maxX + 1e-9 && p.y >= frame.minY - 1e-9 && p.y <= frame.maxY + 1e-9,
+      `the point at ${longitude},${latitude} is inside the frame`);
+  }
+});
+
+test("a category survey whose points are all outside the forest frames those points", () => {
+  const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees: [[0.9, 51.2], [0.95, 51.25]] });
+  const frame = surveyFrameBox(survey);
+  const a = survey.projectLonLat(0.9, 51.2), b = survey.projectLonLat(0.95, 51.25);
+  assert.ok(frame.minX <= Math.min(a.x, b.x) + 1e-9 && frame.maxX >= Math.max(a.x, b.x) - 1e-9, "across");
+  assert.ok(frame.minY <= Math.min(a.y, b.y) + 1e-9 && frame.maxY >= Math.max(a.y, b.y) - 1e-9, "and down");
+});
+
+test("a category survey of one or two clustered points still shows 1.5 km of ground round them", () => {
+  for (const trees of [[[0.1, 51.66]], [[0.1, 51.66], [0.1001, 51.6601]]]) {
+    const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees });
+    const frame = surveyFrameBox(survey);
+    const centre = survey.unprojectPoint({ x: (frame.minX + frame.maxX) / 2, y: (frame.minY + frame.maxY) / 2 });
+    const minSpan = 1500 / survey.metresPerWorldUnit(centre.latitude);
+    assert.ok(frame.maxX - frame.minX >= minSpan - 1e-9, `${trees.length} point(s): at least 1.5 km across`);
+    assert.ok(frame.maxY - frame.minY >= minSpan - 1e-9, `${trees.length} point(s): at least 1.5 km down`);
+    assert.ok(frame.maxX - frame.minX < minSpan * 1.2, "and not wider than needed");
+  }
+});
+
 test("a zoom with a pan still lands exactly on both ends", () => {
   const from = { scale: 21954, tx: -300, ty: 4200 };
   const to = { scale: 125436, tx: 900, ty: -52000 };
@@ -5384,6 +5459,15 @@ test("filterKeysFromFindPath reads a subfilter's category straight from a /nearb
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("")), []);
 });
 
+test("nearbyLandingPathForFilters names the /nearby/<slug>/ page whose category is exactly the filter set", () => {
+  assert.equal(app.nearbyLandingPathForFilters(["cows"]), "/nearby/cows/");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams"]), "/nearby/ponds-streams/");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams", "trees", "cows"]), "/nearby/nature/", "a whole group's subfilters, in any order");
+  assert.equal(app.nearbyLandingPathForFilters(["trees", "cows"]), "", "part of a group has no page of its own");
+  assert.equal(app.nearbyLandingPathForFilters(["trees", "pubs"]), "", "two groups have no page of its own");
+  assert.equal(app.nearbyLandingPathForFilters([]), "");
+});
+
 test("nearbyCountCopy reads as a plain count from the place, in the reader's own walking radius", () => {
   const saved = app.state.walkingDistanceMinutes;
   app.state.walkingDistanceMinutes = 30;
@@ -5511,6 +5595,95 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
   assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
+});
+
+test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.location.pathname = "/nearby/plaques/";
+  app.location.search = "";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.state.selected = null;
+  app.state.clusterExpanded = null;
+  app.state.showAllOutsideRadius = false;
+  app.state.nearbyAnchor = null;
+  assert.equal(app.categoryLandingSurvey(), true, "the bare landing surveys the category");
+  app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
+  assert.equal(app.categoryLandingSurvey(), false, "a browse-point anchor ends the survey");
+  assert.equal(app.radiusOffSurvey(), false, "and the radius camera applies");
+  app.state.nearbyAnchor = null;
+});
+
+test("radiusOffSurvey: the plain Nearby All pill shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.location.pathname = "/nearby/";
+  app.location.search = "";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = false;
+  app.state.selected = null;
+  app.state.clusterExpanded = null;
+  app.state.showAllOutsideRadius = false;
+  assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
+  app.state.showAllOutsideRadius = true;
+  assert.equal(app.radiusOffSurvey(), true, "the All pill surveys the active filters");
+  app.state.clusterExpanded = { members: [] };
+  assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
+  app.state.clusterExpanded = null;
+  app.state.selected = { type: "landmark", item: {} };
+  assert.equal(app.radiusOffSurvey(), false, "a selection frames itself");
+  app.state.selected = null;
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
+  app.state.showAllOutsideRadius = false;
+  assert.equal(app.radiusOffSurvey(), false, "the pill back on a radius restores the ring framing");
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the pill stays on the plain Nearby screen");
+});
+
+test("a category landing applies no walking radius and offers no radius pill, with or without a real location; an edited filter or another screen restores both", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.location.pathname = "/nearby/plaques/";
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.userLocation.isDefault = true;
+  assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
+  assert.equal(app.walkingRadiusOff(), true, "the radius is off, so the list is every plaque nearest first");
+
+  // Any other category landing is a survey too, single subfilter or whole group.
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.walkingRadiusOff(), true, "pubs landing");
+  assert.equal(app.overviewRadiusChipHtml(), "");
+  app.location.pathname = "/nearby/food/";
+  app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
+  assert.equal(app.walkingRadiusOff(), true, "group landing");
+
+  // Filters the reader changed are no longer the page's own lens.
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.walkingRadiusOff(), false, "a subset of the group is not the page's own lens");
+  app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
+  app.state.overviewFiltersEphemeral = false;
+  assert.equal(app.walkingRadiusOff(), false, "saved filters are not a landing lens");
+  app.state.overviewFiltersEphemeral = true;
+
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
+  app.state.userLocation.isDefault = false;
+  assert.equal(app.overviewRadiusChipHtml(), "", "a real fix keeps the survey: still no pill");
+  assert.equal(app.walkingRadiusOff(), true, "a real fix keeps the survey: still no radius");
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "a real fix does not anchor the camera on the reader");
+  app.location.search = "?radius=10";
+  assert.equal(app.walkingRadiusOff(), false, "an explicit ?radius= opts out of the survey");
+  app.location.search = "";
+
+  app.state.userLocation.isDefault = true;
+  app.location.pathname = "/nearby/";
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the plain Nearby screen keeps its radius pill");
+  app.location.pathname = "/";
+  app.state.overviewFiltersEphemeral = false;
+  app.state.userLocation = null;
 });
 
 test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
@@ -5738,21 +5911,21 @@ test("switching the last chip off on a landing selects Everything and keeps the 
   app.location.search = "";
 });
 
-test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen \"Nearby <Category>\" instead of the generic \"Nearby\"", () => {
+test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the generic \"Nearby\"", () => {
   resetData(app);
 
   app.location.pathname = "/nearby/pubs/";
   assert.equal(app.landingPageCategoryLabel(), "Pubs & bars");
   app.state.overviewFilters = ["pubs"];
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby Pubs & bars");
+  assert.equal(app.els.inspectorTitle.textContent, "Pubs & bars");
   assert.equal(app.documentStub.title, "Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
 
   app.location.pathname = "/nearby/nature/";
   assert.equal(app.landingPageCategoryLabel(), "Nature");
   app.state.overviewFilters = ["trees", "ponds_streams"];
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby Nature");
+  assert.equal(app.els.inspectorTitle.textContent, "Nature");
   assert.equal(app.documentStub.title, "Nearby Nature in Epping Forest | Epping Forest Finds");
 
   // The plain, unfiltered Nearby screen -- and a reader's own filter choice from the Filters
@@ -25779,7 +25952,7 @@ function runPivotArc(options) {
     app.state.nearbyOriginTransition = null;
     app.state.viewport = { ...from };
     assert.equal(app.moveCamera(target, 900, undefined, { deliberate: true, focusPoint: focus, ...options(pivot) }), "started");
-    for (let ms = 0; ms <= 1200; ms += 20) {
+    for (let ms = 0; ms <= 2200; ms += 20) {
       stepCamera(ms);
       ys.push(app.state.viewport.ty + pivot.y * app.state.viewport.scale);
       if (!app.state.viewportAnimationTo) break;

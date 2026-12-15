@@ -752,10 +752,10 @@ test.describe("Nearby category strip", () => {
     await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
     await expect(chip(page, "pubs")).toHaveAttribute("aria-pressed", "false");
     await expect(cardCount(page)).toHaveText("1 of 4 shown");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Cafés");
-    // Using a chip is a save: the address moves to plain Nearby, and the card stays.
+    await expect(page.locator("#inspectorTitle")).toHaveText("Cafés");
+    // Using a chip is a save, and the address names the set it now shows; the card stays.
     await chip(page, "pubs").click();
-    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=cafes,pubs$/);
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
   });
 
