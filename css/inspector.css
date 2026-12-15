@@ -5240,15 +5240,15 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-map-route { stroke: var(--walk-colour-dark, #6fb4e6); }
 :root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: var(--walk-colour-dark, #6fb4e6); }
 :root[data-theme="dark"] .walk-map-end { fill: var(--walk-colour-dark, #6fb4e6); stroke: #10161c; }
-/* The walk's badge is bare (no frame) and straddles the map's bottom edge, so the title and summary below run full width. */
-.walk-card-icon { position: absolute; left: 14px; bottom: -32px; z-index: 2; display: grid; place-items: center; width: 88px; height: 88px; pointer-events: none; }
+/* The walk's badge is bare (no frame), on the right, its centre exactly on the map's bottom edge (half over the map, half in the foot), so the title and summary below run full width. */
+.walk-card-icon { position: absolute; right: 14px; bottom: -44px; z-index: 2; display: grid; place-items: center; width: 88px; height: 88px; pointer-events: none; }
 .walk-card-icon .app-icon { width: 88px; height: 88px; }
 /* Progress shows once a walk is started: a ring in the map's top-right corner. */
 .walk-card-progress { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; padding: 3px; border-radius: 50%;
   background: var(--surface, #fff); border: 1px solid var(--border-soft); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
-.walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 40px 14px 14px; background: color-mix(in srgb, #000 5%, var(--surface-soft, #fff)); }
+.walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px 14px; background: color-mix(in srgb, #000 5%, var(--surface-soft, #fff)); }
 :root[data-theme="dark"] .walk-card-foot { background: color-mix(in srgb, #000 16%, var(--surface-soft, #1b2128)); }
-.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 4px; padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
 .walk-card-chips { display: flex; flex-wrap: wrap; gap: 6px; }

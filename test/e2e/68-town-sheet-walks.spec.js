@@ -393,6 +393,10 @@ test.describe("town sheet and walks", () => {
     const mapBox = await card.locator(".walk-card-map").boundingBox();
     expect(iconBox.y, "the badge starts on the map preview").toBeLessThan(mapBox.y + mapBox.height);
     expect(iconBox.y + iconBox.height, "and runs on below its bottom edge, onto the foot").toBeGreaterThan(mapBox.y + mapBox.height);
+    expect(iconBox.x + iconBox.width / 2, "the badge sits on the right").toBeGreaterThan(mapBox.x + mapBox.width / 2);
+    expect(iconBox.y + iconBox.height / 2, "its centre is exactly on the map's bottom edge").toBeCloseTo(mapBox.y + mapBox.height, 0);
+    const titleBox = await card.locator(".walk-card-title").boundingBox();
+    expect(titleBox.y - (mapBox.y + mapBox.height), "the walk name sits directly below the map").toBeLessThan(20);
     await expect(card.locator(".walk-card-towns").first()).toContainText("Loughton");
     await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
     // Real background detail: shapes from the forest, water, road and path data sit behind the route.
