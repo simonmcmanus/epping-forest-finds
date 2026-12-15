@@ -335,8 +335,8 @@ test.describe("the town About tab's crawl links", () => {
     await staticPage.goto("/places/loughton/");
     const fromStatic = await readLinks(staticPage.locator("body"));
     await noJs.close();
-    expect(fromStatic.length, "the neighbouring places, nearest first").toBe(3);
-    expect(fromStatic, "the nearest first").toEqual(["High Beach -> /places/high-beach/", "Buckhurst Hill -> /places/buckhurst-hill/", "Chingford -> /places/chingford/"]);
+    expect(fromStatic.length, "the neighbouring places").toBe(3);
+    expect(fromStatic, "the curated neighbours, in their listed order").toEqual(["Buckhurst Hill -> /places/buckhurst-hill/", "Theydon Bois -> /places/theydon-bois/", "High Beach -> /places/high-beach/"]);
     expect(fromStatic.some((line) => /Loughton/.test(line)), "never itself").toBe(false);
     await open(page, "/places/loughton/");
     expect(await readLinks(page.locator("body"))).toEqual(fromStatic);
