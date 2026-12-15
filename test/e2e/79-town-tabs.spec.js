@@ -203,6 +203,25 @@ test.describe("town Nearby filters from the rail", () => {
   }
 });
 
+test.describe("town Nearby with no trees", () => {
+  test.use({ geolocation: { latitude: 51.5755, longitude: 0.0245, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const scheme of ["light", "dark"]) {
+    test(`snapshot: Wanstead's Nearby tab with the Trees chip on says there are no trees there, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/towns/wanstead/nearby/");
+      await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+      await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+      await waitForUiToSettle(page);
+      await expect(page.locator("#inspectorBody .empty")).toHaveText("No trees found in Wanstead.");
+      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`town-nearby-trees-none-${scheme}.png`);
+    });
+  }
+});
+
 test.describe("town Nearby list", () => {
   test("the list has no 'Places, nearest...' heading but keeps its accessible name, live", async ({ page }) => {
     await open(page, "/towns/loughton/nearby/");

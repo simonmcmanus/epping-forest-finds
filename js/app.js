@@ -5285,7 +5285,11 @@ function overviewPlacesListHtml() {
   const entries = townScope ? allEntries : allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
   if (!allEntries.length && townScope) {
-    return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(townScope.def.noun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
+    // A plain "Places" scope with exactly one chip on (Trees, say) names what that chip lists, not "places".
+    const scopeKeys = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));
+    const scopeMeta = townScope.def.synthetic && scopeKeys.length === 1 ? filterMeta(scopeKeys[0]) : null;
+    const emptyNoun = scopeMeta && scopeMeta.title ? scopeMeta.title : townScope.def.noun;
+    return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
   if (!allEntries.length) {
     if (activePointFilters.length === 1) {
