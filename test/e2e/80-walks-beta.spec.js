@@ -582,6 +582,8 @@ test.describe("the /walks page", () => {
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await open(page, "/towns/buckhurst-hill/walks/", { beta: true });
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Buckhurst Hill");
+    const headingBox = await page.locator("#inspectorBody .nearby-walks h3").boundingBox();
+    expect(headingBox.height, "the town's Walks tab shows no visible title: the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first|walks through/i);
     await expect(page.locator("#inspectorType .town-explore-btn, #inspectorType [data-town-away]")).toHaveCount(0);
     const drawn = await page.evaluate(() => { const real = hasRealLocation(); return { real, shown: walksPageShowing() }; });

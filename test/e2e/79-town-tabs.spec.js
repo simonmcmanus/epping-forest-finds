@@ -512,7 +512,7 @@ test.describe("town page tabs", () => {
 
     await page.goBack();
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/towns\/loughton\/$/);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();

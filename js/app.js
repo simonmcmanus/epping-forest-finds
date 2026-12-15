@@ -3988,7 +3988,7 @@ function walksSectionHtml() {
   const wrap = (inner, { link = false, count = 0 } = {}) => {
     const allLink = link && !state.walksPage ? `<a class="walks-all-link" href="${WALKS_PAGE_PATH}" data-all-walks>All walks<span class="walks-all-chev" aria-hidden="true">\u203a</span></a>` : "";
     const countPill = count ? `<span class="walks-count">${walksCountText(count)}</span>` : "";
-    return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading">${escapeHtml(heading)}</h3>${countPill}${allLink}</div>${inner}</section>`;
+    return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading"${sheet && !state.walksPage ? ' class="sr-only"' : ""}>${escapeHtml(heading)}</h3>${countPill}${allLink}</div>${inner}</section>`;
   };
   if (!walks) {
     const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml();
