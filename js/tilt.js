@@ -35,7 +35,8 @@ function tiltActive() {
   // north-up while still responding to the phone being lifted. Once a heading is available the
   // same path becomes the full heading-up radar view.
   // A radius-off survey (category landing, Nearby All) frames the whole forest north-up and flat.
-  return Boolean(hasRealLocation()) && !radiusOffSurvey() && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+  // Asked for every projected point, so the cheap tilt test goes first and the survey check only runs when a lift is in play.
+  return state.tiltBetaSmoothed > TILT_BETA_THRESHOLD && Boolean(hasRealLocation()) && !radiusOffSurvey();
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see

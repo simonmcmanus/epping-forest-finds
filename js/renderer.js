@@ -5643,6 +5643,8 @@ function buildFullNearbyIconLookup() {
       : overviewItemsForActiveFilter();
   const ringOrigin = reach ? nearbyOrigin() : null;
   const ringMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  // Asked once, not per entry: this loop runs over every tree when the map is zoomed right out.
+  const radiusOff = walkingRadiusOff();
   for (const entry of sourceEntries) {
     if (!entry || !entry.item) continue;
     // A free-panned map draws what is on screen past the ring too; only the ring's own set is "in radius".
@@ -5653,7 +5655,7 @@ function buildFullNearbyIconLookup() {
     }
     if (entry.outOfRadius) {
       outOfRadius.add(entry.item);
-      if (!walkingRadiusOff()) continue;
+      if (!radiusOff) continue;
     }
     if (entry.type === "tree") treeCandidates.push(entry.item);
     else if (entry.type === "landmark") landmark.add(entry.item);
