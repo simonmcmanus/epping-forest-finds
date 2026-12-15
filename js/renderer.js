@@ -214,13 +214,22 @@ function selectedIconMotionFrame() {
 
 // A map icon that fails to load (a dropped request, a 5xx, a worker handing back a bad body) is retried
 // with backoff and the map redrawn when it arrives, so a transient failure never leaves blank pins for the
-// rest of the session. The failed entry stays cached while it waits so each frame does not re-request it.
+// rest of the session. The failed entry stays cached while it waits so each frame does not re-request it. Once the quick retries
+// are spent (a long outage) the entry is dropped after a cooldown, so a later frame asks for the image again from the start.
 const MAP_IMAGE_RETRY_DELAYS_MS = [800, 2500, 7000, 20000];
+const MAP_IMAGE_COOLDOWN_MS = 60000;
 function loadMapImage(src, attempt) {
   const img = new Image();
   img.onload = () => { if (typeof requestDraw === "function") requestDraw(); };
   img.onerror = () => {
-    if (attempt >= MAP_IMAGE_RETRY_DELAYS_MS.length) return;
+    if (attempt >= MAP_IMAGE_RETRY_DELAYS_MS.length) {
+      setTimeout(() => {
+        if (mapImageCache.get(src) !== img) return;
+        mapImageCache.delete(src);
+        if (typeof requestDraw === "function") requestDraw();
+      }, MAP_IMAGE_COOLDOWN_MS);
+      return;
+    }
     setTimeout(() => {
       if (mapImageCache.get(src) !== img) return;
       mapImageCache.set(src, loadMapImage(src, attempt + 1));
