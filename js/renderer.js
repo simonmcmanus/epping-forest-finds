@@ -1257,7 +1257,9 @@ function drawTownChoiceAreas(ctx) {
   const towns = loadedTowns();
   if (!towns) return;
   const dpr = pixelRatio();
-  const view = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
+  // Plaques go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
+    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
   ctx.save();
   ctx.lineJoin = "round";
   ctx.textAlign = "left";
@@ -1288,9 +1290,9 @@ function drawTownChoiceAreas(ctx) {
     labels.push(town);
   }
   // Names go over every area (not under a neighbour's fill), each on its chip.
-  const padX = 14 * dpr, padIconX = 6 * dpr, padY = 4 * dpr, gap = 4 * dpr, margin = 6 * dpr;
+  const padX = 14 * dpr, padIconX = 6 * dpr, padY = 3 * dpr, gap = 4 * dpr, margin = 6 * dpr;
   const iconSize = TOWN_MARKER_ICON_CSS_PX * dpr;
-  for (const town of labels) {
+  const plaques = labels.map((town) => {
     const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
     const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
     const image = iconSrc ? getMapImage(iconSrc) : null;
@@ -1298,8 +1300,13 @@ function drawTownChoiceAreas(ctx) {
     const textWidth = townNameWidth(ctx, town.name);
     const width = padX + (hasIcon ? padIconX + iconSize + gap : padX) + textWidth;
     const height = Math.max(iconSize * (hasIcon ? 1 : 0), 16 * dpr) + padY * 2;
-    const x = Math.min(Math.max(anchor.x - width / 2, view.x + margin), Math.max(view.x + margin, view.x + view.width - width - margin));
-    const y = Math.min(Math.max(anchor.y - height / 2, view.y + margin), Math.max(view.y + margin, view.y + view.height - height - margin));
+    return { town, slug: town.slug, x: anchor.x, y: anchor.y, width, height, image, hasIcon, current: town.slug === state.townSlug };
+  });
+  // Nudged apart so no plaque covers another; the current town is drawn last, on top.
+  const spots = placeTownPlaques(plaques, view, { margin, gap: 3 * dpr, step: 6 * dpr, reach: 320 * dpr });
+  plaques.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
+  for (const { town, width, height, image, hasIcon } of plaques) {
+    const { x, y } = spots[town.slug];
     const current = town.slug === state.townSlug;
     ctx.beginPath();
     ctx.roundRect(x, y, width, height, Math.min(height / 2, 12 * dpr));
