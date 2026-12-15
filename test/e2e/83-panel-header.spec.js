@@ -1,0 +1,66 @@
+// @ts-check
+// Every inspector panel wears the same header: Nearby, Places, Walks, a town sheet, a walk and a place share one set of
+// paddings, and the icon, title and subtitle are centred on one line (spec/spec-data-rendering.md "Panel header").
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+
+async function open(page, urlPath) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await gotoAndWaitForMap(page, urlPath);
+  await page.waitForFunction(() => loadedTowns() && loadedWalks());
+  await waitForUiToSettle(page);
+}
+
+const PANELS = [
+  ["Nearby", "/nearby", null],
+  ["Places", "/places/", null],
+  ["a town sheet", "/places/epping/nearby/", null],
+  ["Walks in a town", "/places/loughton/walks/", null],
+  ["All walks", "/walks", null],
+  ["a walk", "/walks/save-the-forest", null],
+  ["a place", "/places/loughton/walks/", () => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms")))],
+];
+
+function measureHeader() {
+  const header = document.querySelector(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section");
+  const css = getComputedStyle(header);
+  const box = (node) => (node ? node.getBoundingClientRect() : null);
+  const icon = box(header.querySelector(".inspector-title-emoji:not([hidden])"));
+  const title = box(header.querySelector("#inspectorTitle"));
+  const type = header.querySelector("#inspectorType");
+  const subtitle = type && type.getClientRects().length ? box(type) : null;
+  const head = header.getBoundingClientRect();
+  return {
+    paddingLeft: parseFloat(css.paddingLeft),
+    paddingTop: parseFloat(css.paddingTop),
+    paddingBottom: parseFloat(css.paddingBottom),
+    iconCentre: icon ? icon.top + icon.height / 2 : null,
+    textCentre: (title.top + (subtitle ? subtitle.bottom : title.bottom)) / 2,
+    iconLeft: icon ? icon.left - head.left : null,
+    titleLeftGap: icon ? title.left - icon.right : null,
+  };
+}
+
+test.describe("panel header", () => {
+  for (const [label, path, act] of PANELS) {
+    test(`${label} uses the shared header spacing and centres its icon on its text`, async ({ page }) => {
+      await open(page, path);
+      if (act) {
+        await page.evaluate(act);
+        await expect(page.locator(".inspector-screen:not(.inspector-screen-ghost) .place-detail")).toBeVisible();
+        await waitForUiToSettle(page);
+      }
+      await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+      const m = await page.evaluate(measureHeader);
+      expect(m.paddingLeft, "side padding is the large spacing step").toBe(16);
+      expect(m.paddingTop, "top padding is the large spacing step").toBe(16);
+      expect(m.paddingBottom, "bottom padding is the medium spacing step").toBe(12);
+      expect(m.iconLeft, "the icon sits at the side padding").toBe(16);
+      expect(m.titleLeftGap, "the title sits one medium step from the icon").toBe(12);
+      expect(Math.abs(m.iconCentre - m.textCentre), "icon and text share a centre line").toBeLessThanOrEqual(1.5);
+    });
+  }
+});
