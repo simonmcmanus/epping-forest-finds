@@ -564,7 +564,7 @@ function checkpointTitleText(cp) {
   const feature = cp.feature || {};
   if (feature.name) return feature.name;
   if (feature.type === "veteran-tree") return "Veteran tree";
-  if (feature.type === "corner") return "Bend in the route";
+  if (feature.type === "corner") return `Checkpoint ${cp.order}`;
   return "Landmark";
 }
 

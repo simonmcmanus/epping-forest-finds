@@ -80,3 +80,94 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });
+
+// Names a walker sees for the checkpoints of a walk: the row text in the list.
+function listedNames(walkId, type) {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const list = checkpointsFor(walkId, data).filter((cp) => !type || cp.feature.type === type);
+  const html = walkCheckpointsMarkup({ id: walkId }, list, [], (v) => String(v));
+  return [...html.matchAll(/<span class="walk-stop-name">([^<]*)<\/span>/g)].map((m) => m[1]);
+}
+
+test("checkpoint names: no checkpoint reads as just a bend in the road or route", () => {
+  for (const walk of new Set(data.checkpoints.map((cp) => cp.walk))) {
+    for (const name of listedNames(walk)) assert.ok(!/^bend in the (road|route)$/i.test(name), `${walk}: ${name}`);
+  }
+});
+
+test("checkpoint names: bends are unique within a walk and short enough for a phone row", () => {
+  for (const walk of new Set(data.checkpoints.map((cp) => cp.walk))) {
+    const names = listedNames(walk, "corner");
+    assert.equal(new Set(names).size, names.length, `${walk} repeats a name`);
+    for (const name of names) assert.ok(name.length <= 45, `${walk}: "${name}" is too long`);
+  }
+});
+
+test("checkpoint names: no name gives a direction to walk", () => {
+  for (const walk of new Set(data.checkpoints.map((cp) => cp.walk))) {
+    for (const name of listedNames(walk, "corner")) assert.ok(!/\b(left|right|turn|turning|bend)\b|\bafter \d/i.test(name), `${walk}: ${name}`);
+  }
+});
+
+test("checkpoint names: London Loop section 20 names things to find, or a plain checkpoint number", () => {
+  const names = listedNames("london-loop-section-20");
+  assert.equal(names.length, 8);
+  assert.equal(names[0], "Vicarage Lane");
+  assert.equal(names[3], "Romford Road");
+  assert.equal(names[1], "Checkpoint 2");
+});
+
+test("checkpoint names: a corner with a nearby landmark is named for it, never invented", () => {
+  const names = listedNames("essex-way-epping-start");
+  assert.ok(names.includes("Near Epping Underground Railway Station"));
+});
+
+test("checkpoint names: the generator reproduces the stored names (stable across regenerations)", () => {
+  const { spawnSync } = require("node:child_process");
+  const r = spawnSync(process.execPath, [require("path").join(__dirname, "..", "scripts", "name-walk-checkpoints.js"), "--check"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("checkpoint names: a corner without a stored name still gets a plain numbered name", () => {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const html = walkCheckpointsMarkup({ id: "w" }, [{ walk: "w", order: 1, alongM: 1240, feature: { type: "corner" } }], [], String);
+  assert.ok(html.includes("Checkpoint 1<"));
+});
+
+const ORIGINAL_COUNTS = {
+  "warlies-park-trail": 3, "chestnut-trail": 4, "gifford-wood-trail": 2, "holly-trail": 3, "hornbeam-trail": 2, "lime-trail": 2,
+  "oak-trail": 6, "rowan-trail": 3, "willow-trail": 3, "epping-forest-big-walk": 14, "london-loop-section-19": 4,
+  "london-loop-section-20": 8, "essex-way-epping-start": 7, "golden-hill-trail": 3,
+};
+
+test("checkpoints: no walk loses a checkpoint, and they run in walking order", () => {
+  for (const [walk, count] of Object.entries(ORIGINAL_COUNTS)) {
+    const list = checkpointsFor(walk, data);
+    assert.ok(list.length >= count, `${walk} has ${list.length}, had ${count}`);
+    const along = list.map((cp) => cp.alongM);
+    assert.deepEqual(along, [...along].sort((a, b) => a - b), `${walk} is in walking order`);
+  }
+});
+
+test("checkpoints: a tree checkpoint is a real register tree named for it, close to the route, and the only kind that earns a coin", () => {
+  const { checkpointCoinsEarned } = require("../js/walks.js");
+  const earns = (cp) => checkpointCoinsEarned([cp], [checkpointId(cp)], cp.walk) === 1;
+  let trees = 0;
+  for (const cp of data.checkpoints) {
+    const f = cp.feature;
+    if (f.type === "veteran-tree") {
+      trees++;
+      assert.ok(f.recordNumber && f.name && f.name !== "Veteran tree", `${checkpointId(cp)} is named by its tree`);
+      assert.ok(f.treeOffsetM <= 40, `${checkpointId(cp)} tree is ${f.treeOffsetM} m from the route`);
+      assert.ok(earns(cp));
+    } else {
+      assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
+    }
+  }
+  assert.ok(trees >= 29, "no tree checkpoint was lost");
+});
+
+test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had", () => {
+  const trees = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
+  assert.ok(trees.length >= 16, `the Big Walk lists ${trees.length} trees`);
+});
