@@ -5,6 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const { contrastOver } = require("./contrast-audit");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
@@ -886,6 +887,27 @@ test.describe("the towns page", () => {
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
     await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+  });
+
+  test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
+    const badge = page.locator(".walk-coins-badge");
+    await expect(badge).toContainText("80 coins to earn");
+    const card = await badge.boundingBox();
+    const coin = await badge.locator(".walk-coin-icon").boundingBox();
+    expect(coin.x + coin.width / 2, "the coin is in the right half of its card").toBeGreaterThan(card.x + card.width / 2);
+    expect(coin.x + coin.width, "the coin sits against the card's right edge").toBeGreaterThan(card.x + card.width - 40);
+  });
+
+  test("in dark mode the walk's Get directions button text is readable on the button", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await open(page, "/places/loughton/walks/");
+    await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
+    const cta = page.locator(".walk-start-cta").first();
+    await expect(cta).toBeVisible();
+    const colours = await cta.evaluate((el) => { const s = getComputedStyle(el); return { color: s.color, backgroundColor: s.backgroundColor }; });
+    expect(contrastOver(colours.color, colours.backgroundColor), `${colours.color} on ${colours.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
   });
 
   test("snapshot: towns page, server list", async ({ page }) => {
