@@ -136,6 +136,18 @@ test.describe("walks beta guard", () => {
     await search.fill("");
     await expect(cards.first()).toBeVisible();
   });
+  test("the main search finds a walk by name, labelled as a walk, and opens it", async ({ page }) => {
+    await open(page, "/places/loughton/", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await page.evaluate(() => openSearchScreen());
+    await page.getByRole("searchbox", { name: "Search the map" }).fill("golden hill");
+    const result = page.locator("#mapSearchResults [data-walk-open]").filter({ hasText: "Golden Hill" }).first();
+    await expect(result).toBeVisible();
+    await expect(result).toContainText("Walk");
+    await result.click();
+    await expect(page).toHaveURL(/\/walks\/[^/]+/);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+  });
   test("a town's Walks tab has the same walk search", async ({ page }) => {
     await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());

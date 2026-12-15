@@ -506,7 +506,7 @@ function searchResultsHtml(query) {
 
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
-  const townsHtml = searchTownsHtml(needle);
+  const townsHtml = searchTownsHtml(needle) + searchWalksHtml(needle);
   if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
@@ -533,6 +533,18 @@ function searchTownsHtml(needle) {
     `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
     `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(town.signpost)}</span>` : ""}` +
     `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
+}
+
+// Walks whose title contains the query (case- and punctuation-insensitive), each a row labelled "Walk" that opens the walk
+// like any other walk row (data-walk-open, js/nav.js). Nothing without the walks beta or until walks.json has arrived.
+function searchWalksHtml(needle) {
+  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+  if (!walks) return "";
+  const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
+  if (!hits.length) return "";
+  return `<ul class="nearest-list search-walks">${hits.map((walk) =>
+    `<li class="nearest-item search-walk"><button class="town-link" type="button" data-walk-open="search" data-walk-id="${escapeHtml(walk.id)}">` +
+    `<span class="nearest-name">${escapeHtml(walk.title)}</span><span class="search-town-label">Walk</span></button></li>`).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the
