@@ -392,7 +392,7 @@ test.describe("town sheet and walks", () => {
     const items = stats.locator(".walk-stat");
     expect(await items.count()).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < await items.count(); i++) {
-      await expect(items.nth(i).locator("svg")).toBeVisible();
+      await expect(items.nth(i).locator("img")).toBeVisible();
       expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(0);
     }
     const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
