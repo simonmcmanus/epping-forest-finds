@@ -270,3 +270,22 @@ test("a walk is listed under every town it passes through, on the /walks page an
   assert.equal(walksLib.walksForTown(all, "theydon-bois").length, all.filter((walk) => walk.towns.includes("theydon-bois")).length);
   assert.ok(groups.every((group) => group.walks.length > 0));
 });
+
+test("a walk with no start name is not listed (no 'undefined · 0.6 km' line)", () => {
+  const good = JSON.parse(JSON.stringify(WALKS[0]));
+  const nameless = JSON.parse(JSON.stringify(WALKS[0]));
+  nameless.id = "nameless-start";
+  delete nameless.start.name;
+  walksLib.setLoadedWalks({ walks: [nameless, good] });
+  assert.deepEqual(walksLib.loadedWalks().map((w) => w.id), [good.id]);
+  walksLib.setLoadedWalks({ walks: WALKS });
+});
+
+test("a stop past the 20 plaques that exist shows the blank plaque with its number, never a missing stop-NN image", () => {
+  const html = walksLib.walkStopBadgeMarkup(21, false, esc, "walk-stop-num");
+  assert.doesNotMatch(html, /stop-21\.png/);
+  assert.match(html, /blank\.png/);
+  assert.match(html, />21</);
+  assert.match(html, /aria-label="Stop 21"/);
+  assert.match(walksLib.walkStopBadgeMarkup(20, false, esc, "walk-stop-num"), /stop-20\.png/);
+});

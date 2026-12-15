@@ -895,6 +895,8 @@ const WALK_LINE_TAP_REACH = 14;
 function walkMapLines() {
   if (typeof loadedWalks !== "function" || typeof walksListActive !== "function" || !walksListActive()) return [];
   if (state.selected && state.selected.type === "walk") return [];
+  // Lines belong to the Nearby overview (and a town page): on a place, Settings, Search, Community or Report they stay off the map.
+  if (typeof isOverviewScreenActive === "function" && !isOverviewScreenActive()) return [];
   const walks = loadedWalks();
   if (!walks) return [];
   const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
@@ -902,6 +904,19 @@ function walkMapLines() {
     .filter((walk) => !isStartOnlyWalk(walk) && walk.route && walk.route.length >= 2)
     .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
     .map((walk) => ({ walk, route: walkWorldPoints(walk).route }));
+}
+
+// Traces a route as one path, leaving out points the projection cannot place (behind the camera on a tilted map): the line
+// breaks there instead of streaking across the screen.
+function traceScreenRoute(ctx, route, toScreen) {
+  ctx.beginPath();
+  let pen = false;
+  for (const world of route) {
+    const point = toScreen(world);
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { pen = false; continue; }
+    if (pen) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
+    pen = true;
+  }
 }
 
 function drawWalkStarts(ctx, toScreen) {
@@ -912,13 +927,7 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   for (const { route } of lines) {
-    const trace = () => {
-      ctx.beginPath();
-      route.forEach((world, index) => {
-        const point = toScreen(world);
-        if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
-      });
-    };
+    const trace = () => traceScreenRoute(ctx, route, toScreen);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
     ctx.globalAlpha = 0.7;
@@ -942,6 +951,7 @@ function walkStartAtScreenPoint(screen) {
     for (let i = 1; i < points.length; i += 1) {
       const a = points[i - 1];
       const b = points[i];
+      if (![a.x, a.y, b.x, b.y].every(Number.isFinite)) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const lengthSquared = dx * dx + dy * dy;
@@ -963,13 +973,7 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  const line = () => {
-    ctx.beginPath();
-    route.forEach((world, index) => {
-      const point = toScreen(world);
-      if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y);
-    });
-  };
+  const line = () => traceScreenRoute(ctx, route, toScreen);
   line();
   ctx.strokeStyle = MP.walkLineCasing;
   ctx.lineWidth = 4.5 * dpr;

@@ -304,6 +304,13 @@ function communityRefreshFeatures() {
 let communityFeaturesRetryTimer = 0;
 let communityFeaturesRetryCount = 0;
 let communityFeaturesOnlineListening = false;
+let communityFeaturesExhausted = false;
+// True when a first visit's feature answer is not coming soon: the retries ran out, or the device is offline. A link that waits
+// for the answer (js/router.js) stops waiting then.
+function communityFeaturesGivenUp() {
+  if (communityFeaturesKnown()) return false;
+  return communityFeaturesExhausted || (typeof navigator !== "undefined" && navigator.onLine === false);
+}
 function communityEnsureFeatures() {
   window.clearTimeout(communityFeaturesRetryTimer);
   communityFeaturesRetryTimer = 0;
@@ -312,7 +319,13 @@ function communityEnsureFeatures() {
     window.addEventListener("online", () => { if (!communityFeaturesKnown()) communityEnsureFeatures(); });
   }
   return communityRefreshFeatures().then((enabled) => {
-    if (communityFeaturesKnown() || communityFeaturesRetryCount >= 6) return enabled;
+    if (communityFeaturesKnown()) { communityFeaturesExhausted = false; return enabled; }
+    if (communityFeaturesRetryCount >= 6) {
+      communityFeaturesExhausted = true;
+      // The router was told to wait for this answer: tell it the wait is over.
+      if (typeof applyFeatureGates === "function") applyFeatureGates();
+      return enabled;
+    }
     communityFeaturesRetryCount += 1;
     communityFeaturesRetryTimer = window.setTimeout(communityEnsureFeatures, Math.min(2000 * communityFeaturesRetryCount, 15000));
     return enabled;

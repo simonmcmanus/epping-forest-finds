@@ -17,7 +17,7 @@ function validLonLat(lon, lat) {
 // at least two [lon, lat] pairs. Anything else is dropped here rather than letting a render throw on it.
 function isUsableWalk(walk) {
   if (!walk || typeof walk.id !== "string" || typeof walk.title !== "string" || typeof walk.town !== "string") return false;
-  if (!walk.start || !validLonLat(walk.start.lon, walk.start.lat)) return false;
+  if (!walk.start || typeof walk.start.name !== "string" || !walk.start.name.trim() || !validLonLat(walk.start.lon, walk.start.lat)) return false;
   if (!Array.isArray(walk.stops) || walk.stops.length < (walk.routeKind ? 1 : 2)) return false; // a trail walk (official route or start marker) has its start as its one stop
   if (!walk.stops.every((stop) => stop && typeof stop.name === "string" && validLonLat(stop.lon, stop.lat))) return false;
   if (walk.route != null && !(Array.isArray(walk.route) && walk.route.length >= 2
@@ -378,13 +378,19 @@ function walkCoinIconMarkup(coinIconHtml) {
   return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
 }
 
+const WALK_STOP_PLAQUES = 20;
+
 /** A compact plaque for a walk stop. The image is fixed-size and the wrapper names the stage without repeating the pixels. */
 function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy") {
-  const file = reached ? "blank.png" : "stop-" + String(stopNumber).padStart(2, "0") + ".png";
+  // Only stop-01 to stop-20 plaques exist: a later stop shows the blank plaque with its number written on it.
+  const hasPlaque = stopNumber >= 1 && stopNumber <= WALK_STOP_PLAQUES;
+  const file = reached || !hasPlaque ? "blank.png" : "stop-" + String(stopNumber).padStart(2, "0") + ".png";
+  const numeral = !reached && !hasPlaque
+    ? "<span aria-hidden=\"true\" style=\"position:absolute;inset:0;display:grid;place-items:center;font-size:0.8rem;font-weight:800;line-height:1\">" + escape(String(stopNumber)) + "</span>" : "";
   const label = reached ? "Stop reached" : "Stop " + stopNumber;
   return "<span class=\"" + className + (reached ? " is-reached" : "") + "\" role=\"img\" aria-label=\"" + escape(label) + "\">" +
     "<img src=\"data/icons/walk-stops/" + file + "\" alt=\"\" width=\"48\" height=\"48\" loading=\"" + loading + "\" decoding=\"async\">" +
-    (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + "</span>";
+    numeral + (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + "</span>";
 }
 
 /**
@@ -640,6 +646,7 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary }, e
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     walksRegistry,
+    walkStopBadgeMarkup,
     setLoadedWalks,
     loadedWalks,
     loadedWalkById,

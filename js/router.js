@@ -615,7 +615,8 @@ function applyRouteToScreen(raw, announceMissing) {
       return true;
     }
     // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).
-    if (!communityFeaturesKnown() || (walksEnabled() && !walksRegistry.settled)) return true;
+    // Not for ever: with no answer coming (retries spent, or offline) the link falls through to "not available" and Nearby.
+    if ((!communityFeaturesKnown() && !communityFeaturesGivenUp()) || (walksEnabled() && !walksRegistry.settled)) return true;
     // Walks are on but could not be loaded (offline, a failed fetch): the shared link keeps its address and the walks page shows the
     // couldn't-load notice with Retry; a successful retry re-applies this route and opens the walk.
     if (walksEnabled() && !loadedWalks()) {

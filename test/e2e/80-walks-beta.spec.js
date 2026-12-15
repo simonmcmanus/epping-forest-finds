@@ -414,6 +414,86 @@ test.describe("the /walks page", () => {
     await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group")).toHaveCount(0);
   });
 
+  test("a /walks/<id> link on an offline first visit does not wait for ever: it ends on Nearby with a notice", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      try { localStorage.removeItem("ff-features-v1"); } catch {}
+      Object.defineProperty(Navigator.prototype, "onLine", { get: () => false, configurable: true });
+    });
+    await page.route("**/api/features**", (route) => route.abort());
+    await page.goto("/walks/save-the-forest");
+    await expect(page).not.toHaveURL(/\/walks\/save-the-forest/, { timeout: 20000 });
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
+  });
+
+  test("walk route lines take taps on Nearby only: on Settings a tap on a line does not open the walk", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 0);
+    const lineAt = () => page.evaluate(() => {
+      const [{ route }] = walkMapLines();
+      const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+      const at = worldToScreen(route[Math.floor(route.length / 2)]);
+      const dpr = pixelRatio();
+      return { x: rect.left + at.x / dpr, y: rect.top + at.y / dpr, onNearby: walkStartAtScreenPoint(at) !== null };
+    });
+    expect((await lineAt()).onNearby, "on Nearby the line is a tap target").toBe(true);
+    await page.evaluate(() => openSettings());
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkMapLines().length), "no route lines on Settings").toBe(0);
+    const point = await page.evaluate(() => {
+      const walk = loadedWalks().find((w) => w.route && w.route.length >= 2);
+      const rect = (els.mapStage || els.canvas).getBoundingClientRect();
+      const at = worldToScreen(walkWorldPoints(walk).route[Math.floor(walk.route.length / 2)]);
+      const dpr = pixelRatio();
+      return { x: rect.left + at.x / dpr, y: rect.top + at.y / dpr };
+    });
+    await page.mouse.click(point.x, point.y);
+    await expect(page.locator("#inspectorBody .walk-detail")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/\/walks\/[a-z]/);
+  });
+
+  test("checking in again quickly leaves one confetti canvas, not a stack", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/walks/save-the-forest", { beta: true });
+    await page.evaluate(() => { for (let i = 0; i < 4; i += 1) walkConfettiBurst({ x: 100 + i, y: 200 }); });
+    await expect(page.locator("canvas.walk-confetti")).toHaveCount(1);
+  });
+
+  test("walk cards are not rebuilt on a refresh when nothing they show has changed", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const rebuilt = await page.evaluate(() => {
+      const entries = loadedWalks().map((walk) => ({ walk }));
+      walkCardsHtml(entries);
+      let calls = 0;
+      const original = window.walkCardMarkup;
+      window.walkCardMarkup = (...args) => { calls += 1; return original(...args); };
+      const first = walkCardsHtml(entries);
+      const second = walkCardsHtml(entries);
+      window.walkCardMarkup = original;
+      return { calls, same: first === second };
+    });
+    expect(rebuilt).toEqual({ calls: 0, same: true });
+  });
+
+  test("closing the town picker leaves the page behind an open share sheet inert", async ({ page }) => {
+    await open(page, "/walks/save-the-forest", { beta: true });
+    const stillInert = await page.evaluate(() => {
+      const sheet = document.createElement("div");
+      document.body.appendChild(sheet);
+      inertPageBehind(sheet);
+      const picker = document.createElement("div");
+      document.body.appendChild(picker);
+      restorePageBehind(picker); // what dismissing the picker does
+      const result = Boolean(document.getElementById("inspector").closest("[inert]"));
+      restorePageBehind(sheet);
+      sheet.remove(); picker.remove();
+      return { whileSheetOpen: result, afterSheetCloses: Boolean(document.getElementById("inspector").closest("[inert]")) };
+    });
+    expect(stillInert).toEqual({ whileSheetOpen: true, afterSheetCloses: false });
+  });
+
   test("snapshot: beta off, /towns/loughton/walks/ shows the town page without the Walks tab", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/walks/", { beta: false });

@@ -1005,4 +1005,9 @@ function getTransportType(place) {
       img.setAttribute("src", src);
     }, DELAYS[attempt]);
   }, true);
+  // A load that succeeds (the retry, or later a new src on the same element) starts the count afresh.
+  document.addEventListener("load", (event) => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.dataset && img.dataset.iconRetry) delete img.dataset.iconRetry;
+  }, true);
 })();
