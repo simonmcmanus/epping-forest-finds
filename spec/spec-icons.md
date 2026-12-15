@@ -451,7 +451,7 @@ by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
 
 Community verification badges are sanctioned status glyphs: the amber question, red
 cross and gold moved arrow are inline SVGs from the same registry, while the primary
-tree Verify action uses the bundled illustrated metal tag (`assets/home/tree-tag.png`).
+tree Verify action uses the bundled illustrated metal tag (`data/icons/tree-tag.png`).
 The tag artwork identifies the real-world evidence being checked; the smaller status
 marks use deliberately generous strokes, with colour paired with shape and accessible
 text rather than used as the only signal.

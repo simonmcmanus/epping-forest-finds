@@ -795,6 +795,13 @@ test("every level coin picture is precached so each level's coin still shows off
   for (const file of onDisk) assert.ok(urls.includes(`./data/icons/coin/levels/${file}`), `${file} is precached`);
 });
 
+test("the tree-tag picture is precached so the Verify action still shows offline", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "data", "icons", "tree-tag.png")));
+  assert.ok(urls.includes("./data/icons/tree-tag.png"));
+});
+
 test("the species guide photos lead the list of data files to fetch, ahead of the large map files", () => {
   const sw = loadServiceWorker();
   const all = Array.from(sw.constant("ALL_DATA_URLS"));

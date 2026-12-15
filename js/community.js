@@ -48,7 +48,7 @@ function communityIcon(name, className = "community-icon") {
 }
 
 function communityTreeTagIconHtml(className = "community-tree-tag-icon") {
-  return `<img class="${className}" src="/assets/home/tree-tag.png" width="48" height="36" alt="" aria-hidden="true" decoding="async">`;
+  return `<img class="${className}" src="/data/icons/tree-tag.png" width="48" height="36" alt="" aria-hidden="true" decoding="async">`;
 }
 
 // Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
@@ -1751,7 +1751,7 @@ function communityChoiceHtml(choice, chosen) {
   const copy = `<span class="community-verify-copy"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span>`;
   const icon = choice.status === "VERIFIED"
     ? communityTreeTagIconHtml("community-tree-tag-icon community-verify-icon")
-    : COMMUNITY_STATUS_ICON[choice.status] ? communityStatusIconHtml(choice.status, "community-icon community-verify-icon") : communityIcon(choice.icon, "community-icon community-verify-icon");
+    : COMMUNITY_STATUS_ICON[choice.status] ? communityStatusIconHtml(choice.status, "community-status-icon community-icon community-verify-icon") : communityIcon(choice.icon, "community-icon community-verify-icon");
   if (choice.status === "VERIFIED") {
     return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${icon}${copy}</button>`;
   }
