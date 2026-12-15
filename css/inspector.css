@@ -5161,7 +5161,7 @@ body.nearby-missing-open { overflow: hidden; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 60px; height: 60px; padding: 0; align-self: center; margin-right: 8px; }
 /* A compact header: the name row and one tagline row, with no reserved second line and little padding round them. */
 /* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 6px; padding-bottom: 6px; grid-template-rows: auto auto; }
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 6px; padding-bottom: 2px; grid-template-rows: auto auto; border-bottom: 0; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) #inspectorTitle { margin-bottom: 0; }
 /* The tab strip's upward cover (its box-shadow) reaches the header now that the two touch: the header paints over it. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) { position: relative; z-index: 4; }
@@ -5479,8 +5479,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.05rem; line-height: 1.2; }
 .town-about p { margin: 0 0 10px; line-height: 1.45; }
-.town-about-figure { float: right; width: min(38%, 150px); margin: 0 0 2px 6px; display: grid; justify-items: center; gap: 2px; }
-.town-about-figure img { width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
+.town-about-figure { float: right; width: min(38%, 150px); margin: 0 0 2px 2px; display: grid; justify-items: center; gap: 2px; }
+.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto 4px; } }
 /* The monarch's card: the portrait with the year under it floats left, and the sentence wraps beside and then under them. */
