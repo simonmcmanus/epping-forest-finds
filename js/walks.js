@@ -539,32 +539,70 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
  * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
  * ids ("walk#order") already ticked. Empty when the walk has none.
  */
-// A veteran-tree checkpoint's extra lines: a fact from the register (its recorded girth, when there is one, never an invented age),
-// the coins for verifying it (1, the app's verify reward in netlify/functions/lib/community-points.js), and a link to the tree.
-function treeCheckpointDetailMarkup(cp, escape, coinIconHtml = "") {
-  if (!cp.feature || cp.feature.type !== "veteran-tree") return "";
-  const girth = Number(cp.feature.girthMetres);
-  const fact = Number.isFinite(girth) && girth > 0
-    ? `Did you know this tree has a girth of ${girth} m?`
-    : "Did you know this is a veteran tree?";
-  // Only a tree with a register record can be verified, so only those get the coin and the link.
-  if (!cp.feature.recordNumber) return `<span class="walk-checkpoint-fact">${escape(fact)}</span>`;
-  const link = `#tree=r${encodeURIComponent(String(cp.feature.recordNumber))}`;
-  const coin = coinIconHtml ? `<span class="walk-checkpoint-coin" aria-hidden="true">${coinIconHtml}</span>` : "";
-  return `<span class="walk-checkpoint-fact">${escape(fact)}</span>` +
-    `<span class="walk-checkpoint-verify">${coin}Verify this tree for 1 coin · <a href="${escape(link)}">Verify this tree</a></span>`;
+// The "Did you know" line of a checkpoint's panel: a veteran tree's recorded girth (never an invented age), or a plain line for a bend,
+// the start, the end or a far point. Nothing about verifying a tree is shown here.
+function checkpointFactText(cp) {
+  const type = cp.feature && cp.feature.type;
+  if (type === "veteran-tree") {
+    const girth = Number(cp.feature.girthMetres);
+    return Number.isFinite(girth) && girth > 0
+      ? `This tree has a girth of ${girth} m.`
+      : "This is a veteran tree.";
+  }
+  if (type === "start") return "This is where the walk starts.";
+  if (type === "end") return "This is the end of the walk.";
+  if (type === "far-point") return "This is the furthest point of the walk from the start.";
+  return "The route turns here. Follow the line on the map.";
+}
+
+function checkpointTitleText(cp) {
+  const feature = cp.feature || {};
+  if (feature.name) return feature.name;
+  if (feature.type === "veteran-tree") return "Veteran tree";
+  if (feature.type === "corner") return "Bend in the route";
+  return "Landmark";
+}
+
+// A checkpoint's own panel, opened by a tap on its row: its number and name, then the same yellow "Did you know" box a stop shows.
+// A checkpoint earns its coin only when it is a veteran tree with a register record (the one a walker can verify).
+function checkpointEarnsCoin(cp) {
+  return !!(cp && cp.feature && cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
+}
+
+// The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
+function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
+  if (!Array.isArray(checkpoints)) return 0;
+  return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
+}
+
+// The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.
+function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
+  if (!checkpointEarnsCoin(cp)) return '<span class="walk-stop-done">Reached</span>';
+  const coin = coinIconHtml ? '<span class="walk-checkpoint-coin" aria-hidden="true">' + coinIconHtml + "</span>" : "";
+  return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">Coin earned</span></span>';
+}
+
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "") {
+  const fact = checkpointFactText(cp);
+  return `<article class="walk-stop-panel walk-checkpoint-panel">` +
+    `<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
+    `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
+    `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
+    `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All checkpoints</button></div>` +
+    `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` +
+    `</div></article>`;
 }
 
 function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
-    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : cp.feature && cp.feature.type === "corner" ? "Corner of the route" : "Landmark";
-    // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that shows it on the map.
+    const feature = checkpointTitleText(cp);
+    // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
     return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy")}` +
-      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span>${treeCheckpointDetailMarkup(cp, escape, coinIconHtml)}</span>` +
-      `${reached ? `<span class="walk-stop-done">Reached</span>` : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
+      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span></span>` +
+      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
     `<ol class="walk-stops">${items}</ol></section>`;
@@ -699,13 +737,18 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
 }
 
 /** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */
-function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml }, escape) {
+function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0 }, escape) {
   const coins = walkCoins(walk);
   const everyFact = walk.stops.every((stop) => stop.fact);
   const stopLabel = everyFact ? `${walk.stops.length} ${walk.stops.length === 1 ? "fact" : "facts"} found` : `${walk.stops.length} stops reached`;
-  const tiles = coins
-    ? `<div class="walk-complete-tiles"><div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
-      `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div></div>`
+  // Checkpoint coins sit beside the walk's own coins, so the walker can see which points came from the walk.
+  const checkpointTile = checkpointCoins > 0 ? `<div class="walk-complete-tile"><strong>+${checkpointCoins}</strong><span>checkpoint coins</span></div>` : "";
+  const walkTiles = coins
+    ? `<div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
+      `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div>`
+    : "";
+  const tiles = walkTiles || checkpointTile
+    ? `<div class="walk-complete-tiles">${walkTiles}${checkpointTile}</div>`
     : "";
   const nextRemaining = next ? Math.max(0, next.stops.length - ((nextProgress && nextProgress.count) || 0)) : 0;
   const nextCard = next
@@ -801,6 +844,9 @@ if (typeof module !== "undefined" && module.exports) {
     walkKickerText,
     walkDetailMarkup,
     walkCheckpointsMarkup,
+    walkCheckpointPanelMarkup,
+    checkpointCoinsEarned,
+    checkpointFactText,
     walkStatTiles,
     walkStopPanelMarkup,
     walkReachZoneMarkup,

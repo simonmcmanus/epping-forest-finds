@@ -4662,9 +4662,18 @@ function walkScreenHtml(walk, screen) {
     const next = nextWalkAfter(loadedWalks() || [], walk, walkProgressOf);
     return walkCompleteMarkup({
       walk, progress, summary, iconHtml, next,
+      checkpointCoins: walkCheckpointCoinsNow(walk),
       nextProgress: next ? walkProgressOf(next) : null,
       nextIconHtml: next ? appIconHtml(next.icon, "app-icon walk-next-icon") : "",
     }, escapeHtml);
+  }
+  // A checkpoint opened from its row shows its own panel, with the same "Did you know" box a stop has.
+  if (walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex)) {
+    const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
+    if (cp) {
+      const reachedIds = readWalkCheckpoints()[walk.id] || [];
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml());
+    }
   }
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
@@ -4682,6 +4691,14 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
   }).catch(() => {});
+}
+// Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
+function walkCheckpointCoinsNow(walk) {
+  ensureWalkCheckpointsLoaded();
+  if (!walkCheckpointsData) return 0;
+  const list = checkpointsFor(walk.id, walkCheckpointsData);
+  const reached = readWalkCheckpoints()[walk.id] || [];
+  return checkpointCoinsEarned(list, reached, walk.id);
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
@@ -5163,6 +5180,7 @@ function handleWalkScreenClick(event) {
   const stop = open("[data-walk-stop], [data-walk-segment]");
   if (stop) { walkSelectStop(Number(stop.dataset.walkStop ?? stop.dataset.walkSegment)); return true; }
   if (open("[data-walk-nav-start]")) { walkSelectStop(0, { askLocation: true }); return true; }
+  if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { highlightWalkCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
   if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
