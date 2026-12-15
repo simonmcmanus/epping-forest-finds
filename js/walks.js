@@ -600,7 +600,7 @@ function walksScoreMarkup(walks, progressOf, escape) {
   }
   if (!started) return "";
   return `<section class="walk-score" aria-labelledby="walkScoreHeading"><h3 id="walkScoreHeading">Walk progress</h3>` +
-    `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned · ${done} of ${(walks || []).length} walks done</p>` +
+    `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned · ${done} of ${(walks || []).length} done</p>` +
     `<p class="walk-score-note">Coins show in the app only.</p></section>`;
 }
 
