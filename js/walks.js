@@ -546,7 +546,7 @@ function checkpointTitleText(cp) {
   const feature = cp.feature || {};
   if (feature.name) return feature.name;
   if (feature.type === "veteran-tree") return "Veteran tree";
-  if (feature.type === "corner") return "Bend in the route";
+  if (feature.type === "corner") return cp.alongM >= 1000 ? `Turn after ${(cp.alongM / 1000).toFixed(1)} km` : `Turn after ${Math.max(10, Math.round(cp.alongM / 10) * 10)} m`;
   return "Landmark";
 }
 

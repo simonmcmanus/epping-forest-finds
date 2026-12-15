@@ -75,3 +75,49 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });
+
+// Names a walker sees for the checkpoints of a walk: the row text in the list.
+function listedNames(walkId, type) {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const list = checkpointsFor(walkId, data).filter((cp) => !type || cp.feature.type === type);
+  const html = walkCheckpointsMarkup({ id: walkId }, list, [], (v) => String(v));
+  return [...html.matchAll(/<span class="walk-stop-name">([^<]*)<\/span>/g)].map((m) => m[1]);
+}
+
+test("checkpoint names: no checkpoint reads as just a bend in the road or route", () => {
+  for (const walk of new Set(data.checkpoints.map((cp) => cp.walk))) {
+    for (const name of listedNames(walk)) assert.ok(!/^bend in the (road|route)$/i.test(name), `${walk}: ${name}`);
+  }
+});
+
+test("checkpoint names: bends are unique within a walk and short enough for a phone row", () => {
+  for (const walk of new Set(data.checkpoints.map((cp) => cp.walk))) {
+    const names = listedNames(walk, "corner");
+    assert.equal(new Set(names).size, names.length, `${walk} repeats a name`);
+    for (const name of names) assert.ok(name.length <= 45, `${walk}: "${name}" is too long`);
+  }
+});
+
+test("checkpoint names: London Loop section 20 turns say which way and how far, not just 'bend'", () => {
+  const names = listedNames("london-loop-section-20");
+  assert.equal(names.length, 8);
+  assert.ok(names.every((n) => /^(Near .+|(Sharp )?(Left |Right )?[Tt]urn (at .+|after \d.* (m|km)))( \(\d+\))?$/.test(n)), names.join(" | "));
+  assert.ok(names.includes("Left turn after 850 m"));
+});
+
+test("checkpoint names: a corner with a nearby landmark is named for it, never invented", () => {
+  const names = listedNames("essex-way-epping-start");
+  assert.ok(names.includes("Near Epping Underground Railway Station"));
+});
+
+test("checkpoint names: the generator reproduces the stored names (stable across regenerations)", () => {
+  const { spawnSync } = require("node:child_process");
+  const r = spawnSync(process.execPath, [require("path").join(__dirname, "..", "scripts", "name-walk-checkpoints.js"), "--check"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("checkpoint names: a corner without a stored name still gets a plain turn-and-distance name", () => {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const html = walkCheckpointsMarkup({ id: "w" }, [{ walk: "w", order: 1, alongM: 1240, feature: { type: "corner" } }], [], String);
+  assert.ok(html.includes("Turn after 1.2 km"));
+});

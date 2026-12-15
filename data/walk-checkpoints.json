@@ -28,7 +28,8 @@
    "alongM": 939,
    "feature": {
     "type": "corner",
-    "turnDeg": 64
+    "turnDeg": 64,
+    "name": "Left turn after 940 m"
    }
   },
   {
@@ -39,7 +40,8 @@
    "alongM": 2866,
    "feature": {
     "type": "corner",
-    "turnDeg": 92
+    "turnDeg": 92,
+    "name": "Left turn after 2.9 km"
    }
   },
   {
@@ -50,7 +52,8 @@
    "alongM": 451,
    "feature": {
     "type": "corner",
-    "turnDeg": 123
+    "turnDeg": 123,
+    "name": "Left turn after 450 m"
    }
   },
   {
@@ -61,7 +64,8 @@
    "alongM": 2123,
    "feature": {
     "type": "corner",
-    "turnDeg": 117
+    "turnDeg": 117,
+    "name": "Right turn after 2.1 km"
    }
   },
   {
@@ -72,7 +76,8 @@
    "alongM": 3362,
    "feature": {
     "type": "corner",
-    "turnDeg": 106
+    "turnDeg": 106,
+    "name": "Near Wanstead Tea Hut"
    }
   },
   {
@@ -83,7 +88,8 @@
    "alongM": 4770,
    "feature": {
     "type": "corner",
-    "turnDeg": 109
+    "turnDeg": 109,
+    "name": "Near The Temple"
    }
   },
   {
@@ -94,7 +100,8 @@
    "alongM": 963,
    "feature": {
     "type": "corner",
-    "turnDeg": 126
+    "turnDeg": 126,
+    "name": "Right turn at Green Lane"
    }
   },
   {
@@ -105,7 +112,8 @@
    "alongM": 2056,
    "feature": {
     "type": "corner",
-    "turnDeg": 180
+    "turnDeg": 180,
+    "name": "Turn at Sergeants Green Lane"
    }
   },
   {
@@ -180,7 +188,8 @@
    "alongM": 5242,
    "feature": {
     "type": "corner",
-    "turnDeg": 97
+    "turnDeg": 97,
+    "name": "Near Leyton Way"
    }
   },
   {
@@ -191,7 +200,8 @@
    "alongM": 87,
    "feature": {
     "type": "corner",
-    "turnDeg": 80
+    "turnDeg": 80,
+    "name": "Left turn after 90 m"
    }
   },
   {
@@ -202,7 +212,8 @@
    "alongM": 1720,
    "feature": {
     "type": "corner",
-    "turnDeg": 78
+    "turnDeg": 78,
+    "name": "Left turn after 1.7 km"
    }
   },
   {
@@ -213,7 +224,8 @@
    "alongM": 95,
    "feature": {
     "type": "corner",
-    "turnDeg": 80
+    "turnDeg": 80,
+    "name": "Near The Bull"
    }
   },
   {
@@ -224,7 +236,8 @@
    "alongM": 2468,
    "feature": {
     "type": "corner",
-    "turnDeg": 96
+    "turnDeg": 96,
+    "name": "Right turn at Ivy Chimneys Road"
    }
   },
   {
@@ -235,7 +248,8 @@
    "alongM": 4199,
    "feature": {
     "type": "corner",
-    "turnDeg": 63
+    "turnDeg": 63,
+    "name": "Right turn at Green Ride"
    }
   },
   {
@@ -636,7 +650,8 @@
    "alongM": 3520,
    "feature": {
     "type": "corner",
-    "turnDeg": 121
+    "turnDeg": 121,
+    "name": "Near Pentlow Way"
    }
   },
   {
@@ -647,7 +662,8 @@
    "alongM": 4996,
    "feature": {
     "type": "corner",
-    "turnDeg": 86
+    "turnDeg": 86,
+    "name": "Right turn after 5.0 km"
    }
   },
   {
@@ -658,7 +674,8 @@
    "alongM": 849,
    "feature": {
     "type": "corner",
-    "turnDeg": 91
+    "turnDeg": 91,
+    "name": "Left turn after 850 m"
    }
   },
   {
@@ -669,7 +686,8 @@
    "alongM": 1602,
    "feature": {
     "type": "corner",
-    "turnDeg": 88
+    "turnDeg": 88,
+    "name": "Right turn after 1.6 km"
    }
   },
   {
@@ -680,7 +698,8 @@
    "alongM": 2711,
    "feature": {
     "type": "corner",
-    "turnDeg": 100
+    "turnDeg": 100,
+    "name": "Right turn after 2.7 km"
    }
   },
   {
@@ -691,7 +710,8 @@
    "alongM": 3854,
    "feature": {
     "type": "corner",
-    "turnDeg": 93
+    "turnDeg": 93,
+    "name": "Right turn at Romford Road"
    }
   },
   {
@@ -702,7 +722,8 @@
    "alongM": 4611,
    "feature": {
     "type": "corner",
-    "turnDeg": 101
+    "turnDeg": 101,
+    "name": "Left turn after 4.6 km"
    }
   },
   {
@@ -713,7 +734,8 @@
    "alongM": 6119,
    "feature": {
     "type": "corner",
-    "turnDeg": 106
+    "turnDeg": 106,
+    "name": "Right turn after 6.1 km"
    }
   },
   {
@@ -724,7 +746,8 @@
    "alongM": 7963,
    "feature": {
     "type": "corner",
-    "turnDeg": 96
+    "turnDeg": 96,
+    "name": "Right turn after 8.0 km"
    }
   },
   {
@@ -735,7 +758,8 @@
    "alongM": 8965,
    "feature": {
     "type": "corner",
-    "turnDeg": 93
+    "turnDeg": 93,
+    "name": "Right turn after 9.0 km"
    }
   },
   {
@@ -746,7 +770,8 @@
    "alongM": 44,
    "feature": {
     "type": "corner",
-    "turnDeg": 83
+    "turnDeg": 83,
+    "name": "Near Epping Underground Railway Station"
    }
   },
   {
@@ -757,7 +782,8 @@
    "alongM": 966,
    "feature": {
     "type": "corner",
-    "turnDeg": 97
+    "turnDeg": 97,
+    "name": "Left turn at Stewards Green Road"
    }
   },
   {
@@ -768,7 +794,8 @@
    "alongM": 2194,
    "feature": {
     "type": "corner",
-    "turnDeg": 99
+    "turnDeg": 99,
+    "name": "Left turn at Stonards Hill"
    }
   },
   {
@@ -779,7 +806,8 @@
    "alongM": 3303,
    "feature": {
     "type": "corner",
-    "turnDeg": 120
+    "turnDeg": 120,
+    "name": "Right turn after 3.3 km"
    }
   },
   {
@@ -790,7 +818,8 @@
    "alongM": 7520,
    "feature": {
     "type": "corner",
-    "turnDeg": 104
+    "turnDeg": 104,
+    "name": "Left turn after 7.5 km"
    }
   },
   {
@@ -801,7 +830,8 @@
    "alongM": 9199,
    "feature": {
     "type": "corner",
-    "turnDeg": 97
+    "turnDeg": 97,
+    "name": "Left turn after 9.2 km"
    }
   },
   {
@@ -812,7 +842,8 @@
    "alongM": 10568,
    "feature": {
     "type": "corner",
-    "turnDeg": 99
+    "turnDeg": 99,
+    "name": "Right turn after 10.6 km"
    }
   },
   {
