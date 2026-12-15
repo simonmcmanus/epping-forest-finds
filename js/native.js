@@ -462,26 +462,31 @@
     // null when the keystore cannot be read (an error, or no answer within the same 4 s bound as the stored session): callers then
     // write nothing, so an unreadable queue is never replaced by a shorter one. A stored value that is not a list (corrupt) counts
     // as an empty queue, so the next write replaces it instead of the queue staying disabled for good.
-    async function revokeRead() {
+    // Every keystore call on the queue (read, write, remove) gets the same bound, so one that hangs never stalls the chain.
+    const KEYSTORE_NO_ANSWER = Symbol("no answer");
+    async function revokeBounded(call) {
       let timer;
-      const noAnswer = Symbol("no answer");
-      let stored;
+      const pending = Promise.resolve().then(call);
+      pending.catch(() => {});
       try {
-        stored = await Promise.race([
-          SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY }),
-          new Promise((resolve) => { timer = setTimeout(() => resolve(noAnswer), AUTH_RESTORE_TIMEOUT_MS); }),
-        ]);
-      } catch { return null; } finally { clearTimeout(timer); }
-      if (stored === noAnswer) return null;
+        return await Promise.race([pending, new Promise((resolve) => { timer = setTimeout(() => resolve(KEYSTORE_NO_ANSWER), AUTH_RESTORE_TIMEOUT_MS); })]);
+      } finally { clearTimeout(timer); }
+    }
+    async function revokeRead() {
+      let stored;
+      try { stored = await revokeBounded(() => SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY })); } catch { return null; }
+      if (stored === KEYSTORE_NO_ANSWER) return null;
       let list = [];
       try { list = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : []; } catch { list = []; }
       return Array.isArray(list) ? list.filter((e) => e && typeof e.token === "string" && e.token && Number.isFinite(e.expiresAt) && e.expiresAt > Date.now()) : [];
     }
+    // false when the write fails or gets no answer within the bound.
     async function revokeWrite(list) {
       try {
-        if (list.length) await SecureStorage.internalSetItem({ prefixedKey: AUTH_REVOKE_KEY, data: JSON.stringify(list) });
-        else await SecureStorage.internalRemoveItem({ prefixedKey: AUTH_REVOKE_KEY });
-        return true;
+        const done = await revokeBounded(() => (list.length
+          ? SecureStorage.internalSetItem({ prefixedKey: AUTH_REVOKE_KEY, data: JSON.stringify(list) })
+          : SecureStorage.internalRemoveItem({ prefixedKey: AUTH_REVOKE_KEY })));
+        return done !== KEYSTORE_NO_ANSWER;
       } catch { return false; }
     }
     const revokeOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;

@@ -14,10 +14,12 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-// failRevokeSet / failRevokeRead: the secure store refuses to write, or to read, the sign-out revoke queue. hangRevokeRead: it never
-// answers a read of the queue, and the app's 4 s bound on that read is held until the test calls __fourSecondsPass().
-async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false, failRevokeSet = false, failRevokeRead = false, hangRevokeRead = false } = {}) {
-  await page.addInitScript(({ stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead }) => {
+// failRevokeSet / failRevokeRead: the secure store refuses to write, or to read, the sign-out revoke queue. hangRevokeRead / hangRevokeWrite: it never
+// answers a read, or a write or remove, of the queue. The app's 4 s bound on that call (and only that one: the timer created right
+// after the hung call) is held, and window.__revokeHung counts the hung calls. Once the test calls __fourSecondsPass() the held
+// bounds fire and later ones fire at once, as if the time had passed.
+async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false, failRevokeSet = false, failRevokeRead = false, hangRevokeRead = false, hangRevokeWrite = false } = {}) {
+  await page.addInitScript(({ stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead, hangRevokeWrite }) => {
     // The keystore outlives a reload (a relaunch of the app): mirrored into sessionStorage.
     const kept = sessionStorage.getItem("__secure");
     window.__native = { opened: [], closed: 0, secure: kept ? JSON.parse(kept) : {}, listeners: {} };
@@ -42,7 +44,7 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
         SecureStorage: {
           internalGetItem: async ({ prefixedKey }) => {
             if (failRevokeRead && prefixedKey === "ff-native-revoke-v1") throw new Error("keystore unavailable");
-            if (hangRevokeRead && prefixedKey === "ff-native-revoke-v1") return new Promise(() => {});
+            if (hangRevokeRead && prefixedKey === "ff-native-revoke-v1") { window.__hangRevoke(); return new Promise(() => {}); }
             // A slow keystore: the stored-session read waits until the test calls __releaseRestore().
             const data = prefixedKey in window.__native.secure ? window.__native.secure[prefixedKey] : null;
             if (window.__holdRestore && prefixedKey === "ff-native-session-v1") { await window.__holdRestore; }
@@ -50,9 +52,10 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
           },
           internalSetItem: async ({ prefixedKey, data }) => {
             if (failRevokeSet && prefixedKey === "ff-native-revoke-v1") throw new Error("keystore full");
+            if (hangRevokeWrite && prefixedKey === "ff-native-revoke-v1") { window.__hangRevoke(); return new Promise(() => {}); }
             window.__native.secure[prefixedKey] = data; mirror();
           },
-          internalRemoveItem: async ({ prefixedKey }) => { const had = prefixedKey in window.__native.secure; delete window.__native.secure[prefixedKey]; mirror(); return { success: had }; },
+          internalRemoveItem: async ({ prefixedKey }) => { if (hangRevokeWrite && prefixedKey === "ff-native-revoke-v1") { window.__hangRevoke(); return new Promise(() => {}); } const had = prefixedKey in window.__native.secure; delete window.__native.secure[prefixedKey]; mirror(); return { success: had }; },
         },
       },
     };
@@ -74,15 +77,26 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
         cancel: async () => { window.__native.sheetCancels += 1; },
       };
     }
-    if (hangRevokeRead) {
+    if (hangRevokeRead || hangRevokeWrite) {
       const realSetTimeout = window.setTimeout.bind(window);
       const held = [];
-      window.setTimeout = (fn, ms, ...rest) => (ms === 4000 ? (held.push(fn), 0) : realSetTimeout(fn, ms, ...rest));
-      window.__fourSecondsPass = () => held.splice(0).forEach((fn) => fn());
+      let armed = 0;
+      let passed = false;
+      window.__revokeHung = 0;
+      // The app creates its 4 s bound right after making the call, so the next 4000 ms timer belongs to the hung call.
+      window.__hangRevoke = () => { window.__revokeHung += 1; armed += 1; };
+      window.setTimeout = (fn, ms, ...rest) => {
+        if (ms !== 4000 || armed === 0) return realSetTimeout(fn, ms, ...rest);
+        armed -= 1;
+        if (passed) return realSetTimeout(fn, 0);
+        held.push(fn);
+        return 0;
+      };
+      window.__fourSecondsPass = () => { passed = true; held.splice(0).forEach((fn) => fn()); };
     }
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
-  }, { stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead });
+  }, { stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead, hangRevokeWrite });
   await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
 }
 
@@ -316,8 +330,21 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await page.locator("#communitySignOut").click();
     await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-    // The 4 s bound on each read is fired by the test as if the time had passed.
-    await expect.poll(async () => { await page.evaluate(() => window.__fourSecondsPass()); return seen.logouts; }).toEqual([`Bearer ${ACCOUNT.token}`]);
+    // A read is hung and its 4 s bound is held; the test lets the time pass once.
+    await page.waitForFunction(() => window.__revokeHung > 0);
+    await page.evaluate(() => window.__fourSecondsPass());
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
+  });
+
+  test("a secure store that never answers a write of the revoke queue still sends the revoke for the token being signed out", async ({ page }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT, hangRevokeWrite: true });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    // The write is hung and its 4 s bound is held; the test lets the time pass once.
+    await page.waitForFunction(() => window.__revokeHung > 0);
+    await page.evaluate(() => window.__fourSecondsPass());
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
   });
 
   test("a token queued while a flush is already sending is revoked by one further pass when the network returns", async ({ page }) => {
