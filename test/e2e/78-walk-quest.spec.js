@@ -155,6 +155,18 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
   });
 
+  test("the walk page lists its places under 'Stops along the way', each linking to its town, with Nearby underneath", async ({ page }) => {
+    await openForestWalk(page);
+    const body = page.locator("#inspectorBody");
+    await expect(body.getByRole("heading", { name: "Stops along the way" })).toBeVisible();
+    await expect(body.getByRole("heading", { name: /^Checkpoints?$/ })).toHaveCount(0);
+    const loughton = body.locator(".walk-stop-item").first().getByRole("link", { name: "Loughton" });
+    await expect(loughton).toHaveAttribute("href", /\/places\/loughton\/?$/);
+    const stops = await body.getByRole("heading", { name: "Stops along the way" }).boundingBox();
+    const nearest = await body.getByRole("heading", { name: "Nearest", exact: true }).boundingBox();
+    expect(nearest.y, "Nearby sits underneath the stops").toBeGreaterThan(stops.y);
+  });
+
   test("walk stop plaques load at compact dimensions and announce the stop state", async ({ page }) => {
     await openForestWalk(page);
     const badge = page.locator(".walk-stop-row").first().locator(".walk-stop-num");
