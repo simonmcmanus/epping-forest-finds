@@ -170,4 +170,30 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
 test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had", () => {
   const trees = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
   assert.ok(trees.length >= 16, `the Big Walk lists ${trees.length} trees`);
+test("checkpoint panel: a bend has no fact box and no filler text", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "london-loop-section-20");
+  const list = checkpointsFor(walk.id, data);
+  const html = walkCheckpointPanelMarkup(walk, list[0], false, (v) => String(v), "", { checkpoints: list, reachedIds: [] });
+  assert.doesNotMatch(html, /route turns here|Follow the line|Did you know|walk-fact/);
+});
+
+test("checkpoint panel: a tree shows its recorded girth as the only fact", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpointsFor(walk.id, data);
+  const tree = list.find((cp) => cp.feature.type === "veteran-tree" && cp.feature.girthMetres > 0);
+  const html = walkCheckpointPanelMarkup(walk, tree, false, (v) => String(v), "", { checkpoints: list, reachedIds: [] });
+  assert.match(html, /Did you know/);
+  assert.match(html, new RegExp(`girth of ${tree.feature.girthMetres} m`));
+});
+
+test("checkpoint panel: one progress bar per checkpoint, the open one marked, each reachable by name", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "london-loop-section-20");
+  const list = checkpointsFor(walk.id, data);
+  const html = walkCheckpointPanelMarkup(walk, list[2], false, (v) => String(v), "", { checkpoints: list, reachedIds: [`${walk.id}#1`] });
+  assert.equal((html.match(/class="walk-segment[ "]/g) || []).length, list.length);
+  assert.equal((html.match(/aria-current="step"/g) || []).length, 1);
+  assert.match(html, new RegExp(`Checkpoint 1 of ${list.length}: [^"]+, reached`));
 });

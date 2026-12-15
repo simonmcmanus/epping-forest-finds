@@ -544,20 +544,17 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
     `${trail ? `${checkpointsHtml || ""}${partOfHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}${partOfHtml || ""}`}</article>`;
 }
 
-// The "Did you know" line of a checkpoint's panel: a veteran tree's recorded girth (never an invented age), or a plain line for a bend,
-// the start, the end or a far point. Nothing about verifying a tree is shown here.
+// The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its
+// recorded girth (never an invented age). A bend, the start, the end or a far point has nothing to add, so it returns "" and the
+// panel shows no fact box at all.
 function checkpointFactText(cp) {
-  const type = cp.feature && cp.feature.type;
-  if (type === "veteran-tree") {
-    const girth = Number(cp.feature.girthMetres);
-    return Number.isFinite(girth) && girth > 0
-      ? `This tree has a girth of ${girth} m.`
-      : "This is a veteran tree.";
-  }
-  if (type === "start") return "This is where the walk starts.";
-  if (type === "end") return "This is the end of the walk.";
-  if (type === "far-point") return "This is the furthest point of the walk from the start.";
-  return "The route turns here. Follow the line on the map.";
+  const feature = (cp && cp.feature) || {};
+  if (feature.type !== "veteran-tree") return "";
+  const parts = [];
+  if (feature.name && feature.latin) parts.push(`${feature.latin}.`);
+  const girth = Number(feature.girthMetres);
+  if (Number.isFinite(girth) && girth > 0) parts.push(`This tree has a girth of ${girth} m.`);
+  return parts.join(" ");
 }
 
 function checkpointTitleText(cp) {
@@ -592,15 +589,50 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
   return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">Coin earned</span></span>';
 }
 
-function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "") {
-  const fact = checkpointFactText(cp);
-  return `<article class="walk-stop-panel walk-checkpoint-panel">` +
-    `<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
-    `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
-    `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
-    `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All checkpoints</button></div>` +
-    `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` +
-    `</div></article>`;
+// A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
+// tappable), the numbered badge and title, "All checkpoints" on a line of its own, then a fact box only when there is a real fact.
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [] } = {}) {
+  const list = checkpoints.length ? checkpoints : [cp];
+  const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
+  const reachedCount = list.filter(isReached).length;
+  return walkPanelMarkup({
+    cls: "walk-checkpoint-panel",
+    segments: {
+      groupLabel: `Checkpoints: ${reachedCount} of ${list.length} reached`,
+      current: Math.max(0, list.findIndex((item) => item.order === cp.order)),
+      currentReached: reached,
+      items: list.map((item, index) => ({
+        attr: `data-walk-checkpoint="${item.order}"`,
+        reached: isReached(item),
+        label: `Checkpoint ${index + 1} of ${list.length}: ${checkpointTitleText(item)}${isReached(item) ? ", reached" : ""}`,
+      })),
+    },
+    badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
+    title: checkpointTitleText(cp),
+    sub: `Checkpoint ${cp.order} \u00b7 ${walk.title}`,
+    headExtra: reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : "",
+    back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
+    body: walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape),
+  }, escape);
+}
+
+// The shared shell of a stop panel and a checkpoint panel, so a trail walk and a story walk look and behave the same.
+function walkSegmentsMarkup({ items, current, currentReached, groupLabel }, escape) {
+  const bars = items.map((item, index) => `<button class="walk-segment${item.reached ? " is-reached" : ""}${index === current ? " is-here" : ""}" type="button" ${item.attr} aria-label="${escape(item.label)}"${index === current ? ' aria-current="step"' : ""}><span class="walk-segment-bar" aria-hidden="true"></span></button>`).join("");
+  const marker = `<span class="walk-segments-marker${currentReached ? " is-reached" : ""}" data-index="${current}" style="--n:${items.length};--i:${current}" aria-hidden="true"></span>`;
+  return `<div class="walk-segments" role="group" aria-label="${escape(groupLabel)}">${bars}${marker}</div>`;
+}
+
+function walkFactMarkup(labelId, text, escape) {
+  if (!text) return "";
+  return `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="${labelId}"><span class="walk-fact-text"><span class="walk-fact-label" id="${labelId}">Did you know</span>${escape(text)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>`;
+}
+
+function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", back, between = "", body = "" }, escape) {
+  const backBtn = `<button class="walk-end${back.ownLine ? " walk-end-own-line" : ""}" type="button" ${back.attr}><span class="walk-end-back" aria-hidden="true">\u2039</span> ${escape(back.label)}</button>`;
+  return `<article class="walk-stop-panel${cls ? " " + cls : ""}">${walkSegmentsMarkup(segments, escape)}<div class="walk-stop-body">` +
+    `<div class="walk-stop-head">${badge}<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(title)}</h2>` +
+    `<p class="walk-stop-sub">${escape(sub)}</p>${headExtra}</div>${back.ownLine ? "" : backBtn}</div>${back.ownLine ? backBtn : ""}${between}${body}</div></article>`;
 }
 
 /**
@@ -731,9 +763,6 @@ function walkDirectionsUrl(stop, apple = false) {
 function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
-  // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
-  const segments = walk.stops.map((other, index) => `<button class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}" type="button" data-walk-segment="${index}" aria-label="${escape(`Stop ${index + 1} of ${walk.stops.length}: ${other.name}${progress.reached.includes(index) ? ", reached" : ""}`)}"${index === stopIndex ? ' aria-current="step"' : ""}><span class="walk-segment-bar" aria-hidden="true"></span></button>`).join("");
-  const marker = `<span class="walk-segments-marker${reached ? " is-reached" : ""}" data-index="${stopIndex}" style="--n:${walk.stops.length};--i:${stopIndex}" aria-hidden="true"></span>`;
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
   let action;
   if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape, fixTrusted);
@@ -741,14 +770,27 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   const shareIcon = shareIconHtml || `<span aria-hidden="true">Share</span>`;
   // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
-  return `<article class="walk-stop-panel"><div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}${marker}</div><div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
-    `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
-    `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${escape(walk.title)}</p></div>` +
-    `<button class="walk-end" type="button" data-walk-end><span class="walk-end-back" aria-hidden="true">\u2039</span> All stops</button></div>` +
-    `${reached ? "" : `<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
+  // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
+  return walkPanelMarkup({
+    segments: {
+      groupLabel: `Stops: ${progress.count} of ${walk.stops.length} reached`,
+      current: stopIndex,
+      currentReached: reached,
+      items: walk.stops.map((other, index) => ({
+        attr: `data-walk-segment="${index}"`,
+        reached: progress.reached.includes(index),
+        label: `Stop ${index + 1} of ${walk.stops.length}: ${other.name}${progress.reached.includes(index) ? ", reached" : ""}`,
+      })),
+    },
+    badge: walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
+    title: stop.name,
+    sub: `Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${walk.title}`,
+    back: { attr: "data-walk-end", label: "All stops" },
+    body: `${reached ? "" : `<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
-    `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
-    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
+      `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
+      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}`,
+  }, escape);
 }
 
 /** The walk-complete screen: the verified-tree checkpoint coins (if any), what comes next, Share and Next walk. */
