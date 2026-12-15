@@ -5540,17 +5540,17 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.05rem; line-height: 1.2; }
-.town-about { padding-top: 14px; padding-bottom: 14px; }
-.town-about p { margin: 0 0 12px; line-height: 1.65; font-size: 1.05rem; font-weight: 450; letter-spacing: 0.01em; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: auto; max-width: 62ch; }
-.town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 6px; }
+.town-about { padding-top: 8px; }
+.town-about p { margin: 0 0 14px; line-height: 1.65; font-size: 1.05rem; font-weight: 450; letter-spacing: 0.01em; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: auto; max-width: 62ch; }
+.town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 10px; }
 .town-about p.town-about-facts { margin-bottom: 14px; }
-.town-about-figure { float: right; width: min(38%, 150px); margin: 4px 0 4px 0; padding: 0; display: grid; justify-items: center; gap: 2px; }
+.town-about-figure { float: right; width: min(38%, 150px); margin: 2px 0 2px 0; padding: 0; display: grid; justify-items: center; gap: 2px; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto 4px; } }
 /* The monarch's card: the portrait with the year under it floats left, and the sentence wraps beside and then under them. */
 .town-royal { clear: both; margin: 8px 0 14px; }
-.town-royal .tree-measurement-story { display: flow-root; margin: 0; padding: 10px 12px; }
+.town-royal .tree-measurement-story { display: flow-root; margin: 0; padding: 8px 12px 6px; }
 .town-royal-year { float: left; margin: 0 12px 2px 0; }
 .town-royal-year .tree-measurements { margin: 0; }
 .town-royal-year .tree-measurements dl { display: block; margin: 0; }
