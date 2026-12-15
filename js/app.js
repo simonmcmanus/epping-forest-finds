@@ -3787,7 +3787,7 @@ function townAboutHtml() {
   if (!context) return "";
   const town = context.town;
   const name = escapeHtml(town.name);
-  if (townPlacesPending()) return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${nearbyLoadingHtml(`Finding places in ${town.name}…`)}</section>`;
+  if (townPlacesPending()) return `<section class="town-about" aria-label="About ${name}">${nearbyLoadingHtml(`Finding places in ${town.name}…`)}</section>`;
   const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;

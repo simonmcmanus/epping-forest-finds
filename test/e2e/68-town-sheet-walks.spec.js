@@ -55,7 +55,7 @@ test.describe("town sheet and walks", () => {
   test.describe("with a location", () => {
     test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
 
-  test("the town sheet opens at about half the screen, with the header, rail and first walk card in view, and grows when a filter is tapped", async ({ page }) => {
+  test("the town sheet opens at about half the screen, with the header, rail and first walk card in view, and keeps its height when a filter is tapped", async ({ page }) => {
     for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
       await page.setViewportSize(size);
       await open(page, "/towns/loughton/walks/");
@@ -82,7 +82,8 @@ test.describe("town sheet and walks", () => {
       await within(page.locator("#inspectorBody .town-tab").first());
       const before = await sheet.evaluate((el) => el.getBoundingClientRect().height);
       await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
-      await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter grows the sheet").toBeGreaterThan(before + 20);
+      await page.waitForTimeout(700);
+      expect(await sheet.evaluate((el) => el.getBoundingClientRect().height), "tapping a filter leaves the sheet's height alone").toBeCloseTo(before, 0);
     }
   });
 
@@ -552,7 +553,7 @@ test.describe("town sheet and walks", () => {
   test("delayed arrival: the hub keeps its server content, then the live town sheet takes over with the Walks button and walks panel, no skeleton in between", async ({ page }) => {
     const release = await openHeldRealTime(page, "/towns/loughton/");
     const body = page.locator("#inspectorBody");
-    await expect(body.locator("#townAboutHeading")).toBeVisible();
+    await expect(body.locator(".town-about")).toBeVisible();
     await expect(body).not.toContainText("Finding places");
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
     release();
@@ -583,8 +584,8 @@ test.describe("town sheet and walks", () => {
     await page.waitForFunction(() => document.querySelector("#mapCanvas") && typeof state !== "undefined");
     await page.clock.runFor(1500);
     const body = page.locator("#inspectorBody");
-    await expect(body.locator("#townAboutHeading")).toBeVisible();
-    await expect(body.locator("#townAboutHeading")).toHaveText("About Loughton");
+    await expect(body.locator(".town-about")).toBeVisible();
+    await expect(body.locator(".town-about")).toHaveAttribute("aria-label", "About Loughton");
     await expect(body).not.toContainText("Finding places");
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
     release();

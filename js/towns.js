@@ -231,7 +231,8 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const story = town.story && town.story.text
     ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
-  return `<section class="town-about" aria-labelledby="townAboutHeading"><h3 id="townAboutHeading">About ${name}</h3>${townFigureMarkup(town, escape, iconHtml)}${story}<p class="town-about-facts">${facts}</p>${townRoyalMarkup(town, escape, iconHtml)}${townExploreMarkup(town, explore, escape, iconHtml)}</section>`;
+  // No visible title (the tab strip and the header already say which town this is); the section keeps its name for assistive technology.
+  return `<section class="town-about" aria-label="About ${name}">${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}</section>`;
 }
 
 /** The towns that sit next to `town`: the nearest few by straight-line distance between centres (ties by slug), nearest first. */
@@ -273,12 +274,12 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 function townFigureMarkup(town, escape, iconHtml) {
   if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
   const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
-  return image ? `<figure class="town-about-figure" data-town-figure>${image}<figcaption>${escape(town.name)}</figcaption></figure>` : "";
+  return image ? `<figure class="town-about-figure" data-town-figure>${image}</figure>` : "";
 }
 
 /**
- * The town's royal fact, in the tree detail's history card (the same classes, so the same look): the sentence, the monarch, and
- * the monarch's portrait on its badge (the crown where there is no portrait). `iconHtml(name, className)` draws a registry icon;
+ * The town's royal fact, in the tree detail's story card (the same classes, so the same look): the year large and the reign beside it
+ * (`royal.figure`, `royal.reign`), the sentence (it names the monarch) and the monarch's portrait on its badge (the crown where there is no portrait). `iconHtml(name, className)` draws a registry icon;
  * the live app and the generated page pass their own, so the page and the booted app read the same.
  */
 function townRoyalMarkup(town, escape, iconHtml) {
@@ -288,7 +289,11 @@ function townRoyalMarkup(town, escape, iconHtml) {
   const picture = royal.icon && String(royal.icon).startsWith("monarch-")
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="tree-history"><p>${escape(royal.fact)} <span class="town-royal-monarch">${escape(royal.monarch)}</span></p>${picture}</div></div></div>`;
+  // The big figure (the year) and the reign are the tree card's two columns; the sentence below carries the monarch's name.
+  const column = (label, value) => `<div class="row"><dt>${label}</dt><dd>${escape(value)}</dd></div>`;
+  const rows = (royal.figure ? column("Year", royal.figure) : "") + (royal.figure && royal.reign ? column("Reign", String(royal.reign).replace(/-/g, "\u2013")) : "");
+  const figures = rows ? `<div class="tree-measurements"><dl>${rows}</dl></div>` : "";
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story">${figures}<div class="tree-history"><p>${escape(royal.fact)}</p>${picture}</div></div></div>`;
 }
 
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */

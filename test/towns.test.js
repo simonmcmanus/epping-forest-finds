@@ -113,6 +113,9 @@ test("a royal fact needs a sentence and a monarch; its portrait icon must exist"
   assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = { ...good, icon: null }; })));
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, fact: " " }; })), /royal must have a fact/);
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, monarch: "" }; })), /name the monarch/);
+  assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: "1062", reign: "1042-1066" }; })));
+  assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: " " }; })), /royal figure must be a non-empty string/);
+  assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: 1062 }; })), /royal figure must be a non-empty string/);
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, icon: "nope" }; }), { iconExists: () => false }), /royal icon/);
 });
 

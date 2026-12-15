@@ -43,7 +43,9 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   const html = fs.readFileSync(path.join(root, "towns", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
   assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/towns\/loughton\/" data-town-tab="about" aria-current="page">About<\/a><a class="town-tab" href="\/towns\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
-  assert.match(inspector, /<h3 id="townAboutHeading">About Loughton<\/h3>/);
+  assert.doesNotMatch(inspector, /<h3[^>]*>About Loughton/, "the About tab has no title of its own");
+  assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
+  assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
   assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring towns");
   assert.match(inspector, /<h4 id="neighboursHeading">Neighbouring towns<\/h4><ul>(<li><a class="place-part-of" href="\/towns\/[a-z-]+\/">.*?<\/li>){3}<\/ul>/);
@@ -61,7 +63,10 @@ test("every town hub page carries the town's royal fact in the tree history card
     const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     assert.ok(html.includes('data-town-royal'), `${town.slug}: the royal box`);
     assert.ok(html.includes(escaped(town.royal.fact)), `${town.slug}: the fact`);
-    assert.ok(html.includes(`<span class="town-royal-monarch">${escaped(town.royal.monarch)}</span>`), `${town.slug}: the monarch`);
+    assert.ok(town.royal.fact.includes(town.royal.monarch) || /Victoria|queen/i.test(town.royal.fact), `${town.slug}: the sentence names the monarch`);
+    assert.ok(!html.includes("town-royal-monarch"), "the monarch is in the sentence, not a separate line");
+    if (town.royal.figure) assert.ok(html.includes(`<dd>${escaped(town.royal.figure)}</dd>`), `${town.slug}: the big figure`);
+    if (town.royal.figure && town.royal.reign) assert.ok(html.includes(`<dd>${escaped(town.royal.reign.replace(/-/g, "\u2013"))}</dd>`), `${town.slug}: the reign`);
     assert.match(html, /class="tree-history"/, "the tree history card's own class");
   }
 });

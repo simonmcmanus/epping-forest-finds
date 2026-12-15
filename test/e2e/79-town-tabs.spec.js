@@ -279,11 +279,14 @@ test.describe("the town About tab's royal box", () => {
       const staticPage = await noJs.newPage();
       await staticPage.goto(`/towns/${town.slug}/`);
       await expect(staticPage.locator("#inspectorBody [data-town-royal]")).toContainText(town.royal.fact);
-      await expect(staticPage.locator("#inspectorBody .town-royal-monarch")).toHaveText(town.royal.monarch);
+      await expect(staticPage.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
       await noJs.close();
       await open(page, `/towns/${town.slug}/`);
       await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
-      await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveText(town.royal.monarch);
+      await expect(page.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
+      await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveCount(0);
+      const sizes = await page.evaluate(() => ({ figure: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] dd")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .tree-history p")).fontSize) }));
+      expect(sizes.figure, "the year is shown large, like a tree's age").toBeGreaterThan(sizes.sentence * 1.8);
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
@@ -449,11 +452,10 @@ test.describe("the town About tab's layout and stability", () => {
       const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
       const para = document.querySelector(".town-about > p").getBoundingClientRect();
       const about = document.querySelector(".town-about").getBoundingClientRect();
-      const heading = document.querySelector(".town-about h3").getBoundingClientRect();
-      return { figLeft: figure.left, figTop: figure.top, figBottom: figure.bottom, figWidth: figure.width, paraLeft: para.left, paraTop: para.top, paraRight: para.right, aboutRight: about.right, headingBottom: heading.bottom };
+      return { figLeft: figure.left, figTop: figure.top, figBottom: figure.bottom, figWidth: figure.width, paraLeft: para.left, paraTop: para.top, paraRight: para.right, aboutRight: about.right, aboutTop: about.top };
     });
     expect(layout.figLeft, "the picture is on the right, the text beside it").toBeGreaterThan(layout.paraLeft + 100);
-    expect(layout.figTop - layout.headingBottom, "at the top of the body, straight under the heading").toBeLessThan(12);
+    expect(layout.figTop - layout.aboutTop, "at the top of the About body, with no title above it").toBeLessThan(12);
     expect(layout.figWidth, "a modest share of the width").toBeLessThanOrEqual(170);
     const wrapped = await page.evaluate(() => {
       const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
@@ -471,7 +473,7 @@ test.describe("the town About tab's layout and stability", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/towns/loughton/");
         const gaps = await page.evaluate(() => {
-          const blocks = [...document.querySelectorAll(".town-about > h3, .town-about > p, .town-about > [data-town-royal], .town-about > .town-neighbours")]
+          const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-neighbours")]
             .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).sort((a, b) => a.top - b.top);
           return blocks.slice(1).map((r, i) => Math.round(r.top - blocks[i].bottom));
         });
@@ -557,4 +559,37 @@ test.describe("the town sheet's height and header picture", () => {
       expect(gap, "icon centre vs the name and subtitle block").toBeLessThanOrEqual(2);
     });
   }
+});
+
+test.describe("the town About tab's content", () => {
+  test("no 'About <town>' title, no caption under the landmark picture, and the royal box is not next to the neighbouring towns", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/towns/loughton/");
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator("#inspectorBody").getByRole("heading", { name: /^About Loughton$/ })).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-about-figure figcaption")).toHaveCount(0);
+    const order = await page.evaluate(() => {
+      const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
+      return { royal: top("[data-town-royal]"), facts: top(".town-about-facts"), neighbours: top(".town-neighbours") };
+    });
+    expect(order.facts, "a plain paragraph sits between the royal box and the neighbouring towns").toBeGreaterThan(order.royal);
+    expect(order.neighbours).toBeGreaterThan(order.facts);
+  });
+
+  test("the royal box shows the reign sentence, the year large and the reign, with no dead band above or below", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page, "/towns/loughton/");
+    const royal = page.locator("#inspectorBody [data-town-royal]");
+    await expect(royal).toContainText("in the reign of Edward the Confessor, king from 1042 to 1066");
+    await expect(royal.locator("dd")).toHaveText(["1062", "1042\u20131066"]);
+    const gaps = await royal.evaluate((card) => {
+      const story = card.querySelector(".tree-measurement-story").getBoundingClientRect();
+      const first = card.querySelector("dt").getBoundingClientRect();
+      const text = card.querySelector(".tree-history p").getBoundingClientRect();
+      const icon = card.querySelector(".tree-history-badge").getBoundingClientRect();
+      return { top: first.top - story.top, bottom: story.bottom - Math.max(text.bottom, icon.bottom) };
+    });
+    expect(gaps.top, "tight above").toBeLessThanOrEqual(16);
+    expect(gaps.bottom, "tight below").toBeLessThanOrEqual(20);
+  });
 });
