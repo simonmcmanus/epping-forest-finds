@@ -5412,6 +5412,11 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-segments { position: relative; }
 .walk-segments-marker { position: absolute; left: calc(var(--i) * ((100% - (var(--n) - 1) * 4px) / var(--n) + 4px)); top: 50%; width: calc((100% - (var(--n) - 1) * 4px) / var(--n)); height: 8px; margin-top: -4px; border-radius: 3px; background: #8f7d35; pointer-events: none; }
 .walk-segments-marker.is-reached { background: var(--gold-ink, #806100); }
+.walk-segments-row { display: flex; align-items: center; gap: 2px; }
+.walk-segments-row > .walk-segments { flex: 1; min-width: 0; }
+.walk-step-arrow { flex: none; width: 44px; height: 44px; margin: -10px 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent, #2e3a46); font-size: 1.5rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.walk-step-arrow:disabled { opacity: 0.3; cursor: default; }
+.walk-step-arrow:focus-visible { outline: 2px solid var(--accent, #2e3a46); outline-offset: 1px; }
 :root[data-theme="dark"] .walk-segments-marker { background: #a8923f; }
 :root[data-theme="dark"] .walk-segments-marker.is-reached { background: #f0c85a; }
 .walk-fact { margin: 0; padding: 12px 14px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; line-height: 1.4; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.9rem; }

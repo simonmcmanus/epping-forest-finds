@@ -616,6 +616,8 @@ globalThis.__forestFindsTest = {
   headsUpScore,
   overviewNearestListHtml,
   getActivePointFilterKeys,
+  walkScreenHtml,
+  drawUser,
   townTabFilterSet,
   nearbyListHeading,
   syncNearbyListHeading,
@@ -28084,6 +28086,28 @@ test("the Walks tab's panel lists walks only: the category filters draw on the m
   assert.ok(!html.includes("nearby-category-results"), "the Walks tab's panel has no places list (no 'No trees found' or tree rows)");
   assert.ok(html.includes("nearby-walks"), "the Walks tab's panel still lists the walks");
   assert.ok(app.getActivePointFilterKeys().includes("trees"), "the tree filter still applies to the map");
+});
+
+test("a walk's page shows no 'No location selected' line when no filter is picked", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  const walk = { id: "test-walk", name: "Test walk", title: "Test walk", town: "epping", towns: ["epping"], stops: [{ name: "The start", latitude: 51.6, longitude: 0.05 }], route: [], distanceMetres: 1000, minutes: 30 };
+  const html = app.walkScreenHtml(walk, {});
+  assert.doesNotMatch(html, /No location selected/, "the walk page does not say 'No location selected'");
+});
+
+test("the reader's blue dot is drawn on the walks pages too, without moving the camera", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  withRealFix(app, 51.6, 0.05);
+  app.state.walksPage = true;
+  app.state.userInMapArea = true;
+  const calls = [];
+  const stub = () => new Proxy(function () {}, { get: (_t, prop) => (prop === Symbol.toPrimitive ? () => 0 : (typeof prop === "string" && prop !== "then" ? (prop === "canvas" ? undefined : stubFn(prop)) : undefined)), apply: () => stub() });
+  const stubFn = (name) => { calls.push(name); return stub(); };
+  const ctx = stub();
+  app.drawUser(ctx, null, false, "all");
+  assert.ok(calls.length > 0, "the reader's dot is painted on the walks page");
 });
 
 test("the Walks and Nearby tabs of one town share the category filters: Walks to Nearby keeps the chosen categories", () => {

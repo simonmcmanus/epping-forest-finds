@@ -2288,12 +2288,12 @@ function applyScreenTransition(direction, onDone) {
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
   // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
-  const slideTarget = screen.querySelector(".walk-stop-panel > .walk-segments") && ghost.querySelector(".walk-stop-panel > .walk-segments")
+  const slideTarget = screen.querySelector(".walk-stop-panel .walk-segments") && ghost.querySelector(".walk-stop-panel .walk-segments")
     ? screen.querySelector(".walk-stop-body") : null;
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
-  if (slideTarget) ghost.querySelector(".walk-stop-panel > .walk-segments").style.visibility = "hidden";
+  if (slideTarget) ghost.querySelector(".walk-stop-panel .walk-segments").style.visibility = "hidden";
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";

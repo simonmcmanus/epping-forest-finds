@@ -6478,7 +6478,6 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   // real fix -- drawing "You" there would tell the reader they've been located somewhere they
   // are not actually standing.
   if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
-  if (typeof walksPageShowing === "function" && walksPageShowing()) return; // the walks pages do not show the reader
   const dpr = pixelRatio();
   // Use provided toScreen function (handles tilt projection), fallback to worldToScreen
   if (!toScreen) toScreen = worldToScreen;

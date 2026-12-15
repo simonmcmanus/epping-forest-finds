@@ -700,6 +700,15 @@ function walkDirectionsUrl(stop, apple = false) {
     : `https://www.google.com/maps/dir/?api=1&destination=${point}&travelmode=walking`;
 }
 
+/** The walking distance and time to a stop, the same figures a place shows (its distance and walking time), or "" with no fix. */
+function walkStopTravelMarkup(metres, escape) {
+  if (metres == null || !Number.isFinite(metres)) return "";
+  const distance = metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
+  const minutes = metres / (5000 / 60);
+  const time = minutes < 1 ? "< 1 min" : minutes < 60 ? `~${Math.round(minutes)} min` : `~${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}min`;
+  return `<p class="walk-travel"><span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${escape(time)} \u00b7 ${escape(distance)}</span></span></p>`;
+}
+
 /**
  * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
  * name, progress segments, Navigate and Open in Maps side by side, Share and the reach / next action, and its fact.
@@ -718,11 +727,14 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   const shareIcon = shareIconHtml || `<span aria-hidden="true">Share</span>`;
   // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
-  return `<article class="walk-stop-panel"><div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}${marker}</div><div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
+  // Back and forth arrows either side of the bars step to the previous and next stop (the ends are disabled).
+  const stepArrow = (direction, label, disabled) => `<button class="walk-step-arrow" type="button" data-walk-step="${direction}" aria-label="${escape(label)}"${disabled ? " disabled" : ""}><span aria-hidden="true">${direction < 0 ? "\u2039" : "\u203a"}</span></button>`;
+  const bars = `<div class="walk-segments-row">${stepArrow(-1, "Previous stop", stopIndex <= 0)}<div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}${marker}</div>${stepArrow(1, "Next stop", stopIndex >= walk.stops.length - 1)}</div>`;
+  return `<article class="walk-stop-panel">${bars}<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end><span class="walk-end-back" aria-hidden="true">\u2039</span> All stops</button></div>` +
-    `${reached ? "" : `<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
+    `${reached ? "" : `${walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
     `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
