@@ -4316,6 +4316,9 @@ function setWalkView({ stopIndex = null, complete = false }) {
   if (!walk) return;
   screen.stopIndex = Number.isInteger(stopIndex) ? stopIndex : null;
   screen.complete = Boolean(complete);
+  // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
+  // (framed, held through fixes, with "Back to the walk" once the map is moved).
+  delete screen.navTarget;
   clearWalkBanner();
   renderWalkScreen();
   frameWalk(walk, screen.stopIndex);

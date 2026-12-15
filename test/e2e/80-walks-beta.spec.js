@@ -7,6 +7,31 @@ const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
+async function panMap(page, dx, dy) {
+  // Press on bare map: the first point on a coarse grid that is the canvas itself, not a card, banner or the sheet.
+  const from = await page.evaluate(() => {
+    const box = els.canvas.getBoundingClientRect();
+    for (const fy of [0.45, 0.35, 0.55, 0.25, 0.65]) for (const fx of [0.3, 0.5, 0.7]) {
+      const x = box.x + box.width * fx;
+      const y = box.y + box.height * fy;
+      if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
+    }
+    return null;
+  });
+  expect(from, "some bare map to drag").not.toBeNull();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+  await page.mouse.up();
+}
+// The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
+async function clearPrompts(page) {
+  for (const name of ["OK", "Not now"]) {
+    const answer = page.getByRole("button", { name, exact: true });
+    if (await answer.first().isVisible()) await answer.first().click();
+  }
+}
+
 async function open(page, urlPath, { beta }) {
   await skipOnboarding(page);
   await mockCowApi(page);
@@ -269,6 +294,28 @@ test.describe("trail walks in the app", () => {
         return inside(state.userLocation.point) && inside(state.selected.navTarget.point);
       })).toBe(true);
     });
+
+    test("a stop the reader was navigated to is let go when the walk moves on: All stops frames the walk again, holds it through a new fix, and Back to the walk returns after the map is moved", async ({ page, context }) => {
+      await open(page, "/walks/nazeing-country-walk", { beta: true });
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
+      await page.locator("#inspectorBody [data-walk-navigate]").click();
+      await expect.poll(() => page.evaluate(() => Boolean(selectedCompassTarget()))).toBe(true);
+      await page.locator("#inspectorBody [data-walk-end]").click();
+      await expect(page.locator("#inspectorBody .walk-detail [data-walk-navigate]")).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => selectedCompassTarget()), "no stop is being navigated to any more").toBeNull();
+      await clearPrompts(page);
+      await settleCamera(page);
+      const viewport = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+      const framed = await viewport();
+      await context.setGeolocation({ latitude: 51.6432, longitude: 0.0801, accuracy: 10 });
+      await settleCamera(page);
+      const afterFix = await viewport();
+      expect(Math.abs(afterFix.scale / framed.scale - 1), "a new fix does not re-frame the walk").toBeLessThan(0.01);
+      expect(Math.abs(afterFix.tx - framed.tx) + Math.abs(afterFix.ty - framed.ty), "the walk stays framed").toBeLessThan(5);
+      await panMap(page, 90, 60);
+      await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+    });
   });
 });
 
@@ -315,30 +362,6 @@ test.describe("a walk's camera", () => {
 test.describe("a walk's map once the reader has moved it", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
   const canvasViewport = (page) => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
-  async function panMap(page, dx, dy) {
-    // Press on bare map: the first point on a coarse grid that is the canvas itself, not a card, banner or the sheet.
-    const from = await page.evaluate(() => {
-      const box = els.canvas.getBoundingClientRect();
-      for (const fy of [0.45, 0.35, 0.55, 0.25, 0.65]) for (const fx of [0.3, 0.5, 0.7]) {
-        const x = box.x + box.width * fx;
-        const y = box.y + box.height * fy;
-        if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
-      }
-      return null;
-    });
-    expect(from, "some bare map to drag").not.toBeNull();
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
-    await page.mouse.up();
-  }
-  // The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
-  async function clearPrompts(page) {
-    for (const name of ["OK", "Not now"]) {
-      const answer = page.getByRole("button", { name, exact: true });
-      if (await answer.first().isVisible()) await answer.first().click();
-    }
-  }
   async function openWalkAndSettle(page, scheme = "light") {
     await page.emulateMedia({ colorScheme: scheme });
     await open(page, "/nearby", { beta: true });
