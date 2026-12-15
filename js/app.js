@@ -4715,17 +4715,17 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, mapsLinkHtml: openInMapsHtml((walk.start || walk.stops[0]).lat, (walk.start || walk.stops[0]).lon, walk.title), checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
 
 // The town shield at the end of a stop's row: a link to the town page the stop is in (nothing until towns have loaded, or for a
 // stop outside every town).
-function walkStopTownLinkHtml(point) {
+function walkStopTownLinkHtml(point, stopName = "") {
   const towns = loadedTowns();
   const town = towns && point ? townForPoint(towns, point.lon, point.lat) : null;
   if (!town) return "";
   const icon = appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon");
-  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(town.name)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
+  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(stopName ? `${stopName}, ${town.name} town page` : `${town.name} town page`)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
