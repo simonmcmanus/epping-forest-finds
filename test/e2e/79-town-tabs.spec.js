@@ -39,12 +39,12 @@ async function expectHeaderUnclipped(page, label) {
     const away = document.querySelector("#inspectorType [data-town-away]");
     const header = document.querySelector(".inspector-title-section").getBoundingClientRect();
     const strip = document.querySelector(".town-tabs").getBoundingClientRect();
-    const tabEl = document.querySelector(".town-tab"); const mid = tabBox.left + tabBox.width / 2; let slop = 0; while (slop < 6 && document.elementFromPoint(mid, tabBox.top - slop - 1) && document.elementFromPoint(mid, tabBox.top - slop - 1).closest(".town-tab") === tabEl) slop += 1;
+    const tabEl = document.querySelector(".town-tab"); const mid = tabBox.left + tabBox.width / 2; let slop = 0; while (slop < 6 && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5) && document.elementFromPoint(mid, tabBox.bottom + slop + 0.5).closest(".town-tab") === tabEl) slop += 1;
     return { slop, tabsBottomFromSheet: document.querySelector(".town-tabs").getBoundingClientRect().bottom - frame.top, problems, tabHeight: tabBox.height, tabsTop: document.querySelector(".town-tabs").getBoundingClientRect().top, typeBottom: type.getBoundingClientRect().bottom, away: away ? away.getBoundingClientRect() : null, headerHeight: header.height, headerBottom: header.bottom, stripLeft: strip.left - frame.left, stripRight: frame.right - strip.right, hasExplore: !!document.querySelector("#inspectorType .town-explore-btn"), frameWidth: frame.width };
   });
   expect(result.problems, `${label}: nothing in the header is clipped`).toEqual([]);
   expect(result.tabHeight, `${label}: tabs are slim but whole`).toBeGreaterThanOrEqual(TAB_VISUAL_MIN);
-  expect(result.tabHeight + 2 * result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
+  expect(result.tabHeight + result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.hasExplore, `${label}: Explore the forest is not in the header`).toBe(false);
   if (label.endsWith("390")) {
     expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(135);
@@ -593,6 +593,26 @@ test.describe("the town sheet's height and header picture", () => {
   });
 
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
+    test(`the tab strip keeps the same height and place on About, Nearby and Walks at ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, "/towns/loughton/");
+      const strip = () => page.evaluate(() => {
+        const tabs = document.querySelector(".town-tabs").getBoundingClientRect();
+        const header = document.querySelector(".inspector-title-section").getBoundingClientRect();
+        return { stripHeight: tabs.height, stripTop: Math.round(tabs.top), tabHeights: [...document.querySelectorAll(".town-tab")].map((t) => t.getBoundingClientRect().height), headerHeight: header.height, typeSize: getComputedStyle(document.querySelector("#inspectorType")).fontSize };
+      });
+      const seen = [];
+      for (const name of ["About", "Nearby", "Walks", "About"]) {
+        await page.locator(".town-tab", { hasText: name }).click();
+        await waitForUiToSettle(page);
+        await page.waitForTimeout(500);
+        seen.push(await strip());
+      }
+      for (const one of seen) expect(one).toEqual(seen[0]);
+    });
+  }
+
+  for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
     test(`the header's town picture is centred on the header block at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/towns/loughton/");
@@ -633,10 +653,10 @@ test.describe("the town About tab's content", () => {
     await expect(royal).not.toContainText(/Reign\b(?!\s+of)/i);
     const layout = await royal.evaluate((card) => {
       const box = card.querySelector(".tree-measurement-story").getBoundingClientRect();
-      const text = card.querySelector(".town-royal-fact").getBoundingClientRect();
-      const icon = card.querySelector(".town-royal-aside .app-icon").getBoundingClientRect();
+      const fact = card.querySelector(".town-royal-fact"); const range = document.createRange(); range.selectNodeContents(fact); const text = range.getClientRects()[0]; const whole = fact.getBoundingClientRect();
+      const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
       const year = card.querySelector("dd").getBoundingClientRect();
-      return { top: Math.min(text.top, icon.top) - box.top, bottom: box.bottom - Math.max(text.bottom, year.bottom), textLeft: text.left, iconRight: icon.right, yearRight: year.right, yearTop: year.top, iconBottom: icon.bottom, boxHeight: box.height };
+      return { top: Math.min(whole.top, icon.top) - box.top, bottom: box.bottom - Math.max(whole.bottom, year.bottom), textLeft: text.left, iconRight: icon.right, yearRight: year.right, yearTop: year.top, iconBottom: icon.bottom, boxHeight: box.height };
     });
     expect(layout.top, "tight above").toBeLessThanOrEqual(16);
     expect(layout.bottom, "tight below").toBeLessThanOrEqual(20);
