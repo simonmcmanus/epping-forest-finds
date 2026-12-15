@@ -5368,10 +5368,12 @@ a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 .walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--walk-colour, var(--forest-deep, var(--ink))); }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
 .walk-stat strong { color: var(--ink); font-weight: 800; }
-.walk-coins-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
-.walk-coins-badge strong { font-size: 1.05rem; }
+/* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
+.walk-detail-chips { margin-bottom: 0; }
+.walk-coins-badge, .walk-difficulty-chip { gap: var(--space-2); }
 .walk-coins-note { min-width: 0; color: var(--muted); font-size: 0.9rem; text-align: left; }
-.walk-coin-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; order: 2; margin-left: auto; }
+.walk-coin-icon { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; flex: none; }
+.walk-coin-icon .walk-coin-img { width: 100%; height: 100%; }
 .walk-coin-img { width: 28px; height: 28px; display: block; }
 .walk-card-coins { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; box-sizing: border-box; padding: 4px 12px 4px 7px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: 999px; background: var(--gold-tint); font-size: 0.85rem; font-weight: 800; color: var(--gold-ink, inherit); }
 .walk-card-coin-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
@@ -5399,7 +5401,7 @@ a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; }
 .walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }
 /* "Starts at" and "Difficulty" read as a label over its value. */
-.walk-trail-start strong, .walk-trail-difficulty strong { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.walk-trail-start strong { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-trail-status { color: var(--gold-ink); font-weight: 700; }
 .walk-trail-source { display: grid; gap: 4px; color: var(--muted); font-size: 0.85rem; }
 .walk-trail-source p { display: grid; }
