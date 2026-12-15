@@ -827,6 +827,7 @@ globalThis.__forestFindsTest = {
   landmarkIconSlug,
   iconPath,
   appIconHtml,
+  townButtonIconName,
   matchesPlaceFilter,
   normalizeFolkloreLocations,
   buildOsmCategoryTags,
@@ -28054,4 +28055,12 @@ test("the town page header never says how far the reader is from the town, on an
     const html = app.townSheetLineHtml(app.townFrameScope());
     assert.doesNotMatch(html, /of you|data-town-away/, `the ${tab} tab's header line has no distance from the reader`);
   }
+});
+
+test("a town's button and list-row icon is its sign without the post, falling back to the full sign", () => {
+  const { townButtonIconName, iconPath } = app;
+  assert.equal(townButtonIconName("town-loughton-sign"), "town-loughton-sign-no-post");
+  assert.ok(iconPath(townButtonIconName("town-loughton-sign")), "the no-post sign is a registered icon");
+  assert.equal(townButtonIconName("nearby"), "nearby", "an icon with no no-post form is unchanged");
+  assert.equal(townButtonIconName(null), null);
 });

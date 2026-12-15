@@ -4284,7 +4284,7 @@ function townCategoryChipEntries(context) {
 
 // The breadcrumb, then (after the rail) the sub-filter chips: the two pieces of town chrome around the rail.
 function townCrumbHtml(context) {
-  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(context.town.signpost) : "", escapeHtml);
+  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(townButtonIconName(context.town.signpost)) : "", escapeHtml);
 }
 
 // The town page's open tab ("about", "nearby" or "walks"), or null when no town page is open. A category page (/places/<town>/pubs/)
@@ -4350,7 +4350,7 @@ function townAboutHtml() {
   const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
-  const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) }));
+  const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
   return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours });
 }
 
@@ -4469,7 +4469,7 @@ function walkCardsHtml(entries) {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
-      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
@@ -4528,7 +4528,7 @@ function walksSectionHtml() {
   if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
-    const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
+    const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
     if (!sheet) return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p></div>`);
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
@@ -4574,7 +4574,7 @@ function walksPageGroupsHtml(walks) {
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
-    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
+    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 
@@ -4604,7 +4604,7 @@ function forestTabsHtml() {
 }
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
-  const items = towns.map((town) => `<li><button class="forest-place-btn" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="forest-place-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="forest-place-text"><span class="forest-place-name">${escapeHtml(town.name)}</span>${townTagline(town) ? `<span class="forest-place-snippet">${escapeHtml(townTagline(town))}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button></li>`).join("");
+  const items = towns.map((town) => `<li><button class="forest-place-btn" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="forest-place-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon")}</span><span class="forest-place-text"><span class="forest-place-name">${escapeHtml(town.name)}</span>${townTagline(town) ? `<span class="forest-place-snippet">${escapeHtml(townTagline(town))}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button></li>`).join("");
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="towns-index-list forest-place-list">${items}</ul></section>`;
 }
 
@@ -4627,7 +4627,7 @@ function placePartOfHtml(place) {
   const towns = loadedTowns();
   if (!towns || !place) return "";
   const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
-  return town ? townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml) : "";
+  return town ? townPartOfMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
 }
 
 // "On the <walk>" rows for a place that is a stop of one or more walks.
@@ -4710,7 +4710,7 @@ function walkScreenHtml(walk, screen) {
 function walkPartOfHtml(walk) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
   return slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml)).join("");
+    .map((town) => townPartOfMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml)).join("");
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.

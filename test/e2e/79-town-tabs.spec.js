@@ -391,7 +391,8 @@ test.describe("the town's landmark picture", () => {
       await expect.poll(() => figure.evaluate((img) => img.naturalWidth), "the picture loads").toBeGreaterThan(0);
       expect(await figure.getAttribute("src")).toContain("town-loughton.png");
       expect(await target.locator("#inspectorBody .town-about-figure").evaluate((el) => !el.closest(".inspector-title-section"))).toBe(true);
-      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the signpost").toContain("sign");
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the signpost").toMatch(/town-[a-z-]+-sign\.png/);
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header sign keeps its post").not.toContain("no-post");
     };
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
@@ -976,6 +977,13 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page).not.toHaveURL(/\/places\/$/);
+  });
+
+  test("button and list-row towns use the sign without its post, so they take less height", async ({ page }) => {
+    await open(page, "/places/");
+    const row = page.locator(".forest-place-icon img").first();
+    await expect(row).toBeVisible();
+    expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-sign-no-post\.png/);
   });
 
   test("a town's signpost in the places list is large and its name uses the app's face", async ({ page }) => {
