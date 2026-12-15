@@ -41,7 +41,7 @@ const { townCategories, townCategoryLinks } = require("./lib/town-categories.js"
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townTagline, townSheetLineMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -999,7 +999,7 @@ function renderTownHubPage(appHtml, context) {
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, neighbours: townNeighbours(town, allTowns).map(({ slug, name, signpost }) => ({ slug, name, signpost })) });
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");

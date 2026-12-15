@@ -341,6 +341,20 @@ test.describe("the town About tab's crawl links", () => {
     await open(page, "/places/loughton/");
     expect(await readLinks(page.locator("body"))).toEqual(fromStatic);
   });
+
+  test("each neighbouring place row shows a snippet line under its name, as in the places list", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    const rows = page.locator("#inspectorBody .town-about .town-neighbours a");
+    await expect(rows).toHaveCount(3);
+    for (let i = 0; i < 3; i += 1) {
+      const row = rows.nth(i);
+      const name = await row.locator(".forest-place-name").boundingBox();
+      const snippet = row.locator(".forest-place-snippet");
+      await expect(snippet).toBeVisible();
+      await expect(snippet).not.toHaveText("");
+      expect((await snippet.boundingBox()).y, "the snippet sits under the name").toBeGreaterThan(name.y + name.height - 1);
+    }
+  });
 });
 
 test.describe("the town About tab's foot", () => {

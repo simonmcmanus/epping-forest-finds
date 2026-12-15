@@ -273,7 +273,7 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
   if (!neighbours.length) return "";
   const rows = neighbours.map((other) => {
     const icon = typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "";
-    return `<li><a class="place-part-of" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon ? `<span class="place-part-of-icon" aria-hidden="true">${icon}</span>` : ""}<span class="place-part-of-text"><span class="place-part-of-name">${escape(other.name)}</span></span><span class="place-part-of-chev" aria-hidden="true">›</span></a></li>`;
+    return `<li><a class="forest-place-btn place-part-of" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon ? `<span class="forest-place-icon" aria-hidden="true">${icon}</span>` : ""}<span class="forest-place-text"><span class="forest-place-name place-part-of-name">${escape(other.name)}</span>${other.tagline ? `<span class="forest-place-snippet">${escape(other.tagline)}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">›</span></a></li>`;
   }).join("");
   return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${headingLevelOf(explore)} id="neighboursHeading">Neighbouring places</h${headingLevelOf(explore)}><ul>${rows}</ul></nav>`;
 }
