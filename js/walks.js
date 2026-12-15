@@ -336,10 +336,12 @@ function walkDifficultyIconSvg() {
 
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
-  // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
+  // One bigger town shield per place the walk passes through (no names, no "+N"); the shield carries the name as its label. A town
+  // with no shield falls back to the named badge chip. The difficulty and coin chips follow on the same row.
   const townIcons = extra.townIcons || [];
-  const townChips = towns.slice(0, 2).map((name, i) => `<span class="walk-card-towns">${townIcons[i] ? `<span class="walk-card-town-badge" aria-hidden="true">${townIcons[i]}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span></span>`).join("") +
-    (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
+  const townChips = towns.map((name, i) => (townIcons[i]
+    ? `<span class="walk-card-shield" role="img" aria-label="${escape(name)}">${townIcons[i]}</span>`
+    : `<span class="walk-card-towns"><span class="walk-card-town-name">${escape(name)}</span></span>`)).join("");
   // The difficulty and the coin total are the same chip as a town (.walk-card-towns: badge slot, then label), only tinted.
   const chipBadge = (html) => `<span class="walk-card-town-badge" aria-hidden="true">${html}</span>`;
   const coinTotal = Number(extra.coinTotal) || 0;
