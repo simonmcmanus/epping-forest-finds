@@ -388,7 +388,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   landing opens its group's card; on a landing or any other view a save moves the URL to plain `/nearby`.
   Settings has a **Map setup** row that opens the whole guided setup and keeps Settings on screen when it closes. A fold chevron ends the strip's row and collapses the icons to a slim summary bar in that same row ("Nature 1/3, Food · 5 more" or "Everything"; a partly shown group carries its count) and opens it again, starting folded on a first visit, with an unfold remembered on the device (`forest-finds-rail-collapsed-v2`); a `/nearby/<category>` landing unfolds it for that visit so its card shows. On a plain Nearby the rail never writes a `?show=` URL or a category landing
   path, and the saved set lives in storage, so a reload keeps it. **On a `/nearby/<category>` landing the rail is the page's own lens**
-  (`toggleRailSubfilter`, `pushRailLensUrl`, `nearbyLandingPathForFilters`): a chip pick stays a view (not saved), and one pick updates the
+  (`toggleRailSubfilter`, `pushRailLensUrl`, `nearbyLandingPathForFilters`): a chip pick is saved like any rail pick but stays the page's view (ephemeral: survey and URL semantics), and one pick updates the
   chip's pressed state with the rail badge and summary, the address bar and the map/list together. The URL names the active set: exactly one
   subfilter is `/nearby/<slug>/`, exactly a whole group's subfilters is `/nearby/<group>/`, and any other set is `/nearby?show=a,b` (plus `radius`
   as for any Nearby view). Each pick pushes one history entry, so Back steps through the sets back to the landing and its card. The category

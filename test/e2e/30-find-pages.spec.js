@@ -814,9 +814,9 @@ test.describe("generated find/nearby pages", () => {
       await expect(body.getByRole("heading", { name: "Pubs & bars nearby" })).toBeVisible();
       await page.evaluate(() => { window.__noReloadMarker = "still-here"; });
       await body.locator('[data-rail-sub="cafes"]').click();
-      // A rail tap saves the set the landing shows plus the tapped category, and moves the URL to plain
-      // /nearby (no ?show= link). The rail stays on the Food subcategories, now with Pubs and Cafes pressed.
-      await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+      // A rail tap saves the set the landing shows plus the tapped category, and the URL names that set
+      // (Pubs and Cafes is no page's own category, so /nearby?show=). The rail stays on the Food subcategories.
+      await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,cafes$/);
       await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
       await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="true"]')).toHaveCount(1);
       await expect(body.locator('[data-rail-sub="restaurants"][aria-pressed="false"]')).toHaveCount(1);

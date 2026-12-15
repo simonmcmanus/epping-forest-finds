@@ -383,7 +383,8 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 
     await expect(railPill(page, "pubs")).toHaveCount(0);
     await expect(railPill(page, "food")).toHaveAttribute("aria-label", "Food: 3 of 4 categories shown");
-    await expect(page).not.toHaveURL(/[?&]show=/);
+    // The address keeps naming the set the reader picked.
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     expect(await sortedFilters(page)).toBe("pubs,restaurants,shops");
     expect(await savedFilters(page)).toBe("pubs,restaurants,shops");
   });
@@ -494,7 +495,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await expect(railPill(page, "cafes")).toHaveAttribute("aria-pressed", "true");
     await railPill(page, "cafes").click();
     await expect(railPill(page, "cafes")).toHaveAttribute("aria-pressed", "false");
-    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     // The saved set is the view the reader edited: the Food categories still on, which excludes the earlier picks.
     expect(await savedFilters(page)).toBe("pubs,restaurants,shops");
 
@@ -538,20 +539,21 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     expect(await savedRaw(page)).toBe(savedBefore);
   });
 
-  test("a whole group picked on its landing is named by neither the title nor the list heading, before and after a reload", async ({ page }) => {
+  test("a whole group picked on its landing keeps that group's page and name, before and after a reload", async ({ page }) => {
     await seedSavedFilters(page, ["pubs", "restaurants", "cafes", "shops"]);
     await setup(page, "/nearby/food");
     // Cafes off and back on leaves all four Food subcategories saved, so the whole group is picked.
     await railPill(page, "cafes").click();
     await railPill(page, "cafes").click();
     expect(await sortedFilters(page)).toBe("cafes,pubs,restaurants,shops");
-    await expectPlainNearbyLabels(page);
+    await expect(page).toHaveURL(/\/nearby\/food\/$/);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Food");
 
     await page.reload();
     await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
     await waitForUiToSettle(page);
     expect(await sortedFilters(page)).toBe("cafes,pubs,restaurants,shops");
-    await expectPlainNearbyLabels(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Food");
   });
 
   test("a single subcategory pick names its category in the Nearby title and the document title", async ({ page }) => {

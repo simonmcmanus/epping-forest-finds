@@ -4380,6 +4380,8 @@ function toggleRailSubfilter(subKey) {
     pushRailLensUrl(next);
     railPatchPending = true;
     setOverviewFilters(next, { persist: false });
+    // The reader's pick is still saved, as any rail pick is; only the page-lens semantics (survey, URL) stay.
+    saveFilterState();
     return;
   }
   saveFilterSet(next, { railTap: true });
