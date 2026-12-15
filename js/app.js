@@ -5286,7 +5286,7 @@ function openTownsPageMap() {
 }
 
 // Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
-function dismissTownPicker({ refit = true } = {}) {
+function dismissTownPicker({ refit = true, render = true } = {}) {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
@@ -5296,7 +5296,7 @@ function dismissTownPicker({ refit = true } = {}) {
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
-    if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
+    if (render && typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
     if (refit) ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
     requestDraw();
   }
@@ -5345,7 +5345,8 @@ function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
-  dismissTownPicker({ refit: false });
+  // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
+  dismissTownPicker({ refit: false, render: false });
   state.townSlug = next;
   state.townTab = "about";
   state.townNotFound = false;
