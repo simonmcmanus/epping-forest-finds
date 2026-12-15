@@ -23,7 +23,7 @@ function hubHtml(slug) {
 test("Chingford's story links Queen Elizabeth's Hunting Lodge to the place on the map", () => {
   const html = hubHtml("chingford");
   assert.match(html, /<a class="town-story-link" href="\/nearby\/#place=id%3Away%2F43171287">Queen Elizabeth&#39;s Hunting Lodge<\/a>/);
-  assert.match(html, /<a class="town-story-link" href="\/nearby\/#place=id%3Aroyal-forest-hotel-chingford-victoria-visit">Royal Forest Hotel<\/a>/);
+  assert.match(html, /<a class="town-story-link" href="\/nearby\/#place=id%3Aroyal-forest-hotel-chingford-victoria-visit">Forest Hotel<\/a>/);
 });
 
 test("a story's text is unchanged by its links, and every linked place exists in the place data", () => {
