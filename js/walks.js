@@ -539,31 +539,51 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
  * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
  * ids ("walk#order") already ticked. Empty when the walk has none.
  */
-// A veteran-tree checkpoint's extra lines: a fact from the register (its recorded girth, when there is one, never an invented age),
-// the coins for verifying it (1, the app's verify reward in netlify/functions/lib/community-points.js), and a link to the tree.
-function treeCheckpointDetailMarkup(cp, escape, coinIconHtml = "") {
-  if (!cp.feature || cp.feature.type !== "veteran-tree") return "";
-  const girth = Number(cp.feature.girthMetres);
-  const fact = Number.isFinite(girth) && girth > 0
-    ? `Did you know this tree has a girth of ${girth} m?`
-    : "Did you know this is a veteran tree?";
-  // Only a tree with a register record can be verified, so only those get the coin and the link.
-  if (!cp.feature.recordNumber) return `<span class="walk-checkpoint-fact">${escape(fact)}</span>`;
-  const link = `#tree=r${encodeURIComponent(String(cp.feature.recordNumber))}`;
-  const coin = coinIconHtml ? `<span class="walk-checkpoint-coin" aria-hidden="true">${coinIconHtml}</span>` : "";
-  return `<span class="walk-checkpoint-fact">${escape(fact)}</span>` +
-    `<span class="walk-checkpoint-verify">${coin}Verify this tree for 1 coin · <a href="${escape(link)}">Verify this tree</a></span>`;
+// The "Did you know" line of a checkpoint's panel: a veteran tree's recorded girth (never an invented age), or a plain line for a bend,
+// the start, the end or a far point. Nothing about verifying a tree is shown here.
+function checkpointFactText(cp) {
+  const type = cp.feature && cp.feature.type;
+  if (type === "veteran-tree") {
+    const girth = Number(cp.feature.girthMetres);
+    return Number.isFinite(girth) && girth > 0
+      ? `This tree has a girth of ${girth} m.`
+      : "This is a veteran tree.";
+  }
+  if (type === "start") return "This is where the walk starts.";
+  if (type === "end") return "This is the end of the walk.";
+  if (type === "far-point") return "This is the furthest point of the walk from the start.";
+  return "The route turns here. Follow the line on the map.";
 }
 
-function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
+function checkpointTitleText(cp) {
+  const feature = cp.feature || {};
+  if (feature.name) return feature.name;
+  if (feature.type === "veteran-tree") return "Veteran tree";
+  if (feature.type === "corner") return "Bend in the route";
+  return "Landmark";
+}
+
+// A checkpoint's own panel, opened by a tap on its row: its number and name, then the same yellow "Did you know" box a stop shows.
+function walkCheckpointPanelMarkup(walk, cp, reached, escape) {
+  const fact = checkpointFactText(cp);
+  return `<article class="walk-stop-panel walk-checkpoint-panel">` +
+    `<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
+    `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
+    `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p></div>` +
+    `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All checkpoints</button></div>` +
+    `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` +
+    `</div></article>`;
+}
+
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape) {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
-    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : cp.feature && cp.feature.type === "corner" ? "Corner of the route" : "Landmark";
-    // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that shows it on the map.
+    const feature = checkpointTitleText(cp);
+    // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
     return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy")}` +
-      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span>${treeCheckpointDetailMarkup(cp, escape, coinIconHtml)}</span>` +
+      `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span></span>` +
       `${reached ? `<span class="walk-stop-done">Reached</span>` : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
@@ -801,6 +821,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkKickerText,
     walkDetailMarkup,
     walkCheckpointsMarkup,
+    walkCheckpointPanelMarkup,
+    checkpointFactText,
     walkStatTiles,
     walkStopPanelMarkup,
     walkReachZoneMarkup,
