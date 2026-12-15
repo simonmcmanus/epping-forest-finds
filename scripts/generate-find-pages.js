@@ -1069,7 +1069,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Places", `${towns.length} places around Epping Forest`, "Places");
+  html = inspectorHeadingHtml(html, rules, "Places", "", "Places");
   return titleAsH1(html);
 }
 
