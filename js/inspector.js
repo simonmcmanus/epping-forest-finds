@@ -939,6 +939,8 @@ function townSheetReadyToRender() {
   return townsKnown && placesKnown && (!walksEnabled() || walksRegistry.settled || Boolean(loadedWalks()));
 }
 function serverRenderedNearbyListStillValid() {
+  // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
+  if (state.townChoosing || state.walksPage) return false;
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();

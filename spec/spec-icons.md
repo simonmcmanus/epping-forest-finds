@@ -615,13 +615,11 @@ top-left to #e2a13c bottom-right) and writes:
   92% of the height so it still reads at 16px in a browser tab.
   Linked from `app.html`, `terms.html` and the generated reports index.
 - `admin-favicon.png` (128px, rounded) and `admin-apple-touch-icon.png` (180px,
-  square and opaque) — the same oak, sizing and rounding as the two above on a
-  teal gradient tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of
-  gold. Measured at 16px (128px icon downscaled with LANCZOS, each leaf pixel
-  against the bare tile pixel, WCAG relative luminance): the leaf body is about
-  2.7:1 median (1.4:1 minimum, at its pale highlights) and the dark outline
-  about 5.3:1 median; the gold app icon measures 3.5:1 and 6.8:1. No 3:1 claim
-  is made for the body; the dark outline carries the shape. `admin.html` uses them as its
+  square and opaque) — the app's current mark (the flat upright leaf of
+  `favicon.png` and `apple-touch-icon.png`) recoloured onto a teal gradient
+  tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of gold, with the
+  same sizing and rounding as the two above. The leaf has no oak-style dark
+  outline. `admin.html` uses them as its
   browser-tab favicon and iOS "Add to Home Screen" icon, so the admin is told
   apart from the app at a glance in a tab strip or on a home screen. The admin
   page has no manifest, so only iOS (via the Apple touch icon) uses the second
