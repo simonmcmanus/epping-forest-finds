@@ -616,6 +616,12 @@ function applyRouteToScreen(raw, announceMissing) {
     }
     // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).
     if (!communityFeaturesKnown() || (walksEnabled() && !walksRegistry.settled)) return true;
+    // Walks are on but could not be loaded (offline, a failed fetch): the shared link keeps its address and the walks page shows the
+    // couldn't-load notice with Retry; a successful retry re-applies this route and opens the walk.
+    if (walksEnabled() && !loadedWalks()) {
+      openWalksPage({ keepUrl: true });
+      return true;
+    }
   }
 
   for (const route of SELECTION_ROUTES) {
@@ -648,7 +654,7 @@ function applyRouteToScreen(raw, announceMissing) {
     }
   }
 
-  if (announceMissing) setStatus("Linked location was not found in this dataset.");
+  if (announceMissing) setStatus(params.has("walk") ? "That walk isn't available right now." : "Linked location was not found in this dataset.");
   // The URL names something this dataset has no answer for (a stale share link, an item
   // dropped by a data update). Leaving it in the address bar would leave the app on a screen
   // its URL does not describe -- and so make the next back press unpredictable -- so fall

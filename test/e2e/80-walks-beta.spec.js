@@ -34,6 +34,18 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
+  test("a shared walk link with the walks unavailable keeps its address and offers Retry", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/data/walks.json", (route) => route.abort());
+    await gotoAndWaitForMap(page, "/walks/save-the-forest");
+    await expect(page.getByText("Walks couldn't be loaded.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+  });
+
   test("without the beta Nearby has no Walks chip and no walks are loaded", async ({ page }) => {
     const requested = [];
     page.on("request", (request) => { if (/data\/walks/.test(request.url())) requested.push(request.url()); });

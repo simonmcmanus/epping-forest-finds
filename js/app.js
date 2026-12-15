@@ -3994,7 +3994,7 @@ function walksPageGroupsHtml(walks) {
 }
 
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
-function openWalksPage() {
+function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
   state.walksPage = true;
   state.townSlug = null;
@@ -4004,7 +4004,7 @@ function openWalksPage() {
   setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
   if (!isOverviewScreenActive()) goToInitialView();
   selectOverview();
-  writeHistoryEntry("pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  if (!keepUrl) writeHistoryEntry("pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
@@ -4550,7 +4550,7 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-share]")) { openWalkShare(open("[data-walk-share]")); return true; }
   const next = open("[data-walk-open-next]");
   if (next) { openWalk(next.dataset.walkOpenNext); return true; }
-  if (open("[data-walk-all]")) { navigateBack(); return true; }
+  if (open("[data-walk-all]")) { openWalksPage(); return true; }
   return false;
 }
 
