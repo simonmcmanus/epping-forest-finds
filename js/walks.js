@@ -323,6 +323,11 @@ function pointsCurrencyWordSafe(n) {
   return typeof pointsCurrencyWord === "function" ? pointsCurrencyWord(n) : Number(n) === 1 ? "coin" : "coins";
 }
 
+/** The small outline mountain in front of a difficulty chip (class .walk-difficulty-icon; swap for a custom icon from the icon list). */
+function walkDifficultyIconSvg() {
+  return '<svg class="walk-difficulty-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 19l6-11 4 7 2.5-4L21 19z"/></svg>';
+}
+
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
   // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
@@ -331,7 +336,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   // What the walk pays just for doing it (its completion reward), on the app's coin picture for the walker's level.
   const reward = walkCoins(walk);
   const coinChip = reward && reward.completion > 0 ? `<span class="walk-card-coins" data-walk-card-coins><span class="walk-card-coin-icon" aria-hidden="true">${extra.coinHtml || ""}</span>+${reward.completion}<span class="sr-only"> ${escape(pointsCurrencyWordSafe(reward.completion))} for finishing</span></span>` : "";
-  const chips = coinChip + townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${escape(walk.difficulty)}</span>` : "");
+  const chips = coinChip + townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
