@@ -470,7 +470,7 @@ When an item is selected, it gets a pulsing highlight overlay:
     therefore requests a full redraw whenever there is a selected target, not just when the
     viewport changed — otherwise the freshly-live head is computed and never painted.
   - Color: `rgba(179, 79, 49, 0.9)` with white halo
-  - Line width: 3px + 3px halo
+  - Line width: palette values `routeWidth` and `routeHaloExtra`. Light: 5px line in opaque `rgb(158, 45, 12)` (about 6.3:1 or better on the light ground) with a 4px-wider white halo. Dark: 3px line + 3px halo, unchanged.
   - Dash: 10px on, 8px off
 
 - **Overview mode:** no route lines. The Nearby/Filters/Settings/Report screens used to draw an

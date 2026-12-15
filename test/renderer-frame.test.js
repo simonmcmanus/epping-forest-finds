@@ -91,3 +91,25 @@ test("a viewport change between draws is never served stale bounds", () => {
   context.draw();
   assert.ok(inside.maxX > after.maxX);
 });
+
+test("walk route line is a thick, high-contrast stroke on the light map and unchanged on the dark map", () => {
+  const { context } = loadRenderer();
+  const light = vm.runInContext("mapPaletteFor('light')", context);
+  const dark = vm.runInContext("mapPaletteFor('dark')", context);
+  const rgb = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const alpha = (css) => { const m = css.match(/[\d.]+/g); return m.length > 3 ? Number(m[3]) : 1; };
+  const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  for (const ground of [light.baseFrom, light.baseTo]) {
+    const g = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16));
+    const a = alpha(light.routeLine);
+    const line = rgb(light.routeLine).map((v, i) => v * a + g[i] * (1 - a));
+    assert.ok(ratio(line, g) >= 5, "light route line is at least 5:1 against the light ground");
+  }
+  assert.ok(light.routeWidth >= 4, "light route line is at least 4 CSS px");
+  assert.ok(light.routeHaloExtra >= 3);
+  assert.equal(dark.routeWidth, 3);
+  assert.equal(dark.routeHaloExtra, 3);
+  assert.equal(dark.routeLine, "rgba(242, 140, 108, 0.96)");
+  assert.equal(dark.routeHalo, "rgba(9, 12, 16, 0.88)");
+});
