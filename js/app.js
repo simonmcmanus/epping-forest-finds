@@ -4721,12 +4721,12 @@ function walkScreenHtml(walk, screen) {
 
 // The town shield at the end of a stop's row: a link to the town page the stop is in (nothing until towns have loaded, or for a
 // stop outside every town).
-function walkStopTownLinkHtml(point) {
+function walkStopTownLinkHtml(point, stopName = "") {
   const towns = loadedTowns();
   const town = towns && point ? townForPoint(towns, point.lon, point.lat) : null;
   if (!town) return "";
   const icon = appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon");
-  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(town.name)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
+  return `<a class="walk-stop-town" href="${escapeHtml(townPagePathFor(town.slug))}" aria-label="${escapeHtml(stopName ? `${stopName}, ${town.name} town page` : `${town.name} town page`)}"><span class="walk-stop-town-icon" aria-hidden="true">${icon}</span></a>`;
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.

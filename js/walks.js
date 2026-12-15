@@ -513,7 +513,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   }
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);
-    const townLink = townLinkFor(stop);
+    const townLink = townLinkFor(stop, stop.name);
     return `<li class="walk-stop-item${townLink ? " has-town" : ""}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-stop="${index}">` +
       `${walkStopBadgeMarkup(index + 1, reached, escape, "walk-stop-num", "lazy")}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(stop.name)}</span>` +
@@ -606,19 +606,19 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHt
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
     const feature = checkpointTitleText(cp);
     // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
-    const townLink = townLinkFor(cp);
+    const townLink = townLinkFor(cp, feature);
     return `<li class="walk-stop-item${townLink ? " has-town" : ""}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy")}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
       `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button>${townLink}</li>`;
   }).join("");
-  return `<section class="walk-checkpoints" aria-label="Stops along the way"><h3 class="detail-section-heading">Stops along the way</h3>` +
+  return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Stops along the way</h3>` +
     `<ul class="nearest-list related-cards walk-stops">${items}</ul></section>`;
 }
 
 /** The "Stops along the way" heading (same style as Nearest and Related on a place page) over a list of stop rows. */
 function walkStopsSectionMarkup(listHtml) {
-  return `<section class="walk-stops-section" aria-label="Stops along the way"><h3 class="detail-section-heading">Stops along the way</h3>${listHtml}</section>`;
+  return `<section class="walk-stops-section" aria-labelledby="walk-stops-heading"><h3 class="detail-section-heading" id="walk-stops-heading">Stops along the way</h3>${listHtml}</section>`;
 }
 
 /**
