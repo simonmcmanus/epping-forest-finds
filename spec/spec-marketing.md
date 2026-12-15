@@ -453,7 +453,7 @@ should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
 The homepage also ends its `<main>` with a "Places by town" block (`.town-links`, an `<h2>` and a plain link list to the nine
-`/towns/<slug>/` hubs, "Places in <Town>"), so the town pages have an inbound link from the site's strongest page. It uses
+`/towns/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 
 ### 6.5 Sitemap and robots
@@ -1035,7 +1035,7 @@ Every v1 town in `data/towns.json` has three public address kinds, all of them t
 generator any more. `scripts/generate-find-pages.js` (run in `npm run build` before `generate-sitemap.js`; the output is
 gitignored and the e2e `global-setup.js` generates it once) writes each one with the town's content as static markup in
 the inspector for search engines and the moment before boot, and the live app takes over at boot (the town panel, which
-reads the town from the path). The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the tab strip (About current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story and its sources when a town has one, the facts line (the town's count per category) and "See what is nearby" to `/towns/<slug>/nearby/`. The header matches the live town sheet too (the town's icon, its name, the tagline and "Explore the forest"), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/towns/`, not from the hub. Every link stays inside the app. The pages are public and indexable
+reads the town from the path). The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the tab strip (About current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story, the facts line (the town's count per category) the neighbouring towns, an "Explore the forest" link to `/towns/` and, last of all, the story's sources. The header matches the live town sheet too (the town's icon, its name and the tagline; no Explore button there, no "Places in <Town>" category list), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/towns/`, not from the hub. Every link stays inside the app. The pages are public and indexable
 (`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and history | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts, a
 canonical, Open Graph tags and a `WebPage` JSON-LD block with every `<` escaped. A walks page for a town with no walks is
 `noindex` and not in the sitemap. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
