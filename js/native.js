@@ -459,13 +459,23 @@
     // The revoke queue (see AUTH_REVOKE_KEY). Every change goes through one chain so two never interleave.
     let revokeChain = Promise.resolve();
     const revokeLocked = (task) => { const run = revokeChain.then(task, task); revokeChain = run.catch(() => {}); return run; };
-    // null when the queue cannot be read: callers then write nothing, so an unreadable queue is never replaced by a shorter one.
+    // null when the keystore cannot be read (an error, or no answer within the same 4 s bound as the stored session): callers then
+    // write nothing, so an unreadable queue is never replaced by a shorter one. A stored value that is not a list (corrupt) counts
+    // as an empty queue, so the next write replaces it instead of the queue staying disabled for good.
     async function revokeRead() {
+      let timer;
+      const noAnswer = Symbol("no answer");
+      let stored;
       try {
-        const stored = await SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY });
-        const list = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : [];
-        return Array.isArray(list) ? list.filter((e) => e && typeof e.token === "string" && e.token && Number.isFinite(e.expiresAt) && e.expiresAt > Date.now()) : [];
-      } catch { return null; }
+        stored = await Promise.race([
+          SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY }),
+          new Promise((resolve) => { timer = setTimeout(() => resolve(noAnswer), AUTH_RESTORE_TIMEOUT_MS); }),
+        ]);
+      } catch { return null; } finally { clearTimeout(timer); }
+      if (stored === noAnswer) return null;
+      let list = [];
+      try { list = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : []; } catch { list = []; }
+      return Array.isArray(list) ? list.filter((e) => e && typeof e.token === "string" && e.token && Number.isFinite(e.expiresAt) && e.expiresAt > Date.now()) : [];
     }
     async function revokeWrite(list) {
       try {
@@ -475,12 +485,12 @@
       } catch { return false; }
     }
     const revokeOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
-    // True when the token needs no further attempt: revoked, or refused for good (already revoked, invalid or expired: 4xx other than 408/429).
-    // False on a network failure, a 5xx, 408 or 429.
+    // True when the token needs no further attempt: revoked, or refused for good (already revoked, invalid or expired: 4xx other than
+    // 404/408/429). False on a network failure, a 5xx, 404 (more likely a bad deploy or routing than a refused token), 408 or 429.
     async function revokeSend(token) {
       try {
         const response = await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
-        return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429);
+        return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 408 && response.status !== 429);
       } catch { return false; }
     }
     // The lock is held only for short read-modify-write steps on the queue, never across a network request, so a sign-out
@@ -497,17 +507,22 @@
       if (after && after.some((e) => tokens.includes(e.token))) await revokeWrite(after.filter((e) => !tokens.includes(e.token)));
     });
     // One request per queued token; the entry leaves the queue when revokeSend says it is done. Repeated calls (several
-    // `online` events) share the flush already waiting or running instead of stacking another.
+    // `online` events) share the flush already running; one call made meanwhile asks for one more pass afterwards (so a token
+    // queued after the running pass read its list is still sent), however many calls arrive.
     let flushing = null;
+    let flushAgain = false;
+    const revokeFlushPass = async () => {
+      if (revokeOffline()) return;
+      const list = await revokeLocked(revokeRead);
+      if (!list || !list.length) return;
+      const done = [];
+      for (const entry of list) if (!sending.has(entry.token) && (await revokeSendOnce(entry.token))) done.push(entry.token);
+      if (done.length) await revokeForget(done);
+    };
     const revokeFlush = () => {
-      if (flushing) return flushing;
+      if (flushing) { flushAgain = true; return flushing; }
       const run = (async () => {
-        if (revokeOffline()) return;
-        const list = await revokeLocked(revokeRead);
-        if (!list || !list.length) return;
-        const done = [];
-        for (const entry of list) if (!sending.has(entry.token) && (await revokeSendOnce(entry.token))) done.push(entry.token);
-        if (done.length) await revokeForget(done);
+        do { flushAgain = false; await revokeFlushPass(); } while (flushAgain);
       })();
       flushing = run.finally(() => { flushing = null; });
       return flushing;

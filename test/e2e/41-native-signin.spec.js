@@ -14,9 +14,10 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-// failRevokeSet / failRevokeRead: the secure store refuses to write, or to read, the sign-out revoke queue.
-async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false, failRevokeSet = false, failRevokeRead = false } = {}) {
-  await page.addInitScript(({ stored, authSession, holdRestore, failRevokeSet, failRevokeRead }) => {
+// failRevokeSet / failRevokeRead: the secure store refuses to write, or to read, the sign-out revoke queue. hangRevokeRead: it never
+// answers a read of the queue, and the app's 4 s bound on that read is held until the test calls __fourSecondsPass().
+async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false, failRevokeSet = false, failRevokeRead = false, hangRevokeRead = false } = {}) {
+  await page.addInitScript(({ stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead }) => {
     // The keystore outlives a reload (a relaunch of the app): mirrored into sessionStorage.
     const kept = sessionStorage.getItem("__secure");
     window.__native = { opened: [], closed: 0, secure: kept ? JSON.parse(kept) : {}, listeners: {} };
@@ -41,6 +42,7 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
         SecureStorage: {
           internalGetItem: async ({ prefixedKey }) => {
             if (failRevokeRead && prefixedKey === "ff-native-revoke-v1") throw new Error("keystore unavailable");
+            if (hangRevokeRead && prefixedKey === "ff-native-revoke-v1") return new Promise(() => {});
             // A slow keystore: the stored-session read waits until the test calls __releaseRestore().
             const data = prefixedKey in window.__native.secure ? window.__native.secure[prefixedKey] : null;
             if (window.__holdRestore && prefixedKey === "ff-native-session-v1") { await window.__holdRestore; }
@@ -72,9 +74,15 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
         cancel: async () => { window.__native.sheetCancels += 1; },
       };
     }
+    if (hangRevokeRead) {
+      const realSetTimeout = window.setTimeout.bind(window);
+      const held = [];
+      window.setTimeout = (fn, ms, ...rest) => (ms === 4000 ? (held.push(fn), 0) : realSetTimeout(fn, ms, ...rest));
+      window.__fourSecondsPass = () => held.splice(0).forEach((fn) => fn());
+    }
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
-  }, { stored, authSession, holdRestore, failRevokeSet, failRevokeRead });
+  }, { stored, authSession, holdRestore, failRevokeSet, failRevokeRead, hangRevokeRead });
   await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
 }
 
@@ -260,7 +268,7 @@ test.describe("signing in from the native app", () => {
     await expect.poll(() => page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(false);
   });
 
-  for (const [status, leaves] of [[401, true], [429, false]]) {
+  for (const [status, leaves] of [[401, true], [404, false], [429, false]]) {
     test(`a revoke answered ${status} ${leaves ? "leaves the queue and is not retried" : "stays queued for the next launch"}`, async ({ page }) => {
       const seen = await open(page, "/community", { stored: ACCOUNT, api: { logoutStatus: status } });
       await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
@@ -291,6 +299,47 @@ test.describe("signing in from the native app", () => {
     await page.locator("#communitySignOut").click();
     await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
     expect(await page.evaluate(() => window.__native.secure["ff-native-revoke-v1"])).toBe(left);
+  });
+
+  test("a revoke queue holding invalid data is replaced by the next sign-out instead of disabling the queue", async ({ page }) => {
+    await page.addInitScript((session) => { if (!sessionStorage.getItem("__secure")) sessionStorage.setItem("__secure", JSON.stringify({ "ff-native-revoke-v1": "{not json", "ff-native-session-v1": session })); }, JSON.stringify(ACCOUNT));
+    await open(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await goOffline(page);
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => { try { return JSON.parse(window.__native.secure["ff-native-revoke-v1"]).map((e) => e.token); } catch { return "invalid"; } })).toEqual([ACCOUNT.token]);
+  });
+
+  test("a secure store that never answers the revoke queue read still sends the revoke for the token being signed out", async ({ page }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT, hangRevokeRead: true });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    // The 4 s bound on each read is fired by the test as if the time had passed.
+    await expect.poll(async () => { await page.evaluate(() => window.__fourSecondsPass()); return seen.logouts; }).toEqual([`Bearer ${ACCOUNT.token}`]);
+  });
+
+  test("a token queued while a flush is already sending is revoked by one further pass when the network returns", async ({ page }) => {
+    const older = { token: "older.queued.token", expiresAt: Date.now() + 86400000 };
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page, { stored: ACCOUNT });
+    await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
+    await page.addInitScript((entry) => { window.__native.secure["ff-native-revoke-v1"] = JSON.stringify([entry]); }, older);
+    const seen = await mockAuthApi(page, { holdLogouts: true });
+    await gotoAndWaitForMap(page, "/community");
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${older.token}`]);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    // Offline: signing out only queues the token. The launch flush is still waiting on the server for the older one.
+    await goOffline(page);
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => JSON.parse(window.__native.secure["ff-native-revoke-v1"] || "[]").map((e) => e.token))).toEqual([older.token, ACCOUNT.token]);
+    await page.evaluate(() => { Object.defineProperty(navigator, "onLine", { get: () => true, configurable: true }); window.dispatchEvent(new Event("online")); });
+    seen.releaseLogout();
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${older.token}`, `Bearer ${ACCOUNT.token}`]);
+    await expect.poll(() => page.evaluate(() => window.__native.secure["ff-native-revoke-v1"] || "")).toBe("");
   });
 
   test("signing out while an earlier queued revoke is still being sent records the new token at once, and both are revoked afterwards", async ({ page }) => {
