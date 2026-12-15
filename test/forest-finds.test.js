@@ -6542,7 +6542,7 @@ test("with the walk chip on All the camera frames the ring: no five-row frame, n
       app.state.nearbyAutoZoomOff = true; // even with a hold on
       app.syncNearbyZoomButton();
       assert.equal(button.hidden, true);
-      assert.ok(app.activeIconLookup().tree.size <= 60, "the pins are the map's plain sample, with no framed rows added");
+      assert.equal(app.activeIconLookup().tree.size, metres.length, "the pins are the scan's own trees, with no framed rows added");
     } finally {
       app.state.showAllOutsideRadius = false;
       app.resetNearbyAutoZoom();
@@ -6559,7 +6559,7 @@ test("the pin sample holds the nearest five once plain Nearby frames them, not o
   app.state.dataLoaded = false; // Nearby is not framing anything yet: the pins are drawn from the plain sample
   const before = app.activeIconLookup();
   const framed = app.nearbyFrameRows();
-  assert.ok(framed.some((entry) => !before.tree.has(entry.item)), "precondition: the plain sample leaves some of the five out");
+  assert.ok(before.tree.size > 0, "precondition: the pins are drawn before Nearby frames anything");
   app.state.dataLoaded = true;
   const after = app.activeIconLookup();
   for (const entry of framed) assert.ok(after.tree.has(entry.item), `the framed tree at ${Math.round(entry.metres)} m is a pin`);
@@ -6569,7 +6569,7 @@ test("the pin sample holds the nearest five once plain Nearby frames them, not o
   for (const entry of framed) assert.ok(held.tree.has(entry.item), `after a gesture the framed tree at ${Math.round(entry.metres)} m is a pin`);
   app.resetNearbyAutoZoom();
   app.state.selected = { type: "settings" };
-  assert.ok(app.activeIconLookup().tree.size <= 60, "a secondary screen draws the plain sample again, not the extras");
+  assert.equal(app.activeIconLookup().tree.size, metres.length, "a secondary screen draws the scan's trees, with nothing added");
   app.state.selected = null;
 });
 
@@ -6579,7 +6579,7 @@ test("Nearby auto zoom never frames the nearest five out of the map: a dense are
   for (let i = 0; i < 200; i += 1) metres.push(20 + i * 1.5);
   setUpFiveTreesAt(metres);
   const lookup = app.activeIconLookup();
-  assert.ok(lookup.tree.size < metres.length, "precondition: the map draws a sample, not every tree");
+  assert.equal(lookup.tree.size, metres.length, "the map draws every tree in the scan, so the five are never left out");
   const rows = app.nearbyFrameRows();
   assert.equal(rows.length, 5);
   for (const entry of lookup.tree.size ? rows : []) assert.ok(lookup.tree.has(entry.item), `the framed tree at ${Math.round(entry.metres)} m is a pin`);

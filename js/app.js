@@ -7255,7 +7255,7 @@ const NEARBY_FRAME_PIN_MARGIN_RATIO = 1.27;
 // there is no ring-sized frame to hug, and finding the five rows would scan the whole dataset on every camera fit.
 function nearbyPlainFramingApplies() {
   return Boolean(state.userLocation) && state.dataLoaded && isOverviewScreenActive()
-    && !state.clusterExpanded && !secondaryScreenActive() && !state.showAllOutsideRadius;
+    && !state.clusterExpanded && !secondaryScreenActive() && !state.showAllOutsideRadius && !categoryLandingSurvey();
 }
 
 // The rows the frame holds: the five nearest by distance among those inside the walking radius.
