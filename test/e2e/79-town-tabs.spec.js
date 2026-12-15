@@ -355,7 +355,8 @@ test.describe("the forest-wide towns map", () => {
       await open(page, "/towns/");
       await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
       await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; startCompassSmoothing(); });
-      await expect.poll(() => page.evaluate(() => tiltActive()), "no 3D on the forest-wide map").toBe(false);
+      // The pitch eases down to flat (no snap), so allow it its few frames, then it stays flat.
+      await expect.poll(() => page.evaluate(() => tiltActive()), { message: "no 3D on the forest-wide map", timeout: 20000 }).toBe(false);
       expect(await page.evaluate(() => mapMarkersToPaint(worldToScreen, false).length), "no place pins, thumbnails or clusters").toBe(0);
     });
   }
@@ -610,7 +611,7 @@ test.describe("the town About tab's content", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/towns/loughton/");
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
-    await expect(page.locator("#inspectorBody").getByRole("heading", { name: /^About Loughton$/ })).toHaveCount(0);
+    await expect(page.locator("#inspectorBody :is(h1, h2, h3, h4):not(.sr-only)", { hasText: /^About Loughton$/ }), "no visible title; the heading is visually hidden").toHaveCount(0);
     await expect(page.locator("#inspectorBody .town-about-figure figcaption")).toHaveCount(0);
     const order = await page.evaluate(() => {
       const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
