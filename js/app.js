@@ -4688,7 +4688,7 @@ function walkStartLineText(walk) {
 }
 
 // The small "opens elsewhere" glyph on "Open in Maps" (a currentColor UI glyph, like the share glyph).
-const WALK_EXTERNAL_ICON_SVG = '<svg class="walk-external-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>';
+const WALK_EXTERNAL_ICON_SVG = `<img class="walk-external-icon" src="${iconPath("external-link")}" width="16" height="16" alt="" aria-hidden="true">`;
 
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);

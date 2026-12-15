@@ -311,6 +311,13 @@ const ICON_PATHS = {
   "turpins-trail": "data/icons/turpins-trail.png",
   "walks-walking": "data/icons/walks-walking.png",
   "walks-waymarked": "data/icons/walks-waymarked.png",
+  "map-you-are-here": "data/icons/map-you-are-here.png",
+  "external-link": "data/icons/external-link.png",
+  "difficulty-mountain": "data/icons/difficulty-mountain.png",
+  "walk-stat-stops": "data/icons/walk-stat-stops.png",
+  "walk-stat-distance": "data/icons/walk-stat-distance.png",
+  "walk-stat-time": "data/icons/walk-stat-time.png",
+  "did-you-know": "data/icons/did-you-know.png",
 
   // Walk badges: one owner-drawn 512px badge per walk, named walk-badge-<walk id>
   "walk-badge-save-the-forest": "data/icons/walk-badges/save-the-forest.png",

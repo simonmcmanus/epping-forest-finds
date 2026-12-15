@@ -323,9 +323,15 @@ function pointsCurrencyWordSafe(n) {
   return typeof pointsCurrencyWord === "function" ? pointsCurrencyWord(n) : Number(n) === 1 ? "coin" : "coins";
 }
 
-/** The small outline mountain in front of a difficulty chip (class .walk-difficulty-icon; swap for a custom icon from the icon list). */
+/** A decorative registry icon (spec-icons.md "Drawing an icon") at a fixed rendered size. */
+function walkIconImg(name, className, size) {
+  const src = typeof iconPath === "function" && iconPath(name) ? iconPath(name) : `data/icons/${name}.png`;
+  return `<img class="${className}" src="${src}" width="${size}" height="${size}" alt="" aria-hidden="true">`;
+}
+
+/** The registry mountain icon in front of a difficulty chip (class .walk-difficulty-icon). */
 function walkDifficultyIconSvg() {
-  return '<svg class="walk-difficulty-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 19l6-11 4 7 2.5-4L21 19z"/></svg>';
+  return walkIconImg("difficulty-mountain", "walk-difficulty-icon", 14);
 }
 
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
@@ -470,14 +476,10 @@ function trailWalkMarkup(walk, escape) {
     `${links.length ? `<p>${links.map((href, index) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${index ? "More about the route" : "See the route source"} <span aria-hidden="true">\u2197</span></a>`).join("")}</p>` : ""}${assetsMarkup}</div></div>`;
 }
 
-/** A small outline glyph for a walk figure (stops: a pin; distance: a route between two points; time: a clock), drawn in the app's stroke style. */
+/** The registry icon for a walk figure (stops, distance or time), a PNG from data/icons. */
 function walkStatIconSvg(label) {
-  const paths = /^Stops?$/.test(label)
-    ? '<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'
-    : label === "Distance"
-      ? '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 17c6 0 2-10 8-10"/>'
-      : '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>';
-  return `<svg class="walk-stat-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+  const name = /^Stops?$/.test(label) ? "walk-stat-stops" : label === "Distance" ? "walk-stat-distance" : "walk-stat-time";
+  return walkIconImg(name, "walk-stat-icon", 22);
 }
 
 /**
@@ -587,7 +589,7 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "")
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
     `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
     `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All checkpoints</button></div>` +
-    `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` +
+    `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>` +
     `</div></article>`;
 }
 
@@ -748,7 +750,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     `${reached ? "" : `${walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
-    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
+    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
 }
 
 /** The walk-complete screen: the verified-tree checkpoint coins (if any), what comes next, Share and Next walk. */
