@@ -5327,7 +5327,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-start-heading { margin: 0; font-size: 1rem; }
 .walk-start-name { margin: 0; font-weight: 700; }
 .walk-start-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; text-align: center; line-height: 1.25; }
-:root[data-theme="dark"] .walk-start-cta { color: #11161b; }
+:root[data-theme="dark"] .walk-start-cta { color: var(--ink); }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
 .walk-btn-icon-slot svg { width: 20px; height: 20px; }
 .walk-detail-actions { margin-block: 6px; gap: 12px; }
