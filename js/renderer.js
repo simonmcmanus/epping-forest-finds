@@ -1082,7 +1082,7 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.lineWidth = 4.5 * dpr;
   ctx.stroke();
   line();
-  ctx.strokeStyle = MP.walkLine;
+  ctx.strokeStyle = walkLineColour(walk);
   ctx.lineWidth = 2.5 * dpr;
   ctx.stroke();
   // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once

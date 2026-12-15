@@ -677,6 +677,11 @@ globalThis.__forestFindsTest = {
   bestVisibleCanvasRect,
   walkingRadiusCirclePoints,
   drawWalkingRadius,
+  drawWalkRoute,
+  openNearestTownWhenFar,
+  showFarFromForestNotice,
+  setLoadedWalks,
+  walkColourFor,
   walkingRadiusScreenGeometry,
   drawWalkingRadiusLimitFeedback,
   walkingRadiusLimitOpacity,
@@ -27937,4 +27942,70 @@ test("on a secondary screen the highlighted nearest match and the camera fit sta
   } finally {
     reachApp.swapGlobalFunction("nearestOverviewEntryForFilter", real);
   }
+});
+
+test("an open walk's route line is drawn in that walk's own colour, the one its card wears", () => {
+  const app = loadAppForTests();
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walks.json"), "utf8"));
+  app.setLoadedWalks(doc);
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  try {
+    const walk = doc.walks.filter((w) => w.route && w.route.length > 2)[1];
+    const expected = app.walkColourFor(walk, doc.walks).light;
+    const first = app.walkColourFor(doc.walks[0], doc.walks).light;
+    assert.notEqual(expected, first, "fixture: the walk is not the first colour");
+    app.state.selected = { type: "walk", walkId: walk.id };
+    const strokes = [];
+    const ctx = new Proxy({ strokeStyle: "" }, { get: (t, k) => (k === "stroke" ? () => strokes.push(t.strokeStyle) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+    app.drawWalkRoute(ctx, (p) => ({ x: p.x * 1e3, y: p.y * 1e3, scale: 1 }));
+    assert.ok(strokes.includes(expected), `the route is stroked in ${expected}, got ${strokes.join(", ")}`);
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.state.selected = null;
+  }
+});
+
+function farVisitorOnNearby(app, { towns = true, pathname = "/nearby" } = {}) {
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns(towns ? { towns: TOWN_FIXTURE_TOWNS() } : null);
+  app.windowStub.location.pathname = pathname;
+  app.state.townSlug = null;
+  app.state.farNoticeShown = false;
+  app.state.farTownPending = false;
+  if (app.els.consentBanner) app.els.consentBanner.hidden = true;
+  withRealFix(app, 51.508, -0.1281);
+  app.state.farNoticeShown = false;
+  app.state.farNoticeOpen = false;
+}
+
+test("far from the forest the visitor is taken to the nearest town's screen, with the notice still raised", () => {
+  const app = loadAppForTests();
+  farVisitorOnNearby(app);
+  assert.equal(app.isFarFromForest(), true, "fixture: the visitor is far from the forest");
+  app.showFarFromForestNotice();
+  assert.equal(app.state.farNoticeOpen, true, "the notice is raised");
+  assert.equal(app.state.townSlug, "loughton", "the town whose centre is nearest the visitor is open");
+  assert.equal(app.windowStub.location.pathname === "/nearby", false, "the address is the town's");
+});
+
+test("far from the forest with the towns still loading, the nearest town opens when they arrive", () => {
+  const app = loadAppForTests();
+  farVisitorOnNearby(app, { towns: false });
+  app.showFarFromForestNotice();
+  assert.equal(app.state.townSlug, null, "no town yet");
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.openNearestTownWhenFar();
+  assert.equal(app.state.townSlug, "loughton");
+});
+
+test("far from the forest a visitor already on a town or another screen is left where they are", () => {
+  const app = loadAppForTests();
+  farVisitorOnNearby(app, { pathname: "/places/epping/" });
+  app.state.townSlug = "epping";
+  app.showFarFromForestNotice();
+  assert.equal(app.state.townSlug, "epping", "their own town stays");
+  farVisitorOnNearby(app, { pathname: "/nearby/pubs/" });
+  app.showFarFromForestNotice();
+  assert.equal(app.state.townSlug, null, "a category landing stays");
 });

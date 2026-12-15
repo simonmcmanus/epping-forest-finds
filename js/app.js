@@ -363,6 +363,7 @@ const state = {
   farNoticeShown: false,
   farNoticeOpen: false,
   farNoticeWaiting: false,
+  farTownPending: false,
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
   // Nearby is centred on High Beach and no directions are offered.
   farFromForest: false,
@@ -1580,6 +1581,33 @@ function showFarFromForestNotice() {
     recordsChoice: false,
     onClose: () => { state.farNoticeOpen = false; },
   });
+  openNearestTownWhenFar();
+}
+
+// Far from the forest the visitor is taken to the screen of the town whose centre is nearest their real fix, so they can look
+// around (the notice above stays over it). Only from the plain Nearby overview: a town, a place, a category or any other
+// screen the visitor is already on is theirs and stays. The towns can arrive after the fix, so it waits for them
+// (state.farTownPending, retried by the loader once they land) and is done once per page load with the notice.
+function nearestTownToFix(towns, latitude, longitude) {
+  let best = null;
+  let bestMetres = Infinity;
+  for (const town of towns || []) {
+    if (!town.centre) continue;
+    const metres = distanceMetres(latitude, longitude, town.centre.lat, town.centre.lon);
+    if (metres < bestMetres) { best = town; bestMetres = metres; }
+  }
+  return best;
+}
+
+function openNearestTownWhenFar() {
+  if (!state.farTownPending && !state.farNoticeOpen) return;
+  if (!isFarFromForest() || !hasRealLocation()) { state.farTownPending = false; return; }
+  const towns = loadedTowns();
+  if (!towns) { state.farTownPending = true; return; }
+  state.farTownPending = false;
+  if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
+  const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
+  if (town) chooseTown(town.slug);
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -4801,6 +4829,10 @@ function renderWalkScreen({ inPlace = false } = {}) {
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
   // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
+  // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
+  const walkColour = walkColourFor(walk);
+  els.inspector.style.setProperty("--walk-colour", walkColour.light);
+  els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
   transitionInspectorBody(walkScreenHtml(walk, screen), "forward", null, { preserveScroll: inPlace });
   walkAnnouncedZone = null;
   refreshWalkReachZone();

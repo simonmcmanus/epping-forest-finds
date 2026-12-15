@@ -5333,7 +5333,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 .walk-stat { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 10px 8px; border: 1px solid var(--tile-border); border-radius: 0; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.9rem; font-weight: 600; }
-.walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--forest-deep, var(--ink)); }
+.walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--walk-colour, var(--forest-deep, var(--ink))); }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
 .walk-stat strong { color: var(--ink); font-weight: 800; }
 .walk-coins-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
@@ -5351,8 +5351,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-start-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
 .walk-start-heading { margin: 0; font-size: 1rem; }
 .walk-start-name { margin: 0; font-weight: 700; }
-.walk-start-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; text-align: center; line-height: 1.25; }
-:root[data-theme="dark"] .walk-start-cta { color: var(--ink); }
+.walk-start-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; background: var(--walk-colour, var(--accent, #2e3a46)); border-color: var(--walk-colour, var(--accent, #2e3a46)); color: #fff; text-align: center; line-height: 1.25; }
+:root[data-theme="dark"] .walk-start-cta { color: #11161b; background: var(--walk-colour-dark, var(--accent, #2e3a46)); border-color: var(--walk-colour-dark, var(--accent, #2e3a46)); }
+:root[data-theme="dark"] .walk-stat-icon { color: var(--walk-colour-dark, var(--ink)); }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
 .walk-btn-icon-slot svg { width: 20px; height: 20px; }
 .walk-detail-actions { margin-block: 6px; gap: 12px; }
@@ -5388,7 +5389,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: 10px; align-items: stretch; }
 .walk-btn { min-height: 44px; padding: 6px 18px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface, #fff); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
-.walk-btn-primary { flex: 1; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; }
+.walk-btn-primary { flex: 1; background: var(--walk-colour, var(--accent, #2e3a46)); border-color: var(--walk-colour, var(--accent, #2e3a46)); color: #fff; }
 .walk-stop-head { display: flex; align-items: center; gap: 10px; }
 .walk-stop-head .app-icon { width: 64px; height: 64px; flex: none; }
 .walk-stop-badge { width: 72px; height: 72px; }
@@ -5475,7 +5476,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
-:root[data-theme="dark"] .walk-btn-primary { color: #11161b; }
+:root[data-theme="dark"] .walk-btn-primary { color: #11161b; background: var(--walk-colour-dark, var(--accent, #2e3a46)); border-color: var(--walk-colour-dark, var(--accent, #2e3a46)); }
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
 :root[data-theme="dark"] .walk-ring-track { stroke: #4a525b; }

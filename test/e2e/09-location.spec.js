@@ -483,6 +483,13 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     const notice = (page) => page.locator("#locationInviteBanner");
+    // A far visitor lands on the nearest town's screen; these tests are about plain Nearby, so they go back to it first.
+    const backToNearby = async (page) => {
+      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
+      await page.evaluate(() => chooseTown(""));
+      await expect(page).toHaveURL(/\/nearby/);
+      await waitForUiToSettle(page);
+    };
 
     test("says the visitor is too far away to use the app fully, in a notice rather than a blocking dialog", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
@@ -505,6 +512,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("Nearby is centred on High Beach rather than on the visitor", async ({ page }) => {
+      await backToNearby(page);
       const origin = await page.evaluate(() => ({ lat: nearbyOrigin().latitude, lon: nearbyOrigin().longitude, you: state.userLocation.latitude }));
       expect(origin.lat).toBeCloseTo(51.667591, 4);
       expect(origin.lon).toBeCloseTo(0.037454, 4);
@@ -513,6 +521,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("while browsing a spot the bar keeps its wording but offers no 'Use my location' button", async ({ page }) => {
+      await backToNearby(page);
       await page.evaluate(() => setNearbyAnchor(51.66, 0.02, projectLonLat(0.02, 51.66), "Chingford"));
       await expect(page.locator("#nearbyAnchorBar")).toBeVisible();
       await expect(page.locator("#nearbyAnchorBar .nearby-anchor-bar-text")).toContainText("Chingford");
@@ -520,6 +529,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("a pin on the map opens from here", async ({ page }) => {
+      await backToNearby(page);
       // A tree drawn where a tap reaches it (not under the sheet or the notice), found with the tap
       // handler's own hit test. Nothing tappable on screen would be a broken precondition, so the
       // test fails rather than skipping. The outside-the-ring case is covered in forest-finds.test.js.
@@ -612,6 +622,7 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
     });
 
     test("picking a far place from a compass-turned Nearby map eases the map back to north and centres on the place without a jump", async ({ page }) => {
+      await backToNearby(page);
       // The ease is what is under test, so motion is on (the suite defaults to reduced motion).
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(async () => {
@@ -663,6 +674,13 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
       await expect(page.locator("#inspectorBody")).toContainText(name);
       await expect(page.locator("#inspectorBody .walk-chip, #inspectorBody .walk-chip-pending")).toHaveCount(0);
       await expect(page.locator("#compassArrow")).toBeHidden();
+    });
+
+    test("takes the visitor to the nearest town's screen so they can look around, the notice still showing", async ({ page }) => {
+      await expect(notice(page)).toBeVisible();
+      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
+      await expect(page.locator("#inspectorBody .town-tabs")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 
     test("snapshot: far from the forest notice", async ({ page }) => {
