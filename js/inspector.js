@@ -1244,7 +1244,7 @@ function selectOverview(animate = false) {
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
-  else if (forestView) els.inspectorType.innerHTML = `<span class="forest-subtitle">Local places, towns and villages in Epping Forest</span>`;
+  else if (forestView) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 

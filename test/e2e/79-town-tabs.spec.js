@@ -996,6 +996,18 @@ test.describe("the places page (/places/)", () => {
     expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-sign-no-post\.png/);
   });
 
+  test("the location page's top-left crest is the signpost without its post", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    const crest = page.locator(".town-sheet-icon img").first();
+    await expect(crest).toBeVisible();
+    expect(await crest.getAttribute("src")).toMatch(/town-loughton-sign-no-post\.png/);
+  });
+
+  test("the places page has no summary sentence under its heading", async ({ page }) => {
+    await open(page, "/places/");
+    await expect(page.locator("#inspectorType")).toHaveText("");
+  });
+
   test("a town's signpost in the places list is a compact 67px sign and its name uses the app's face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");

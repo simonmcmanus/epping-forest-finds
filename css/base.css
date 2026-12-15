@@ -2,6 +2,8 @@
   /* The theme (js/theme.js) puts the resolved light/dark value on <html data-theme>; the dark tokens
      are the :root[data-theme="dark"] block below. Without JS the page stays light. */
   color-scheme: light;
+  /* Shared spacing scale for padding, margin and gap (no dark override: spacing does not change by theme). */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));

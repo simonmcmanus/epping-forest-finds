@@ -4458,26 +4458,34 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-function walkCardsHtml(entries) {
-  const pace = walkingDistanceToMetres(1);
-  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
-  const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardMarkupMemoised(
+// One walk's standard tile (walkCardMarkupMemoised, js/walks.js) with the inputs the walks list gives it: the same tile
+// wherever a walk is listed (a town's Walks tab, /walks, Search).
+function walkCardTileHtml(walk) {
+  const slugs = walk.towns && walk.towns.length ? walk.towns : [walk.town];
+  return walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
-    walkSummaryText(walk, distanceMetres, pace),
+    walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)),
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
-      townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
-      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      townNames: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
+      townIcons: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      coinTotal: walkCheckpointCoinTotalFor(walk),
+      coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
     },
-  )).join("")}</ul>` : "";
+  );
+}
+
+function walkCardsHtml(entries) {
+  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
+  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  const enter = townEntranceAttrs("walks", listKey);
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardTileHtml(walk)).join("")}</ul>` : "";
   return cards;
 }
 
@@ -4617,7 +4625,7 @@ function forestPanelHtml() {
 // (a sourced story) or a plain "Place page" link. With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
-  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
@@ -4681,7 +4689,7 @@ function walkStartLineText(walk) {
 }
 
 // The small "opens elsewhere" glyph on "Open in Maps" (a currentColor UI glyph, like the share glyph).
-const WALK_EXTERNAL_ICON_SVG = '<svg class="walk-external-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2.5h4.5V7M13.5 2.5L7.5 8.5M12 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/></svg>';
+const WALK_EXTERNAL_ICON_SVG = `<img class="walk-external-icon" src="${iconPath("external-link")}" width="16" height="16" alt="" aria-hidden="true">`;
 
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
@@ -4708,7 +4716,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() }, escapeHtml);
 }
 
 // "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
@@ -4731,6 +4739,7 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
+    else if (data && typeof notifyInteractiveDataChange === "function") notifyInteractiveDataChange();
   }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
@@ -4740,6 +4749,11 @@ function walkCheckpointCoinsNow(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   return checkpointCoinsEarned(list, reached, walk.id);
+}
+// The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
+function walkCheckpointCoinTotalFor(walk) {
+  ensureWalkCheckpointsLoaded();
+  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
@@ -11160,11 +11174,29 @@ function refreshOverviewBusStopName(place) {
   for (const nameEl of nameEls) nameEl.textContent = placeTitle(place);
 }
 
+// One pass over the landmarks, keyed like findPlaceByHashKey probes (lowercased primary key, then
+// `id:<alias>`), first place in state.landmarks order winning -- same result as calling
+// findPlaceByHashKey per key, without rescanning every landmark each time.
+function buildPlaceHashIndex(places) {
+  const index = new Map();
+  for (const place of places) {
+    const primary = placeHashKey(place).toLowerCase();
+    if (!index.has(primary)) index.set(primary, place);
+    for (const id of place.aliasIds || []) {
+      const alias = `id:${id}`.toLowerCase();
+      if (!index.has(alias)) index.set(alias, place);
+    }
+  }
+  return index;
+}
+
 function hydrateOverviewBusStopDirections() {
   if (shouldSkipOverviewBusStopHydration()) return;
   const items = els.inspectorBody.querySelectorAll('.nearest-item[data-overview-type="landmark"][data-overview-key]');
+  if (!items.length) return;
+  const placeIndex = buildPlaceHashIndex(state.landmarks);
   for (const item of items) {
-    const place = findPlaceByHashKey(item.dataset.overviewKey || "");
+    const place = placeIndex.get(String(item.dataset.overviewKey || "").trim().toLowerCase()) || null;
     if (!place || !isBusCategory(place)) continue;
     if (place.stopDirection || state.transportLookupCache.has(transportCacheKey(place, "bus"))) {
       refreshOverviewBusStopName(place);
