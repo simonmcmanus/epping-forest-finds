@@ -170,6 +170,8 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
 test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had", () => {
   const trees = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
   assert.ok(trees.length >= 16, `the Big Walk lists ${trees.length} trees`);
+});
+
 test("checkpoint panel: a bend has no fact box and no filler text", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "london-loop-section-20");
