@@ -28009,3 +28009,32 @@ test("far from the forest a visitor already on a town or another screen is left 
   app.showFarFromForestNotice();
   assert.equal(app.state.townSlug, null, "a category landing stays");
 });
+
+test("the 2D map on the Leytonstone town page frames the whole town, its centre and every corner of its bounds", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  const realTowns = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "towns.json"), "utf8"));
+  const leytonstone = realTowns.towns.find((town) => town.slug === "leytonstone");
+  app.setLoadedTowns({ towns: realTowns.towns });
+  app.state.map3dEnabled = false;
+  app.state.canvasVisibleWidth = 390;
+  app.state.canvasVisibleHeight = 520;
+  app.state.townSlug = "leytonstone";
+  app.state.townTab = "about";
+  const [west, south, east, north] = leytonstone.bounds;
+  for (const fix of [null, [51.5683, 0.0095], [51.5560, 0.0300]]) {
+    if (fix) withRealFix(app, fix[0], fix[1]);
+    else app.state.userLocation = { ...makePoint(app, leytonstone.centre.lat, leytonstone.centre.lon), isDefault: true };
+    app.state.townSlug = "leytonstone";
+    app.ensureOverviewTargetsVisible({ animate: false, force: true });
+    const rect = app.bestVisibleCanvasRect();
+    const inside = ([lon, lat], what) => {
+      const p = app.worldToScreen(app.projectLonLat(lon, lat));
+      assert.ok(p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height,
+        `${what} is on the map (fix ${JSON.stringify(fix)}): ${p.x},${p.y} in ${JSON.stringify(rect)}`);
+    };
+    inside([leytonstone.centre.lon, leytonstone.centre.lat], "the centre of Leytonstone");
+    for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) inside([lon, lat], "a corner of Leytonstone");
+  }
+});

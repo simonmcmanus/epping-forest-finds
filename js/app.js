@@ -10321,7 +10321,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
       customFocusRect: radiusOffSurvey() ? surveyFocusRect() : undefined,
-      minScale: radiusOffSurvey() ? undefined
+      // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
+      minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
       padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
       // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
