@@ -41,16 +41,28 @@ function pinsOutsideView(page) {
   });
 }
 
-// The survey frames the category's own points as tightly as the visible map area allows: on the settled camera
-// the points' bounding box fills most of the visible width or height (the rest is the fit padding).
-async function expectFramedTightly(page, minShare = 0.55) {
-  const share = await page.evaluate(() => {
+// The survey frames the category's own points as tightly as the visible map area allows: on the settled camera the
+// points' bounding box fills the visible area less only the fit's own breathing room (the fit padding on every side,
+// and the room above for the pins). How big that is depends on how much of the canvas the sheet leaves free (a tall
+// sheet on a phone leaves little, so the share is lower there), so the bound is relative to what the fit allows
+// rather than a fixed share of the area. A fixed `minShare` is for a view that is not a survey fit.
+async function expectFramedTightly(page, minShare) {
+  const { share, fill } = await page.evaluate(() => {
     const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+    const focus = surveyFocusRect();
+    const pad = DEFAULT_FIT_PADDING_PX * pixelRatio() * 2;
     const pts = categorySurveyFitPoints().map((p) => worldToScreen(p));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    return Math.max((Math.max(...xs) - Math.min(...xs)) / rect.width, (Math.max(...ys) - Math.min(...ys)) / rect.height);
+    const spanX = Math.max(...xs) - Math.min(...xs), spanY = Math.max(...ys) - Math.min(...ys);
+    return {
+      share: Math.max(spanX / rect.width, spanY / rect.height),
+      // How much of the room the fit offers (the focus area less its padding) the points use, in the dimension that
+      // limits the zoom: 1 is a perfectly tight fit.
+      fill: Math.max(spanX / (focus.width - pad), spanY / (focus.height - pad)),
+    };
   });
-  expect(share, "the category's points fill most of the visible map area").toBeGreaterThan(minShare);
+  if (minShare != null) expect(share, "the category's points fill most of the visible map area").toBeGreaterThan(minShare);
+  else expect(fill, "the category's points fill the visible map area, less the fit padding").toBeGreaterThan(0.85);
 }
 
 // A steady compass reading, as a phone held still reports it (Chrome reports 360 minus alpha: alpha 300 faces 60).
