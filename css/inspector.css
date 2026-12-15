@@ -5124,7 +5124,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* Panel header: the one header every inspector panel wears (Nearby, the Epping Forest places panel, the town sheet, Walks,
    a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
    one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
-   optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --sp-* scale; the icon box is --panel-icon
+   optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
    (48px; the 75px sign for Nearby, Places, Walks and a town; the walk's own badge for a walk), so a panel with a sign is as
    tall as the next one and the rail below does not move. The icon, title, subtitle and action are all centred on one line. */
 :where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header,
@@ -5238,7 +5238,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-title, .walk-card-meta { padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
-.walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px) var(--space-1, 4px); margin-top: 2px; }
+.walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-1); margin-top: 2px; }
 .walk-card-towns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .walk-card-town-badge { flex: none; display: inline-flex; width: 28px; height: 28px; }
 .walk-card-town-badge .app-icon { width: 28px; height: 28px; display: block; }
@@ -5468,7 +5468,7 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
    The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
    an id in both selectors, then the one with more ids wins, with no repeated classes. */
 /* At a stop the walk header keeps its badge and title but a tighter measure, so the sheet stays compact. */
-.inspector.is-walk-stop .inspector-title-section { padding-top: 8px; padding-bottom: 8px; align-items: center; }
+.inspector.is-walk-stop .inspector-title-section { min-height: 0; padding-top: 8px; padding-bottom: 8px; align-items: center; }
 .inspector.is-walk-stop .inspector-title-emoji:has(.walk-title-icon) { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 .inspector.is-walk-stop .title-icon.walk-title-icon { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {

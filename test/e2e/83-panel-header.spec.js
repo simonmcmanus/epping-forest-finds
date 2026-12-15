@@ -33,7 +33,15 @@ function measureHeader() {
   const type = header.querySelector("#inspectorType");
   const subtitle = type && type.getClientRects().length ? box(type) : null;
   const head = header.getBoundingClientRect();
+  const sign = header.querySelector(".title-sign, .town-sheet-icon .app-icon");
+  const signBox = sign ? sign.getBoundingClientRect() : null;
+  const kids = [...header.querySelectorAll("#inspectorTitle, .inspector-title-emoji:not([hidden])")].map((n) => n.getBoundingClientRect());
+  const rail = document.querySelector(".inspector-screen:not(.inspector-screen-ghost) .filter-rail");
   return {
+    townSheet: Boolean(header.querySelector(".town-sheet-icon")),
+    signSize: signBox ? Math.round(signBox.width) : null,
+    subtitleText: type && type.getClientRects().length ? type.textContent.trim() : "",
+    headerClipped: kids.some((k) => k.top < head.top - 1 || k.bottom > head.bottom + 1) || Boolean(rail && rail.getBoundingClientRect().top < head.bottom - 1),
     paddingLeft: parseFloat(css.paddingLeft),
     paddingTop: parseFloat(css.paddingTop),
     paddingBottom: parseFloat(css.paddingBottom),
@@ -60,6 +68,9 @@ test.describe("panel header", () => {
       expect(m.paddingBottom, "bottom padding is the medium spacing step").toBe(12);
       expect(m.iconLeft, "the icon sits at the side padding").toBe(16);
       expect(m.titleLeftGap, "the title sits one medium step from the icon").toBe(12);
+      if (m.signSize != null) expect(m.signSize, "every header sign is the same fixed size").toBe(75);
+      if (m.townSheet) expect(m.subtitleText, "no description text sits under a town's name").toBe("");
+      expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
       expect(Math.abs(m.iconCentre - m.textCentre), "icon and text share a centre line").toBeLessThanOrEqual(1.5);
     });
   }
