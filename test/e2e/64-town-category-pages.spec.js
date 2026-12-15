@@ -157,7 +157,9 @@ test.describe("town category pages", () => {
     expect(after.line).toBe(before.line);
     expect(after.about).toBe(before.about);
     expect(after.aboutLinks).toEqual(before.aboutLinks);
-    expect(after.aboutLinks).toContain("/towns/loughton/nearby/");
+    // The About block's way on is the neighbouring towns (the Nearby tab is one tap away on the tab strip, asserted below).
+    expect(after.aboutLinks.some((href) => /^\/towns\/[a-z0-9-]+\/$/.test(href) && href !== HUB)).toBe(true);
+    expect(after.tabs.some((tab) => tab.endsWith(":/towns/loughton/nearby/"))).toBe(true);
     expect(after.tabs).toEqual(before.tabs);
     // Nothing moves at the handoff: the tab strip and the About block start and end where they did.
     for (const key of ["tabsBox", "aboutBox"]) {
