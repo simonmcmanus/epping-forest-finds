@@ -380,6 +380,10 @@ const state = {
   // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
   freePanPinch: null,
   panReach: null,
+  // The visible map (panVisibleRect) the pan-reach scan was made for: a different one re-settles it.
+  panReachRectKey: null,
+  // The view as the pan limit last left it, so a visible map that changes mid-gesture is judged against where the view was.
+  panLimitPrevious: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
   panOutsideAllowance: null,
@@ -541,6 +545,7 @@ const state = {
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
+let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
@@ -2814,11 +2819,32 @@ function leaveSelectionBeyondMapReach() {
 // desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
 // and not behind the panel.
 function panVisibleRect() {
-  // Read from the page's layout now, not from the per-frame cache: the sheet can have been raised, lowered or
+  // Read from the page's layout, not from the per-frame cache: the sheet can have been raised, lowered or
   // minimised since the last frame (and no frame is drawn while the limit holds the map still), and a stale rect
-  // would judge the limit against the wrong part of the screen.
+  // would judge the limit against the wrong part of the screen. The read (a forced layout) is made once per
+  // task, shared by the limit, the floor and the fit scale of one gesture step. When it differs from what the
+  // frame cache holds, the cache and the tilt projection derived from it are dropped together (js/tilt.js).
+  if (_panVisibleRectMemo) return _panVisibleRectMemo;
+  const before = _overlapRectCache;
   _overlapRectCache = undefined;
-  return bestVisibleCanvasRect();
+  const rect = bestVisibleCanvasRect();
+  if (before !== undefined && !sameCanvasRect(before, _overlapRectCache === undefined ? null : _overlapRectCache)) {
+    _tiltProjectionCache = undefined;
+  }
+  _panVisibleRectMemo = rect;
+  queueMicrotask(() => { _panVisibleRectMemo = null; });
+  return rect;
+}
+
+function sameCanvasRect(a, b) {
+  if (!a || !b) return !a && !b;
+  return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
+    && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
+}
+
+function panVisibleRectKey() {
+  const rect = panVisibleRect();
+  return [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",");
 }
 
 // The visible map's range on each axis in world units, with the drawn extent (flat map, no
@@ -2837,6 +2863,7 @@ function panLimitGeometry() {
 // Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
 // fitted to something near the edge) may stay that far out, and the limit only stops it going further.
 function beginPanLimitGesture() {
+  state.panLimitPrevious = null;
   const g = panLimitGeometry();
   state.panOutsideAllowance = g
     ? {
@@ -2880,12 +2907,21 @@ function clampViewportToPanBounds() {
   if (!g) return;
   // The visible map changed since the gesture began (the sheet was raised or lowered): the view is judged against
   // the new rect, and what it is already past of that is allowed, as at the start of a gesture.
-  if (!state.panOutsideAllowance || state.panOutsideAllowance.rectKey !== g.rectKey) beginPanLimitGesture();
+  if (!state.panOutsideAllowance || state.panOutsideAllowance.rectKey !== g.rectKey) {
+    // What the view was past of the new rect is what it stood at before this step's movement: taking it from the moved
+    // view would make the step's own overshoot the allowance (as a sheet changes height every frame, a drag could walk
+    // off the data). With no earlier step the view as it is stands in.
+    const moved = { tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
+    if (state.panLimitPrevious) Object.assign(state.viewport, state.panLimitPrevious);
+    beginPanLimitGesture();
+    Object.assign(state.viewport, moved);
+  }
   const allowance = state.panOutsideAllowance || {};
   const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, allowance.x);
   const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, allowance.y);
   state.viewport.tx -= dx * state.viewport.scale;
   state.viewport.ty -= dy * state.viewport.scale;
+  state.panLimitPrevious = { tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map

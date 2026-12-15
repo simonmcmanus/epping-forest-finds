@@ -3318,11 +3318,21 @@ function settlePan() {
   const reach = panReachFromViewport();
   // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
   state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
+  state.panReachRectKey = panVisibleRectKey();
   _panReachTiltBeta = state.tiltBetaSmoothed;
   // Scan here, in this timer task, so the draw that reveals the pins only reads the result.
   if (panReachActive()) panReachScanEntries(state.panReach);
   endMarkerPause("pan");
   requestDraw();
+}
+
+// The visible map changed after a pan settled (the sheet raised, lowered or minimised, the panel closed): the scan
+// covered only the old visible map, so the strip it revealed has no pins until the same debounced settle scans
+// again. Called when the sheet or nav bar resizes.
+function rescanPanReachForVisibleRect() {
+  if (!state.freePan || !state.panReach || state.panReachRectKey == null) return;
+  if (panVisibleRectKey() === state.panReachRectKey) return;
+  if (_panSettleTimer == null) schedulePanSettle();
 }
 
 // The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
@@ -3409,6 +3419,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   _tiltProjectionCache = undefined;
   endFreePanPinch({ settle: false });
   state.panReach = null;
+  state.panReachRectKey = null;
   state.freePanHeading = null;
   hideRecentreMapButton();
   clearPanSettleTimer();
@@ -3883,6 +3894,12 @@ function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
   syncInspectorDragHandleValue();
+  // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(rescanPanReachForVisibleRect);
+    watch.observe(els.inspector);
+    if (els.inspectorActions) watch.observe(els.inspectorActions);
+  }
   // The default height eases in (and out again after a spring-back), so read it once it has settled.
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();

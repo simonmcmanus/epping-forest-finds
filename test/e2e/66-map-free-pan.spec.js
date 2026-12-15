@@ -27,6 +27,20 @@ async function dragMap(page, box, dx, dy, { release = true } = {}) {
   if (release) await page.mouse.up();
 }
 
+// The sheet has finished easing to its height: the same box on five frames running.
+const waitForSheetHeightStable = (page) => page.evaluate(() => new Promise((resolve) => {
+  let last = -1;
+  let same = 0;
+  const tick = () => {
+    const height = els.inspector.getBoundingClientRect().height;
+    same = height === last ? same + 1 : 0;
+    last = height;
+    if (same >= 5) resolve();
+    else requestAnimationFrame(tick);
+  };
+  tick();
+}));
+
 // The pins are drawn again for the new view: the pan has settled and the reveal has finished.
 // Pass the previous reach key to wait for a new one, so a stale reach from an earlier settle cannot satisfy it.
 const reachKey = (page) => page.evaluate(() => (state.panReach ? panReachKey() : null));
@@ -189,13 +203,17 @@ test.describe("Free pan, pins and the Nearby view", () => {
     const box = await openNearby(page);
     // Pan until the screen holds a cluster wholly outside the ring and one the walker can reach, as a hand would.
     const outsideAndInside = () => page.evaluate(() => {
-      const groups = buildActiveMapMarkers(worldToScreen, false).filter((m) => m.items.length > 1 && isNearCanvas(m.screenPt, 120 * pixelRatio()));
+      // Only what the visible map shows (the scan covers no more than that: not the ground behind the sheet or panel).
+      const rect = bestVisibleCanvasRect();
+      const groups = buildActiveMapMarkers(worldToScreen, false).filter((m) => m.items.length > 1
+        && m.screenPt.x >= rect.x && m.screenPt.x <= rect.x + rect.width && m.screenPt.y >= rect.y && m.screenPt.y <= rect.y + rect.height);
       return { quiet: groups.filter((m) => groupOpacity(m) < 1).length, full: groups.filter((m) => groupOpacity(m) === 1).length };
     });
     let previous = null;
     let seen = { quiet: 0, full: 0 };
+    const visible = await page.evaluate(() => { const rect = bestVisibleCanvasRect(); return { width: rect.width / pixelRatio(), height: rect.height / pixelRatio() }; });
     for (let step = 0; step < 8 && !(seen.quiet > 0 && seen.full > 0); step += 1) {
-      await dragMap(page, box, -Math.round(box.width * 0.04), Math.round(box.height * 0.01));
+      await dragMap(page, box, -Math.round(visible.width * 0.04), Math.round(visible.height * 0.01));
       await waitForPanSettled(page, previous);
       previous = await reachKey(page);
       seen = await outsideAndInside();
@@ -1835,7 +1853,8 @@ test.describe("Free pan, tilted: ground towards the horizon", () => {
     const idle = () => page.waitForFunction(() => !state.zoomChase);
     const view = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     // Four notches with no frame between them (short of the floor: where the view meets the pan limit the final spot
-    // depends on how many frames the limit was applied over, which is not what this is about).
+    // depends on how many frames the limit was applied over, which is not what this is about). The same-view-however-many-frames
+    // property is claimed only away from the clamp, not at the floor or the pan limit.
     await page.evaluate((src) => { const f = eval(src); for (let i = 0; i < 4; i++) f(); }, "(" + notch.toString() + ")");
     await idle();
     const together = await view();
@@ -2979,7 +2998,7 @@ test.describe("Free pan, limits", () => {
           for (let i = 1; i <= 8; i += 1) await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - i * 20);
           await page.mouse.up();
         }
-        await page.waitForTimeout(800);
+        await waitForSheetHeightStable(page);
       } else if (!how.startsWith("height")) {
         test.skip(true, "the sheet handle is a phone control");
       }
@@ -3021,7 +3040,7 @@ test.describe("Free pan, limits", () => {
       els.inspector.style.setProperty("--inspector-height", "60%");
       state.inspectorHeightPercent = 60;
     });
-    await page.waitForTimeout(800);
+    await waitForSheetHeightStable(page);
     const result = await page.evaluate(() => {
       // One synchronous step, so no frame (which would refresh the app's cached sheet rect) comes between.
       const dpr = pixelRatio();
@@ -3050,9 +3069,128 @@ test.describe("Free pan, limits", () => {
       return state.viewport.ty;
     });
     await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "60%"); state.inspectorHeightPercent = 60; });
-    await page.waitForTimeout(800);
+    await waitForSheetHeightStable(page);
     const after = await page.evaluate(() => { clampViewportToPanBounds(); return state.viewport.ty; });
     expect(after, "the map did not jump when the visible map changed under the gesture").toBeCloseTo(before, 3);
+  });
+
+  test("pins fill the strip a lowered sheet reveals: the scan is taken again for the larger visible map", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the sheet is a phone layout");
+    test.setTimeout(240000);
+    const box = await openNearby(page);
+    await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "60%"); state.inspectorHeightPercent = 60; });
+    await waitForSheetHeightStable(page);
+    // Gripped in the middle of the map above the sheet.
+    const gripY = await page.evaluate(() => bestVisibleCanvasRect().height / pixelRatio() / 2);
+    await dragMap(page, { ...box, height: gripY * 4 }, -Math.round(box.width * 0.45), Math.round(gripY * 0.2));
+    await waitForPanSettled(page);
+    const raised = await page.evaluate(() => ({ key: panReachKey(), bottom: bestVisibleCanvasRect().y + bestVisibleCanvasRect().height }));
+    // The sheet comes back down to its default height: the map above it is taller, with ground that was never scanned.
+    await page.evaluate(() => { els.inspector.style.removeProperty("--inspector-height"); state.inspectorHeightPercent = null; });
+    await waitForSheetHeightStable(page);
+    await waitForPanSettled(page, raised.key);
+    const strip = await page.evaluate((from) => {
+      const rect = bestVisibleCanvasRect();
+      const outside = activeIconLookup().outOfRadius;
+      return {
+        taller: rect.y + rect.height - from,
+        pins: buildActiveMapMarkers(worldToScreen, false)
+          .filter((marker) => marker.screenPt.y > from && marker.screenPt.y < rect.y + rect.height && marker.items.some((item) => outside.has(item))).length,
+      };
+    }, raised.bottom);
+    expect(strip.taller, "the lowered sheet really revealed a strip").toBeGreaterThan(100);
+    expect(strip.pins, "pins stand in the revealed strip").toBeGreaterThan(0);
+  });
+
+  const snapshotMap = async (page, name) => {
+    await waitForPanSettled(page);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot(name, { fullPage: false });
+  };
+  // Where a finger grips: inside the visible map, clear of the sheet and the nav bar.
+  const gripInVisibleMap = (page) => page.evaluate(() => {
+    const rect = bestVisibleCanvasRect();
+    const canvas = els.canvas.getBoundingClientRect();
+    const ratio = canvas.width / state.canvasLogicalWidth;
+    return { x: canvas.left + (rect.x + rect.width * 0.4) * ratio, y: canvas.top + (rect.y + rect.height * 0.4) * ratio };
+  });
+
+  test("snapshot: nearby map zoomed out to the floor", async ({ page }) => {
+    test.setTimeout(240000);
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const box = await openNearby(page);
+    await dragMap(page, box, -100, 30);
+    await waitForPanSettled(page);
+    const grip = await gripInVisibleMap(page);
+    await page.mouse.move(grip.x, grip.y);
+    for (let i = 0; i < 40; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 60000 }).toBe(true);
+    const where = await page.evaluate(() => ({ scale: state.viewport.scale, floor: freePanScaleFloor(Infinity) }));
+    // The floor moves a little with the latitude of the visible middle, so it is met to within half a percent.
+    expect(Math.abs(where.scale / where.floor - 1), "the map is at the zoom-out floor").toBeLessThan(0.005);
+    await snapshotMap(page, "map-free-pan-zoomed-out-floor.png");
+  });
+
+  for (const [label, name] of [["raised", "map-free-pan-sheet-raised.png"], ["minimised", "map-free-pan-sheet-minimised.png"]]) {
+    test(`snapshot: nearby map panned with the sheet ${label}`, async ({ page }, info) => {
+      test.skip(info.project.name !== "mobile", "the sheet is a phone layout");
+      await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+      const box = await openNearby(page);
+      if (label === "raised") {
+        await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "60%"); state.inspectorHeightPercent = 60; });
+      } else {
+        await page.evaluate(() => setInspectorMinimized(true));
+      }
+      await waitForSheetHeightStable(page);
+      const gripY = await page.evaluate(() => bestVisibleCanvasRect().height / pixelRatio() / 2);
+      await dragMap(page, { ...box, height: gripY * 4 }, -Math.round(box.width * 0.3), Math.round(gripY * 0.2));
+      await waitForSheetHeightStable(page);
+      await snapshotMap(page, name);
+    });
+  }
+
+  test("snapshot: nearby map dragged to the pan limit", async ({ page }) => {
+    test.setTimeout(240000);
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const box = await openNearby(page);
+    let previous = null;
+    for (let i = 0; i < 100; i += 1) {
+      await dragMap(page, box, -box.width * 0.9, -box.height * 0.2);
+      const at = await page.evaluate(() => `${state.viewport.tx.toFixed(1)},${state.viewport.ty.toFixed(1)}`);
+      if (at === previous) break;
+      previous = at;
+    }
+    expect(previous, "the drag ended against the limit").not.toBeNull();
+    await snapshotMap(page, "map-free-pan-at-pan-limit.png");
+  });
+
+  test("a drag while the sheet changes height cannot walk the map off the data: the overshoot of a step is not the new allowance", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the sheet is a phone layout");
+    await openNearby(page);
+    const result = await page.evaluate(() => {
+      // One synchronous task per step, the sheet's height changing with no transition, as it does between two frames of one.
+      els.inspector.style.transition = "none";
+      const dpr = pixelRatio();
+      const visibleHeight = () => {
+        const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+        return (Math.min(els.inspector.getBoundingClientRect().top, els.inspectorActions.getBoundingClientRect().top) - stage.top) * dpr;
+      };
+      const blank = () => (visibleHeight() - worldToScreen({ x: 0, y: state.bounds.maxY }).y) / visibleHeight();
+      els.inspector.style.setProperty("--inspector-height", "30%");
+      state.inspectorHeightPercent = 30;
+      beginPanLimitGesture();
+      // The data's bottom edge just inside the margin of the visible map, held there by a step of the gesture.
+      state.viewport.ty += visibleHeight() * 0.93 - worldToScreen({ x: 0, y: state.bounds.maxY }).y;
+      clampViewportToPanBounds();
+      // The next step: the sheet raised, and the finger moving the map far past the edge in the same step.
+      els.inspector.style.setProperty("--inspector-height", "60%");
+      state.inspectorHeightPercent = 60;
+      state.viewport.ty += visibleHeight() * 0.5 - worldToScreen({ x: 0, y: state.bounds.maxY }).y;
+      clampViewportToPanBounds();
+      return { blank: blank() };
+    });
+    expect(result.blank, "the data's bottom edge is held at the margin of the visible map, not left where the finger took it").toBeLessThan(0.1);
   });
 
   test("zooming out to the floor shows the same ground on a phone as on a desktop: the visible map's corner is the pan reach (12 km) from its middle, not the whole canvas's", async ({ page }) => {
