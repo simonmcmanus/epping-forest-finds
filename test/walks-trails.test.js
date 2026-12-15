@@ -134,7 +134,8 @@ test("no two trail walks point at the same publisher page, and every Visit Eppin
 
 test("every walk shows its own badge image: its icon is registered, served offline, and its file is in data/icons/walk-badges", () => {
   const sw = require("fs").readFileSync(path.join(ROOT, "sw.js"), "utf8");
-  for (const walk of DOC.walks) {
+  const CLASSIC = JSON.parse(fs.readFileSync(path.join(ROOT, "data/walks.json"), "utf8")).walks;
+  for (const walk of [...DOC.walks, ...CLASSIC]) {
     assert.equal(walk.icon, `walk-badge-${walk.id}`, `${walk.id} uses its badge icon`);
     assert.equal(ICONS[walk.icon], `data/icons/walk-badges/${walk.id}.png`, `${walk.id} badge is registered`);
     assert.ok(fs.existsSync(path.join(ROOT, "data/icons/walk-badges", `${walk.id}.png`)), `${walk.id} badge file exists`);

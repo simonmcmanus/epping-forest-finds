@@ -6,7 +6,7 @@
       "title": "Save the forest",
       "town": "loughton",
       "tag": "history",
-      "icon": "save-forest",
+      "icon": "walk-badge-save-the-forest",
       "towns": [
         "loughton"
       ],
@@ -110,7 +110,7 @@
       "title": "A royal hunting forest",
       "town": "chingford",
       "tag": "history",
-      "icon": "royal-hunting-forest",
+      "icon": "walk-badge-royal-hunting-forest",
       "towns": [
         "chingford",
         "buckhurst-hill"
@@ -227,7 +227,7 @@
       "title": "Turpin's trail",
       "town": "high-beach",
       "tag": "legend",
-      "icon": "turpins-trail",
+      "icon": "walk-badge-turpins-trail",
       "towns": [
         "high-beach",
         "loughton"
@@ -359,7 +359,7 @@
       "title": "Haunted forest",
       "town": "high-beach",
       "tag": "legend",
-      "icon": "ghost",
+      "icon": "walk-badge-haunted-forest",
       "towns": [
         "high-beach",
         "loughton"
@@ -501,7 +501,7 @@
       "title": "Boudica and the hillforts",
       "town": "loughton",
       "tag": "archaeology",
-      "icon": "boudica-hillforts",
+      "icon": "walk-badge-boudica-and-the-hillforts",
       "note": "Two Iron Age earthworks. The link to Boudica is a legend: sources note there is no evidence for it.",
       "towns": [
         "loughton",
@@ -598,7 +598,7 @@
       "title": "The forest at war",
       "town": "high-beach",
       "tag": "wartime",
-      "icon": "wwII",
+      "icon": "walk-badge-forest-at-war",
       "towns": [
         "high-beach",
         "loughton"
@@ -700,7 +700,7 @@
       "title": "Loughton pub crawl",
       "town": "loughton",
       "tag": "pubs",
-      "icon": "pub-crawl",
+      "icon": "walk-badge-loughton-pub-crawl",
       "towns": [
         "loughton"
       ],
@@ -776,7 +776,7 @@
       "title": "Epping pub crawl",
       "town": "epping",
       "tag": "pubs",
-      "icon": "pub-crawl",
+      "icon": "walk-badge-epping-pub-crawl",
       "towns": [
         "epping"
       ],
@@ -863,7 +863,7 @@
       "title": "Buckhurst Hill pub crawl",
       "town": "buckhurst-hill",
       "tag": "pubs",
-      "icon": "pub-crawl",
+      "icon": "walk-badge-buckhurst-hill-pub-crawl",
       "towns": [
         "buckhurst-hill"
       ],
@@ -930,7 +930,7 @@
       "title": "Chingford pub crawl",
       "town": "chingford",
       "tag": "pubs",
-      "icon": "pub-crawl",
+      "icon": "walk-badge-chingford-pub-crawl",
       "towns": [
         "chingford"
       ],
@@ -1014,7 +1014,7 @@
       "title": "Loughton pub trail",
       "town": "loughton",
       "tag": "pubs",
-      "icon": "pub-crawl",
+      "icon": "walk-badge-loughton-pub-trail",
       "note": "Starts and ends at Loughton station. Drink responsibly; opening hours vary.",
       "towns": [
         "loughton"
@@ -1179,7 +1179,7 @@
       "title": "Veteran pollard trees",
       "town": "loughton",
       "tag": "trees",
-      "icon": "tree-english-oak",
+      "icon": "walk-badge-pollard-trees-trail",
       "note": "Positions are approximate: look for the ancient pollards near each marker.",
       "towns": [
         "loughton",
@@ -1323,7 +1323,7 @@
       "title": "The Hunting Lodge and Connaught Water",
       "town": "chingford",
       "tag": "history",
-      "icon": "royal-hunting-forest",
+      "icon": "walk-badge-lodge-and-connaught-water",
       "towns": [
         "chingford",
         "buckhurst-hill"
@@ -1451,7 +1451,7 @@
       "title": "Ponds of the forest edge",
       "town": "leytonstone",
       "tag": "nature",
-      "icon": "ponds",
+      "icon": "walk-badge-forest-edge-ponds",
       "note": "A long, spread-out walk across several towns: the stops are far apart.",
       "towns": [
         "leytonstone",
@@ -1579,7 +1579,7 @@
       "title": "Chingford cafe-to-cafe stroll",
       "town": "chingford",
       "tag": "cafes",
-      "icon": "walks-walking",
+      "icon": "walk-badge-chingford-cafe-stroll",
       "note": "Opening times vary: check before you set out.",
       "towns": [
         "chingford"
@@ -1653,7 +1653,7 @@
       "title": "Turpin tradition in Buckhurst Hill and Loughton",
       "town": "buckhurst-hill",
       "tag": "legend",
-      "icon": "turpins-trail",
+      "icon": "walk-badge-turpin-in-the-suburbs",
       "note": "Both stops are traditions with rough locations.",
       "towns": [
         "buckhurst-hill",
@@ -1738,7 +1738,7 @@
       "title": "Wanstead Flats at war",
       "town": "wanstead",
       "tag": "wartime",
-      "icon": "wwII",
+      "icon": "walk-badge-wanstead-flats-at-war",
       "towns": [
         "wanstead"
       ],
