@@ -389,3 +389,73 @@ test("no user-supplied value can steer the app redirect", async () => {
     assert.ok(!r.headers.Location.includes("evil"));
   }, { fetchImpl: providerOk() });
 });
+
+// --- rate limit and pruning --------------------------------------------------------------------
+
+const IP = { "x-nf-client-connection-ip": "203.0.113.7" };
+
+test("native-token answers 429 with Retry-After once one network has used its hourly exchanges, and a real exchange still works under the limit", async () => {
+  await withEnv(async () => {
+    const result = await finishNative();
+    const ok = await exchange({ code: codeOf(result), verifier: VERIFIER }, IP);
+    assert.strictEqual(ok.statusCode, 200, "a legitimate exchange is never blocked");
+    assert.ok(JSON.parse(ok.body).token);
+    let last;
+    for (let i = 0; i < 40; i++) {
+      last = await exchange({ code: "junk", verifier: VERIFIER }, IP);
+      if (last.statusCode === 429) break;
+      assert.strictEqual(last.statusCode, 400);
+    }
+    assert.strictEqual(last.statusCode, 429);
+    assert.ok(Number(last.headers["Retry-After"]) >= 1 && Number(last.headers["Retry-After"]) <= 3600);
+    assert.doesNotMatch(last.body, /junk|token/);
+    const other = await exchange({ code: "junk", verifier: VERIFIER }, { "x-nf-client-connection-ip": "198.51.100.9" });
+    assert.strictEqual(other.statusCode, 400, "another network is unaffected");
+  }, { fetchImpl: providerOk() });
+});
+
+test("native-token still exchanges when the rate-limit store cannot be reached (the code store fails closed on its own)", async () => {
+  await withEnv(async () => {
+    const result = await finishNative();
+    const store = memoryStore();
+    const flaky = { ...store, get: async () => { throw new Error("down"); } };
+    nativeToken.setStore(flaky);
+    const res = await exchange({ code: codeOf(result), verifier: VERIFIER }, IP);
+    assert.strictEqual(res.statusCode, 200);
+  }, { fetchImpl: providerOk() });
+});
+
+test("the scheduled prune deletes expired native code and revocation records and keeps unexpired and unrelated ones", async () => {
+  const prune = require("../netlify/functions/auth-native-prune-scheduled.js");
+  const store = memoryStore();
+  const now = 1_700_000_000_000;
+  await store.put("native-code-used/old", { exp: now - 1 });
+  await store.put("native-code-used/live", { exp: now + 60_000 });
+  await store.put("native-revoked/old", { exp: now - 5000 });
+  await store.put("native-revoked/live", { exp: now + 86_400_000 });
+  await store.put("native-revoked/odd", { nothing: true });
+  await store.put("native-revoked/null", null);
+  await store.put("report-rate", { hour: 1 });
+  const summary = await prune.pruneNativeRecords(store, now);
+  assert.strictEqual(summary.deleted, 2);
+  assert.ok(!store.has("native-code-used/old") && !store.has("native-revoked/old"));
+  assert.ok(store.has("native-code-used/live") && store.has("native-revoked/live"));
+  assert.ok(store.has("native-revoked/odd") && store.has("native-revoked/null"), "malformed records are left alone, never guessed at");
+  assert.ok(store.has("report-rate"));
+});
+
+test("the scheduled prune survives a failing delete or read and still removes the rest", async () => {
+  const prune = require("../netlify/functions/auth-native-prune-scheduled.js");
+  const store = memoryStore();
+  const now = 1_700_000_000_000;
+  await store.put("native-code-used/a", { exp: now - 1 });
+  await store.put("native-code-used/b", { exp: now - 1 });
+  const realDelete = store.delete;
+  store.delete = async (key) => { if (key.endsWith("/a")) throw new Error("boom"); return realDelete(key); };
+  const realGet = store.get;
+  store.get = async (key) => { if (key.endsWith("/c")) throw new Error("boom"); return realGet(key); };
+  await store.put("native-code-used/c", { exp: now - 1 });
+  const summary = await prune.pruneNativeRecords(store, now);
+  assert.strictEqual(summary.deleted, 1);
+  assert.ok(store.has("native-code-used/a") && store.has("native-code-used/c") && !store.has("native-code-used/b"));
+});
