@@ -374,8 +374,13 @@ function walkLabelMarkup(stop, escape) {
   return label ? `<span class="walk-stop-label">${escape(label)}</span>` : "";
 }
 
-function walkCoinIconMarkup(coinIconHtml) {
-  return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
+/** A compact plaque for a walk stop. The image is fixed-size and the wrapper names the stage without repeating the pixels. */
+function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy") {
+  const file = reached ? "blank.png" : "stop-" + String(stopNumber).padStart(2, "0") + ".png";
+  const label = reached ? "Stop reached" : "Stop " + stopNumber;
+  return "<span class=\"" + className + (reached ? " is-reached" : "") + "\" role=\"img\" aria-label=\"" + escape(label) + "\">" +
+    "<img src=\"data/icons/walk-stops/" + file + "\" alt=\"\" width=\"48\" height=\"48\" loading=\"" + loading + "\" decoding=\"async\">" +
+    (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + "</span>";
 }
 
 /**
@@ -434,7 +439,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);
     return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-stop="${index}">` +
-      `<span class="walk-stop-num" aria-hidden="true">${reached ? "✓" : index + 1}</span>` +
+      `${walkStopBadgeMarkup(index + 1, reached, escape, "walk-stop-num", "lazy")}` +
       `<span class="walk-stop-text"><span class="walk-stop-name">${escape(stop.name)}</span>` +
       `${stop.fact ? `<span class="walk-stop-fact">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact">${escape(stop.address)}</span>` : ""}` +
       `${walkLabelMarkup(stop, escape)}</span>` +
@@ -551,7 +556,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   const shareIcon = shareIconHtml || `<span aria-hidden="true">Share</span>`;
-  return `<article class="walk-stop-panel"><div class="walk-stop-head"><span class="walk-stop-num walk-stop-badge${reached ? " is-reached" : ""}" aria-hidden="true">${reached ? "\u2713" : stopIndex + 1}</span>` +
+  return `<article class="walk-stop-panel"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end><span class="walk-end-back" aria-hidden="true">\u2039</span> All stops</button></div>` +

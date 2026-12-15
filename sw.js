@@ -131,6 +131,30 @@ const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/ash-fruit.webp",
 ];
 
+// Walk stop plaques are small, optional assets: cache them after boot so offline walk screens keep their markers without blocking install.
+const WALK_STOP_BADGE_URLS = [
+  "./data/icons/walk-stops/blank.png",
+  "./data/icons/walk-stops/stop-01.png",
+  "./data/icons/walk-stops/stop-02.png",
+  "./data/icons/walk-stops/stop-03.png",
+  "./data/icons/walk-stops/stop-04.png",
+  "./data/icons/walk-stops/stop-05.png",
+  "./data/icons/walk-stops/stop-06.png",
+  "./data/icons/walk-stops/stop-07.png",
+  "./data/icons/walk-stops/stop-08.png",
+  "./data/icons/walk-stops/stop-09.png",
+  "./data/icons/walk-stops/stop-10.png",
+  "./data/icons/walk-stops/stop-11.png",
+  "./data/icons/walk-stops/stop-12.png",
+  "./data/icons/walk-stops/stop-13.png",
+  "./data/icons/walk-stops/stop-14.png",
+  "./data/icons/walk-stops/stop-15.png",
+  "./data/icons/walk-stops/stop-16.png",
+  "./data/icons/walk-stops/stop-17.png",
+  "./data/icons/walk-stops/stop-18.png",
+  "./data/icons/walk-stops/stop-19.png",
+  "./data/icons/walk-stops/stop-20.png",
+];
 // Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
 // fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
 // (./data/walks.json and ./data/walks-trails.json)
@@ -139,6 +163,7 @@ const GUIDE_PHOTO_URLS = [
 const DATA_CACHE_OPPORTUNISTIC = [
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
+  ...WALK_STOP_BADGE_URLS,
 
   // Large GeoJSON data
   "./data/local-roads.geojson",

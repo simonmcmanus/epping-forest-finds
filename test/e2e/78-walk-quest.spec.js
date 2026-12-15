@@ -145,6 +145,20 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
   });
 
+  test("walk stop plaques load at compact dimensions and announce the stop state", async ({ page }) => {
+    await openForestWalk(page);
+    const badge = page.locator(".walk-stop-row").first().locator(".walk-stop-num");
+    await expect(badge).toHaveAttribute("role", "img");
+    await expect(badge).toHaveAttribute("aria-label", "Stop 1");
+    await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/stop-01.png");
+    await expect(badge.locator("img")).toHaveAttribute("loading", "lazy");
+    await expect(badge.locator("img")).toHaveAttribute("width", "48");
+    await expect(badge.locator("img")).toHaveAttribute("height", "48");
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const activeBadge = page.locator(".walk-stop-badge");
+    await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
+    await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
+  });
   test("a /walks/<id> link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {
     await open(page, `/walks/${FOREST}`);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");

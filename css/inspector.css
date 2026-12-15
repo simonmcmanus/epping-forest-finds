@@ -5311,12 +5311,11 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-trail-asset-note { font-size: 0.78rem; }
 .walk-stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .walk-stop-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer; min-height: 56px; }
-.walk-stop-num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--gold-ink, #806100); color: #fff; font-weight: 800; box-shadow: 0 0 0 2px var(--surface, #fff); }
-.walk-stop-row.is-reached .walk-stop-num, .walk-stop-badge.is-reached { background: #1f6b43; }
+.walk-stop-num, .walk-stop-badge { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; }
+.walk-stop-num > img, .walk-stop-badge > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.walk-stop-check { position: absolute; inset: 0; display: grid; place-items: center; color: #1f6b43; font-size: 1rem; font-weight: 900; line-height: 1; text-shadow: 0 0 2px rgba(255, 255, 255, 0.9); }
 .walk-stop-chev { flex: none; align-self: center; font-size: 1.4rem; line-height: 1; color: var(--muted); }
-/* The numbered badges match the map pins in the dark theme: gold to do, green reached, dark ink. */
-:root[data-theme="dark"] .walk-stop-num { background: #e0b23a; color: #11161b; box-shadow: 0 0 0 2px var(--surface, #11161b); }
-:root[data-theme="dark"] .walk-stop-row.is-reached .walk-stop-num, :root[data-theme="dark"] .walk-stop-badge.is-reached { background: #4fbf84; }
+:root[data-theme="dark"] .walk-stop-check { color: #7fd6a3; text-shadow: 0 0 2px rgba(17, 22, 27, 0.9); }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-name { font-weight: 800; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
