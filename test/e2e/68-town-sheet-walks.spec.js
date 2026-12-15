@@ -465,6 +465,19 @@ test.describe("town sheet and walks", () => {
     await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
   });
 
+  test("a walk crossing several places lists its place chips side by side on one row, inside the card", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    const card = page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]');
+    await card.scrollIntoViewIfNeeded();
+    const places = card.locator(".walk-card-chips .walk-card-towns:not(.walk-card-difficulty):not(.walk-card-coin-total):not(.walk-card-more)");
+    await expect(places).toHaveCount(2);
+    const boxes = await places.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right }; }));
+    expect(Math.abs(boxes[0].top - boxes[1].top), "both place chips share one row").toBeLessThanOrEqual(1);
+    expect(boxes[1].left, "the second chip sits to the right of the first").toBeGreaterThanOrEqual(boxes[0].right - 0.5);
+    const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+  });
+
   test("snapshot: walks list with map previews, dark mode", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(FIXED_NOW);

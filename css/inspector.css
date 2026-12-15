@@ -5267,7 +5267,9 @@ body.nearby-missing-open { overflow: hidden; }
   background: var(--surface, #fff); border: 1px solid var(--border-soft); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
 .walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: color-mix(in srgb, #000 5%, var(--surface-soft, #fff)); }
 :root[data-theme="dark"] .walk-card-foot { background: color-mix(in srgb, #000 16%, var(--surface-soft, #1b2128)); }
-.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 6px; padding-right: 92px; }
+.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+/* Only the title and summary keep clear of the walk badge that overhangs the foot; the chip row sits below it and uses the full width. */
+.walk-card-title, .walk-card-meta { padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
 .walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
