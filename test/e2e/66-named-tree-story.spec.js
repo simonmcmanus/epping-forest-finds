@@ -24,6 +24,16 @@ test.describe("Named tree story", () => {
     await expect(section.locator(`a[href="${SOURCE_URL}"]`)).toBeVisible();
   });
 
+  test("a tree inside a town links to that town's page, and a tree outside every town has no link", async ({ page }) => {
+    await setup(page, "/nearby#tree=r18753");
+    const link = page.locator("#inspectorBody .tree-detail .place-part-of");
+    await expect(link).toContainText("Loughton");
+    await expect(link).toHaveAttribute("href", "/places/loughton/");
+    await setup(page, "/nearby#tree=r17397");
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator("#inspectorBody .place-part-of")).toHaveCount(0);
+  });
+
   test("a tree with no story has no named tree section", async ({ page }) => {
     await setup(page, "/nearby#tree=r17338");
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
