@@ -201,7 +201,7 @@ function nearestWithinWalkingRadius(items, getLatLon) {
 // Footer matches renderNearestItemsHtml (js/app.js) part for part -- walk chip with its walking
 // icon, then the type and tree tag, then the direction arrow JS rotates once it knows the bearing
 // -- so the live list replaces these cards without any of them changing shape.
-function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null, origin = DEFAULT_LOCATION, address = "" } = {}) {
+function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null, origin = DEFAULT_LOCATION } = {}) {
   const walkingIcon = rules ? rules.appIconHtml("walking", "app-icon walk-icon") : "";
   const parts = [
     Number.isFinite(metres) ? `<span class="walk-chip">${SHARED_RULES.formatDistance(metres)} · ${walkTimeLabel(metres)}${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
@@ -218,8 +218,7 @@ function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = 
   const footer = parts.length || arrow
     ? `<div class="nearest-footer"><span class="nearest-meta">${parts.join(" · ")}</span>${arrow}</div>`
     : "";
-  const addressHtml = address ? `<span class="nearest-address">${escapeHtml(address)}</span>` : "";
-  const inner = `<span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${addressHtml}${footer}</div>`;
+  const inner = `<span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${footer}</div>`;
   // A place with no page of its own is a plain card, not a link to nowhere.
   return href ? `<a class="nearest-item" href="${escapeHtml(href)}">${inner}</a>` : `<div class="nearest-item nearest-item--static">${inner}</div>`;
 }
@@ -286,7 +285,7 @@ const STATIC_RAIL_EXCLUDED_KEYS = new Set(["walks"]);
 function staticRailGroups(rules) {
   // The Walks chip is beta-only, so the public group is plain "Events" (the booted rail without the beta reads the same).
   return rules.FILTER_GROUPS
-    .map((group) => ({ ...group, label: group.key === "events" ? "Events" : group.label, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
+    .map((group) => ({ ...group, label: group.key === "events" ? "Events" : group.label, icon: group.key === "events" ? "event" : group.icon, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
     .filter((group) => group.subfilters.length > 0);
 }
 
