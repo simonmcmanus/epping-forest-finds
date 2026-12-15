@@ -89,8 +89,9 @@ test("walk cards: a coin chip with the checkpoint coin count, nothing when the w
   assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
   assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
   const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { checkpointCoins: count, coinHtml: "<img>" });
-  assert.match(withCoins, /walk-card-coins-chip[^]*?<span>2<\/span>/);
-  assert.match(withCoins, /aria-label="2 coins at checkpoints"/);
+  assert.match(withCoins, /walk-card-coins-chip[^]*?<span aria-hidden="true">2<\/span>/);
+  assert.match(withCoins, /<span class="sr-only">2 coins at checkpoints<\/span>/, "read out as text: an aria-label on a plain span inside a button is ignored");
+  assert.doesNotMatch(withCoins, /aria-label/);
   for (const none of [0, undefined]) assert.doesNotMatch(walksLib.walkCardMarkup(walk, null, summary, esc, { checkpointCoins: none }), /coins-chip|>0</, "no chip, never a 0");
 });
 

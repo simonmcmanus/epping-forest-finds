@@ -13,6 +13,13 @@ function treesLoading() {
 
 // Search results are read from the loaded data, so they are re-run when that data lands while the
 // Search screen is open. Only the screen's own results are redrawn: nothing else reads them.
+// Set by loadMapData: the one redraw every data source that lands late goes through (search results, the open list, the map).
+// Data that is not part of the map load (the walk checkpoints) calls it through refreshAfterLateData.
+let interactiveDataChangeNotifier = null;
+function refreshAfterLateData() {
+  if (interactiveDataChangeNotifier) interactiveDataChangeNotifier();
+}
+
 function refreshOpenSearchResults() {
   if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
 }
@@ -431,6 +438,7 @@ async function loadMapData() {
     requestDraw();
     refitCategorySurveyAfterData();
   };
+  interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
   const businessById = new Map();
   const attachBusinessMetadata = () => {

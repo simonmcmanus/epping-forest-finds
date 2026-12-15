@@ -158,7 +158,7 @@ const WALK_STOP_BADGE_URLS = [
 ];
 // Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
 // fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
-// (./data/walks.json and ./data/walks-trails.json)
+// (./data/walks.json, ./data/walks-trails.json and ./data/walk-checkpoints.json: only walk cards and screens read the last)
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [

@@ -410,6 +410,13 @@ test.describe("the town About tab's royal box", () => {
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
+  test("snapshot: town About tab, Theydon Bois", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/places/theydon-bois/");
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-about-theydon-bois.png");
+  });
   test("snapshot: town About tab scrolled to the neighbouring places, Explore the forest and the sources, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/");

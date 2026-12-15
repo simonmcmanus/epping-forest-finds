@@ -7,8 +7,13 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
-async function openCheckpoint(page, walkId, order) {
+const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
+
+// `reached` seeds the checkpoints the walker has already reached, through the storage the app itself writes (ff-walk-checkpoints-v1).
+async function openCheckpoint(page, walkId, order, { reached = null } = {}) {
+  await page.clock.setFixedTime(FIXED_NOW);
   await skipOnboarding(page);
+  if (reached) await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ [walkId]: reached })]);
   await mockCowApi(page);
   await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
@@ -65,5 +70,27 @@ test.describe("walk checkpoint panel", () => {
     await openCheckpoint(page, "golden-hill-trail", 3);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-checkpoint-tree.png");
+  });
+
+  test("snapshot: checkpoint panel, a veteran tree reached with the coin-earned line", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"] });
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-earned")).toContainText("Coin earned");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-checkpoint-tree-reached.png");
+  });
+
+  test("snapshot: a trail walk's screen scrolled to its Checkpoints and Places", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/walks/golden-hill-trail");
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await expect(page.locator(".walk-detail [data-walk-checkpoint]").first()).toBeVisible();
+    await page.locator(".walk-detail .walk-places").scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-trail-checkpoints-places.png");
   });
 });

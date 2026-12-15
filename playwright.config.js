@@ -195,6 +195,7 @@ module.exports = defineConfig({
         "**/78-walk-quest.spec.js",
         "**/79-town-tabs.spec.js",
         "**/80-walks-beta.spec.js",
+        "**/81-walk-checkpoint-panel.spec.js",
       ],
     },
   ],

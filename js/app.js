@@ -4707,7 +4707,7 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
-    else if (data && typeof notifyInteractiveDataChange === "function") notifyInteractiveDataChange();
+    else if (data) refreshAfterLateData();
   }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.

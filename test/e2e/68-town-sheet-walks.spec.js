@@ -88,6 +88,27 @@ test.describe("town sheet and walks", () => {
     }
   });
 
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1280, height: 900 }]) {
+    test(`the town header's sign and name are not covered by the drag handle (${size.width}x${size.height})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, "/places/loughton/");
+      const hit = await page.evaluate(() => {
+        const topmost = (selector) => {
+          const el = document.querySelector(selector);
+          const box = el.getBoundingClientRect();
+          const found = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return { reachable: found === el || el.contains(found), top: box.top };
+        };
+        const handle = document.getElementById("inspectorDragHandle").getBoundingClientRect();
+        return { name: topmost("#inspectorTitle .town-sheet-name"), sign: topmost(".inspector-title-section .town-sheet-icon"), handleBottom: handle.bottom };
+      });
+      expect(hit.name.reachable, "the town name takes the tap").toBe(true);
+      expect(hit.sign.reachable, "the sign is not under the handle").toBe(true);
+      expect(hit.sign.top, "the whole sign sits below the handle").toBeGreaterThanOrEqual(hit.handleBottom - 0.5);
+      await page.locator("#inspectorTitle .town-sheet-name").click({ timeout: 3000 });
+    });
+  }
+
   test("arriving at a town from the towns map centres on that town alone, and a chip says how far and which way you are", async ({ page }) => {
     await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
