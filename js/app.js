@@ -4910,10 +4910,10 @@ function walkBackToRoute() {
   frameWalk(walk, Number.isInteger(screen.stopIndex) ? screen.stopIndex : null, { animate: !prefersReducedMotion() });
 }
 
-// Screens whose map is always flat: a walk, and the forest-wide towns map. The pitch eases to 0 there (the phone's own
+// Screens whose map is always flat: a walk, the walks pages (/walks and a town's Walks tab) and the forest-wide towns map. The pitch eases to 0 there (the phone's own
 // tilt is ignored) and the 3D view returns on leaving.
 function tiltFlatScreenActive() {
-  return Boolean(walkScreen()) || Boolean(state.townChoosing);
+  return Boolean(walkScreen()) || Boolean(state.townChoosing) || walksPageShowing();
 }
 
 function openWalk(walkId, { stopIndex = null, complete = false } = {}) {

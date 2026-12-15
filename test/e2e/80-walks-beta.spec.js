@@ -927,3 +927,73 @@ test.describe("walk lines on the map", () => {
     await expect(page.locator("#inspectorBody .walk-btn-primary").first()).toHaveCSS("background-color", rgb);
   });
 });
+
+test.describe("the walks lists keep their pictures while the reader's location updates", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const urlPath of ["/walks", "/places/loughton/walks/"]) {
+    test(`${urlPath}: a walk card's badge picture is the same node after a new location fix`, async ({ page, context }) => {
+      await open(page, urlPath, { beta: true });
+      await page.waitForFunction(() => loadedWalks() && document.querySelector("#inspectorBody .walk-card .walk-card-icon img"));
+      await waitForUiToSettle(page);
+      await page.evaluate(() => { window.__badge = document.querySelector("#inspectorBody .walk-card .walk-card-icon img"); });
+      for (const dLat of [0.0007, 0.0014]) {
+        await context.setGeolocation({ latitude: 51.6415 + dLat, longitude: 0.0780, accuracy: 10 });
+        await page.waitForFunction((lat) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - lat) < 1e-6, 51.6415 + dLat);
+      }
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => window.__badge.isConnected && window.__badge === document.querySelector("#inspectorBody .walk-card .walk-card-icon img")), "the badge picture was not re-created").toBe(true);
+    });
+  }
+});
+
+test.describe("the Walks tab list sits below the filter bar", () => {
+  test("a walk card's badge picture scrolls under the sticky filter bar, never over it", async ({ page }) => {
+    await open(page, "/places/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && document.querySelectorAll("#inspectorBody .walk-card .walk-card-icon img").length > 1);
+    await waitForUiToSettle(page);
+    // Scroll the sheet until a badge crosses the bar, then ask what is on top where they overlap. The badge ignores
+    // the pointer, so let it be hit for this probe: the hit then follows the paint order.
+    await page.addStyleTag({ content: ".walk-card-icon, .walk-card-icon * { pointer-events: auto !important; }" });
+    const covered = await page.evaluate(() => {
+      const scroller = els.inspector.querySelector(".inspector-scroll");
+      const rail = els.inspectorBody.querySelector(".filter-rail");
+      const badges = [...els.inspectorBody.querySelectorAll(".walk-card .walk-card-icon")];
+      for (let top = 0; top <= scroller.scrollHeight; top += 6) {
+        scroller.scrollTop = top;
+        const bar = rail.getBoundingClientRect();
+        for (const badge of badges) {
+          const box = badge.getBoundingClientRect();
+          const x1 = Math.max(box.left, bar.left), x2 = Math.min(box.right, bar.right);
+          const y1 = Math.max(box.top, bar.top), y2 = Math.min(box.bottom, bar.bottom);
+          if (x2 - x1 < 20 || y2 - y1 < 12) continue;
+          const hit = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
+          return { overlapped: true, onTop: rail.contains(hit) ? "bar" : (hit && hit.className) || String(hit) };
+        }
+      }
+      return { overlapped: false };
+    });
+    expect(covered.overlapped, "a badge crosses the filter bar while scrolling").toBe(true);
+    expect(covered.onTop, "the filter bar is on top where they overlap").toBe("bar");
+  });
+});
+
+test.describe("the walks pages keep the map in 2D", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  for (const urlPath of ["/walks", "/places/loughton/walks/"]) {
+    test(`${urlPath} flattens a tilted map and holds it flat`, async ({ page }) => {
+      await open(page, urlPath, { beta: true });
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; requestDraw(); startCompassSmoothing(); });
+      await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), { message: "the pitch eases to flat", timeout: 20_000 }).toBe(0);
+      expect(await page.evaluate(() => tiltActive()), "the map is not drawn in 3D").toBe(false);
+    });
+  }
+  test("leaving the walks page gives the 3D view back", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; requestDraw(); startCompassSmoothing(); });
+    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
+    await page.evaluate(() => { state.walksPage = false; state.townSlug = null; history.replaceState({}, "", "/nearby"); setOverviewFilters([], { persist: false }); });
+    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBeGreaterThan(30);
+  });
+});

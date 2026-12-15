@@ -1009,3 +1009,35 @@ test.describe("the places page (/places/)", () => {
     await expect(page).toHaveURL(/\/walks\/?$/);
   });
 });
+
+test.describe("Leytonstone's frame in 2D", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  const leytonstoneInFrame = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("leytonstone");
+    const rect = bestVisibleCanvasRect();
+    const visible = ([lon, lat]) => {
+      const p = worldToScreen(projectLonLat(lon, lat));
+      return p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+    };
+    return { flat: Math.round(state.tiltBetaSmoothed) === 0, centre: visible([town.centre.lon, town.centre.lat]), outside: town.border.filter((point) => !visible(point)).length };
+  });
+  test("the page opened by its address shows the whole of Leytonstone, its centre and its boundary", async ({ page }) => {
+    await open(page, "/places/leytonstone/");
+    await settleCamera(page);
+    await waitForUiToSettle(page);
+    const report = await leytonstoneInFrame(page);
+    expect(report.flat, "the map is in 2D").toBe(true);
+    expect(report.centre, "its centre is on screen").toBe(true);
+    expect(report.outside, "no boundary point is off screen").toBe(0);
+  });
+  test("choosing Leytonstone from the forest page shows the whole of it too", async ({ page }) => {
+    await open(page, "/places/");
+    await page.evaluate(() => chooseTown("leytonstone"));
+    await expect(page).toHaveURL(/\/places\/leytonstone\/?$/);
+    await settleCamera(page);
+    await waitForUiToSettle(page);
+    const report = await leytonstoneInFrame(page);
+    expect(report.centre, "its centre is on screen").toBe(true);
+    expect(report.outside, "no boundary point is off screen").toBe(0);
+  });
+});
