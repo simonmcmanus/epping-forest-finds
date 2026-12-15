@@ -986,12 +986,12 @@ test.describe("the places page (/places/)", () => {
     expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-sign-no-post\.png/);
   });
 
-  test("a town's signpost in the places list is large and its name uses the app's face", async ({ page }) => {
+  test("a town's signpost in the places list is a compact 67px sign and its name uses the app's face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
     const icon = page.locator(".forest-place-icon .app-icon").first();
     await expect(icon).toBeVisible();
-    expect((await icon.boundingBox()).width).toBeGreaterThanOrEqual(90);
+    expect((await icon.boundingBox()).width).toBeCloseTo(67, 0);
     await expect(page.locator(".forest-place-name").first()).toHaveCSS("font-family", /Inter/);
   });
 
