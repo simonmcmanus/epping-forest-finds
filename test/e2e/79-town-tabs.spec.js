@@ -1098,6 +1098,25 @@ test.describe("the town About tab's content", () => {
     });
   }
 
+  test("the sources row is a small muted caption with a small icon and slim underlined links", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/loughton/");
+    const row = page.locator("#inspectorBody .town-about-sources");
+    await row.scrollIntoViewIfNeeded();
+    const m = await row.evaluate((el) => {
+      const cs = getComputedStyle(el), link = getComputedStyle(el.querySelector("a")), icon = el.querySelector(".town-about-sources-icon").getBoundingClientRect();
+      const story = getComputedStyle(document.querySelector(".town-about > p"));
+      return { size: parseFloat(cs.fontSize), storySize: parseFloat(story.fontSize), icon: icon.width, thickness: parseFloat(link.textDecorationThickness), underlined: link.textDecorationLine.includes("underline"), linkColourDiffers: link.color !== cs.color, height: el.getBoundingClientRect().height };
+    });
+    expect(m.size, "a caption, clearly smaller than the story").toBeLessThanOrEqual(13.6);
+    expect(m.size).toBeGreaterThanOrEqual(12.8);
+    expect(m.icon, "a small info icon").toBeLessThanOrEqual(16.5);
+    expect(m.underlined).toBe(true);
+    expect(m.thickness, "a thin underline").toBeLessThanOrEqual(1.5);
+    expect(m.linkColourDiffers, "links in the link colour, the caption muted").toBe(true);
+    expect(m.height, "not oversized (two lines of caption and its padding)").toBeLessThanOrEqual(90);
+  });
+
   test("the picture in the story text has little space round it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");

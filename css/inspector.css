@@ -5610,9 +5610,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-neighbours { clear: both; margin: var(--space-4) 0 var(--space-5, 20px); }
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); padding-top: var(--space-4); font-size: 1rem; line-height: normal; }
 .town-neighbours ul { list-style: none; margin: 0; padding: 0; }
-.town-about p.town-about-sources { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0 14px; border-top: 1px solid var(--border-soft); font-size: 0.9rem; line-height: 1.45; font-weight: 500; color: var(--muted); }
-.town-about-sources-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
-.town-about-sources-icon .app-icon { width: 20px; height: 20px; }
+.town-about p.town-about-sources { display: flex; align-items: flex-start; gap: var(--space-2); max-width: none; margin: var(--space-4) 0 0; padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--border-soft); font-size: 0.82rem; line-height: 1.4; font-weight: 500; color: var(--muted); }
+.town-about-sources-icon { flex: none; width: 16px; height: 16px; margin-top: 1px; opacity: 0.8; }
+.town-about-sources-icon .app-icon { width: 16px; height: 16px; }
+.town-about p.town-about-sources a { color: var(--nav); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.town-about p.town-about-sources a:hover { text-decoration-color: currentColor; }
 /* The About tab runs right down to the sheet's bottom edge: no reserved gap under its last block (only the device's safe area). */
 .inspector-body:has(> .town-about) { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .town-about > :last-child { margin-bottom: 0; }
