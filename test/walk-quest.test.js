@@ -16,17 +16,12 @@ const none = (target) => ({ walkId: target.id, reached: [], count: 0, total: tar
 const partway = (target, reached) => ({ walkId: target.id, reached, count: reached.length, total: target.stops.length, status: "in-progress", completedAt: null });
 const done = (target) => ({ walkId: target.id, reached: target.stops.map((_, i) => i), count: target.stops.length, total: target.stops.length, status: "complete", completedAt: 5 });
 
-test("a walk's coins are ten a stop and fifty for finishing, from its own file entry", () => {
+test("walking a route earns no coins by itself, however far the walker gets", () => {
   const forest = walk("save-the-forest");
-  assert.deepEqual(walksLib.walkCoins(forest), { perStop: 10, completion: 50, total: 80 });
-  assert.equal(walksLib.walkCoins({ ...forest, coins: undefined }), null, "a walk with no coins offers none");
-});
-
-test("coins earned count each stop reached, and the completion bonus only once the walk is complete", () => {
-  const forest = walk("save-the-forest");
+  assert.equal(walksLib.walkCoins(forest), null, "a walk offers no walk or stop coins");
   assert.equal(walksLib.walkCoinsEarned(forest, none(forest)), 0);
-  assert.equal(walksLib.walkCoinsEarned(forest, partway(forest, [0, 2])), 20);
-  assert.equal(walksLib.walkCoinsEarned(forest, done(forest)), 80);
+  assert.equal(walksLib.walkCoinsEarned(forest, partway(forest, [0, 2])), 0);
+  assert.equal(walksLib.walkCoinsEarned(forest, done(forest)), 0);
 });
 
 test("the next stop is the first one not yet reached after this one, wrapping round, and none when all are reached", () => {
@@ -48,18 +43,23 @@ test("the next walk is the next unfinished one in the same town, else any unfini
   assert.notEqual(elsewhere.town, "loughton");
 });
 
-test("the walk screen shows one gold coins badge, the stops, and Start; Continue once under way; a done walk says it is done", () => {
+test("the walk screen shows no coins badge, the stops, and Start; Continue once under way; a done walk says it is done", () => {
   const forest = walk("save-the-forest");
   const base = { walk: forest, kicker: "Walk · History · Loughton", summary: "3 stops · 3.1 km · about 1 hr", iconHtml: "<i></i>", startLine: "" };
   const fresh = walksLib.walkDetailMarkup({ ...base, progress: none(forest) }, esc);
-  assert.match(fresh, /80 coins to earn/);
-  assert.equal((fresh.replace(/<[^>]*>/g, " ").match(/coins/g) || []).length, 1, "one badge in the text a reader sees, not a coin pill per stop");
+  assert.equal((fresh.replace(/<[^>]*>/g, " ").match(/coin/g) || []).length, 0, "walking a route earns no coins, so the screen shows none");
   assert.equal((fresh.match(/data-walk-stop="/g) || []).length, 3);
   assert.match(fresh, /data-walk-start[\s\S]*?<span>Start the walk<\/span>/);
   assert.match(walksLib.walkDetailMarkup({ ...base, progress: partway(forest, [0]) }, esc), />Continue the walk</);
   const finished = walksLib.walkDetailMarkup({ ...base, progress: done(forest) }, esc);
-  assert.match(finished, /80 coins earned/);
+  assert.doesNotMatch(finished, /coins earned/);
   assert.match(finished, /data-walk-restart/);
+});
+
+test("the walk screen lists the Part of rows it is given", () => {
+  const forest = walk("save-the-forest");
+  const markup = walksLib.walkDetailMarkup({ walk: forest, summary: "s", iconHtml: "", startLine: "", progress: none(forest), partOfHtml: '<a class="place-part-of" href="/places/loughton/">Part of Loughton</a>' }, esc);
+  assert.match(markup, /<a class="place-part-of" href="\/places\/loughton\/">Part of Loughton<\/a>/);
 });
 
 test("walk stop plaques use compact image assets and keep completed stops accessible", () => {
@@ -92,8 +92,7 @@ test("the stop panel offers I'm here until it is reached, then Next: <stop>; the
   assert.match(before, /Did you know/);
   assert.match(before, /data-walk-reach[^>]*>I'm here/);
   assert.doesNotMatch(before, /Next:/);
-  assert.deepEqual(walksLib.walkReachedBannerText(forest), { text: "Stop reached", coins: "+10 coins" });
-  assert.deepEqual(walksLib.walkReachedBannerText({ ...forest, coins: undefined }), { text: "Stop reached", coins: "" }, "no coins, none shown");
+  assert.deepEqual(walksLib.walkReachedBannerText(forest), { text: "Stop reached", coins: "" }, "reaching a stop pays no coins");
   const after = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), justReached: true, iconHtml: "" }, esc);
   assert.match(after, /data-walk-next[^>]*>Next: Loughton Camp</);
   const last = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 2, progress: partway(forest, [0, 1]), justReached: false, iconHtml: "", distanceMetres: 30 }, esc);
@@ -114,13 +113,15 @@ test("away from a stop the panel says how far instead of offering I'm here; with
   assert.doesNotMatch(panel(walksLib.WALK_STOP_RANGE_METRES + 1), /data-walk-reach/);
 });
 
-test("the completion screen shows walk coins, facts found, a next walk and Share", () => {
+test("the completion screen shows no walk or stop coins, only a next walk and Share", () => {
   const forest = walk("save-the-forest");
   const next = walk("loughton-pub-crawl");
   const markup = walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "3 stops · 3.1 km", next, nextProgress: partway(next, [0]), nextIconHtml: "<i></i>", iconHtml: "" }, esc);
   assert.match(markup, /Walk complete/);
-  assert.match(markup, /\+50[\s\S]*walk coins/);
-  assert.match(markup, /\+30[\s\S]*3 facts found/);
+  assert.doesNotMatch(markup, /walk coins|facts found|walk-complete-tile"/, "a finished walk with no verified trees shows no coin tiles");
+  const withTrees = walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "s", next: null, nextProgress: null, iconHtml: "", checkpointCoins: 2 }, esc);
+  assert.match(withTrees, /\+2[\s\S]*checkpoint coins/);
+  assert.doesNotMatch(withTrees, /walk coins/);
   assert.match(markup, /Loughton pub crawl/);
   assert.match(markup, /1\/5/);
   assert.match(markup, /data-walk-share/);
@@ -130,13 +131,15 @@ test("the completion screen shows walk coins, facts found, a next walk and Share
   assert.match(last, /data-walk-all/);
 });
 
-test("the score view totals coins and walks done, and says nothing before a first stop", () => {
+test("the score view counts only verified-tree checkpoint coins, and says nothing before a first stop or a coin", () => {
   const progressOf = (target) => (target.id === "save-the-forest" ? done(target) : target.id === "loughton-pub-crawl" ? partway(target, [0, 1]) : none(target));
   assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc), "");
   const markup = walksLib.walksScoreMarkup(WALKS, progressOf, esc);
   assert.match(markup, /Walk progress/);
-  assert.match(markup, /100 coins/, "80 for the finished walk and 20 for the two stops on the crawl");
+  assert.match(markup, /<strong>0 coins<\/strong> earned/, "a finished walk with no verified trees earns nothing");
   assert.match(markup, /1 of \d+ done/);
+  const withTrees = walksLib.walksScoreMarkup(WALKS, progressOf, esc, (target) => (target.id === "save-the-forest" ? 3 : 0));
+  assert.match(withTrees, /<strong>3 coins<\/strong> earned/, "the total is the checkpoint coins alone");
 });
 
 test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {
@@ -164,7 +167,7 @@ test("a walk's progress survives the store: reaching every stop completes it and
   const data = {};
   const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); } };
   forest.stops.forEach((_, index) => progressLib.markStopReached(forest.id, index, forest.stops.length, storage));
-  assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 80);
+  assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 0);
   progressLib.resetWalk(forest.id, storage);
   assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 0);
   assert.ok(distanceMetres);

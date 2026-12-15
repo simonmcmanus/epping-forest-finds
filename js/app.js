@@ -4439,7 +4439,6 @@ function walkCardsHtml(entries) {
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
-      coinHtml: pointsCurrencyFaceHtml("front", "walk-card-coin-img", 24),
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
@@ -4498,7 +4497,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
@@ -4506,7 +4505,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
 }
 
 // The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.
@@ -4678,7 +4677,14 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), filterChipsHtml: filterRailHtml() + (walkPageFilterKeys.length ? "" : `<p class="empty">No location selected</p>`) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() + (walkPageFilterKeys.length ? "" : `<p class="empty">No location selected</p>`) }, escapeHtml);
+}
+
+// "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
+function walkPartOfHtml(walk) {
+  const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
+  return slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
+    .map((town) => townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml)).join("");
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -5285,6 +5291,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
 // /places/ (the generated towns page) opens as the towns map: the choosing view, with no history entry of its own to retrace.
 function onTownsPage() {
   return window.location.pathname.replace(/\/+$/, "") === "/places";
+}
+function townsPageMapShowing() {
+  return onTownsPage() && Boolean(townPickerState.overlay);
 }
 function openTownsPageMap() {
   if (onTownsPage() && !townPickerState.overlay) openTownPicker(null, { restoreToken: "towns-page" });

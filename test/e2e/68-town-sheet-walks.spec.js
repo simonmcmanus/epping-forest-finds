@@ -900,17 +900,6 @@ test.describe("the towns page", () => {
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
-  test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
-    const badge = page.locator(".walk-coins-badge");
-    await expect(badge).toContainText("80 coins to earn");
-    const card = await badge.boundingBox();
-    const coin = await badge.locator(".walk-coin-icon").boundingBox();
-    expect(coin.x + coin.width / 2, "the coin is in the right half of its card").toBeGreaterThan(card.x + card.width / 2);
-    expect(coin.x + coin.width, "the coin sits against the card's right edge").toBeGreaterThan(card.x + card.width - 40);
-  });
-
   test("in dark mode the walk's Get directions button text is readable on the button", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
     await open(page, "/places/loughton/walks/");

@@ -9429,6 +9429,7 @@ test("search says what to type before it has enough to go on", () => {
   assertShowsText(app.searchResultsHtml(""), "Search for a tree tag");
   assertShowsText(app.searchResultsHtml("a"), "at least 2 characters");
   assertShowsText(app.searchResultsHtml("zzzznothing"), "Nothing on the map matches");
+  assertShowsText(app.searchResultsHtml("zzzznothing"), "Browse by town");
 });
 
 test("Search shows the quiet 'Something missing from here?' control once a query can be searched, outside the live results, and not before", () => {

@@ -30,4 +30,19 @@ test.describe("in-app back through towns and walks", () => {
     await back.click();
     await expect(page).toHaveURL(/\/nearby\/?$/);
   });
+
+  test("Back from the places map returns to the page the reader came from, not Nearby", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.goto("/places/");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/places\/?$/);
+    await expect(page.locator("body")).toHaveClass(/town-choosing/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+  });
 });

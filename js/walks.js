@@ -334,10 +334,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const townIcons = extra.townIcons || [];
   const townChips = towns.slice(0, 2).map((name, i) => `<span class="walk-card-towns">${townIcons[i] ? `<span class="walk-card-town-badge" aria-hidden="true">${townIcons[i]}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span></span>`).join("") +
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
-  // What the walk pays just for doing it (its completion reward), on the app's coin picture for the walker's level.
-  const reward = walkCoins(walk);
-  const coinChip = reward && reward.completion > 0 ? `<span class="walk-card-coins" data-walk-card-coins><span class="walk-card-coin-icon" aria-hidden="true">${extra.coinHtml || ""}</span>+${reward.completion}<span class="sr-only"> ${escape(pointsCurrencyWordSafe(reward.completion))} for finishing</span></span>` : "";
-  const chips = coinChip + townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
+  const chips = townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -381,19 +378,14 @@ function walkCoinsPhrase(n) {
   return typeof pointsCurrencyPhrase === "function" ? pointsCurrencyPhrase(n) : `${n} ${Number(n) === 1 ? "coin" : "coins"}`;
 }
 
-/** { perStop, completion, total } for a walk that offers coins, else null. */
-function walkCoins(walk) {
-  const coins = walk && walk.coins;
-  if (!coins || !Number.isFinite(coins.perStop) || !Number.isFinite(coins.completion)) return null;
-  const total = coins.perStop * walk.stops.length + coins.completion;
-  return total > 0 ? { perStop: coins.perStop, completion: coins.completion, total } : null; // a trail walk earns none: no badge
+/** Walking a route earns no coins by itself: the only coins are the veteran-tree checkpoints a walker verifies (checkpointCoinsEarned). */
+function walkCoins() {
+  return null;
 }
 
-/** Coins earned so far: each stop reached, plus the completion bonus once the walk is complete. */
-function walkCoinsEarned(walk, progress) {
-  const coins = walkCoins(walk);
-  if (!coins || !progress) return 0;
-  return coins.perStop * progress.count + (progress.status === "complete" ? coins.completion : 0);
+/** Always 0: a walk's stops and finishing earn nothing (see walkCoins). */
+function walkCoinsEarned() {
+  return 0;
 }
 
 /** The first stop not yet reached after `fromIndex`, wrapping to the start; null when every stop is reached. */
@@ -499,7 +491,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "" }, escape) {
   const coins = walkCoins(walk);
   const complete = progress.status === "complete";
   let badge = "";
@@ -529,7 +521,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
-    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}${partOfHtml || ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
     `${trail ? `${checkpointsHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}`}</article>`;
 }
@@ -736,20 +728,11 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` : ""}${walkLabelMarkup(stop, escape)}</div></article>`;
 }
 
-/** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */
+/** The walk-complete screen: the verified-tree checkpoint coins (if any), what comes next, Share and Next walk. */
 function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0 }, escape) {
-  const coins = walkCoins(walk);
-  const everyFact = walk.stops.every((stop) => stop.fact);
-  const stopLabel = everyFact ? `${walk.stops.length} ${walk.stops.length === 1 ? "fact" : "facts"} found` : `${walk.stops.length} stops reached`;
-  // Checkpoint coins sit beside the walk's own coins, so the walker can see which points came from the walk.
+  // The only coins a walk gives are the checkpoint trees verified along the way.
   const checkpointTile = checkpointCoins > 0 ? `<div class="walk-complete-tile"><strong>+${checkpointCoins}</strong><span>checkpoint coins</span></div>` : "";
-  const walkTiles = coins
-    ? `<div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
-      `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div>`
-    : "";
-  const tiles = walkTiles || checkpointTile
-    ? `<div class="walk-complete-tiles">${walkTiles}${checkpointTile}</div>`
-    : "";
+  const tiles = checkpointTile ? `<div class="walk-complete-tiles">${checkpointTile}</div>` : "";
   const nextRemaining = next ? Math.max(0, next.stops.length - ((nextProgress && nextProgress.count) || 0)) : 0;
   const nextCard = next
     ? `<button class="walk-card walk-complete-next" type="button" data-walk-open-next="${escape(next.id)}">${nextIconHtml || ""}` +
@@ -765,19 +748,20 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
 }
 
 /** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
-function walksScoreMarkup(walks, progressOf, escape) {
+function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0) {
   let coins = 0;
   let started = 0;
   let done = 0;
+  // Only verified-tree checkpoint coins score; walking the route itself earns none.
+  for (const walk of walks || []) coins += checkpointCoinsOf(walk) || 0;
   walks = (walks || []).filter((walk) => !isStartOnlyWalk(walk));
   for (const walk of walks) {
     const progress = progressOf(walk);
     if (progress.status === "not-started") continue;
     started += 1;
     if (progress.status === "complete") done += 1;
-    coins += walkCoinsEarned(walk, progress);
   }
-  if (!started) return "";
+  if (!started && !coins) return "";
   return `<section class="walk-score" aria-labelledby="walkScoreHeading"><h3 id="walkScoreHeading">Walk progress</h3>` +
     `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned · ${done} of ${(walks || []).length} done</p>` +
     `<p class="walk-score-note">Coins show in the app only.</p></section>`;
