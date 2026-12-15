@@ -308,7 +308,7 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await page.locator("#communitySignOut").click();
     await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
-        // Both requests are still unanswered. Killed now, the new token would still be revoked at the next launch: it is already in the stored queue.
+    // Both requests are still unanswered. Killed now, the new token would still be revoked at the next launch: it is already in the stored queue.
     await expect.poll(() => page.evaluate(() => JSON.parse(window.__native.secure["ff-native-revoke-v1"] || "[]").map((e) => e.token))).toEqual([older.token, ACCOUNT.token]);
     seen.releaseLogout();
     await expect.poll(() => seen.logouts).toEqual([`Bearer ${older.token}`, `Bearer ${ACCOUNT.token}`]);
