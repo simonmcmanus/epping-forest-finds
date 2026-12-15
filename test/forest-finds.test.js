@@ -614,6 +614,9 @@ globalThis.__forestFindsTest = {
   selectionCameraTransitionActive,
   headsUpSortedEntries,
   headsUpScore,
+  overviewNearestListHtml,
+  getActivePointFilterKeys,
+  townTabFilterSet,
   nearbyListHeading,
   syncNearbyListHeading,
   refreshNearbyListForHeading,
@@ -28066,6 +28069,30 @@ test("the 2D map on the Leytonstone town page frames the whole town, its centre 
     inside([leytonstone.centre.lon, leytonstone.centre.lat], "the centre of Leytonstone");
     for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) inside([lon, lat], "a corner of Leytonstone");
   }
+});
+
+test("the Walks tab's panel lists walks only: the category filters draw on the map, and the places list stays on Nearby", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  withRealFix(app, 51.6, 0.05);
+  app.state.townSlug = "epping";
+  app.state.townTab = "walks";
+  app.setOverviewFilters(["walks", "trees"], { persist: false, render: false });
+  const html = app.overviewNearestListHtml();
+  assert.ok(!html.includes("nearby-category-results"), "the Walks tab's panel has no places list (no 'No trees found' or tree rows)");
+  assert.ok(html.includes("nearby-walks"), "the Walks tab's panel still lists the walks");
+  assert.ok(app.getActivePointFilterKeys().includes("trees"), "the tree filter still applies to the map");
+});
+
+test("the Walks and Nearby tabs of one town share the category filters: Walks to Nearby keeps the chosen categories", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  assert.deepEqual(Array.from(app.townTabFilterSet("nearby", ["walks", "trees"])), ["trees"], "a category picked on Walks is the Nearby list's filter");
+  assert.deepEqual(Array.from(app.townTabFilterSet("nearby", ["walks"])), Array.from(app.everythingFilterKeys()), "a walks-only view opens Nearby with everything, as before");
+  assert.deepEqual(Array.from(app.townTabFilterSet("walks", ["trees"])), ["walks", "trees"], "the Walks tab keeps the category on the map");
+  assert.deepEqual(Array.from(app.townTabFilterSet("walks", app.everythingFilterKeys())), ["walks"], "everything on Nearby opens Walks as the walks-only view, as before");
 });
 
 test("the town page header never says how far the reader is from the town, on any tab", () => {

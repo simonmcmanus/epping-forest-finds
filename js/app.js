@@ -4582,6 +4582,9 @@ function walksPageGroupsHtml(walks) {
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
 function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
+  // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
+  const fromTownsPage = onTownsPage();
+  if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false });
   state.walksPage = true;
   state.townSlug = null;
   state.townTab = "about";
@@ -4593,7 +4596,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   selectOverview();
   // Leaving a walk screen already pushed the Nearby entry for the render: that entry becomes /walks (one entry for the page,
   // never /nearby and /walks stacked, nor a second /walks beside an existing one).
-  if (!keepUrl) writeHistoryEntry(history.length > lengthBefore || window.location.pathname === WALKS_PAGE_PATH ? "replaceState" : "pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  if (!keepUrl) writeHistoryEntry(fromTownsPage || history.length > lengthBefore || window.location.pathname === WALKS_PAGE_PATH ? "replaceState" : "pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
@@ -6159,7 +6162,8 @@ function overviewPlacesListHtml() {
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
   const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
-  if (walksListActive() && !getActivePointFilterKeys().length) return navigationHtml;
+  // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
+  if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;
   // A town category whose towns or places are still arriving has no list to show yet: say so, rather than the
   // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
   const loadingText = townCategoryLoadingText();
