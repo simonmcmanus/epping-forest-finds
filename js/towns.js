@@ -229,13 +229,17 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
     ? `${name} sits at the edge of Epping Forest. Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
     : `${name} sits at the edge of Epping Forest.`;
   const story = town.story && town.story.text
-    ? `<p>${escape(town.story.text)}</p><p class="town-about-sources">Sources: ${(town.story.sources || []).map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
+    ? `<p>${escape(town.story.text)}</p>`
+    : "";
+  // The sources close the page, under the neighbouring towns and the way on to the forest.
+  const sources = town.story && town.story.text && (town.story.sources || []).length
+    ? `<p class="town-about-sources">Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</p>`
     : "";
   // No visible title (the tab strip and the header already say which town this is); the section keeps its name for assistive technology.
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
 }
 
 /** The towns that sit next to `town`: the nearest few by straight-line distance between centres (ties by slug), nearest first. */
@@ -257,7 +261,7 @@ function townNeighbours(town, towns, count = 3) {
 /**
  * The About tab's crawl path out: "Neighbouring towns", each a signpost row styled as the place screen's "Part of <Town>" card (the same
  * classes). `explore.neighbours` is [{ slug, name, signpost }]; the live app and the generated page build it with townNeighbours, so
- * the handoff changes nothing on screen. The town's category pages are one tap away on the rail and in the sitemap.
+ * the handoff changes nothing on screen. The town's category pages are one tap away on the Nearby tab and in the sitemap.
  */
 function headingLevelOf(explore) {
   // Under the sheet's own heading (an h2 in the app, the page's h1 on a generated page, which asks for 2).
@@ -265,16 +269,12 @@ function headingLevelOf(explore) {
 }
 
 function townExploreMarkup(town, explore, escape, iconHtml) {
-  return townCategoryLinksMarkup(town, explore, escape) + townNeighboursMarkup(town, explore, escape, iconHtml);
+  return townNeighboursMarkup(town, explore, escape, iconHtml);
 }
 
-/** Crawlable links to the town's category pages ("Pubs in Epping (10)"): `explore.categories` is [{ label, count, href }]. */
-function townCategoryLinksMarkup(town, explore, escape) {
-  const categories = (explore && explore.categories) || [];
-  if (!categories.length) return "";
-  const level = headingLevelOf(explore);
-  const items = categories.map(({ label, count, href }) => `<li><a href="${escape(href)}">${escape(label)} in ${escape(town.name)} (${count})</a></li>`).join("");
-  return `<nav class="town-categories" aria-labelledby="townCategoriesHeading"><h${level} id="townCategoriesHeading">Places in ${escape(town.name)}</h${level}><ul>${items}</ul></nav>`;
+/** "Explore the forest": the way on to the towns map, at the foot of the About tab (it used to sit in the sheet's header). */
+function townExploreLinkMarkup() {
+  return `<p class="town-about-explore"><a class="town-explore-btn" href="/towns/" data-explore-forest>Explore the forest</a></p>`;
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
@@ -299,9 +299,9 @@ function townFigureMarkup(town, escape, iconHtml) {
 }
 
 /**
- * The town's royal fact, in the tree detail's story card (the same classes, so the same look): the year large and the reign beside it
- * (`royal.figure`, `royal.reign`), the sentence (it names the monarch) and the monarch's portrait on its badge (the crown where there is no portrait). `iconHtml(name, className)` draws a registry icon;
- * the live app and the generated page pass their own, so the page and the booted app read the same.
+ * The town's royal fact, as a compact card in the tree detail's colours: the monarch's portrait on its badge (the crown where there is
+ * no portrait) with the year under it, floated left, and the sentence (it names the monarch) wrapping beside and under them.
+ * `iconHtml(name, className)` draws a registry icon; the live app and the generated page pass their own, so the page and the booted app read the same.
  */
 function townRoyalMarkup(town, escape, iconHtml) {
   const royal = town.royal;
@@ -310,11 +310,8 @@ function townRoyalMarkup(town, escape, iconHtml) {
   const picture = royal.icon && String(royal.icon).startsWith("monarch-")
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
-  // The big figure (the year) and the reign are the tree card's two columns; the sentence below carries the monarch's name.
-  const column = (label, value) => `<div class="row"><dt>${label}</dt><dd>${escape(value)}</dd></div>`;
-  const rows = (royal.figure ? column("Year", royal.figure) : "") + (royal.figure && royal.reign ? column("Reign", String(royal.reign).replace(/-/g, "\u2013")) : "");
-  const figures = rows ? `<div class="tree-measurements"><dl>${rows}</dl></div>` : "";
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story">${figures}<div class="tree-history"><p>${escape(royal.fact)}</p>${picture}</div></div></div>`;
+  const year = royal.figure ? `<div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div>` : "";
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-aside">${picture}${year}</div><p class="town-royal-fact">${escape(royal.fact)}</p></div></div>`;
 }
 
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */

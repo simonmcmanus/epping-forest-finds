@@ -3817,9 +3817,7 @@ function townAboutHtml() {
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const neighbours = townNeighbours(town, loadedTowns()).map(({ slug, name, signpost }) => ({ slug, name, signpost }));
-  const categories = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
-    .map((entry) => ({ label: entry.def.label, count: entry.count, href: townCategoryPathFor(town.slug, entry.def) }));
-  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, categories });
+  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours });
 }
 
 // The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".
@@ -4050,8 +4048,7 @@ function townSheetTitleHtml(context) {
 }
 function townSheetLineHtml(context) {
   const away = hasRealLocation() ? townAwayLabel(state.userLocation, context.town, formatDistance) : "";
-  const explore = `<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore<span class="sr-only"> the forest</span></a>`;
-  return townSheetLineMarkup(context.town, escapeHtml) + explore + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
+  return townSheetLineMarkup(context.town, escapeHtml) + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
 }
 
 // "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).

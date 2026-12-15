@@ -1024,7 +1024,7 @@ function renderTownHubPage(appHtml, context) {
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.
-  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, categories: links.map(({ category, count, href }) => ({ label: category.label, count, href })), neighbours: townNeighbours(town, allTowns).map(({ slug, name, signpost }) => ({ slug, name, signpost })) });
+  const seoContent = townTabsMarkup(town, "about", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, neighbours: townNeighbours(town, allTowns).map(({ slug, name, signpost }) => ({ slug, name, signpost })) });
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1035,8 +1035,8 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  // The line under the name is the live town sheet's: the tagline of a sourced story, then the way out to the towns map.
-  const typeHtml = townSheetLineMarkup(town, escapeHtml) + '<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore<span class="sr-only"> the forest</span></a>';
+  // The line under the name is the live town sheet's: the tagline of a sourced story (the way out to the towns map is at the foot of the About tab).
+  const typeHtml = townSheetLineMarkup(town, escapeHtml);
   html = inspectorHeadingHtml(html, rules, heading, "", heading, typeHtml);
   // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's

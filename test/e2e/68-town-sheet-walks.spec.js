@@ -76,7 +76,7 @@ test.describe("town sheet and walks", () => {
       };
       await within(page.locator(SHEET_TITLE));
       await within(page.locator("#inspectorBody .filter-rail"));
-      // The header now holds the tagline, Explore the forest and the distance chip (wrapping, never clipped), so on the short phone the
+      // The header holds the tagline and the distance chip (never clipped), so on the short phone the
       // first card begins below the half-height sheet and is reached by scrolling.
       // The tab strip (About | Nearby | Walks) is part of the first view at both phone sizes.
       await within(page.locator("#inspectorBody .town-tab").first());
@@ -128,7 +128,8 @@ test.describe("town sheet and walks", () => {
     await context.setGeolocation({ latitude: 51.6572, longitude: 0.0556, accuracy: 10 });
     await open(page, "/towns/loughton/");
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
-    await expect(page.locator("#inspectorType .town-explore-btn")).toBeVisible();
+    await expect(page.locator("#inspectorBody .town-about .town-explore-btn")).toBeVisible();
+    await expect(page.locator("#inspectorType .town-explore-btn")).toHaveCount(0);
     // Outside the area the chip says how far and which way.
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await open(page, "/towns/epping/");
@@ -865,7 +866,7 @@ test.describe("the towns page", () => {
     await expect(page).toHaveURL(/\/nearby/);
   });
 
-  test("the town panel's Explore the forest button opens the towns map", async ({ page }) => {
+  test("the town page's Explore the forest button, at the foot of the About tab, opens the towns map", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/towns/loughton/");
