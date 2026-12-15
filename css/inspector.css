@@ -5696,25 +5696,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .nearby-walks-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .nearby-walks-head h3 { margin: 0; }
 /* Counts are quiet pills (the /walks heading, each town group); All walks is a real link, with its chevron, at the row's right. */
-.walks-count, .walks-town-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.walks-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
 .walks-all-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; margin-left: auto; align-self: center; color: var(--nav, #24382f); font-weight: 800; font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .walks-all-chev { font-size: 1.3rem; line-height: 1; text-decoration: none; }
 .walks-all-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 6px; }
 :root[data-theme="dark"] .walks-all-link { color: var(--ink); }
-/* One boxed group per place on /walks: the place's heading (its signpost badge at the place page's size; a tap goes to the place) and its walk
-   count, with the walks indented beneath it inside the box. */
-/* A town's group runs the panel's full width, so its cards are as wide as the search field above and match the rail. */
-.walks-town-group { margin: 0 -16px var(--space-4); padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--tile-border); border-width: 1px 0; border-radius: 0; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
-.walks-town-group:first-child { margin-top: var(--space-2); }
-.walks-town-group > .walk-list { gap: var(--space-3); margin-left: var(--space-2); padding-left: var(--space-4); border-left: 3px solid var(--nav, #24382f); }
-.walks-town-heading { margin: 0 0 var(--space-3); font-size: 1.05rem; line-height: 1.2; }
-.walks-town-link { display: grid; grid-template-columns: 48px 1fr; grid-template-areas: "icon label" "icon count"; column-gap: var(--space-3); row-gap: 2px; align-items: center; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
-.walks-town-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 8px; }
-.walks-town-icon { grid-area: icon; }
-.walks-town-icon .app-icon { width: 48px; height: 48px; display: block; }
-.walks-town-label { grid-area: label; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: end; }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
-.walks-town-count { grid-area: count; justify-self: start; align-self: start; margin: 0; }
 /* Empty: the town's signpost over a friendly line. Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walks-empty { display: grid; justify-items: center; gap: 6px; padding: 18px 12px; text-align: center; }
 .walks-empty-icon .app-icon { width: 64px; height: 64px; display: block; }
