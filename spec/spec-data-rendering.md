@@ -1623,6 +1623,7 @@ shows exactly the category's chips (`townCategoryScope()`):
   stand-in origin like High Beach (`townStandIn`, js/nav.js, `nearbyOrigin()`); the reader's own position once they
   have. Rows show name, distance and walk time, nearest first (no address line). The order is never turned to face the reader's
   compass heading in a town category (`headsUpSortedEntries` skips it), so the live list keeps the static list's order.
+- **Long lists load in stretches.** A town list can hold thousands of rows (Trees in Loughton is over 12,000). The live list paints the first 60 and ends in a "Show N more" row (`data-nearby-more`) that adds the next 60 when it nears the screen or is activated; the map and counts still use every place. The generated static page still lists every place; in the live app find-in-page reaches only the rows loaded so far. Changing the filters or the town starts again at 60; activating the row keeps keyboard focus on the first new row. Rows far below the fold are not laid out (`content-visibility`) or animated on a filter tap. Test: the `Nearby filter taps on a town's long list` case in `test/e2e/79-town-tabs.spec.js`.
 - **Chrome.** The panel heading is "<Category> in <Town>" and its line "N pubs in the parish" ("in the area" when the town's `borderQuality` is `approximate`, static page and live app alike); the document title
   follows. The "‹ <Town>" breadcrumb (no caption) links to `/places/<town>/` and is a full
   navigation (`data-full-nav` is skipped by the inspector's in-app link handler). It is the **first element of the panel
