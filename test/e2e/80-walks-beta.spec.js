@@ -82,6 +82,13 @@ test.describe("walks beta guard", () => {
     expect(requested).toEqual([]);
   });
 
+  for (const [beta, icon] of [[false, "event"], [true, "walks-waymarked"]]) {
+    test(`the rail's Events group wears the ${icon} icon with the beta ${beta ? "on" : "off"}`, async ({ page }) => {
+      await open(page, "/nearby", { beta });
+      await expect(page.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", new RegExp(`/${icon}\\.png$`));
+    });
+  }
+
   test("with the beta the Walks tab and the walks list are there", async ({ page }) => {
     await open(page, "/towns/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
