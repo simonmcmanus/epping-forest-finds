@@ -5413,6 +5413,8 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
 .walk-stop-item.has-town .walk-stop-row { padding-right: calc(var(--tile-padding, 12px) + 44px); }
 .walk-stop-town { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
+/* In a step's own view the town badge sits in the heading, under the stop line, not at the end of a list row. */
+.walk-stop-heading .walk-stop-town { position: static; transform: none; width: 44px; height: 44px; margin-top: 2px; }
 .walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
 .walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
 .walk-stops-section, .walk-checkpoints { display: block; }
@@ -5501,12 +5503,15 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
   .walk-share-panel { flex: none; }
   .walk-share-sheet { max-width: 420px; border-radius: 24px; }
 }
-/* The compact panel at a stop: no title block, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
+/* The compact panel at a stop: the walk header (badge, title, kicker) stays above it as on every other walk stage, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
    area's padding), never a fixed figure: the check-in states (Navigate and Open in Maps row, the away line) and the reached state
    differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
    The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
    an id in both selectors, then the one with more ids wins, with no repeated classes. */
-.inspector.is-walk-stop .inspector-title-section { display: none; }
+/* At a stop the walk header keeps its badge and title but a tighter measure, so the sheet stays compact. */
+.inspector.is-walk-stop .inspector-title-section { padding-top: 8px; padding-bottom: 8px; align-items: center; }
+.inspector.is-walk-stop .inspector-title-emoji:has(.walk-title-icon) { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
+.inspector.is-walk-stop .title-icon.walk-title-icon { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   #inspector.is-walk-stop:not(.minimized),
   body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }
@@ -5691,25 +5696,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .nearby-walks-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .nearby-walks-head h3 { margin: 0; }
 /* Counts are quiet pills (the /walks heading, each town group); All walks is a real link, with its chevron, at the row's right. */
-.walks-count, .walks-town-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.walks-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
 .walks-all-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; margin-left: auto; align-self: center; color: var(--nav, #24382f); font-weight: 800; font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .walks-all-chev { font-size: 1.3rem; line-height: 1; text-decoration: none; }
 .walks-all-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 6px; }
 :root[data-theme="dark"] .walks-all-link { color: var(--ink); }
-/* One boxed group per place on /walks: the place's heading (its signpost badge at the place page's size; a tap goes to the place) and its walk
-   count, with the walks indented beneath it inside the box. */
-/* A town's group runs the panel's full width, so its cards are as wide as the search field above and match the rail. */
-.walks-town-group { margin: 0 -16px var(--space-4); padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--tile-border); border-width: 1px 0; border-radius: 0; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
-.walks-town-group:first-child { margin-top: var(--space-2); }
-.walks-town-group > .walk-list { gap: var(--space-3); margin-left: var(--space-2); padding-left: var(--space-4); border-left: 3px solid var(--nav, #24382f); }
-.walks-town-heading { margin: 0 0 var(--space-3); font-size: 1.05rem; line-height: 1.2; }
-.walks-town-link { display: grid; grid-template-columns: 48px 1fr; grid-template-areas: "icon label" "icon count"; column-gap: var(--space-3); row-gap: 2px; align-items: center; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
-.walks-town-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 8px; }
-.walks-town-icon { grid-area: icon; }
-.walks-town-icon .app-icon { width: 48px; height: 48px; display: block; }
-.walks-town-label { grid-area: label; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: end; }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
-.walks-town-count { grid-area: count; justify-self: start; align-self: start; margin: 0; }
 /* Empty: the town's signpost over a friendly line. Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walks-empty { display: grid; justify-items: center; gap: 6px; padding: 18px 12px; text-align: center; }
 .walks-empty-icon .app-icon { width: 64px; height: 64px; display: block; }

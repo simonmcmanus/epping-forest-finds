@@ -619,7 +619,7 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
 // tappable), the numbered badge and title, "All checkpoints" on a line of its own, then a fact box only when there is a real fact.
-function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [] } = {}) {
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], townLinkHtml = "" } = {}) {
   const list = checkpoints.length ? checkpoints : [cp];
   const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
   const reachedCount = list.filter(isReached).length;
@@ -637,8 +637,8 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     },
     badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
     title: checkpointTitleText(cp),
-    sub: `Checkpoint ${cp.order} \u00b7 ${walk.title}`,
-    headExtra: reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : "",
+    sub: `Checkpoint ${cp.order}`,
+    headExtra: `${townLinkHtml || ""}${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     body: walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape),
   }, escape);
@@ -806,7 +806,7 @@ function walkStopTravelMarkup(metres, escape) {
  * name, progress segments, Navigate and Open in Maps side by side, Share and the reach / next action, and its fact.
  * `shareIconHtml` and `externalIconHtml` are the app's own glyphs (the share glyph the place screen uses).
  */
-function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true, townLinkHtml = "" }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
@@ -832,7 +832,8 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     },
     badge: walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
     title: stop.name,
-    sub: `Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${walk.title}`,
+    sub: `Stop ${stopIndex + 1} of ${walk.stops.length}`,
+    headExtra: townLinkHtml || "",
     back: { attr: "data-walk-end", label: "All stops" },
     body: `${reached ? "" : `${walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +

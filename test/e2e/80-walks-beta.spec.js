@@ -530,33 +530,22 @@ test.describe("the /walks page", () => {
     expect(total).toBeGreaterThanOrEqual(45);
   });
 
-  test("the /walks page has no title, no walk total and no nearest-to-you line, and groups the walks in a box under a full-size place badge", async ({ page }) => {
+  test("the /walks page has no title, no walk total and no nearest-to-you line, and heads each place's walks with the shared section heading", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     const group = page.locator("#inspectorBody .walks-town-group").first();
     await expect(group).toBeVisible();
     const body = page.locator("#inspectorBody");
-    await expect(body.locator(".nearby-walks h3")).toHaveCount(1);
-    expect((await body.locator(".nearby-walks h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
+    await expect(body.locator(".nearby-walks > .nearby-walks-head h3")).toHaveCount(1);
+    expect((await body.locator(".nearby-walks > .nearby-walks-head h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(body.locator(".walks-count")).toHaveCount(0);
     await expect(page.locator("#inspectorType")).not.toContainText(/nearest|around/i);
-    const badge = await group.locator(".walks-town-icon .app-icon").boundingBox();
-    expect(badge.width, "the place image is small, about 48 pixels square").toBeGreaterThanOrEqual(44);
-    expect(badge.width).toBeLessThanOrEqual(52);
-    const box = await group.boundingBox();
+    const heading = group.locator(".detail-section-heading");
+    await expect(heading).toBeVisible();
+    await expect(heading).not.toBeEmpty();
+    const headBox = await heading.boundingBox();
     const card = await group.locator(".walk-card").first().boundingBox();
-    const heading = await group.locator(".walks-town-heading").boundingBox();
-    expect(card.x - heading.x, "the walks are indented under the heading").toBeGreaterThan(12);
-    const name = await group.locator(".walks-town-name").boundingBox();
-    const count = await group.locator(".walks-town-count").boundingBox();
-    expect(name.x, "the name sits beside the image").toBeGreaterThanOrEqual(badge.x + badge.width - 2);
-    expect(count.y, "the walk count sits under the place name").toBeGreaterThanOrEqual(name.y + name.height - 2);
-    expect(Math.abs(count.x - name.x), "and lines up with it").toBeLessThanOrEqual(2);
-    const bar = await group.locator(".walk-list").first().evaluate((el) => parseFloat(getComputedStyle(el).borderLeftWidth));
-    expect(bar, "a bar down the walks' left edge ties them to the place").toBeGreaterThanOrEqual(2);
-    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(heading.y + heading.height - 1);
-    expect(card.x + card.width, "and inside the group's box").toBeLessThanOrEqual(box.x + box.width);
-    expect(card.y + card.height).toBeLessThanOrEqual(box.y + box.height);
+    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);
   });
 
   test("on a place's Walks tab the slim category bar says what a tap does", async ({ page }) => {

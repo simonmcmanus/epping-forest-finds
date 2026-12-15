@@ -258,7 +258,11 @@ test.describe("walks as quests", () => {
     const panel = page.locator(".walk-stop-panel");
     await expect(panel).toBeVisible();
     await expect(panel.locator(".walk-stop-title")).toHaveText("Lopping Hall");
-    await expect(panel).toContainText("Stop 1 of 3 · Save the forest");
+    await expect(panel).toContainText("Stop 1 of 3");
+    // The walk header (badge, title, kicker) stays at the top of the panel on every stage, the stop included.
+    await expect(page.locator("#inspectorTitle")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await expect(page.locator(".inspector-title-emoji")).toBeVisible();
     await expect(panel).toContainText("Did you know");
     await expect(panel.getByRole("button", { name: "Share" })).toBeVisible();
     await standAtStop(page);
@@ -267,7 +271,7 @@ test.describe("walks as quests", () => {
     if (testInfo.project.name === "mobile") {
       // The sheet eases to its height, so read it once it has settled.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeGreaterThan(170);
-      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(300);
+      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(470);
     }
   });
 
@@ -280,7 +284,7 @@ test.describe("walks as quests", () => {
     await standAtStop(page);
     await expect(button).toBeVisible();
     if (testInfo.project.name === "mobile") {
-      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(300);
+      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(470);
     }
     const inside = async () => {
       const box = await button.boundingBox();
@@ -313,7 +317,7 @@ test.describe("walks as quests", () => {
           return { clipped: scroll.scrollHeight - scroll.clientHeight, below: Math.round(panel.bottom - frame.bottom), sheet: Math.round(el.getBoundingClientRect().height) };
         }), `${label} at ${size.width}x${size.height}`).toMatchObject({ clipped: 0 });
         const sheet = await page.locator("#inspector").evaluate((el) => el.getBoundingClientRect().height);
-        expect(sheet, `${label}: a compact panel, not half the screen`).toBeLessThan(size.height * 0.5);
+        expect(sheet, `${label}: a compact panel under the walk header, not the whole screen`).toBeLessThan(size.height * 0.78);
         expect(await page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".inspector-scroll").getBoundingClientRect().bottom + 0.5), `${label}: panel bottom inside the frame`).toBe(true);
       };
       await fits("check in, no location");
