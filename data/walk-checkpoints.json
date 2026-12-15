@@ -1,0 +1,362 @@
+{
+ "dataset": "Walk checkpoints (candidates reviewed by Simon 2026-12-15)",
+ "note": "Each checkpoint sits on its walk route line at a turn. A walker is ticked off automatically within tickRadiusM. Checkpoints add no stops and earn no coins. Veteran-tree checkpoints may also be verified for the existing verify points.",
+ "tickRadiusM": 10,
+ "treeVerifyRadiusM": 10,
+ "checkpoints": [
+  {
+   "walk": "golden-hill-trail",
+   "order": 1,
+   "lat": 51.66321,
+   "lon": 0.06442,
+   "alongM": 75,
+   "turnDeg": 98,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 16
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 2,
+   "lat": 51.66177,
+   "lon": 0.05873,
+   "alongM": 918,
+   "turnDeg": 101,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 19
+   }
+  },
+  {
+   "walk": "warlies-park-trail",
+   "order": 1,
+   "lat": 51.69067,
+   "lon": 0.05042,
+   "alongM": 2866,
+   "turnDeg": 92,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "local-landmarks-gates",
+    "distM": 21
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 1,
+   "lat": 51.56939,
+   "lon": 0.04468,
+   "alongM": 451,
+   "turnDeg": 123,
+   "feature": {
+    "type": "landmark",
+    "name": "bench",
+    "kind": "bench",
+    "distM": 11
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 2,
+   "lat": 51.56559,
+   "lon": 0.04692,
+   "alongM": 2929,
+   "turnDeg": 88,
+   "feature": {
+    "type": "landmark",
+    "name": "information",
+    "kind": "information",
+    "distM": 22
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 3,
+   "lat": 51.56528,
+   "lon": 0.03279,
+   "alongM": 4018,
+   "turnDeg": 87,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "local-landmarks-gates",
+    "distM": 2
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 4,
+   "lat": 51.5675,
+   "lon": 0.04156,
+   "alongM": 4770,
+   "turnDeg": 109,
+   "feature": {
+    "type": "landmark",
+    "name": "Wanstead Park",
+    "kind": "park",
+    "distM": 21
+   }
+  },
+  {
+   "walk": "gifford-wood-trail",
+   "order": 1,
+   "lat": 51.68905,
+   "lon": 0.04754,
+   "alongM": 439,
+   "turnDeg": 95,
+   "feature": {
+    "type": "landmark",
+    "name": "Upshirebury Green",
+    "kind": "local-environment",
+    "distM": 6
+   }
+  },
+  {
+   "walk": "gifford-wood-trail",
+   "order": 2,
+   "lat": 51.68941,
+   "lon": 0.0415,
+   "alongM": 2056,
+   "turnDeg": 180,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "heath",
+    "distM": 25
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 1,
+   "lat": 51.63749,
+   "lon": 0.01378,
+   "alongM": 264,
+   "turnDeg": 82,
+   "feature": {
+    "type": "landmark",
+    "name": "information",
+    "kind": "information",
+    "distM": 5
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 1,
+   "lat": 51.67155,
+   "lon": 0.10148,
+   "alongM": 95,
+   "turnDeg": 80,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "building",
+    "distM": 23
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 2,
+   "lat": 51.67214,
+   "lon": 0.07209,
+   "alongM": 6896,
+   "turnDeg": 78,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 15
+   }
+  },
+  {
+   "walk": "rowan-trail",
+   "order": 1,
+   "lat": 51.61778,
+   "lon": 0.03662,
+   "alongM": 961,
+   "turnDeg": 105,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 18
+   }
+  },
+  {
+   "walk": "rowan-trail",
+   "order": 2,
+   "lat": 51.62234,
+   "lon": 0.03308,
+   "alongM": 2286,
+   "turnDeg": 95,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 8
+   }
+  },
+  {
+   "walk": "willow-trail",
+   "order": 1,
+   "lat": 51.64228,
+   "lon": 0.03219,
+   "alongM": 939,
+   "turnDeg": 104,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 25
+   }
+  },
+  {
+   "walk": "willow-trail",
+   "order": 2,
+   "lat": 51.64752,
+   "lon": 0.0324,
+   "alongM": 1860,
+   "turnDeg": 130,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 15
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 1,
+   "lat": 51.56993,
+   "lon": 0.01701,
+   "alongM": 3867,
+   "turnDeg": 114,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "local-landmarks-gates",
+    "distM": 6
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 2,
+   "lat": 51.61338,
+   "lon": 0.00997,
+   "alongM": 9415,
+   "turnDeg": 102,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 3
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 3,
+   "lat": 51.62893,
+   "lon": 0.02184,
+   "alongM": 11435,
+   "turnDeg": 80,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "drain",
+    "distM": 14
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 4,
+   "lat": 51.65219,
+   "lon": 0.0315,
+   "alongM": 14447,
+   "turnDeg": 63,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "drain",
+    "distM": 9
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 5,
+   "lat": 51.66406,
+   "lon": 0.04409,
+   "alongM": 16345,
+   "turnDeg": 105,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 10
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 6,
+   "lat": 51.6609,
+   "lon": 0.05313,
+   "alongM": 17303,
+   "turnDeg": 127,
+   "feature": {
+    "type": "veteran-tree",
+    "name": null,
+    "distM": 17
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 7,
+   "lat": 51.69376,
+   "lon": 0.11371,
+   "alongM": 24266,
+   "turnDeg": 180,
+   "feature": {
+    "type": "landmark",
+    "name": "Epping Underground Railway Station",
+    "kind": "bus_stop",
+    "distM": 6
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 1,
+   "lat": 51.6348,
+   "lon": 0.01899,
+   "alongM": 497,
+   "turnDeg": 115,
+   "feature": {
+    "type": "landmark",
+    "name": "bench",
+    "kind": "bench",
+    "distM": 11
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 2,
+   "lat": 51.63328,
+   "lon": 0.03901,
+   "alongM": 2252,
+   "turnDeg": 104,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "local-environment-buildings",
+    "distM": 20
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 3,
+   "lat": 51.63315,
+   "lon": 0.05389,
+   "alongM": 3520,
+   "turnDeg": 121,
+   "feature": {
+    "type": "landmark",
+    "name": "(unnamed)",
+    "kind": "local-environment-buildings",
+    "distM": 17
+   }
+  }
+ ]
+}

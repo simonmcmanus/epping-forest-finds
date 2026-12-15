@@ -20,6 +20,7 @@ const NAMED_TREES_URL = "data/named-trees.json";
 const TOWNS_URL = "data/towns.json";
 const WALKS_URL = "data/walks.json";
 const WALK_TRAILS_URL = "data/walks-trails.json";
+const WALK_CHECKPOINTS_URL = "data/walk-checkpoints.json";
 const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
@@ -1313,6 +1314,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   const enteringTilt = !hasRealLocation();
   const previousPoint = state.userLocation && state.userLocation.point;
   state.userLocation = ingestLocationFix(latitude, longitude, accuracy, performance.now(), speed);
+  tickOpenWalkCheckpoints(latitude, longitude);
   if (enteringTilt) {
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
@@ -4632,7 +4634,35 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk) }, escapeHtml);
+}
+
+// Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
+let walkCheckpointsData = null;
+let walkCheckpointsRequested = false;
+function ensureWalkCheckpointsLoaded() {
+  if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
+  walkCheckpointsRequested = true;
+  fetch(WALK_CHECKPOINTS_URL).then((response) => (response.ok ? response.json() : null)).then((data) => {
+    walkCheckpointsData = data;
+    if (data && walkScreen()) renderWalkScreen();
+  }).catch(() => {});
+}
+function walkCheckpointsScreenHtml(walk) {
+  if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
+  ensureWalkCheckpointsLoaded();
+  if (!walkCheckpointsData) return "";
+  const list = checkpointsFor(walk.id, walkCheckpointsData);
+  const reached = readWalkCheckpoints()[walk.id] || [];
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml);
+}
+// Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
+function tickOpenWalkCheckpoints(latitude, longitude) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !walk.routeKind || !walkCheckpointsData) return;
+  const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
+  if (fresh.length) renderWalkScreen();
 }
 
 // Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").

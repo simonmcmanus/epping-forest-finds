@@ -483,7 +483,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "" }, escape) {
   const coins = walkCoins(walk);
   const complete = progress.status === "complete";
   let badge = "";
@@ -515,7 +515,27 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
-    `${trail ? trail : `<ol class="walk-stops">${stops}</ol>`}</article>`;
+    `${trail ? trail : `<ol class="walk-stops">${stops}</ol>`}${checkpointsHtml || ""}</article>`;
+}
+
+/**
+ * The checkpoints of a trail walk: an ordered list, each marked Reached once the walker has come within 10 m of it. Nothing to
+ * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
+ * ids ("walk#order") already ticked. Empty when the walk has none.
+ */
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape) {
+  if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
+  const items = checkpoints.map((cp) => {
+    const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
+    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : "Landmark";
+    return `<li class="walk-checkpoint${reached ? " is-reached" : ""}" data-walk-checkpoint="${cp.order}">` +
+      `<span class="walk-checkpoint-num">${cp.order}</span>` +
+      `<span class="walk-checkpoint-text"><span class="walk-checkpoint-name">${escape(feature)}</span></span>` +
+      `<span class="walk-checkpoint-state">${reached ? "Reached" : "Not yet"}</span></li>`;
+  }).join("");
+  return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
+    `<p class="walk-checkpoints-note">Each one ticks off on its own when you are within 10 m.</p>` +
+    `<ol class="walk-checkpoint-list">${items}</ol></section>`;
 }
 
 /**
