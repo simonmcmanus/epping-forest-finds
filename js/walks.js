@@ -564,18 +564,36 @@ function checkpointTitleText(cp) {
 }
 
 // A checkpoint's own panel, opened by a tap on its row: its number and name, then the same yellow "Did you know" box a stop shows.
-function walkCheckpointPanelMarkup(walk, cp, reached, escape) {
+// A checkpoint earns its coin only when it is a veteran tree with a register record (the one a walker can verify).
+function checkpointEarnsCoin(cp) {
+  return !!(cp && cp.feature && cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
+}
+
+// The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
+function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
+  if (!Array.isArray(checkpoints)) return 0;
+  return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
+}
+
+// The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.
+function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
+  if (!checkpointEarnsCoin(cp)) return '<span class="walk-stop-done">Reached</span>';
+  const coin = coinIconHtml ? '<span class="walk-checkpoint-coin" aria-hidden="true">' + coinIconHtml + "</span>" : "";
+  return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">Coin earned</span></span>';
+}
+
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "") {
   const fact = checkpointFactText(cp);
   return `<article class="walk-stop-panel walk-checkpoint-panel">` +
     `<div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(checkpointTitleText(cp))}</h2>` +
-    `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p></div>` +
+    `<p class="walk-stop-sub">Checkpoint ${cp.order} · ${escape(walk.title)}</p>${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</div>` +
     `<button class="walk-end" type="button" data-walk-checkpoint-back><span class="walk-end-back" aria-hidden="true">‹</span> All checkpoints</button></div>` +
     `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkCheckpointFactLabel"><span class="walk-fact-text"><span class="walk-fact-label" id="walkCheckpointFactLabel">Did you know</span>${escape(fact)}</span><svg class="walk-fact-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></p>` +
     `</div></article>`;
 }
 
-function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape) {
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
@@ -584,7 +602,7 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape) {
     return `<li><button class="walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy")}` +
       `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span></span>` +
-      `${reached ? `<span class="walk-stop-done">Reached</span>` : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
+      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
     `<ol class="walk-stops">${items}</ol></section>`;
@@ -719,13 +737,18 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
 }
 
 /** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */
-function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml }, escape) {
+function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0 }, escape) {
   const coins = walkCoins(walk);
   const everyFact = walk.stops.every((stop) => stop.fact);
   const stopLabel = everyFact ? `${walk.stops.length} ${walk.stops.length === 1 ? "fact" : "facts"} found` : `${walk.stops.length} stops reached`;
-  const tiles = coins
-    ? `<div class="walk-complete-tiles"><div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
-      `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div></div>`
+  // Checkpoint coins sit beside the walk's own coins, so the walker can see which points came from the walk.
+  const checkpointTile = checkpointCoins > 0 ? `<div class="walk-complete-tile"><strong>+${checkpointCoins}</strong><span>checkpoint coins</span></div>` : "";
+  const walkTiles = coins
+    ? `<div class="walk-complete-tile"><strong>+${coins.completion}</strong><span>walk coins</span></div>` +
+      `<div class="walk-complete-tile"><strong>+${coins.perStop * walk.stops.length}</strong><span>${escape(stopLabel)}</span></div>`
+    : "";
+  const tiles = walkTiles || checkpointTile
+    ? `<div class="walk-complete-tiles">${walkTiles}${checkpointTile}</div>`
     : "";
   const nextRemaining = next ? Math.max(0, next.stops.length - ((nextProgress && nextProgress.count) || 0)) : 0;
   const nextCard = next
@@ -822,6 +845,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkDetailMarkup,
     walkCheckpointsMarkup,
     walkCheckpointPanelMarkup,
+    checkpointCoinsEarned,
     checkpointFactText,
     walkStatTiles,
     walkStopPanelMarkup,

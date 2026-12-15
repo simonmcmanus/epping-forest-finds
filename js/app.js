@@ -4662,6 +4662,7 @@ function walkScreenHtml(walk, screen) {
     const next = nextWalkAfter(loadedWalks() || [], walk, walkProgressOf);
     return walkCompleteMarkup({
       walk, progress, summary, iconHtml, next,
+      checkpointCoins: walkCheckpointCoinsNow(walk),
       nextProgress: next ? walkProgressOf(next) : null,
       nextIconHtml: next ? appIconHtml(next.icon, "app-icon walk-next-icon") : "",
     }, escapeHtml);
@@ -4671,7 +4672,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml);
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml());
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
@@ -4690,6 +4691,14 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
   }).catch(() => {});
+}
+// Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
+function walkCheckpointCoinsNow(walk) {
+  ensureWalkCheckpointsLoaded();
+  if (!walkCheckpointsData) return 0;
+  const list = checkpointsFor(walk.id, walkCheckpointsData);
+  const reached = readWalkCheckpoints()[walk.id] || [];
+  return checkpointCoinsEarned(list, reached, walk.id);
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
