@@ -239,7 +239,8 @@ test("every generated town page describes its social image for assistive technol
 });
 
 test("the shared tab strip lists Places, Nearby, Walks in that order for a town and for the forest, and marks the current one", () => {
-  const { townTabsMarkup, sectionTabsMarkup } = require("../js/towns.js");
+  const { townTabsMarkup } = require("../js/towns.js");
+  const { sectionTabsMarkup } = require("../js/section-tabs.js");
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   const labels = (html) => [...html.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
   const town = { slug: "loughton", name: "Loughton" };
@@ -249,7 +250,7 @@ test("the shared tab strip lists Places, Nearby, Walks in that order for a town 
   assert.match(on, /<a class="town-tab is-on" href="\/places\/loughton\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
   assert.equal((on.match(/aria-current/g) || []).length, 1);
   assert.match(townTabsMarkup(town, "places", esc), /href="\/places\/loughton\/" data-town-tab="places" aria-current="page">Places</);
-  const forest = sectionTabsMarkup("Epping Forest sections", "places", { places: "/places/", nearby: "/nearby", walks: "/walks" }, esc);
+  const forest = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", escape: esc });
   assert.deepEqual(labels(forest), ["Places", "Nearby", "Walks"]);
   assert.match(forest, /href="\/places\/"[^>]*aria-current="page">Places</);
 });
