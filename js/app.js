@@ -4564,7 +4564,7 @@ function walksPageGroupsHtml(walks) {
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
-    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button><span class="walks-town-count">${walksCountText(inTown.length)}</span></h4>` +
+    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span></button><span class="walks-town-count">${walksCountText(inTown.length)}</span></h4>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 

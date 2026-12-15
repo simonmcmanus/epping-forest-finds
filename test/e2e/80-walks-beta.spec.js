@@ -518,7 +518,12 @@ test.describe("the /walks page", () => {
     const card = await group.locator(".walk-card").first().boundingBox();
     const heading = await group.locator(".walks-town-heading").boundingBox();
     expect(card.x - box.x, "the walks are indented inside the group's box").toBeGreaterThan(12);
-    expect(card.x, "and sit in from the heading's badge").toBeGreaterThan(heading.x);
+    expect(Math.abs(card.x - heading.x), "and line up with the heading's badge").toBeLessThanOrEqual(1);
+    const name = await group.locator(".walks-town-name").boundingBox();
+    expect(name.y, "the place name sits below its badge, not beside it").toBeGreaterThanOrEqual(badge.y + badge.height - 2);
+    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(heading.y + heading.height - 1);
+    expect(card.x + card.width, "and inside the group's box").toBeLessThanOrEqual(box.x + box.width);
+    expect(card.y + card.height).toBeLessThanOrEqual(box.y + box.height);
   });
 
   test("on a place's Walks tab the slim category bar says what a tap does", async ({ page }) => {
