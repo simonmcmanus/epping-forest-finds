@@ -4618,6 +4618,8 @@ function forestSectionTabsHtml(current) {
     walks: walksEnabled() || walksAnswerPending(),
     walksAttrs: "data-all-walks",
     nearbyAttrs: "data-forest-nearby",
+    // The forest Places tab opens the places view (the towns map and list) like the Explore button; a plain link would only change the address.
+    placesAttrs: "data-explore-forest",
     escape: escapeHtml,
   });
 }
