@@ -36,11 +36,13 @@ async function openCarpenters(page) {
 }
 
 test.describe("town sheet and walks", () => {
-  test("/places/loughton/walks/ shows the town sheet with the Walks chip on and the walk cards", async ({ page }) => {
+  test("/places/loughton/walks/ shows the town sheet with the Walks tab current and the walk cards", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="events"]')).toHaveClass(/is-on/);
+    // The Walks tab of the town's Places | Nearby | Walks strip is the current one (the rail has no Walks chip).
+    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
     expect(titles).toContain("Loughton pub crawl");
     expect(titles).not.toContain("Epping pub crawl");
@@ -203,7 +205,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
     await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Choose another town" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Choose another place" })).toBeVisible();
   });
 
   test("an empty town's walks tab shows the town's signpost and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
