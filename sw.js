@@ -438,6 +438,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-leytonstone-sign.png",
   "./data/icons/town-leytonstone-sign-no-post.png",
   "./data/icons/town-leytonstone.png",
+  "./data/icons/epping-forest-sign.png",
   "./data/icons/town-loughton-sign.png",
   "./data/icons/town-loughton-sign-no-post.png",
   "./data/icons/town-loughton.png",
