@@ -242,20 +242,12 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
 }
 
-/** The towns that sit next to `town`: the nearest few by straight-line distance between centres (ties by slug), nearest first. */
-function townNeighbours(town, towns, count = 3) {
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const distance = (a, b) => {
-    const dLat = toRad(b.lat - a.lat);
-    const dLon = toRad(b.lon - a.lon) * Math.cos(toRad((a.lat + b.lat) / 2));
-    return Math.hypot(dLat, dLon);
-  };
-  return (towns || [])
-    .filter((other) => other.slug !== town.slug && other.centre && town.centre)
-    .map((other) => ({ other, d: distance(town.centre, other.centre) }))
-    .sort((a, b) => a.d - b.d || (a.other.slug < b.other.slug ? -1 : 1))
-    .slice(0, count)
-    .map(({ other }) => other);
+/** The towns that sit next to `town`: its curated `neighbours` slugs from data/towns.json (real adjacency), in that order. */
+function townNeighbours(town, towns) {
+  const bySlug = new Map((towns || []).map((other) => [other.slug, other]));
+  return ((town && town.neighbours) || [])
+    .map((slug) => bySlug.get(slug))
+    .filter((other) => other && other.slug !== town.slug);
 }
 
 /**

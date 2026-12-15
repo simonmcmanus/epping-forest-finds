@@ -43,6 +43,7 @@ function townFixture(slug, lon, lat, r = 0.01) {
     icon: null,
     signpost: null,
     story: null,
+    neighbours: [],
   };
 }
 
