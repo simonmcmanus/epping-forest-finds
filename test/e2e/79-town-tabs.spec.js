@@ -478,20 +478,36 @@ test.describe("town page tabs", () => {
 
   test("the Walks filter draws each walk's walking line on the map (no start pin), and tapping the line opens that walk", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
+    // On a phone the first-visit cards (consent, then the notices after it) cover the whole line until they are answered:
+    // the reader answers each one, then taps the map.
+    await expect.poll(async () => {
+      if (!(await page.locator("#consentBanner").isVisible())) return "answered";
+      await page.locator("#consentBanner button:visible").last().click({ timeout: 2000 }).catch(() => {});
+      return "asking";
+    }, "the first-visit cards are answered").toBe("answered");
     await settleMapIconsAndDraw(page);
-    const lineMid = () => page.evaluate(() => {
+    // A point on the line that the reader can actually tap: on bare map, not under the sheet or a first-visit card,
+    // nearest the line's middle first.
+    const visibleLinePoint = () => page.evaluate(() => {
       const walk = loadedWalks().find((candidate) => candidate.id === "loughton-pub-crawl");
-      const mid = walk.route[Math.floor(walk.route.length / 2)];
-      const point = worldToScreen(projectLonLat(mid[0], mid[1]));
       const box = els.canvas.getBoundingClientRect();
       const factor = box.width / state.canvasLogicalWidth;
-      const [r, g, b] = els.overlayCanvas.getContext("2d").getImageData(Math.round(point.x * state.canvasMotion.scale), Math.round(point.y * state.canvasMotion.scale), 1, 1).data;
-      const start = worldToScreen(projectLonLat(walk.start.lon, walk.start.lat));
-      return { x: box.left + point.x * factor, y: box.top + point.y * factor, rgb: [r, g, b], startPin: [start.x, start.y] };
+      const middle = Math.floor(walk.route.length / 2);
+      const order = walk.route.map((_, index) => index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+      for (const index of order) {
+        const point = worldToScreen(projectLonLat(walk.route[index][0], walk.route[index][1]));
+        const x = box.left + point.x * factor;
+        const y = box.top + point.y * factor;
+        if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue;
+        const top = document.elementFromPoint(x, y);
+        if (top === els.canvas || top === els.overlayCanvas) return { x, y };
+      }
+      return null;
     });
     // The line is drawn on the map's canvas; no play-icon pin is.
     expect(await page.evaluate(() => typeof walkMapLines === "function" && walkMapLines().length > 0)).toBe(true);
-    const at = await lineMid();
+    const at = await visibleLinePoint();
+    expect(at, "some part of the walking line is on bare map").not.toBeNull();
     await page.mouse.click(at.x, at.y);
     await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
   });
