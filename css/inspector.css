@@ -2005,6 +2005,17 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   width: 32px;
   background: linear-gradient(to right, transparent, var(--accent-soft));
   pointer-events: none;
+  opacity: 0; /* only while the row overflows and is not at its end (.has-more-chips, js/inspector.js) */
+  transition: opacity 120ms ease;
+}
+
+.rail-peek.has-more-chips::after {
+  opacity: 1;
+}
+
+/* The server-rendered rail has no script to measure its row (until the swap to the live rail), so it keeps the fade it always had. */
+.filter-rail.nearby-category-nav .rail-peek::after {
+  opacity: 1;
 }
 
 .rail-peek[hidden] {
@@ -2301,6 +2312,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 
   .rail-chip:active {
     transform: none;
+  }
+
+  .rail-peek::after {
+    transition: none;
   }
 
   .rail-ind {
@@ -5154,5 +5169,21 @@ body.nearby-missing-open { overflow: hidden; }
 
   .rail-peek::after {
     display: none;
+  }
+
+  /* The selected ring is a box-shadow, which forced colours drop: a border that does not shift layout stands in.
+     The open icon's tint is dropped too; its cue is the indicator bar under it, drawn in a system colour. The count
+     badge keeps a CanvasText outline so its edge stays visible once its ring (also a box-shadow) is gone. */
+  .rail-ico.is-on .rail-ico-disc {
+    border: 3px solid Highlight;
+  }
+
+  .rail-ind {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .rail-ico-n {
+    border: 1px solid CanvasText;
   }
 }
