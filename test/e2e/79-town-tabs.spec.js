@@ -113,7 +113,7 @@ test.describe("town sheet header", () => {
     expect(result.signSize, "the sign keeps its size").toBe(75);
   });
 
-  for (const [tab, path] of [["Places", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
+  for (const [tab, path] of [["About", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
     test(`snapshot: the header on the ${tab} tab shows no distance from the reader, even when they are elsewhere`, async ({ page, context }) => {
       await context.grantPermissions(["geolocation"]);
       await context.setGeolocation({ latitude: 51.5683, longitude: 0.0095, accuracy: 10 });

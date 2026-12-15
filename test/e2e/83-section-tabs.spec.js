@@ -55,26 +55,29 @@ test.describe("the shared section tabs", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await open(page, "/places/loughton/");
     const before = await strip(page).boundingBox();
-    // Sample the strip and the new list's left edge across the switch.
+    // Freeze every slide part-way (a deterministic frame, no timing): the strip stays, the old content is a layer sliding out, the new slides in.
     await page.evaluate(() => {
-      window.__samples = [];
-      const t0 = performance.now();
-      const tick = () => {
-        const bar = document.querySelector("#inspectorBody .town-tabs");
-        const body = document.querySelector("#inspectorBody > .filter-rail, #inspectorBody > .nearby-category-results");
-        if (bar && body) window.__samples.push({ bar: Math.round(bar.getBoundingClientRect().left), content: Math.round(body.getBoundingClientRect().left) });
-        if (performance.now() - t0 < 2500) requestAnimationFrame(tick);
+      window.__slides = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        const animation = animate.call(this, keyframes, options);
+        animation.pause();
+        animation.currentTime = 100;
+        window.__slides.push(animation);
+        return animation;
       };
-      requestAnimationFrame(tick);
     });
     await strip(page).getByRole("link", { name: "Nearby" }).click();
-    await page.waitForTimeout(1200);
-    const samples = await page.evaluate(() => window.__samples);
-    expect(samples.length).toBeGreaterThan(5);
-    expect(new Set(samples.map((s) => s.bar)).size).toBe(1);
-    expect(samples[0].bar).toBe(Math.round(before.x));
-    expect(Math.max(...samples.map((s) => s.content))).toBeGreaterThan(samples[0].bar + 40);
-    await expect(page.locator("#inspectorBody > div[inert]")).toHaveCount(0);
+    const layer = page.locator("#inspectorBody > div[inert]");
+    await expect(layer).toHaveCount(1);
+    const bar = await strip(page).boundingBox();
+    expect(bar.x).toBe(before.x);
+    expect(bar.y).toBe(before.y);
+    const incoming = await page.locator("#inspectorBody > .filter-rail, #inspectorBody > .nearby-category-results").first().boundingBox();
+    expect(incoming.x, "the new content is still sliding in from the side").toBeGreaterThan(bar.x + 20);
+    await page.evaluate(() => window.__slides.forEach((animation) => animation.finish()));
+    await expect(layer).toHaveCount(0);
+    expect((await page.locator("#inspectorBody > .filter-rail").first().boundingBox()).x).toBe(before.x);
   });
 
   test("with reduced motion the tabs switch without sliding", async ({ page }) => {
