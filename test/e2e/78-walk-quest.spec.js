@@ -713,4 +713,18 @@ test.describe("the walk map with a fix and a compass heading", () => {
     const after = await sampleEvery(page, () => {}, camera, 30, 50);
     for (const sample of after) expect(sample, "the camera stays where it was left").toEqual(released);
   });
+
+  test("opening a walk from a tilted map eases the pitch flat rather than snapping", async ({ page, context }) => {
+    await open(page, "/towns/loughton/walks/");
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { state.tiltBetaTarget = state.tiltBetaSmoothed = 50; state.tiltBetaVelocity = 0; });
+    const pitch = await sampleEvery(page, () => document.querySelector(`#inspectorBody .walk-card[data-walk-id="save-the-forest"]`).click(),
+      () => Math.round(state.tiltBetaSmoothed * 10) / 10, 40, 16);
+    expect(pitch[0], "the first frame is still tilted").toBeGreaterThan(20);
+    for (let i = 1; i < pitch.length; i += 1) expect(pitch[i - 1] - pitch[i], `frame ${i} steps down, no drop`).toBeLessThan(25);
+    expect(pitch[pitch.length - 1], "and it lands flat").toBeLessThan(pitch[0]);
+  });
 });

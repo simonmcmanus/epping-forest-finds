@@ -1760,7 +1760,15 @@ function fitToBounds(announce = true, options = {}) {
   requestDraw();
 }
 
+// The pitch eases to flat on a walk and the towns map (tiltFlatScreenActive) rather than snapping, so the map is still drawn
+// tilted for a few frames; a fit made on such a screen is solved for the flat map it will settle on (tiltFlatFitting).
 function fitToPoints(points, announce = true, options = {}) {
+  if (!tiltFlatScreenActive()) return fitToPointsNow(points, announce, options);
+  tiltFlatFitting = true;
+  try { return fitToPointsNow(points, announce, options); } finally { tiltFlatFitting = false; }
+}
+
+function fitToPointsNow(points, announce = true, options = {}) {
   if (!points.length) return fitToBounds(announce);
   const bounds = points.reduce((next, point) => expandBounds(next, point), {
     minX: Infinity,
@@ -4266,9 +4274,7 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   updateCompassOverlay();
   syncHashFromSelection();
   updateDocumentTitle();
-  // The map is flat on a walk: the pitch drops at once, so the fit below is solved for the flat map it will stay (it eases back on leaving).
-  state.tiltBetaSmoothed = 0;
-  state.tiltBetaVelocity = 0;
+  // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
   startCompassSmoothing();
   requestDraw();

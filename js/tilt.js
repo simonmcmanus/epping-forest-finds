@@ -29,12 +29,16 @@ function setMap3dPreference(on) {
   requestDraw();
 }
 
+let tiltFlatFitting = false;
+
 function tiltActive() {
   // Pitch is an independent motion axis. A browser may provide beta while its compass is
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay
   // north-up while still responding to the phone being lifted. Once a heading is available the
   // same path becomes the full heading-up radar view.
-  if (typeof tiltFlatScreenActive === "function" && tiltFlatScreenActive()) return false; // a walk and the forest-wide towns map are always flat
+  // A walk and the forest-wide towns map are always flat: the pitch eases down to it, so the map is drawn tilted until it has
+  // (no snap on opening), but a fit solved meanwhile (fitToPoints) is for the flat map.
+  if (tiltFlatFitting) return false;
   return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
