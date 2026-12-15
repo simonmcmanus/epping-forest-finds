@@ -674,3 +674,27 @@ test.describe("tapping a neighbouring town on the About tab", () => {
     expect(framed.filters, "its places are the ones highlighted").toBeGreaterThan(1);
   });
 });
+
+test.describe("the town tab strip", () => {
+  test("keeps focus on its tab when the strip is redrawn", async ({ page }) => {
+    await open(page, "/towns/loughton/");
+    await page.locator('#inspectorBody .town-tabs [data-town-tab="nearby"]').focus();
+    await page.evaluate(() => syncTownTabsStrip());
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-town-tab"))).toBe("nearby");
+  });
+
+  test("at 360px with text at 200% every tab is whole inside the strip", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page, "/towns/loughton/");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await waitForUiToSettle(page);
+    const result = await page.evaluate(() => {
+      const strip = document.querySelector("#inspectorBody .town-tabs").getBoundingClientRect();
+      return [...document.querySelectorAll("#inspectorBody .town-tab")].map((tab) => {
+        const box = tab.getBoundingClientRect();
+        return { clippedX: tab.scrollWidth > tab.clientWidth + 1, outside: box.top < strip.top - 1 || box.bottom > strip.bottom + 1 || box.right > strip.right + 1, width: box.width };
+      });
+    });
+    for (const tab of result) { expect(tab.clippedX).toBe(false); expect(tab.outside).toBe(false); }
+  });
+});

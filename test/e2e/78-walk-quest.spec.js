@@ -62,6 +62,7 @@ test.describe("walks as quests", () => {
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await page.evaluate(() => { state.rawUserLocation.receivedAt -= 10 * 60 * 1000; refreshWalkReachZone(); });
     await expect(panel).toContainText("Waiting for a clearer location fix");
+    await expect(panel, "a stale fix says what to expect, like an inaccurate one").toContainText("out of date");
     await expect(panel.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
   });
 
@@ -726,5 +727,40 @@ test.describe("the walk map with a fix and a compass heading", () => {
     expect(pitch[0], "the first frame is still tilted").toBeGreaterThan(20);
     for (let i = 1; i < pitch.length; i += 1) expect(pitch[i - 1] - pitch[i], `frame ${i} steps down, no drop`).toBeLessThan(25);
     expect(pitch[pitch.length - 1], "and it lands flat").toBeLessThan(pitch[0]);
+  });
+});
+
+test.describe("walk screens at phone widths", () => {
+  const noSideScroll = (page) => page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth, panel: [...document.querySelectorAll("#inspector, #inspectorBody")].map((el) => el.scrollWidth - el.clientWidth) }));
+  for (const width of [360, 390, 430]) {
+    test(`the walk screen, the walks score and the completion card never scroll sideways at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const progress = { [FOREST]: { reached: [0, 1], startedAt: 1, completedAt: null } };
+      await openForestWalk(page, { progress });
+      let widths = await noSideScroll(page);
+      expect(widths.scroll, "walk detail").toBeLessThanOrEqual(widths.inner);
+      for (const over of widths.panel) expect(over, "walk detail panel").toBeLessThanOrEqual(0);
+      await page.locator('.walk-stop-row[data-walk-stop="2"]').click();
+      await reachStop(page);
+      await expect(page.locator(".walk-complete")).toBeVisible();
+      widths = await noSideScroll(page);
+      expect(widths.scroll, "completion").toBeLessThanOrEqual(widths.inner);
+      for (const over of widths.panel) expect(over, "completion panel").toBeLessThanOrEqual(0);
+      await gotoAndWaitForMap(page, "/towns/loughton/walks/");
+      await page.waitForFunction(() => loadedTowns() && loadedWalks());
+      await expect(page.locator(".walk-score")).toBeVisible();
+      widths = await noSideScroll(page);
+      expect(widths.scroll, "score").toBeLessThanOrEqual(widths.inner);
+      for (const over of widths.panel) expect(over, "score panel").toBeLessThanOrEqual(0);
+    });
+  }
+
+  test("under 400px the place's walk row still has its words as the accessible name", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await open(page, "/towns/loughton/walks/");
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
+    const action = page.locator(".place-walk-action");
+    await expect(action).toBeVisible();
+    await expect(page.locator(".place-walk-row"), "the row is named by its words, not only a chevron").toHaveAccessibleName(/See this walk/);
   });
 });
