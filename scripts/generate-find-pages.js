@@ -90,7 +90,7 @@ const APP_EMPTY_STATE =
 const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
-const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section">';
+const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
 // slugFor lives in scripts/lib/category-slug.js so the town pages (scripts/lib/town-categories.js) share it.
