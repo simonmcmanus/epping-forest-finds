@@ -3996,7 +3996,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}`, { count: walks.filter((walk) => !isStartOnlyWalk(walk)).length });
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/towns/" data-explore-forest>Explore other towns</a></p>`, { count: walks.filter((walk) => !isStartOnlyWalk(walk)).length });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");

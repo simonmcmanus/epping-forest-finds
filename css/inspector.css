@@ -5156,9 +5156,9 @@ body.nearby-missing-open { overflow: hidden; }
 /* Town sheet, walk cards, "Part of" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .town-sheet-icon { display: inline-block; }
-.town-sheet-icon .app-icon { width: 60px; height: 60px; }
+.town-sheet-icon .app-icon { width: 75px; height: 75px; }
 /* The signpost is 60px (the 40px title icon, 50% bigger) in a 48px box: the box is as tall as the picture and centred on the name and subtitle rows beside it. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 60px; height: 60px; padding: 0; align-self: center; margin-right: 8px; }
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; }
 /* A compact header: the name row and one tagline row, with no reserved second line and little padding round them. */
 /* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 6px; padding-bottom: 2px; grid-template-rows: auto auto; border-bottom: 0; }
@@ -5219,14 +5219,13 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-map-route { stroke: #6fb4e6; }
 :root[data-theme="dark"] .walk-map-start { fill: #10161c; stroke: #6fb4e6; }
 :root[data-theme="dark"] .walk-map-end { fill: #6fb4e6; stroke: #10161c; }
-/* The walk's icon sits in the foot beside the title, so it never covers the route's start on the map. */
-.walk-card-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px;
-  background: var(--surface, #fff); border: 1px solid var(--border-soft); }
-.walk-card-icon .app-icon { width: 34px; height: 34px; }
+/* The walk's badge is bare (no frame) and straddles the map's bottom edge, so the title and summary below run full width. */
+.walk-card-icon { position: absolute; left: 14px; bottom: -32px; z-index: 2; display: grid; place-items: center; width: 88px; height: 88px; pointer-events: none; }
+.walk-card-icon .app-icon { width: 88px; height: 88px; }
 /* Progress shows once a walk is started: a ring in the map's top-right corner. */
 .walk-card-progress { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; padding: 3px; border-radius: 50%;
   background: var(--surface, #fff); border: 1px solid var(--border-soft); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
-.walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 14px; }
+.walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 40px 14px 14px; }
 .walk-card-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
@@ -5270,6 +5269,10 @@ body.nearby-missing-open { overflow: hidden; }
 /* Walks as quests: the walk screen, the compact panel at a stop, completion, the progress summary, the banner and the share sheet
    (spec-data-rendering.md "Walks as quests"). One gold coins badge per walk; coins show in the app only. */
 .walk-detail, .walk-stop-panel, .walk-complete { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.walk-detail, .walk-stop-panel, .walk-complete { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.walk-detail > *, .walk-stop-panel > *, .walk-complete > *, .walk-start-card > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.walk-start-cta, .walk-detail-actions .walk-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.walk-detail-actions { flex-wrap: wrap; }
 .walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
@@ -5577,7 +5580,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .walk-row-item { display: grid; gap: 0 8px; padding: 6px 6px 8px; border-top: 1px solid var(--border-soft, rgba(0,0,0,.08)); }
 .walk-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .walk-row-chev { flex: none; margin-left: auto; font-size: 1.4rem; color: var(--muted); }
-.walk-row-icon .app-icon { width: 28px; height: 28px; }
+.walk-row-icon .app-icon { width: 70px; height: 70px; }
 .walk-row-body { display: grid; min-width: 0; }
 .walk-row-title { font-weight: 700; }
 .walk-row-meta { color: var(--muted); font-size: 0.85rem; }
@@ -5590,3 +5593,6 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .community-walks-heading h3 { margin: 0; font-size: 1.05rem; }
 .community-walks-list { list-style: none; margin: 0; padding: 0; }
 .community-walk-row { margin-top: 10px; }
+
+.walks-explore-towns { margin: 18px 0 8px; text-align: center; font-weight: 800; }
+.walks-explore-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }

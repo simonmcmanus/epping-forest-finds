@@ -484,6 +484,13 @@ test.describe("the /walks page", () => {
     expect(total).toBeGreaterThanOrEqual(45);
   });
 
+  test("ends with an Explore other towns link to the towns map", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const link = page.locator("#inspectorBody").getByRole("link", { name: "Explore other towns" });
+    await expect(link).toHaveAttribute("href", "/towns/");
+  });
+
   test("opens straight from the address and without the beta is Nearby", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());

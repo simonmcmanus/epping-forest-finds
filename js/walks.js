@@ -313,8 +313,9 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const ring = walkProgressMarkup(progress, escape);
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}">` +
     `<span class="walk-card-map">${walkMapPreviewSvg(walk, extra.backdrop, extra.project)}` +
-    `${ring ? `<span class="walk-card-progress">${ring}</span>` : ""}</span>` +
-    `<span class="walk-card-foot">${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}` +
+    `${ring ? `<span class="walk-card-progress">${ring}</span>` : ""}` +
+    `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
+    `<span class="walk-card-foot">` +
     `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
     `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
