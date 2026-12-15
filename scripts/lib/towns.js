@@ -47,6 +47,7 @@ function fail(where, message) {
  */
 function validateTowns(doc, options = {}) {
   const iconExists = options.iconExists || (() => true);
+  const placeIds = options.placeIds || null;
   if (!doc || typeof doc !== "object" || doc.version !== 1) fail("document", "version must be 1");
   if (!Array.isArray(doc.towns) || !doc.towns.length) fail("document", "towns must be a non-empty array");
 
@@ -111,6 +112,14 @@ function validateTowns(doc, options = {}) {
           fail(where, "each story source needs a label and an https url");
         }
       }
+      // Places the story names (optional): each `text` appears in the story and each `id` is a real place, so the link works.
+      if (story.links !== undefined) {
+        if (!Array.isArray(story.links)) fail(where, "story links must be an array");
+        for (const link of story.links) {
+          if (!link || typeof link.text !== "string" || !link.text || !story.text.includes(link.text)) fail(where, `story link text "${link && link.text}" is not in the story`);
+          if (typeof link.id !== "string" || !link.id || (placeIds && !placeIds.has(link.id))) fail(where, `story link "${link.text}" names no known place id "${link && link.id}"`);
+        }
+      }
     }
   });
   return doc;
@@ -134,7 +143,12 @@ function loadTowns(root = APP_ROOT) {
     const file = loadIconPaths()[name];
     return Boolean(file) && fs.existsSync(path.join(root, file));
   };
-  return validateTowns(doc, { iconExists }).towns;
+  // A root with no place data (a test's cut-down copy) has nothing to check the links against.
+  const hasLinks = doc.towns.some((town) => town && town.story && town.story.links);
+  const mapInventory = hasLinks ? require("../report/map-inventory.js") : null;
+  const ids = mapInventory ? new Set(mapInventory.loadPlaces(mapInventory.loadAppRules(), root).map((place) => String(place.id))) : null;
+  const placeIds = ids && ids.size ? ids : null;
+  return validateTowns(doc, { iconExists, placeIds }).towns;
 }
 
 /**

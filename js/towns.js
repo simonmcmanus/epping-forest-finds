@@ -229,7 +229,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
     ? `${name} sits at the edge of Epping Forest. Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
     : `${name} sits at the edge of Epping Forest.`;
   const story = town.story && town.story.text
-    ? `<p>${escape(town.story.text)}</p>`
+    ? `<p>${townStoryHtml(town.story, escape)}</p>`
     : "";
   // The sources close the page, under the neighbouring towns and the way on to the forest.
   const sources = town.story && town.story.text && (town.story.sources || []).length
@@ -240,6 +240,29 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
   return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}<p class="town-about-facts">${facts}</p>${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
+}
+
+/**
+ * A story's text with each place it names (story.links: [{ text, id }], id being a place's id in the place data) as a link to
+ * that place: /nearby/#place=id:<id>, the address the app gives a selected place. The live app follows it (js/nav.js) and the
+ * map moves to the place; with no JavaScript it is still a real link. Only the first mention of each text is linked.
+ */
+function townStoryHtml(story, escape) {
+  const text = String(story.text);
+  const found = [];
+  for (const link of story.links || []) {
+    const start = text.indexOf(link.text);
+    if (start >= 0 && !found.some((other) => start < other.end && start + link.text.length > other.start)) found.push({ start, end: start + link.text.length, link });
+  }
+  found.sort((a, b) => a.start - b.start);
+  let html = "";
+  let at = 0;
+  for (const { start, end, link } of found) {
+    const href = `/nearby/#${new URLSearchParams({ place: `id:${link.id}` }).toString()}`;
+    html += `${escape(text.slice(at, start))}<a class="town-story-link" href="${escape(href)}">${escape(link.text)}</a>`;
+    at = end;
+  }
+  return html + escape(text.slice(at));
 }
 
 /** The towns that sit next to `town`: its curated `neighbours` slugs from data/towns.json (real adjacency), in that order. */
