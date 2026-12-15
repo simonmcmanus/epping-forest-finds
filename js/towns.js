@@ -366,6 +366,72 @@ function setLoadedTowns(doc) {
   townsRegistry.failed = !townsRegistry.towns;
 }
 
+// Places the plaques that name each town on the towns map so none covers another. Pure geometry, in whatever unit the caller uses
+// (canvas px). Each plaque is { slug, x, y, width, height, current } with (x, y) its wanted centre. A plaque goes where it is wanted
+// when that is clear (clamped inside `view`), otherwise to the nearest free spot on a `step` grid, so it stays beside its town. The
+// current town is placed first; several fixed greedy orders are tried and the one that clears every plaque with the least total movement wins, so the result never depends
+// on the order given. Returns
+// { slug: { x, y } } as top-left corners. A plaque with no free spot within `reach` keeps its clamped wanted spot.
+const _placeSpotCache = new Map();
+function placeTownPlaques(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220 } = {}) {
+  const rings = Math.ceil(reach / step);
+  const spotKey = `${rings}|${step}`;
+  let spots = _placeSpotCache.get(spotKey);
+  if (!spots) {
+    spots = [];
+    for (let ix = -rings; ix <= rings; ix += 1) {
+      for (let iy = -rings; iy <= rings; iy += 1) {
+        const d = Math.hypot(ix, iy);
+        if (d <= rings) spots.push({ dx: ix * step, dy: iy * step, d, ix, iy });
+      }
+    }
+    spots.sort((a, b) => a.d - b.d || a.iy - b.iy || a.ix - b.ix);
+    _placeSpotCache.clear();
+    _placeSpotCache.set(spotKey, spots);
+  }
+  const bySlug = (a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  // One greedy pass in a given order; counts the plaques it could not clear.
+  const attempt = (order) => {
+    const placed = [];
+    const out = {};
+    let stuck = 0, moved = 0;
+    for (const plaque of order) {
+      const { width, height } = plaque;
+      const fits = (left, top) => left >= view.x + margin - 0.01 && top >= view.y + margin - 0.01
+        && left + width <= view.x + view.width - margin + 0.01 && top + height <= view.y + view.height - margin + 0.01
+        && !placed.some((o) => left < o.x + o.width + gap && o.x < left + width + gap && top < o.y + o.height + gap && o.y < top + height + gap);
+      const wantLeft = clamp(plaque.x - width / 2, view.x + margin, view.x + view.width - width - margin);
+      const wantTop = clamp(plaque.y - height / 2, view.y + margin, view.y + view.height - height - margin);
+      let left = wantLeft, top = wantTop, found = false;
+      for (const spot of spots) {
+        if (fits(wantLeft + spot.dx, wantTop + spot.dy)) { left = wantLeft + spot.dx; top = wantTop + spot.dy; found = true; break; }
+      }
+      if (!found) stuck += 1;
+      moved += Math.hypot(left - wantLeft, top - wantTop) ** 2;
+      placed.push({ x: left, y: top, width, height });
+      out[plaque.slug] = { x: left, y: top };
+    }
+    return { out, stuck, moved };
+  };
+  const first = (a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0);
+  const orders = [
+    (a, b) => first(a, b) || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || b.y - a.y || bySlug(a, b),
+    (a, b) => first(a, b) || b.width - a.width || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || a.x - b.x || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || b.x - a.x || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || a.width - b.width || a.y - b.y || bySlug(a, b),
+    (a, b) => first(a, b) || Math.abs(a.y - view.y - view.height / 2) - Math.abs(b.y - view.y - view.height / 2) || bySlug(a, b),
+  ];
+  let best = null;
+  for (const compare of orders) {
+    const result = attempt(plaques.slice().sort(compare));
+    if (!best || result.stuck < best.stuck || (result.stuck === best.stuck && result.moved < best.moved)) best = result;
+  }
+  return best.out;
+}
+
 function loadedTowns() {
   return townsRegistry.towns;
 }
@@ -387,6 +453,7 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryHeading,
     pointInRing,
     pointInTown,
+    placeTownPlaques,
     townForPoint,
     townPlaceIndex,
     townIndexPlaces,
