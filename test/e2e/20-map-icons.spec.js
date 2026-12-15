@@ -30,9 +30,8 @@ test.describe("Map pins", () => {
       list: document.getElementById("transientIcon").naturalWidth > 0,
       map: getMapImage(window.__transientIconSrc).naturalWidth > 0,
     })), { timeout: 15000 }).toEqual({ list: true, map: true });
-    const result = { list: true, map: true };
-    expect(failures).toBeGreaterThan(0);
-    expect(result).toEqual({ list: true, map: true });
+    // The poll proved both images loaded; the two aborted requests prove they recovered from a real failure.
+    expect(failures).toBe(2);
   });
 
   test("roads and railway lines use the same illustrated icons in search and details", async ({ page }) => {

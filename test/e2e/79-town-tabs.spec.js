@@ -6,6 +6,17 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
+/** Resolves once the sheet's height has held still for 20 frames (it eases over 420 ms after a resize or a tab change). Frames, not a timer, like waitForCameraStill. */
+async function waitForSheetStill(page) {
+  await page.waitForFunction(() => {
+    const height = document.getElementById("inspector").getBoundingClientRect().height;
+    if (window.__sheetStillHeight !== undefined && Math.abs(window.__sheetStillHeight - height) < 0.5) window.__sheetStillRuns += 1;
+    else { window.__sheetStillHeight = height; window.__sheetStillRuns = 0; }
+    return window.__sheetStillRuns >= 20;
+  }, null, { polling: "raf", timeout: 15000 });
+  await page.evaluate(() => { delete window.__sheetStillHeight; delete window.__sheetStillRuns; });
+}
+
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
@@ -66,7 +77,7 @@ test.describe("town sheet header", () => {
           await page.setViewportSize(size);
           await waitForUiToSettle(page);
           // The sheet's own height eases (420ms) after a resize: measure it once it has stopped.
-          await page.waitForFunction(() => new Promise((resolve) => { const h = () => document.getElementById("inspector").getBoundingClientRect().height; const a = h(); setTimeout(() => resolve(h() === a), 150); }));
+          await waitForSheetStill(page);
           if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
           await expect(page.locator("#inspectorType .town-explore-btn")).toBeVisible();
           await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
@@ -558,18 +569,10 @@ test.describe("the town About tab's layout and stability", () => {
 });
 
 test.describe("the town sheet's height and header picture", () => {
-  const sheetHeight = (page) => page.evaluate(async () => {
-    const el = document.getElementById("inspector");
-    // The sheet's height eases after a change: read it once it has stopped.
-    let last = -1;
-    for (let i = 0; i < 40; i++) {
-      const h = el.getBoundingClientRect().height;
-      if (Math.abs(h - last) < 0.5) return Math.round(h);
-      last = h;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    return Math.round(last);
-  });
+  const sheetHeight = async (page) => {
+    await waitForSheetStill(page);
+    return page.evaluate(() => Math.round(document.getElementById("inspector").getBoundingClientRect().height));
+  };
 
   test("About, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
