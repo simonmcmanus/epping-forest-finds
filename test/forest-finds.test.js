@@ -737,6 +737,7 @@ globalThis.__forestFindsTest = {
   clipLineItemsToMapReach,
   clipFeaturesToMapReach,
   panAxisLimits,
+  panVisibleRect,
   panAxisShift,
   panAxisAllowance,
   withinMapReach,
@@ -6271,10 +6272,14 @@ test("the pan-reach scan covers the visible map from its centre and is capped wh
   app.state.userLocation = here;
   app.state.canvasLogicalWidth = 800;
   app.state.canvasLogicalHeight = 600;
+  app.state.canvasVisibleWidth = 800;
+  app.state.canvasVisibleHeight = 600;
+  // The scan is centred on the middle of the visible map (the canvas less whatever covers it), so centre on that.
+  const rect = app.panVisibleRect();
   const centreOn = (scale) => {
     app.state.viewport.scale = scale;
-    app.state.viewport.tx = 400 - here.point.x * scale;
-    app.state.viewport.ty = 300 - here.point.y * scale;
+    app.state.viewport.tx = rect.x + rect.width / 2 - here.point.x * scale;
+    app.state.viewport.ty = rect.y + rect.height / 2 - here.point.y * scale;
   };
 
   centreOn(app.state.viewport.scale || 1);
@@ -6329,10 +6334,13 @@ test("the pan-reach scan still covers the far ground when only some corners have
   resetData(app);
   app.state.canvasLogicalWidth = 800;
   app.state.canvasLogicalHeight = 600;
+  app.state.canvasVisibleWidth = 800;
+  app.state.canvasVisibleHeight = 600;
+  const rect = app.panVisibleRect();
   const here = app.projectLonLat(0.045, 51.665);
   const far = app.projectLonLat(0.145, 51.665);
-  // The top corners look at the sky; the bottom-right corner is about 7km east of the middle.
-  const reach = app.panReachFromViewport((x, y) => (y === 0 ? { x: NaN, y: NaN } : (x === 800 && y === 600 ? far : here)));
+  // The top corners look at the sky; the bottom-right corner of the visible map is about 7km east of the middle.
+  const reach = app.panReachFromViewport((x, y) => (y === rect.y ? { x: NaN, y: NaN } : (x === rect.x + rect.width && y === rect.y + rect.height ? far : here)));
   assert.ok(reach.metres > 6000 && reach.metres < 8000, `the finite corner sets the reach (${reach.metres})`);
 });
 
@@ -25967,10 +25975,14 @@ function freePannedRealMap() {
   panApp.state.userLocation = { latitude: 51.66, longitude: 0.05, point: panApp.projectLonLat(0.05, 51.66) };
   panApp.state.canvasLogicalWidth = 800;
   panApp.state.canvasLogicalHeight = 600;
+  panApp.state.canvasVisibleWidth = 800;
+  panApp.state.canvasVisibleHeight = 600;
+  // Centred on the middle of the visible map, which is where the pan-reach scan is centred.
+  const rect = panApp.panVisibleRect();
   const centre = panApp.projectLonLat(0.05, 51.66);
   panApp.state.viewport.scale = 0.002;
-  panApp.state.viewport.tx = 400 - centre.x * panApp.state.viewport.scale;
-  panApp.state.viewport.ty = 300 - centre.y * panApp.state.viewport.scale;
+  panApp.state.viewport.tx = rect.x + rect.width / 2 - centre.x * panApp.state.viewport.scale;
+  panApp.state.viewport.ty = rect.y + rect.height / 2 - centre.y * panApp.state.viewport.scale;
   panApp.state.freePan = true;
   panApp.state.dragging = false;
   return panApp;
