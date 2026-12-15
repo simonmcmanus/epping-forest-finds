@@ -1065,7 +1065,13 @@ function drawWalkRoute(ctx, toScreen) {
   if (!walk) return;
   const dpr = pixelRatio();
   const { route, stops } = walkWorldPoints(walk);
-  const reached = progressFor(walk.id, walk.stops.length).reached;
+  // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
+  const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
+    ? checkpointsFor(walk.id, walkCheckpointsData) : null;
+  const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
+  const reached = trailCheckpoints
+    ? trailCheckpoints.map((cp, index) => (readWalkCheckpoints()[walk.id] || []).includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
+    : progressFor(walk.id, walk.stops.length).reached;
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -1080,7 +1086,7 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.stroke();
   // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
   // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
-  stops.forEach((world, index) => {
+  markers.forEach((world, index) => {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const done = reached.includes(index);

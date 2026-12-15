@@ -527,7 +527,7 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape) {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
-    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : "Landmark";
+    const feature = cp.feature && cp.feature.name ? cp.feature.name : cp.feature && cp.feature.type === "veteran-tree" ? "Veteran tree" : cp.feature && cp.feature.type === "corner" ? "Corner of the route" : "Landmark";
     return `<li class="walk-checkpoint${reached ? " is-reached" : ""}" data-walk-checkpoint="${cp.order}">` +
       `<span class="walk-checkpoint-num">${cp.order}</span>` +
       `<span class="walk-checkpoint-text"><span class="walk-checkpoint-name">${escape(feature)}</span></span>` +
