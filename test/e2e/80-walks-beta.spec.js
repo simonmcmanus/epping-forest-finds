@@ -91,6 +91,43 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
+  test("a /walks/<id> link on a first visit whose feature answer never arrives lands on Nearby instead of waiting for ever", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
+    await page.route("**/api/features**", (route) => route.abort("failed"));
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => !/^\/walks/.test(window.location.pathname), null, { timeout: 30000 });
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
+    await expect(page.locator(".walk-detail")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Finding walks");
+  });
+
+  test("walks that fail to load again after the beta gate reopens leave one watch for the connection coming back, not one per failure", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+      window.__loaderOnlineWatches = 0;
+      const original = window.addEventListener.bind(window);
+      window.addEventListener = (type, ...rest) => {
+        if (type === "online" && /loader\.js/.test(new Error().stack || "")) window.__loaderOnlineWatches += 1;
+        return original(type, ...rest);
+      };
+    });
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.route("**/data/walks*.json", (route) => route.abort("failed"));
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
+    const afterFirstFailure = await page.evaluate(() => window.__loaderOnlineWatches);
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      // The gate closing and reopening starts the walks again, and this attempt fails too.
+      await page.evaluate(() => { walksRegistry.settled = false; walksFeatureChanged(); });
+      await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
+    }
+    expect(await page.evaluate(() => window.__loaderOnlineWatches), "more failures add no more watches").toBe(afterFirstFailure);
+  });
+
   test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {
     await open(page, "/walks/save-the-forest", { beta: true });
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");

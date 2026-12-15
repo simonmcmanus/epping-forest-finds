@@ -446,6 +446,30 @@ test.describe("serving requests", () => {
     }
   });
 
+  test("when the network never answers, a walk, town or business page still opens this release's shell", async () => {
+    // A hanging connection (a captive portal, one bar of signal): neither resolves nor rejects.
+    const sw = loadServiceWorker({ network: () => new Promise(() => {}), fastTimers: true });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/towns/", "/towns/loughton/", "/towns/loughton/walks/", "/find/the-forresters/"]) {
+      const { handled, response } = await Promise.race([
+        sw.request(pathname, { mode: "navigate" }),
+        new Promise((resolve) => setTimeout(() => resolve({ handled: true, response: new Response("still waiting") }), 1500)),
+      ]);
+      assert.ok(handled, `${pathname} should be answered by the worker`);
+      assert.equal(await body(response), "cached shell", `${pathname} should not wait on a hanging network`);
+    }
+  });
+
+  test("a slow network is still waited for when there is no cached shell to show instead", async () => {
+    const sw = loadServiceWorker({
+      network: () => new Promise((resolve) => setTimeout(() => resolve(new Response("late network page")), 200)),
+      fastTimers: true,
+    });
+    const { response } = await sw.request("/walks/save-the-forest", { mode: "navigate" });
+    assert.equal(await body(response), "late network page");
+  });
+
   test("only real town page paths are treated as generated pages", async () => {
     const sw = loadServiceWorker({ network: () => new Response("network") });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));

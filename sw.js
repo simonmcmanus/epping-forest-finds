@@ -494,6 +494,38 @@ function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
 }
 
+// How long a /walks, /towns/ or /find/ page may wait on the network before the cached shell is
+// shown. Longer than a healthy mobile round trip, shorter than the app's own 4 s towns.json bound.
+const GENERATED_PAGE_TIMEOUT_MS = 3000;
+
+function generatedPageResponse(request, cachedShell) {
+  const network = fetch(request);
+  // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
+  network.catch(() => {});
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const timer = setTimeout(async () => {
+      const shell = await cachedShell().catch(() => undefined);
+      if (shell) settle(shell);
+    }, GENERATED_PAGE_TIMEOUT_MS);
+    network.then(
+      (response) => { clearTimeout(timer); settle(response); },
+      async () => {
+        clearTimeout(timer);
+        const shell = await cachedShell().catch(() => undefined);
+        // Offline with no shell cached: surface the network's own failure, as before.
+        if (shell) settle(shell);
+        else settle(network);
+      }
+    );
+  });
+}
+
 function isAppNavigation(pathname) {
   return isStableAppShellPath(pathname) || isGeneratedPageNavigation(pathname);
 }
@@ -931,8 +963,14 @@ self.addEventListener("fetch", (event) => {
     // network-first instead, so an online visitor always gets that page's real, specific content
     // rather than whatever happened to be cached, and only falls back to the generic shell if the
     // network truly isn't available.
+    //
+    // A network that neither answers nor fails (a captive portal, one bar of signal) would leave
+    // that fetch pending, so a visitor with a warm cache would see nothing at all. The fetch is
+    // raced against GENERATED_PAGE_TIMEOUT_MS: past it the cached shell is shown (the app reads the
+    // address and opens the right screen), and the slow request is left to finish unused. With no
+    // cached shell there is nothing to show instead, so the network is still waited for.
     if (isGeneratedPageNavigation(requestUrl.pathname)) {
-      event.respondWith(fetch(event.request).catch(cachedShell));
+      event.respondWith(generatedPageResponse(event.request, cachedShell));
       return;
     }
 
