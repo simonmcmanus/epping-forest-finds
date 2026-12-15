@@ -923,8 +923,12 @@ test.describe("town sheet and walks", () => {
     await expect(dialog).toBeVisible();
     await page.goBack();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
     await page.goForward();
-    await expect(dialog).toBeVisible();
+    // /places/ has no Cancel bar of its own (the places list beside the map is the choice), so the picker is the places list on the map.
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toBeVisible();
   });
 
   test("the town name opens the picker and choosing another town sets it", async ({ page }) => {
@@ -1029,7 +1033,9 @@ test.describe("the towns page", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    // The places page has no Cancel bar (the region is hidden): the places list beside the map is what opens.
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
   test("Explore the forest leaves the address at /places/, Back returns to the town, and a hard load of /places/ shows the places list", async ({ page }) => {
@@ -1038,18 +1044,18 @@ test.describe("the towns page", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
     await page.goForward();
     await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.reload();
     await page.waitForFunction(() => loadedTowns());
     await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
   test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
