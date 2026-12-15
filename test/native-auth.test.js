@@ -39,8 +39,14 @@ function memoryStore({ failing = false } = {}) {
     async getStrict(key) { guard(); return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
     async put(key, value) { guard(); data.set(key, JSON.parse(JSON.stringify(value))); },
     async putIfNew(key, value) { guard(); if (data.has(key)) return false; data.set(key, JSON.parse(JSON.stringify(value))); return true; },
-    async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
+    async list(prefix) { const keys = [...data.keys()].filter((k) => k.startsWith(prefix)); this.pulled += keys.length; return keys; },
     async delete(key) { data.delete(key); },
+    // Paginated listing like @netlify/blobs: pulled counts the keys handed out so far.
+    pulled: 0,
+    async *pages(prefix, size = 1000) {
+      const keys = [...data.keys()].filter((k) => k.startsWith(prefix));
+      for (let i = 0; i < keys.length; i += size) { const page = keys.slice(i, i + size); this.pulled += page.length; yield page; }
+    },
     has: (key) => data.has(key),
   };
 }
@@ -478,4 +484,19 @@ test("the scheduled prune deletes at most 2000 expired records per run", async (
   for (let i = 0; i < 2300; i += 1) await store.put(`native-revoked/old${i}`, { exp: now - 1 });
   const summary = await prune.pruneNativeRecords(store, now);
   assert.strictEqual(summary.deleted, 2000);
+});
+
+test("the scheduled prune stops listing and reading once it has looked at 20000 keys", async () => {
+  const prune = require("../netlify/functions/auth-native-prune-scheduled.js");
+  const store = memoryStore();
+  const now = 1_700_000_000_000;
+  for (let i = 0; i < 12000; i += 1) await store.put(`native-code-used/live${i}`, { exp: now + 60_000 });
+  for (let i = 0; i < 12000; i += 1) await store.put(`native-revoked/live${i}`, { exp: now + 60_000 });
+  let reads = 0;
+  const realGet = store.get;
+  store.get = async (key) => { reads += 1; return realGet(key); };
+  const summary = await prune.pruneNativeRecords(store, now);
+  assert.deepStrictEqual(summary, { scanned: 20000, deleted: 0 });
+  assert.strictEqual(reads, 20000);
+  assert.ok(store.pulled <= 20000 + 2000, `listing pulled ${store.pulled} keys, expected to stop near the 20000 scan cap`);
 });

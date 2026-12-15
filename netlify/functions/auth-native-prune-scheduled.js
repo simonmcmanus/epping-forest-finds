@@ -9,7 +9,7 @@ const { openStore } = require("./lib/community-store");
 const { mapLimit } = require("./lib/map-limit");
 
 const PREFIXES = ["native-code-used/", "native-revoked/"];
-// The cap is on deletions. Keys are read in batches, the two prefixes interleaved so neither starves the other, and the
+// The cap is on deletions. Keys are listed page by page, the two prefixes interleaved so neither starves the other, and the
 // scan stops at PRUNE_MAX_PER_RUN deletions or PRUNE_MAX_SCANNED keys looked at, so unexpired records never hide expired ones
 // behind them (up to the scan bound) and a run stays bounded.
 const PRUNE_MAX_PER_RUN = 2000;
@@ -17,18 +17,38 @@ const PRUNE_MAX_SCANNED = 20000;
 const PRUNE_BATCH = 200;
 const PRUNE_CONCURRENCY = 8;
 
-function interleave(lists) {
-  const out = [];
-  for (let i = 0; lists.some((list) => i < list.length); i += 1) for (const list of lists) if (i < list.length) out.push(list[i]);
-  return out;
+// Pulls keys lazily from one paginated listing per prefix, one from each in turn, so a run never lists more than it will look at.
+function interleavedKeys(store) {
+  const sources = PREFIXES.map((prefix) => ({ pages: store.pages(prefix)[Symbol.asyncIterator](), buffer: [], at: 0, done: false }));
+  async function take(source) {
+    while (source.at >= source.buffer.length && !source.done) {
+      const next = await source.pages.next();
+      if (next.done) source.done = true; else { source.buffer = next.value; source.at = 0; }
+    }
+    return source.at < source.buffer.length ? source.buffer[source.at++] : undefined;
+  }
+  return async function nextBatch(size) {
+    const out = [];
+    let progressed = true;
+    while (out.length < size && progressed) {
+      progressed = false;
+      for (const source of sources) {
+        if (out.length >= size) break;
+        const key = await take(source);
+        if (key !== undefined) { out.push(key); progressed = true; }
+      }
+    }
+    return out;
+  };
 }
 
 async function pruneNativeRecords(store, now = Date.now()) {
-  const keys = interleave(await Promise.all(PREFIXES.map((prefix) => store.list(prefix)))).slice(0, PRUNE_MAX_SCANNED);
+  const nextBatch = interleavedKeys(store);
   let scanned = 0;
   let deleted = 0;
-  while (scanned < keys.length && deleted < PRUNE_MAX_PER_RUN) {
-    const batch = keys.slice(scanned, scanned + Math.min(PRUNE_BATCH, PRUNE_MAX_PER_RUN - deleted));
+  while (scanned < PRUNE_MAX_SCANNED && deleted < PRUNE_MAX_PER_RUN) {
+    const batch = await nextBatch(Math.min(PRUNE_BATCH, PRUNE_MAX_PER_RUN - deleted, PRUNE_MAX_SCANNED - scanned));
+    if (!batch.length) break;
     const results = await mapLimit(batch, PRUNE_CONCURRENCY, async (key) => {
       try {
         const record = await store.get(key);

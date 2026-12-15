@@ -396,6 +396,7 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     const photos = page.locator(".tree-detail .tree-guide .tree-guide-stack-photo");
     await expect(photos).toHaveCount(3);
+    await expect(page.locator(".tree-detail .tree-guide .tree-guide-row-photo"), "the row thumbnails really are left out, so they cannot fill the cache").toHaveCount(0);
     // No scrolling first: scrolling would start a lazy image loading by itself. The card must really sit below the first screen.
     const below = await page.locator(".tree-detail .tree-guide").evaluate((card) => card.getBoundingClientRect().top >= window.innerHeight);
     expect(below, "the closed card starts below the first screen").toBe(true);

@@ -483,33 +483,46 @@
         return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429);
       } catch { return false; }
     }
+    // The lock is held only for short read-modify-write steps on the queue, never across a network request, so a sign-out
+    // can always record its token at once. Tokens being sent right now are in `sending`, so none is ever sent twice at once.
+    const sending = new Set();
+    async function revokeSendOnce(token) {
+      if (sending.has(token)) return false;
+      sending.add(token);
+      try { return await revokeSend(token); } finally { sending.delete(token); }
+    }
+    // Takes the resolved tokens out of the queue as it is now (anything added meanwhile stays).
+    const revokeForget = (tokens) => revokeLocked(async () => {
+      const after = await revokeRead();
+      if (after && after.some((e) => tokens.includes(e.token))) await revokeWrite(after.filter((e) => !tokens.includes(e.token)));
+    });
     // One request per queued token; the entry leaves the queue when revokeSend says it is done. Repeated calls (several
     // `online` events) share the flush already waiting or running instead of stacking another.
     let flushing = null;
     const revokeFlush = () => {
       if (flushing) return flushing;
-      const run = revokeLocked(async () => {
+      const run = (async () => {
         if (revokeOffline()) return;
-        const list = await revokeRead();
+        const list = await revokeLocked(revokeRead);
         if (!list || !list.length) return;
-        const kept = [];
-        for (const entry of list) if (!(await revokeSend(entry.token))) kept.push(entry);
-        await revokeWrite(kept);
-      });
+        const done = [];
+        for (const entry of list) if (!sending.has(entry.token) && (await revokeSendOnce(entry.token))) done.push(entry.token);
+        if (done.length) await revokeForget(done);
+      })();
       flushing = run.finally(() => { flushing = null; });
       return flushing;
     };
-    // Signing out: the token is queued (kept across a kill or an unreachable server), then its own revoke is tried from
-    // memory, even when the queue could not be written, unless the device knows it is offline. Other queued tokens wait for
-    // the next launch or `online` event rather than holding this sign-out up.
-    const revokeOwn = (entry) => revokeLocked(async () => {
-      const list = await revokeRead();
-      if (list) await revokeWrite([...list.filter((e) => e.token !== entry.token), entry].slice(-AUTH_REVOKE_MAX));
+    // Signing out: the token is queued at once (kept across a kill or an unreachable server, even while a flush is sending
+    // other tokens), then its own revoke is tried from memory, even when the queue could not be written, unless the device
+    // knows it is offline. Other queued tokens wait for the next launch or `online` event rather than holding this sign-out up.
+    const revokeOwn = async (entry) => {
+      await revokeLocked(async () => {
+        const list = await revokeRead();
+        if (list) await revokeWrite([...list.filter((e) => e.token !== entry.token), entry].slice(-AUTH_REVOKE_MAX));
+      });
       if (revokeOffline()) return;
-      if (!(await revokeSend(entry.token))) return;
-      const after = await revokeRead();
-      if (after && after.some((e) => e.token === entry.token)) await revokeWrite(after.filter((e) => e.token !== entry.token));
-    });
+      if (await revokeSendOnce(entry.token)) await revokeForget([entry.token]);
+    };
 
     const restore = (async () => {
       try {

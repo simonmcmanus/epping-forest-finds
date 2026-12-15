@@ -79,8 +79,9 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
 }
 
 /** Behaves like the server half: tokens in, accounts out. Returns what it saw. */
-async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails = false, holdToken = false, logoutStatus = 200 } = {}) {
-  const seen = { exchanged: [], meAuth: [], logouts: [], preflights: 0, overlayAuth: [], releaseToken: () => {} };
+async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails = false, holdToken = false, logoutStatus = 200, holdLogouts = false } = {}) {
+  const seen = { exchanged: [], meAuth: [], logouts: [], preflights: 0, overlayAuth: [], releaseToken: () => {}, releaseLogout: () => {} };
+  const logoutGate = holdLogouts ? new Promise((resolve) => { seen.releaseLogout = resolve; }) : null;
   const gate = holdToken ? new Promise((resolve) => { seen.releaseToken = resolve; }) : null;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
   const guard = (handler) => (route) => {
@@ -102,8 +103,10 @@ async function mockAuthApi(page, { tokenStatus = 200, me = "valid", logoutFails 
     return json(route, 200, { signedIn: false });
   }));
   await page.route("**/api/auth/link", guard((route) => json(route, 200, { ok: true })));
-  await page.route("**/api/auth/native-logout", guard((route) => {
-    seen.logouts.push(route.request().headers().authorization || "");
+  await page.route("**/api/auth/native-logout", guard(async (route) => {
+    const auth = route.request().headers().authorization || "";
+    seen.logouts.push(auth);
+    if (logoutGate) await logoutGate;
     if (logoutFails) return route.abort("failed");
     return logoutStatus === 200 ? json(route, 200, { ok: true }) : json(route, logoutStatus, { error: "x" });
   }));
@@ -288,6 +291,29 @@ test.describe("signing in from the native app", () => {
     await page.locator("#communitySignOut").click();
     await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
     expect(await page.evaluate(() => window.__native.secure["ff-native-revoke-v1"])).toBe(left);
+  });
+
+  test("signing out while an earlier queued revoke is still being sent records the new token at once, and both are revoked afterwards", async ({ page }) => {
+    const older = { token: "older.queued.token", expiresAt: Date.now() + 86400000 };
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page, { stored: ACCOUNT });
+    // The held request must stay in flight however long the test takes: the app's own 8 s bound is not what is under test.
+    await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
+    await page.addInitScript((entry) => { window.__native.secure["ff-native-revoke-v1"] = JSON.stringify([entry]); }, older);
+    const seen = await mockAuthApi(page, { holdLogouts: true });
+    await gotoAndWaitForMap(page, "/community");
+    // The launch flush has sent the older token and the server has not answered yet.
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${older.token}`]);
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+        // Both requests are still unanswered. Killed now, the new token would still be revoked at the next launch: it is already in the stored queue.
+    await expect.poll(() => page.evaluate(() => JSON.parse(window.__native.secure["ff-native-revoke-v1"] || "[]").map((e) => e.token))).toEqual([older.token, ACCOUNT.token]);
+    seen.releaseLogout();
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${older.token}`, `Bearer ${ACCOUNT.token}`]);
+    await expect.poll(() => page.evaluate(() => window.__native.secure["ff-native-revoke-v1"] || "")).toBe("");
+    expect(seen.logouts).toHaveLength(2);
   });
 
   test("a queued revoke left from an earlier launch is sent at launch and then forgotten", async ({ page }) => {
