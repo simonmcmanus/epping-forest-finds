@@ -373,6 +373,7 @@ const ICON_PATHS = {
   "town-loughton": "data/icons/town-loughton.png",
   "town-loughton-sign": "data/icons/town-loughton-sign.png",
   "town-epping": "data/icons/town-epping.png",
+  "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
   "town-epping-sign": "data/icons/town-epping-sign.png",
   "town-buckhurst-hill": "data/icons/town-buckhurst-hill.png",
   "town-buckhurst-hill-sign": "data/icons/town-buckhurst-hill-sign.png",
