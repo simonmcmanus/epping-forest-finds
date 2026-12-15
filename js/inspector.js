@@ -2055,7 +2055,7 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
     if (nextKeys.has(key) || !nearScreen(top)) return;
     const ghost = el.cloneNode(true);
     ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;left:0;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
+    ghost.style.cssText = `position:absolute;left:-4px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
     list.appendChild(ghost);
     ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
       .then(() => ghost.remove(), () => ghost.remove());

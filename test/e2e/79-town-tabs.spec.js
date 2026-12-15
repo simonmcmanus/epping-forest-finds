@@ -1251,7 +1251,8 @@ test.describe("Nearby filter taps on a town's long list", () => {
     await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
     await page.locator('#inspectorBody .rail-chip[data-rail-sub="cows"]').click();
     await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
-    await expect.poll(() => rows.count()).toBeLessThanOrEqual(first);
+    await expect(more).toBeVisible();
+    await expect.poll(() => rows.count()).toBe(first);
   });
 
   test("Show more by keyboard keeps focus in the list, and a row's focus ring is not clipped", async ({ page }) => {
@@ -1266,9 +1267,10 @@ test.describe("Nearby filter taps on a town's long list", () => {
     await more.focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => page.locator("#inspectorBody .nearest-list > li:not(.nearest-more)").count()).toBeGreaterThan(before);
-    expect(await page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest(".nearest-list")))).toBe(true);
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest(".nearest-list")))).toBe(true);
     // The row's ring can show: its list item leaves room around the card.
     const room = await page.evaluate(() => { const li = document.querySelector("#inspectorBody .nearest-list > li:not(.nearest-more)"); const a = li.getBoundingClientRect(), b = li.querySelector(".nearest-item").getBoundingClientRect(); return b.left - a.left; });
     expect(room).toBeGreaterThanOrEqual(4);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector("#inspectorBody .nearest-list > li:not(.nearest-more)")).contentVisibility)).toBe("auto");
   });
 });
