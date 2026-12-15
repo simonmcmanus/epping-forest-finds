@@ -5186,7 +5186,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.setAttribute("aria-label", "Choose a place");
   const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
   // Just a small Cancel over the map (a tap on a town chooses it). "Pick by name" is the keyboard and screen-reader route: out of sight until it has focus.
-  overlay.innerHTML = `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>` +
+  // The /places/ page itself has no Cancel (nothing to go back to): Escape and the device Back still leave it.
+  const cancelButton = onTownsPage() ? "" : `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
+  overlay.innerHTML = cancelButton +
     `<details class="town-choose-list"><summary>Pick by name</summary><ul>${towns.map((town) => `<li><button class="town-picker-chip${town.slug === current ? " is-current" : ""}" type="button" data-town-pick="${escapeHtml(town.slug)}"${town.slug === current ? ' aria-current="true"' : ""}>${escapeHtml(town.name)}</button></li>`).join("")}</ul></details>`;
   document.body.appendChild(overlay);
   townPickerState.overlay = overlay;
@@ -5218,7 +5220,7 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
-  overlay.querySelector("[data-town-picker-close]").focus({ preventScroll: true });
+  (overlay.querySelector("[data-town-picker-close]") || overlay.querySelector("summary")).focus({ preventScroll: true });
 }
 
 // /places/ (the generated towns page) opens as the towns map: the choosing view, with no history entry of its own to retrace.

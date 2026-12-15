@@ -864,13 +864,14 @@ test.describe("town sheet and walks", () => {
 
 
 test.describe("the towns page", () => {
-  test("/places/ opens the towns map, and Cancel leaves it for Nearby", async ({ page }) => {
+  test("/places/ opens the towns map with no Cancel button, and Escape leaves it for Nearby", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/places/");
     await page.waitForFunction(() => loadedTowns());
     await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/nearby/);
   });
 
