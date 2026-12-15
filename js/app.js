@@ -4723,7 +4723,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), townLinkHtml: walkStopTownLinkHtml(walk.stops[screen.stopIndex]), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, mapsLinkHtml: openInMapsHtml((walk.start || walk.stops[0]).lat, (walk.start || walk.stops[0]).lon, walk.title), checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
 
 // The town shield at the end of a stop's row: a link to the town page the stop is in (nothing until towns have loaded, or for a
@@ -5081,11 +5081,12 @@ function walkReachCurrentStop() {
   showWalkBanner(walk);
 }
 
-function walkNextStop() {
+function walkNextStop({ startDirections = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
   const next = walkNextStopIndex(walk, walkProgressOf(walk), Number.isInteger(screen.stopIndex) ? screen.stopIndex : -1);
+  if (next != null && startDirections) { walkSelectStop(next, { askLocation: true }); return; }
   setWalkView(next == null ? { complete: walkProgressOf(walk).status === "complete" } : { stopIndex: next });
 }
 
@@ -5266,11 +5267,11 @@ function handleWalkScreenClick(event) {
   if (stepArrow) { if (!stepArrow.disabled) { const screen = walkScreen(); if (screen) walkSelectStop(screen.stopIndex + Number(stepArrow.dataset.walkStep)); } return true; }
   const stop = open("[data-walk-stop], [data-walk-segment]");
   if (stop) { walkSelectStop(Number(stop.dataset.walkStop ?? stop.dataset.walkSegment)); return true; }
-  if (open("[data-walk-nav-start]")) { walkSelectStop(0, { askLocation: true }); return true; }
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { highlightWalkCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
-  if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
+  if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
+  if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-navigate]")) { walkNavigateToStop(); return true; }
   if (open("[data-walk-share-location]")) {

@@ -1061,11 +1061,11 @@ test.describe("the towns page", () => {
     expect(coin.x + coin.width, "the coin sits against the card's right edge").toBeGreaterThan(card.x + card.width - 40);
   });
 
-  test("in dark mode the walk's Get directions button text is readable on the button", async ({ page }) => {
+  test("in dark mode the walk's Start the walk button text is readable on the button", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
     await open(page, "/places/loughton/walks/");
     await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
-    const cta = page.locator(".walk-start-cta").first();
+    const cta = page.getByRole("button", { name: "Start the walk" });
     await expect(cta).toBeVisible();
     const colours = await cta.evaluate((el) => { const s = getComputedStyle(el); return { color: s.color, backgroundColor: s.backgroundColor }; });
     expect(contrastOver(colours.color, colours.backgroundColor), `${colours.color} on ${colours.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
