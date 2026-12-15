@@ -1,0 +1,96 @@
+/**
+ * The panel a checkpoint opens on a trail walk: the same layout as a stop's panel (progress bars across the top, a full-width title,
+ * "All checkpoints" on a line of its own) and a fact box only when there is a real fact.
+ * spec/spec-data-rendering.md "Walks as quests".
+ */
+
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+
+const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
+
+// `reached` seeds the checkpoints the walker has already reached, through the storage the app itself writes (ff-walk-checkpoints-v1).
+async function openCheckpoint(page, walkId, order, { reached = null } = {}) {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await skipOnboarding(page);
+  if (reached) await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ [walkId]: reached })]);
+  await mockCowApi(page);
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await gotoAndWaitForMap(page, `/walks/${walkId}`);
+  await page.waitForFunction(() => loadedWalks());
+  await waitForUiToSettle(page);
+  await page.locator(`[data-walk-checkpoint="${order}"]`).first().click();
+  await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
+  await waitForUiToSettle(page); // the panel slides in
+}
+
+test.describe("walk checkpoint panel", () => {
+  test("a bend checkpoint shows no filler fact and no empty fact box", async ({ page }) => {
+    await openCheckpoint(page, "london-loop-section-20", 1);
+    await expect(page.getByText("The route turns here")).toHaveCount(0);
+    await expect(page.locator(".walk-checkpoint-panel .walk-fact")).toHaveCount(0);
+    await expect(page.getByText("Did you know")).toHaveCount(0);
+  });
+
+  test("a veteran tree checkpoint shows its recorded girth in the Did you know box", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3);
+    await expect(page.locator(".walk-checkpoint-panel").getByRole("group", { name: "Did you know" })).toContainText("girth of 2.04 m");
+  });
+
+  test("the title has the full panel width and All checkpoints sits on a line of its own", async ({ page }) => {
+    await openCheckpoint(page, "london-loop-section-20", 1);
+    const box = (selector) => page.locator(selector).first().boundingBox();
+    const heading = await box(".walk-checkpoint-panel .walk-stop-heading");
+    const body = await box(".walk-checkpoint-panel .walk-stop-body");
+    const back = await box(".walk-checkpoint-panel [data-walk-checkpoint-back]");
+    expect(heading.x + heading.width, "the heading runs to the right edge of the panel").toBeGreaterThan(body.x + body.width - 8);
+    expect(back.y, "the link is below the title block").toBeGreaterThanOrEqual(heading.y + heading.height - 1);
+  });
+
+  test("the progress bars show every checkpoint, mark the open one, and a tap opens another", async ({ page }) => {
+    await openCheckpoint(page, "london-loop-section-20", 1);
+    const bars = page.locator(".walk-checkpoint-panel .walk-segment");
+    expect(await bars.count()).toBeGreaterThan(2);
+    await expect(bars.nth(0)).toHaveAttribute("aria-current", "step");
+    await expect(bars.nth(0)).toHaveAccessibleName(/^Checkpoint 1 of \d+/);
+    await bars.nth(2).click();
+    // The old panel slides out while the new one slides in: the newest is the last in the DOM.
+    await expect(page.locator(".walk-checkpoint-panel .walk-stop-sub").last()).toContainText("Checkpoint 3");
+    await expect(page.locator(".walk-checkpoint-panel").last().locator(".walk-segment").nth(2)).toHaveAttribute("aria-current", "step");
+  });
+
+  test("snapshot: checkpoint panel, a bend with no facts", async ({ page }) => {
+    await openCheckpoint(page, "london-loop-section-20", 1);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-checkpoint-bend.png");
+  });
+
+  test("snapshot: checkpoint panel, a veteran tree with its fact", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-checkpoint-tree.png");
+  });
+
+  test("snapshot: checkpoint panel, a veteran tree reached with the coin-earned line", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"] });
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-earned")).toContainText("Coin earned");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-checkpoint-tree-reached.png");
+  });
+
+  test("snapshot: a trail walk's screen scrolled to its Checkpoints and Places", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/walks/golden-hill-trail");
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await expect(page.locator(".walk-detail [data-walk-checkpoint]").first()).toBeVisible();
+    await page.locator(".walk-detail .walk-places").scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-trail-checkpoints-places.png");
+  });
+});

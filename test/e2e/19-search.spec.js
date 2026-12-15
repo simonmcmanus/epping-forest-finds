@@ -30,6 +30,30 @@ test.describe("Searching the map", () => {
     await expect(page.locator("#mapSearchInput")).toBeVisible();
   });
 
+  for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
+    test(`a walk's name finds the walk as the same card the walk lists use, inside the panel with no sideways overflow (${size.name})`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Turpin");
+      const card = page.locator("#mapSearchResults .walk-card").first();
+      await expect(card).toBeVisible();
+      await expect(card.locator(".walk-card-title")).toContainText("Turpin");
+      await expect(card.locator(".walk-card-map svg")).toBeVisible();
+      await expect(card.locator(".walk-card-towns").first()).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
+        const body = document.querySelector(".inspector-body");
+        const c = document.querySelector("#mapSearchResults .walk-card").getBoundingClientRect();
+        return { cardLeft: c.left, cardRight: c.right, panelLeft: panel.left, panelRight: panel.right, overflow: body.scrollWidth - body.clientWidth };
+      });
+      expect(fit.cardRight).toBeLessThanOrEqual(fit.panelRight + 0.5);
+      expect(fit.cardLeft).toBeGreaterThanOrEqual(fit.panelLeft - 0.5);
+      expect(fit.overflow).toBeLessThanOrEqual(0);
+      await card.dispatchEvent("click");
+      await expect(page.locator("#inspectorTitle")).toContainText("Turpin");
+    });
+  }
   test("a walk's name finds the walk as the standard walk card, inside the results box, and opens it", async ({ page }) => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     await page.click("#searchToggle");
@@ -37,7 +61,7 @@ test.describe("Searching the map", () => {
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
-    await expect(card.locator(".walk-card-chips .walk-card-towns").first()).toBeVisible();
+    await expect(card.locator(".walk-card-chips .walk-card-shield").first()).toBeVisible();
     await expect(card.locator(".walk-card-map svg")).toHaveCount(1);
     const fit = await page.evaluate(() => {
       const box = document.getElementById("mapSearchResults");
@@ -65,6 +89,16 @@ test.describe("Searching the map", () => {
       return { panel: bg("aside.inspector"), body: bg(".inspector-body") };
     });
     expect(colours.panel).toBe(colours.body);
+  });
+
+  test("snapshot: search results with a walk card", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Golden Hill");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+    // The checkpoint coins load after the results first draw and join the open results when they land.
+    await expect(page.locator("#mapSearchResults .walk-card .walk-card-coin-total").first()).toBeVisible();
+    await expect(page).toHaveScreenshot("search-results-walk.png");
   });
 
   test("snapshot: search results with a town", async ({ page }) => {

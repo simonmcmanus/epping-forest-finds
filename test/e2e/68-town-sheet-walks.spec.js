@@ -87,6 +87,28 @@ test.describe("town sheet and walks", () => {
     }
   });
 
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1280, height: 900 }]) {
+    test(`the town header's sign and name are not covered by the drag handle (${size.width}x${size.height})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, "/places/loughton/");
+      const hit = await page.evaluate(() => {
+        const topmost = (selector) => {
+          const el = document.querySelector(selector);
+          const box = el.getBoundingClientRect();
+          const found = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return { reachable: found === el || el.contains(found), top: box.top };
+        };
+        const handle = document.getElementById("inspectorDragHandle").getBoundingClientRect();
+        return { name: topmost("#inspectorTitle .town-sheet-name"), sign: topmost(".inspector-title-section .town-sheet-icon"), handleBottom: handle.bottom };
+      });
+      expect(hit.name.reachable, "the town name takes the tap").toBe(true);
+      expect(hit.sign.reachable, "the sign is not under the handle").toBe(true);
+      expect(hit.sign.top, "the whole sign sits below the handle").toBeGreaterThanOrEqual(hit.handleBottom - 0.5);
+      // The click opens the town picker (a navigation): only the phone sizes, where the handle could have covered the name, need it.
+      if (size.width < 600) await page.locator("#inspectorTitle .town-sheet-name").click({ timeout: 3000, noWaitAfter: true });
+    });
+  }
+
   test("arriving at a town from the towns map centres on that town alone, and the header does not say how far you are", async ({ page }) => {
     await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
@@ -458,10 +480,33 @@ test.describe("town sheet and walks", () => {
     expect(iconBox.y + iconBox.height / 2, "its centre is exactly on the map's bottom edge").toBeCloseTo(mapBox.y + mapBox.height, 0);
     const titleBox = await card.locator(".walk-card-title").boundingBox();
     expect(titleBox.y - (mapBox.y + mapBox.height), "the walk name sits directly below the map").toBeLessThan(20);
-    await expect(card.locator(".walk-card-towns").first()).toContainText("Loughton");
+    await expect(card.locator(".walk-card-shield img").first()).toBeVisible();
     await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
     // Real background detail: shapes from the forest, water, road and path data sit behind the route.
     await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
+  });
+
+  test("a walk crossing several places shows one shield per place, with the difficulty and coins, on one row inside the card", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    const card = page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]');
+    await card.scrollIntoViewIfNeeded();
+    const shields = card.locator(".walk-card-chips .walk-card-shield img");
+    await expect(shields).toHaveCount(2);
+    for (const img of await shields.all()) await expect(img).toBeVisible();
+    const row = card.locator(".walk-card-chips");
+    await expect(row).not.toContainText("High Beach");
+    await expect(row).not.toContainText("Loughton");
+    await expect(card).not.toContainText(/\+\d/);
+    const items = row.locator(".walk-card-shield, .walk-card-difficulty, .walk-card-coin-total");
+    expect(await items.count()).toBeGreaterThanOrEqual(2);
+    const boxes = await items.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, h: r.height, left: r.left, right: r.right }; }));
+    for (const b of boxes) expect(Math.abs(b.top - boxes[0].top), "shields and chips share one top").toBeLessThanOrEqual(1);
+    const shieldH = await shields.first().evaluate((el) => el.getBoundingClientRect().height);
+    expect(shieldH, "the shield is clearly bigger than the old small badge").toBeGreaterThanOrEqual(40);
+    const cardBox = await card.boundingBox();
+    for (const b of boxes) expect(b.right, "inside the card").toBeLessThanOrEqual(cardBox.x + cardBox.width);
+    const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
   });
 
   test("snapshot: walks list with map previews, dark mode", async ({ page }) => {
@@ -484,11 +529,27 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator("#inspectorBody")).not.toContainText("More walks to explore");
   });
 
-  test("each town chip on a walk card carries the place's badge image", async ({ page }) => {
+  test("each place a walk passes through is a shield image on its card", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    const chips = page.locator("#inspectorBody .walk-card .walk-card-towns:not(.walk-card-more)");
-    expect(await chips.count()).toBeGreaterThan(0);
-    for (const chip of await chips.all()) await expect(chip.locator(".walk-card-town-badge .app-icon").first()).toBeVisible();
+    const shields = page.locator("#inspectorBody .walk-card .walk-card-shield");
+    expect(await shields.count()).toBeGreaterThan(0);
+    for (const shield of await shields.all()) await expect(shield.locator("img").first()).toBeVisible();
+  });
+
+  test("on a phone a walk card's towns flow side by side, and the difficulty chip is as tall and as wide as the town chips", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/buckhurst-hill/walks/");
+    const card = (title) => page.locator("#inspectorBody .walk-card", { has: page.locator(".walk-card-title", { hasText: title }) });
+    const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; }));
+    const two = await boxes(card("Turpin tradition").locator(".walk-card-towns"));
+    expect(two.length).toBe(2);
+    expect(two[1].top, "two towns sit on one row").toBe(two[0].top);
+    const rowan = card("Rowan");
+    await rowan.scrollIntoViewIfNeeded();
+    const [town] = await boxes(rowan.locator(".walk-card-towns").first());
+    const [difficulty] = await boxes(rowan.locator(".walk-card-difficulty"));
+    expect(difficulty.height).toBe(town.height);
+    expect(difficulty.width).toBeGreaterThanOrEqual(104);
   });
 
   test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {
@@ -719,7 +780,7 @@ test.describe("town sheet and walks", () => {
     await page.evaluate(() => { window.__sawSkeleton = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody .nearby-skeleton, #inspectorBody .nearby-locating")) window.__sawSkeleton = true; }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true }); });
     release();
     await expect(page.locator("#inspectorTitle .town-sheet-name")).toHaveText("Loughton");
-    await expect(body.locator(".town-tab.is-on")).toHaveText("About");
+    await expect(body.locator(".town-tab.is-on")).toHaveText("Places");
     await expect(body.locator(".town-tab[data-town-tab='walks']")).toBeVisible();
     await expect(body.locator(".town-hub-walks")).toHaveCount(0);
     expect(await page.evaluate(() => window.__sawSkeleton), "no loading skeleton between the server content and the live sheet").toBe(false);

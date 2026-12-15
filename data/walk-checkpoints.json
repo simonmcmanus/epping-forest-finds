@@ -28,7 +28,8 @@
    "alongM": 939,
    "feature": {
     "type": "corner",
-    "turnDeg": 64
+    "turnDeg": 64,
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -39,7 +40,8 @@
    "alongM": 2866,
    "feature": {
     "type": "corner",
-    "turnDeg": 92
+    "turnDeg": 92,
+    "name": "Checkpoint 3"
    }
   },
   {
@@ -50,7 +52,8 @@
    "alongM": 451,
    "feature": {
     "type": "corner",
-    "turnDeg": 123
+    "turnDeg": 123,
+    "name": "Checkpoint 1"
    }
   },
   {
@@ -61,7 +64,8 @@
    "alongM": 2123,
    "feature": {
     "type": "corner",
-    "turnDeg": 117
+    "turnDeg": 117,
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -72,7 +76,8 @@
    "alongM": 3362,
    "feature": {
     "type": "corner",
-    "turnDeg": 106
+    "turnDeg": 106,
+    "name": "Near Wanstead Tea Hut"
    }
   },
   {
@@ -83,7 +88,8 @@
    "alongM": 4770,
    "feature": {
     "type": "corner",
-    "turnDeg": 109
+    "turnDeg": 109,
+    "name": "Near The Temple"
    }
   },
   {
@@ -94,7 +100,8 @@
    "alongM": 963,
    "feature": {
     "type": "corner",
-    "turnDeg": 126
+    "turnDeg": 126,
+    "name": "Green Lane"
    }
   },
   {
@@ -105,7 +112,8 @@
    "alongM": 2056,
    "feature": {
     "type": "corner",
-    "turnDeg": 180
+    "turnDeg": 180,
+    "name": "Sergeants Green Lane"
    }
   },
   {
@@ -127,6 +135,22 @@
   {
    "walk": "holly-trail",
    "order": 2,
+   "lat": 51.64642,
+   "lon": 0.01748,
+   "alongM": 1472,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 17578,
+    "named": null,
+    "treeOffsetM": 9,
+    "girthMetres": 2.25
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 3,
    "lat": 51.64712,
    "lon": 0.0276,
    "alongM": 2634,
@@ -142,7 +166,7 @@
   },
   {
    "walk": "holly-trail",
-   "order": 3,
+   "order": 4,
    "lat": 51.63856,
    "lon": 0.01792,
    "alongM": 3901,
@@ -180,7 +204,8 @@
    "alongM": 5242,
    "feature": {
     "type": "corner",
-    "turnDeg": 97
+    "turnDeg": 97,
+    "name": "Near Leyton Way"
    }
   },
   {
@@ -191,7 +216,8 @@
    "alongM": 87,
    "feature": {
     "type": "corner",
-    "turnDeg": 80
+    "turnDeg": 80,
+    "name": "Near Harrow Road Car Park"
    }
   },
   {
@@ -202,7 +228,8 @@
    "alongM": 1720,
    "feature": {
     "type": "corner",
-    "turnDeg": 78
+    "turnDeg": 78,
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -213,7 +240,8 @@
    "alongM": 95,
    "feature": {
     "type": "corner",
-    "turnDeg": 80
+    "turnDeg": 80,
+    "name": "Near The Bull"
    }
   },
   {
@@ -224,7 +252,8 @@
    "alongM": 2468,
    "feature": {
     "type": "corner",
-    "turnDeg": 96
+    "turnDeg": 96,
+    "name": "Ivy Chimneys Road"
    }
   },
   {
@@ -235,7 +264,8 @@
    "alongM": 4199,
    "feature": {
     "type": "corner",
-    "turnDeg": 63
+    "turnDeg": 63,
+    "name": "Near Forest Side Car Park"
    }
   },
   {
@@ -273,6 +303,22 @@
   {
    "walk": "oak-trail",
    "order": 6,
+   "lat": 51.67039,
+   "lon": 0.07834,
+   "alongM": 7394,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 11714,
+    "named": null,
+    "treeOffsetM": 12,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 7,
    "lat": 51.67056,
    "lon": 0.08108,
    "alongM": 8467,
@@ -396,6 +442,38 @@
   {
    "walk": "epping-forest-big-walk",
    "order": 2,
+   "lat": 51.5901,
+   "lon": 0.00673,
+   "alongM": 6486,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 22524,
+    "named": null,
+    "treeOffsetM": 17,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 3,
+   "lat": 51.60123,
+   "lon": 0.00886,
+   "alongM": 7900,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 22358,
+    "named": null,
+    "treeOffsetM": 5,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 4,
    "lat": 51.61332,
    "lon": 0.01033,
    "alongM": 9390,
@@ -411,7 +489,23 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 3,
+   "order": 5,
+   "lat": 51.61648,
+   "lon": 0.01118,
+   "alongM": 9784,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 21738,
+    "named": null,
+    "treeOffsetM": 7,
+    "girthMetres": 1.6
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 6,
    "lat": 51.63063,
    "lon": 0.02019,
    "alongM": 11661,
@@ -427,7 +521,23 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 4,
+   "order": 7,
+   "lat": 51.63336,
+   "lon": 0.01816,
+   "alongM": 12021,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 19108,
+    "named": null,
+    "treeOffsetM": 15,
+    "girthMetres": 3.64
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 8,
    "lat": 51.64349,
    "lon": 0.02495,
    "alongM": 13311,
@@ -443,7 +553,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 5,
+   "order": 9,
    "lat": 51.65004,
    "lon": 0.02866,
    "alongM": 14096,
@@ -459,7 +569,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 6,
+   "order": 10,
    "lat": 51.65504,
    "lon": 0.03529,
    "alongM": 14865,
@@ -475,7 +585,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 7,
+   "order": 11,
    "lat": 51.66279,
    "lon": 0.04107,
    "alongM": 16010,
@@ -491,7 +601,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 8,
+   "order": 12,
    "lat": 51.6646,
    "lon": 0.04842,
    "alongM": 16763,
@@ -507,7 +617,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 9,
+   "order": 13,
    "lat": 51.66257,
    "lon": 0.05469,
    "alongM": 17528,
@@ -523,7 +633,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 10,
+   "order": 14,
    "lat": 51.66575,
    "lon": 0.06112,
    "alongM": 18278,
@@ -539,7 +649,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 11,
+   "order": 15,
    "lat": 51.67023,
    "lon": 0.0696,
    "alongM": 19076,
@@ -555,7 +665,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 12,
+   "order": 16,
    "lat": 51.67676,
    "lon": 0.07457,
    "alongM": 19965,
@@ -571,7 +681,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 13,
+   "order": 17,
    "lat": 51.6824,
    "lon": 0.08015,
    "alongM": 20792,
@@ -587,7 +697,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 14,
+   "order": 18,
    "lat": 51.69376,
    "lon": 0.11371,
    "alongM": 24266,
@@ -636,7 +746,8 @@
    "alongM": 3520,
    "feature": {
     "type": "corner",
-    "turnDeg": 121
+    "turnDeg": 121,
+    "name": "Near Pentlow Way"
    }
   },
   {
@@ -647,7 +758,8 @@
    "alongM": 4996,
    "feature": {
     "type": "corner",
-    "turnDeg": 86
+    "turnDeg": 86,
+    "name": "Checkpoint 4"
    }
   },
   {
@@ -658,7 +770,8 @@
    "alongM": 849,
    "feature": {
     "type": "corner",
-    "turnDeg": 91
+    "turnDeg": 91,
+    "name": "Vicarage Lane"
    }
   },
   {
@@ -669,7 +782,8 @@
    "alongM": 1602,
    "feature": {
     "type": "corner",
-    "turnDeg": 88
+    "turnDeg": 88,
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -680,7 +794,8 @@
    "alongM": 2711,
    "feature": {
     "type": "corner",
-    "turnDeg": 100
+    "turnDeg": 100,
+    "name": "Checkpoint 3"
    }
   },
   {
@@ -691,7 +806,8 @@
    "alongM": 3854,
    "feature": {
     "type": "corner",
-    "turnDeg": 93
+    "turnDeg": 93,
+    "name": "Romford Road"
    }
   },
   {
@@ -702,7 +818,8 @@
    "alongM": 4611,
    "feature": {
     "type": "corner",
-    "turnDeg": 101
+    "turnDeg": 101,
+    "name": "Checkpoint 5"
    }
   },
   {
@@ -713,7 +830,8 @@
    "alongM": 6119,
    "feature": {
     "type": "corner",
-    "turnDeg": 106
+    "turnDeg": 106,
+    "name": "Checkpoint 6"
    }
   },
   {
@@ -724,7 +842,8 @@
    "alongM": 7963,
    "feature": {
     "type": "corner",
-    "turnDeg": 96
+    "turnDeg": 96,
+    "name": "Checkpoint 7"
    }
   },
   {
@@ -735,7 +854,8 @@
    "alongM": 8965,
    "feature": {
     "type": "corner",
-    "turnDeg": 93
+    "turnDeg": 93,
+    "name": "Checkpoint 8"
    }
   },
   {
@@ -746,7 +866,8 @@
    "alongM": 44,
    "feature": {
     "type": "corner",
-    "turnDeg": 83
+    "turnDeg": 83,
+    "name": "Near Epping Underground Railway Station"
    }
   },
   {
@@ -757,7 +878,8 @@
    "alongM": 966,
    "feature": {
     "type": "corner",
-    "turnDeg": 97
+    "turnDeg": 97,
+    "name": "Stewards Green Road"
    }
   },
   {
@@ -768,7 +890,8 @@
    "alongM": 2194,
    "feature": {
     "type": "corner",
-    "turnDeg": 99
+    "turnDeg": 99,
+    "name": "Stonards Hill"
    }
   },
   {
@@ -779,7 +902,8 @@
    "alongM": 3303,
    "feature": {
     "type": "corner",
-    "turnDeg": 120
+    "turnDeg": 120,
+    "name": "Checkpoint 4"
    }
   },
   {
@@ -790,7 +914,8 @@
    "alongM": 7520,
    "feature": {
     "type": "corner",
-    "turnDeg": 104
+    "turnDeg": 104,
+    "name": "Checkpoint 5"
    }
   },
   {
@@ -801,7 +926,8 @@
    "alongM": 9199,
    "feature": {
     "type": "corner",
-    "turnDeg": 97
+    "turnDeg": 97,
+    "name": "Checkpoint 6"
    }
   },
   {
@@ -812,7 +938,8 @@
    "alongM": 10568,
    "feature": {
     "type": "corner",
-    "turnDeg": 99
+    "turnDeg": 99,
+    "name": "Checkpoint 7"
    }
   },
   {

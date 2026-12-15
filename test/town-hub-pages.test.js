@@ -42,7 +42,7 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   generateTownHubPages(root);
   const html = fs.readFileSync(path.join(root, "places", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
-  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/places\/loughton\/" data-town-tab="about" aria-current="page">About<\/a><a class="town-tab" href="\/places\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
+  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/places\/loughton\/" data-town-tab="places" aria-current="page">Places<\/a><a class="town-tab" href="\/places\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
   assert.doesNotMatch(inspector, /<h[1-6](?![^>]*sr-only)[^>]*>About Loughton/, "the About tab has no visible title of its own");
   assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
@@ -85,7 +85,7 @@ test("a town hub page has no Places-in list, keeps Explore the forest and the so
   assert.ok(at('class="town-neighbours"') < at('data-explore-forest'), "Explore the forest follows the neighbouring places");
   assert.ok(at('data-explore-forest') < at('class="town-about-sources"'), "the sources are last");
   assert.ok(body.indexOf('class="town-about-sources"') > body.indexOf("<p>"), "the sources are not under the story any more");
-  assert.match(body, /<a class="town-explore-btn" href="\/places\/" data-explore-forest>Explore the forest<\/a>/);
+  assert.match(body, /<a class="town-explore-btn" href="\/places\/" data-explore-forest><span class="town-explore-btn-icon" aria-hidden="true"><img[^>]*town-epping-forest-sign[^>]*><\/span><span>Explore the forest<\/span><\/a>/, "a full-width button with the Epping Forest sign and the label");
 });
 
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {
@@ -236,4 +236,21 @@ test("every generated town page describes its social image for assistive technol
     const alt = /<meta property="og:image:alt" content="([^"]+)">/.exec(html);
     assert.ok(alt && alt[1].length > 10, `${file}: og:image:alt`);
   }
+});
+
+test("the shared tab strip lists Places, Nearby, Walks in that order for a town and for the forest, and marks the current one", () => {
+  const { townTabsMarkup } = require("../js/towns.js");
+  const { sectionTabsMarkup } = require("../js/section-tabs.js");
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const labels = (html) => [...html.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
+  const town = { slug: "loughton", name: "Loughton" };
+  assert.deepEqual(labels(townTabsMarkup(town, "places", esc)), ["Places", "Nearby", "Walks"]);
+  assert.deepEqual(labels(townTabsMarkup(town, "nearby", esc, { walks: false })), ["Places", "Nearby"], "no Walks tab with the beta off");
+  const on = townTabsMarkup(town, "nearby", esc);
+  assert.match(on, /<a class="town-tab is-on" href="\/places\/loughton\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
+  assert.equal((on.match(/aria-current/g) || []).length, 1);
+  assert.match(townTabsMarkup(town, "places", esc), /href="\/places\/loughton\/" data-town-tab="places" aria-current="page">Places</);
+  const forest = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", escape: esc });
+  assert.deepEqual(labels(forest), ["Places", "Nearby", "Walks"]);
+  assert.match(forest, /href="\/places\/"[^>]*aria-current="page">Places</);
 });
