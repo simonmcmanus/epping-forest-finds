@@ -349,7 +349,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
   // Live app only: the generated pages never call this renderer, so they carry no coins. Nothing at all for a walk with no coin checkpoints.
   const coinChip = extra.checkpointCoins > 0
-    ? `<span class="walk-card-coins-chip" aria-label="${escape(walkCoinsPhrase(extra.checkpointCoins))} at checkpoints"><span class="walk-card-coins-icon" aria-hidden="true">${extra.coinHtml || ""}</span><span>${escape(String(extra.checkpointCoins))}</span></span>`
+    ? `<span class="walk-card-coins-chip"><span class="walk-card-coins-icon" aria-hidden="true">${extra.coinHtml || ""}</span><span aria-hidden="true">${escape(String(extra.checkpointCoins))}</span><span class="sr-only">${escape(walkCoinsPhrase(extra.checkpointCoins))} at checkpoints</span></span>`
     : "";
   const chips = townChips + coinChip + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
