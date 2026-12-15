@@ -530,7 +530,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
-    `${trail ? trail : `<ol class="walk-stops">${stops}</ol>`}${checkpointsHtml || ""}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}`}</article>`;
 }
 
 /**
