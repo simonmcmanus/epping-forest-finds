@@ -3828,6 +3828,8 @@ test("list and rail icons load lazily at a fixed size, and the header icon loads
   const attr = (html, name) => (html.match(new RegExp(` ${name}="([^"]*)"`)) || [])[1];
   const row = app.appIconHtml("tree");
   assert.equal(attr(row, "loading"), "lazy", "a list or rail icon waits until it nears the screen");
+  assert.notEqual(attr(row, "decoding"), "async", "an already-cached list icon paints as it is inserted, with no blank frame while it decodes");
+  assert.notEqual(attr(app.treeSpeciesIconHtml("English Oak", "Quercus robur"), "decoding"), "async");
   assert.equal(attr(row, "width"), "64");
   assert.equal(attr(row, "height"), "64", "its box is reserved so nothing shifts as it loads");
   const species = app.treeSpeciesIconHtml("English Oak", "Quercus robur");

@@ -691,9 +691,10 @@ const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-h
 // icons do not compete with the data the page is waiting on). The header's icon (a "title-icon" class, or the town crumb's,
 // which passes { eager: true }) is on the first screen and loads at once. An "app-icon" has its size in CSS (1em); the
 // width/height attributes only give the box its square shape before the stylesheet applies, so nothing shifts as it loads.
+// A lazy icon has no decoding="async": an already-cached icon must paint as the list is inserted, and an async decode leaves it blank for a frame or more (the flash on every list rebuild).
 function iconImgHtml(src, className, eager) {
   const size = /(^|\s)app-icon(\s|$)/.test(className) ? ' width="64" height="64"' : "";
-  const load = eager || /(^|\s)title-icon(\s|$)/.test(className) ? 'loading="eager" decoding="sync"' : 'loading="lazy" decoding="async"';
+  const load = eager || /(^|\s)title-icon(\s|$)/.test(className) ? 'loading="eager" decoding="sync"' : 'loading="lazy"';
   return `<img class="${className}" src="${src}" alt=""${size} ${load}>`;
 }
 
