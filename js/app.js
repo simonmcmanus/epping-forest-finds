@@ -4442,6 +4442,7 @@ function walkCardsHtml(entries) {
       coinHtml: pointsCurrencyFaceHtml("front", "walk-card-coin-img", 24),
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
+      townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },

@@ -459,22 +459,22 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-dark-loughton.png");
   });
 
-  test("a town's Walks tab ends with a folded 'More walks to explore': walks in other towns, further away, never the town's own", async ({ page }) => {
+  test("a town's Walks tab ends with a See all walks link to /walks, not a list of further walks", async ({ page }) => {
     await open(page, "/places/epping/walks/");
-    const more = page.locator("#inspectorBody details.walks-more");
-    await expect(more).toHaveCount(1);
-    await expect(more.locator("summary")).toContainText("More walks to explore");
-    await expect(more.locator("summary")).toContainText("other towns");
-    await expect(more.locator(".walk-row").first()).toBeHidden();
-    await more.locator("summary").click();
-    const count = await more.locator(".walk-row").count();
-    expect(count).toBeGreaterThan(0);
-    expect(count).toBeLessThanOrEqual(5);
-    // None of them is a walk shown above as one of this town's own cards.
-    const own = await page.locator("#inspectorBody .walk-card").evaluateAll((cards) => cards.map((card) => card.dataset.walkId));
-    const further = await more.locator(".walk-row").evaluateAll((rows) => rows.map((row) => row.dataset.walkId));
-    for (const id of further) expect(own).not.toContain(id);
-    await expect(more.locator(".walk-row-meta").first()).not.toHaveText(/^Epping\b/);
+    const link = page.locator("#inspectorBody a.walks-see-all-link");
+    await expect(link).toHaveCount(1);
+    await expect(link).toContainText("See all walks");
+    await expect(link).toHaveAttribute("href", "/walks");
+    await expect(page.locator("#inspectorBody .walks-more")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .walk-row")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText("More walks to explore");
+  });
+
+  test("each town chip on a walk card carries the place's badge image", async ({ page }) => {
+    await open(page, "/places/loughton/walks/");
+    const chips = page.locator("#inspectorBody .walk-card .walk-card-towns:not(.walk-card-more)");
+    expect(await chips.count()).toBeGreaterThan(0);
+    for (const chip of await chips.all()) await expect(chip.locator(".walk-card-town-badge .app-icon").first()).toBeVisible();
   });
 
   test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {
@@ -493,15 +493,6 @@ test.describe("town sheet and walks", () => {
     expect(style.routeWidth, "the route line is thin: narrower than its casing").toBeLessThan(style.casingWidth);
     expect(style.routeWidth, "and thinner than the old heavy line").toBeLessThan(3);
     expect(style.backdrop, "the backdrop is faded").toBeLessThan(0.6);
-  });
-
-  test("snapshot: walks list, More walks to explore open", async ({ page }) => {
-    await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/places/epping/walks/");
-    await page.locator("#inspectorBody details.walks-more summary").click();
-    await expect(page.locator("#inspectorBody .walk-row").first()).toBeVisible();
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("walks-list-more-open-epping.png");
   });
 
   test("snapshot: town panel with the Walks button, Loughton hub", async ({ page }) => {

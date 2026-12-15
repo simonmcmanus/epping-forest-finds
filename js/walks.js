@@ -331,7 +331,8 @@ function walkDifficultyIconSvg() {
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
   // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
-  const townChips = towns.slice(0, 2).map((name) => `<span class="walk-card-towns">${escape(name)}</span>`).join("") +
+  const townIcons = extra.townIcons || [];
+  const townChips = towns.slice(0, 2).map((name, i) => `<span class="walk-card-towns">${townIcons[i] ? `<span class="walk-card-town-badge" aria-hidden="true">${townIcons[i]}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span></span>`).join("") +
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
   // What the walk pays just for doing it (its completion reward), on the app's coin picture for the walker's level.
   const reward = walkCoins(walk);
