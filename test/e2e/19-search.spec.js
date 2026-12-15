@@ -67,6 +67,16 @@ test.describe("Searching the map", () => {
     expect(colours.panel).toBe(colours.body);
   });
 
+  test("snapshot: search results with a walk card", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Golden Hill");
+    await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
+    // The checkpoint coins load after the results first draw and join the open results when they land.
+    await expect(page.locator("#mapSearchResults .walk-card .walk-card-coins-chip").first()).toBeVisible();
+    await expect(page).toHaveScreenshot("search-results-walk.png");
+  });
+
   test("snapshot: search results with a town", async ({ page }) => {
     await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
     await page.click("#searchToggle");
