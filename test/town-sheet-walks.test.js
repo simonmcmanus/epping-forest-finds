@@ -234,26 +234,6 @@ test("one category order everywhere, no 'Place page' caption, ", () => {
   }
 });
 
-test("how far away you are: 'N km SW of you' to a town centre, nothing when you are there or have no fix", () => {
-  const epping = TOWNS.find((town) => town.slug === "epping");
-  const fmt = (metres) => (metres < 1000 ? `${Math.round(metres)}m` : `${(metres / 1000).toFixed(1)}km`);
-  const southWest = { latitude: epping.centre.lat - 0.02, longitude: epping.centre.lon - 0.03 };
-  assert.match(townsLib.townAwayLabel(southWest, epping, fmt), /^\d+\.\d km NE of you$/, "the town lies north-east of the reader");
-  assert.match(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon + 0.05 }, epping, fmt), /W of you$/);
-  assert.equal(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon }, epping, fmt), "");
-  assert.equal(townsLib.townAwayLabel(null, epping, fmt), "");
-});
-
-test("the distance chip is hidden anywhere inside the town's area, not only within 300 m of its centre", () => {
-  const loughton = TOWNS.find((town) => town.slug === "loughton");
-  const fmt = (metres) => `${Math.round(metres)}m`;
-  const inside = { latitude: loughton.centre.lat + 0.009, longitude: loughton.centre.lon };
-  assert.ok(Math.abs(inside.latitude - loughton.centre.lat) * 111000 > 900, "about a kilometre from the centre");
-  assert.ok(townsLib.pointInTown(loughton, inside.longitude, inside.latitude), "still inside the border");
-  assert.equal(townsLib.townAwayLabel(inside, loughton, fmt), "");
-  assert.match(townsLib.townAwayLabel({ latitude: loughton.centre.lat + 0.03, longitude: loughton.centre.lon }, loughton, fmt), /S of you$/, "outside the area it shows");
-});
-
 test("trail walks summarise from the source's own figures, never 0.0 km", () => {
   const trails = require("../data/walks-trails.json").walks;
   const pace = 5000 / 60;
