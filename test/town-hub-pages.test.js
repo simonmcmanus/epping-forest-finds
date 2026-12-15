@@ -81,11 +81,11 @@ test("listTownPagePaths lists the hub, category and indexable walks pages on dis
 });
 
 test("every generated town page has exactly one h1, its panel title, and a title of at most 60 characters", () => {
-  const { generateTownCategoryPages, generateTownWalksPages } = require("../scripts/generate-find-pages.js");
+  const { generateTownCategoryPages, removeStaleTownWalksPages } = require("../scripts/generate-find-pages.js");
   const root = siteRoot();
   generateTownHubPages(root);
   generateTownCategoryPages(root);
-  generateTownWalksPages(root);
+  removeStaleTownWalksPages(root);
   const files = [];
   const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else if (entry.name === "index.html") files.push(full); } };
   walk(path.join(root, "towns"));

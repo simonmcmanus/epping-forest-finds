@@ -494,6 +494,35 @@ function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
 }
 
+// Wait this long for the network on a generated page before answering with the cached shell instead.
+const NAVIGATION_NETWORK_TIMEOUT_MS = 3000;
+const OFFLINE_NAVIGATION_RESPONSE_BODY = "You are offline and this page is not saved on this device yet. Reconnect and try again.";
+
+// Network-first for the generated pages (/nearby/*, /find/*, /towns/**, /walks/**): a network that answers
+// within the timeout gives the page its own content; one that fails, or hangs (a captive portal, lie-fi),
+// gives this release's cached shell. Never resolves undefined: with no shell it keeps waiting for the
+// network, and if that fails too it answers with a minimal offline response.
+function networkFirstNavigation(request, cachedShell) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (response) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(response);
+    };
+    const timer = setTimeout(() => {
+      cachedShell().then((shell) => { if (shell) finish(shell); }, () => {});
+    }, NAVIGATION_NETWORK_TIMEOUT_MS);
+    fetch(request).then(finish, () =>
+      cachedShell().then(
+        (shell) => finish(shell || new Response(OFFLINE_NAVIGATION_RESPONSE_BODY, { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })),
+        () => finish(new Response(OFFLINE_NAVIGATION_RESPONSE_BODY, { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }))
+      )
+    );
+  });
+}
+
 function isAppNavigation(pathname) {
   return isStableAppShellPath(pathname) || isGeneratedPageNavigation(pathname);
 }
@@ -932,7 +961,7 @@ self.addEventListener("fetch", (event) => {
     // rather than whatever happened to be cached, and only falls back to the generic shell if the
     // network truly isn't available.
     if (isGeneratedPageNavigation(requestUrl.pathname)) {
-      event.respondWith(fetch(event.request).catch(cachedShell));
+      event.respondWith(networkFirstNavigation(event.request, cachedShell));
       return;
     }
 

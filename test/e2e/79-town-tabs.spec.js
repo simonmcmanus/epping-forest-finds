@@ -52,6 +52,22 @@ async function expectHeaderUnclipped(page, label) {
   }
 }
 
+// The sheet's height eases after a change. It has settled once it reads the same on 12 animation frames in a row
+// (frame counted, not timed, so a slow machine gets the same number of rendered frames). Resolves to the height.
+const SETTLED_FRAMES = 12;
+const sheetHeight = async (page) => {
+  const handle = await page.waitForFunction((frames) => {
+    const h = document.getElementById("inspector").getBoundingClientRect().height;
+    if (Math.abs(h - (window.__sheetLastHeight ?? -1)) < 0.5) window.__sheetStableFrames = (window.__sheetStableFrames || 0) + 1;
+    else window.__sheetStableFrames = 0;
+    window.__sheetLastHeight = h;
+    return window.__sheetStableFrames >= frames ? Math.round(h) : false;
+  }, SETTLED_FRAMES, { polling: "raf" });
+  const height = await handle.jsonValue();
+  await page.evaluate(() => { window.__sheetStableFrames = 0; window.__sheetLastHeight = undefined; });
+  return height;
+};
+
 test.describe("town sheet header", () => {
   for (const located of [true, false]) {
     test(`the tab labels and Explore the forest are fully visible at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, async ({ page, context }) => {
@@ -66,7 +82,7 @@ test.describe("town sheet header", () => {
           await page.setViewportSize(size);
           await waitForUiToSettle(page);
           // The sheet's own height eases (420ms) after a resize: measure it once it has stopped.
-          await page.waitForFunction(() => new Promise((resolve) => { const h = () => document.getElementById("inspector").getBoundingClientRect().height; const a = h(); setTimeout(() => resolve(h() === a), 150); }));
+          await sheetHeight(page);
           if (located) await expect(page.locator("#inspectorType [data-town-away]")).toBeVisible();
           await expect(page.locator("#inspectorType .town-explore-btn")).toBeVisible();
           await expectHeaderUnclipped(page, `${scheme} ${size.width}`);
@@ -558,18 +574,6 @@ test.describe("the town About tab's layout and stability", () => {
 });
 
 test.describe("the town sheet's height and header picture", () => {
-  const sheetHeight = (page) => page.evaluate(async () => {
-    const el = document.getElementById("inspector");
-    // The sheet's height eases after a change: read it once it has stopped.
-    let last = -1;
-    for (let i = 0; i < 40; i++) {
-      const h = el.getBoundingClientRect().height;
-      if (Math.abs(h - last) < 0.5) return Math.round(h);
-      last = h;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    return Math.round(last);
-  });
 
   test("About, Nearby and Walks are the same height, even after a category chip is chosen on Nearby", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

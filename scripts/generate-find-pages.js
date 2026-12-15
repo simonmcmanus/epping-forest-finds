@@ -943,13 +943,12 @@ function jsonLdText(value) {
 
 /**
  * Walks are a beta feature, so no public page lists them: /towns/<town>/walks/ is answered by the app (it shows the town page
- * without the beta). This removes any walks page an earlier build wrote and returns nothing.
+ * without the beta). This removes any walks page an earlier build wrote; it writes none.
  */
-function generateTownWalksPages(siteRoot = path.join(__dirname, "..")) {
+function removeStaleTownWalksPages(siteRoot = path.join(__dirname, "..")) {
   for (const town of loadTowns(siteRoot)) {
     fs.rmSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "walks"), { recursive: true, force: true });
   }
-  return [];
 }
 
 // --- Town hub pages: /towns/<town>/ -------------------------------------------------------------------------
@@ -1110,8 +1109,7 @@ function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
 
 /**
  * The public paths of every generated town page on disk: /towns/<slug>/ and /towns/<slug>/<category>/. The sitemap
- * lists exactly these, so a page is listed if and only if its file exists. A page that says noindex (a town with no
- * walks) is not listed.
+ * lists exactly these, so a page is listed if and only if its file exists.
  */
 function listTownPagePaths(siteRoot) {
   const base = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME);
@@ -1123,7 +1121,7 @@ function listTownPagePaths(siteRoot) {
     paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/`);
     for (const category of dirs(path.join(base, town))) {
       const file = path.join(base, town, category, "index.html");
-      if (fs.existsSync(file) && !/<meta name="robots" content="noindex">/.test(fs.readFileSync(file, "utf8"))) paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/${category}/`);
+      if (fs.existsSync(file)) paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/${category}/`);
     }
   }
   return paths;
@@ -1181,7 +1179,7 @@ module.exports = {
   renderNearbyIndexPage,
   generate,
   generateTownCategoryPages,
-  generateTownWalksPages,
+  removeStaleTownWalksPages,
   generateTownNearbyPages,
   generateTownHubPages,
   generateTownsIndexPage,
@@ -1211,8 +1209,7 @@ if (require.main === module) {
   console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under towns/.`);
   const nearbyPages = generateTownNearbyPages();
   console.log(`[generate-find-pages] wrote ${nearbyPages.length} town nearby page(s) under towns/.`);
-  const walkPages = generateTownWalksPages();
-  console.log(`[generate-find-pages] wrote ${walkPages.length} town walks page(s) under towns/.`);
+  removeStaleTownWalksPages();
   const hubPages = generateTownHubPages();
   console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under towns/.`);
   console.log(`[generate-find-pages] wrote the towns page listing ${generateTownsIndexPage()} towns.`);

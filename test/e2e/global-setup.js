@@ -1,5 +1,5 @@
 const path = require("path");
-const { generate: generateFindPages, generateTownCategoryPages, generateTownWalksPages, generateTownHubPages } = require("../../scripts/generate-find-pages.js");
+const { generate: generateFindPages, generateTownCategoryPages, removeStaleTownWalksPages, generateTownHubPages, generateTownNearbyPages, generateTownsIndexPage } = require("../../scripts/generate-find-pages.js");
 const { generate: generateBusinessPages } = require("../../scripts/generate-business-pages.js");
 const { generate: generateReportsIndex } = require("../../scripts/generate-reports-index.js");
 
@@ -12,7 +12,9 @@ module.exports = async function globalSetup() {
   generateFindPages(root);
   generateBusinessPages(root);
   generateTownCategoryPages(root);
-  generateTownWalksPages(root);
+  removeStaleTownWalksPages(root);
+  generateTownNearbyPages(root);
   generateTownHubPages(root);
+  generateTownsIndexPage(root);
   generateReportsIndex(path.join(root, "reports"));
 };

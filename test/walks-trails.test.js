@@ -89,3 +89,32 @@ test("replaced start-only entries are gone, and walks with publisher material li
   assert.equal(gpx.sourceAssets[0].label, "GPX download page");
   assert.equal(JSON.stringify(DOC).includes(".gpx"), false, "no GPX file is copied in");
 });
+
+// Trails do not fit validateWalks (it wants two or more stops), so their own shape is checked here. Points outside the
+// forest's SANITY_BOUNDS are deliberate for exactly these walks and no others.
+const { SANITY_BOUNDS } = require("../scripts/lib/walks.js");
+const inBounds = (lon, lat) => lon >= SANITY_BOUNDS.west && lon <= SANITY_BOUNDS.east && lat >= SANITY_BOUNDS.south && lat <= SANITY_BOUNDS.north;
+const DISTANT_STARTS = new Set(["roydon-country-walk", "sheering-country-walk", "moreton-magdalen-laver-country-walk", "ongar-to-moreton-country-walk", "greensted-country-walk"]);
+const LONG_ROUTES = new Set(["essex-way-epping-start", "london-loop-section-20"]);
+
+test("every trail has valid coordinates, a route that starts at its start, and clean https links; only the listed walks leave the forest's bounds", () => {
+  for (const walk of DOC.walks) {
+    const { lon, lat } = walk.start;
+    assert.equal(inBounds(lon, lat) || DISTANT_STARTS.has(walk.id), true, `${walk.id}: start (${lat}, ${lon}) is outside the forest and not a listed distant start`);
+    if (DISTANT_STARTS.has(walk.id)) assert.equal(inBounds(lon, lat), false, `${walk.id} is listed as distant but is inside the forest`);
+    assert.deepEqual([walk.stops[0].lon, walk.stops[0].lat], [lon, lat], `${walk.id}: its one stop is its start`);
+    if (walk.route) {
+      assert.ok(walk.route.length >= 2, `${walk.id} route`);
+      for (const [rlon, rlat] of walk.route) assert.ok(Number.isFinite(rlon) && Number.isFinite(rlat), `${walk.id}: route point is a number`);
+      if (walk.routeKind === "official") assert.ok(Math.abs(walk.route[0][0] - lon) < 0.001 && Math.abs(walk.route[0][1] - lat) < 0.001, `${walk.id}: the route begins at the start`);
+      const outside = walk.route.filter(([rlon, rlat]) => !inBounds(rlon, rlat)).length;
+      if (!LONG_ROUTES.has(walk.id)) assert.equal(outside, 0, `${walk.id}: ${outside} route points outside the forest`);
+    }
+    const urls = [...walk.attribution.sourceLinks, ...(walk.sourceAssets || []).map((a) => a.url)];
+    for (const url of urls) {
+      assert.doesNotThrow(() => new URL(url), `${walk.id}: ${url} is a URL`);
+      assert.match(url, /^https:\/\//);
+      assert.doesNotMatch(url, /-p\d+[A-Za-z]/, `${walk.id}: ${url} has junk after its product id`);
+    }
+  }
+});

@@ -109,6 +109,12 @@ function clipToKm(points, km) {
   return points;
 }
 
+/** The longest member of a MultiLineString, or the line itself for a LineString. */
+function longestLine(geometry) {
+  if (geometry.type === "LineString") return geometry.coordinates;
+  return geometry.coordinates.reduce((a, b) => (b.length > a.length ? b : a));
+}
+
 function main(geojsonPath, assetsPath) {
   const doc = JSON.parse(fs.readFileSync(FILE, "utf8"));
   const features = JSON.parse(fs.readFileSync(geojsonPath, "utf8")).features;
@@ -122,7 +128,7 @@ function main(geojsonPath, assetsPath) {
     if (!walk || !REPLACED.has(id)) throw new Error(`no walk for feature ${id}`);
     const g = feature.geometry;
     let line = g.type === "LineString" ? g.coordinates : chain(g.coordinates);
-    if (id === "essex-way-epping-start") line = clipToKm(g.coordinates.reduce((a, b) => (b.length > a.length ? b : a)), ESSEX_WAY_KEEP_KM);
+    if (id === "essex-way-epping-start") line = clipToKm(longestLine(g), ESSEX_WAY_KEEP_KM);
     const route = round(simplify(line, TOLERANCE_METRES));
     const relation = feature.properties.osmRelation;
     const entering = [walk.town];
@@ -165,4 +171,6 @@ function main(geojsonPath, assetsPath) {
   fs.writeFileSync(FILE, `${JSON.stringify(doc)}\n`);
 }
 
-main(path.resolve(process.argv[2]), path.resolve(process.argv[3]));
+if (require.main === module) main(path.resolve(process.argv[2]), path.resolve(process.argv[3]));
+
+module.exports = { longestLine, clipToKm, chain };

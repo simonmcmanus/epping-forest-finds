@@ -446,6 +446,28 @@ test.describe("serving requests", () => {
     }
   });
 
+  test("a hanging network does not leave a generated page waiting: the cached shell opens after a short wait", async () => {
+    const hang = () => new Promise(() => {});
+    for (const pathname of ["/walks/buckhurst-hill-pub-crawl", "/towns/loughton/walks/", "/towns/loughton/", "/find/the-forresters/"]) {
+      const sw = loadServiceWorker({ network: hang, fastTimers: true });
+      const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+      await appCache.put("./app.html", new Response("cached shell"));
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", `${pathname} should open the shell when the network hangs`);
+    }
+  });
+
+  test("a slow but answering network still wins over the cached shell, and with no shell a page is never undefined", async () => {
+    const sw = loadServiceWorker({ network: () => new Promise((resolve) => setTimeout(() => resolve(new Response("walk page")), 5)), fastTimers: true });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    assert.equal(await body((await sw.request("/walks/save-the-forest", { mode: "navigate" })).response), "walk page");
+    const bare = loadServiceWorker({ network: offline });
+    const { response } = await bare.request("/towns/loughton/walks/", { mode: "navigate" });
+    assert.ok(response, "an offline visitor with no cached shell still gets a response");
+    assert.equal(response.status, 503);
+  });
+
   test("only real town page paths are treated as generated pages", async () => {
     const sw = loadServiceWorker({ network: () => new Response("network") });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
