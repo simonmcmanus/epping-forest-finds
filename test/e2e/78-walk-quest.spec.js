@@ -169,12 +169,21 @@ test.describe("walks as quests", () => {
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
     await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
   });
-  test("a walk's page shows Part of its starting town, linking to that town's place page", async ({ page }) => {
+  test("a walk's page lists the checkpoints first, then Places as chips under the same small headings as Nearest and Related", async ({ page }) => {
     await openForestWalk(page);
-    const row = page.locator(".walk-detail .place-part-of").first();
-    await expect(row).toContainText("Part of");
-    await expect(row).toContainText("Loughton");
-    await expect(row).toHaveAttribute("href", "/places/loughton/");
+    const places = page.locator(".walk-detail .walk-places");
+    await expect(places.locator(".detail-section-heading")).toHaveText("Places");
+    const chip = places.locator("a.walk-card-towns").first();
+    await expect(chip).toContainText("Loughton");
+    await expect(chip).toHaveAttribute("href", "/places/loughton/");
+    const stopsList = page.locator(".walk-detail .walk-stops");
+    const order = await page.evaluate(() => {
+      const places = document.querySelector(".walk-detail .walk-places");
+      const stops = document.querySelector(".walk-detail .walk-stops");
+      return stops.compareDocumentPosition(places) & Node.DOCUMENT_POSITION_FOLLOWING ? "after" : "before";
+    });
+    expect(order, "Places sit under the stops and checkpoints").toBe("after");
+    await expect(stopsList.first()).toBeVisible();
   });
 
   test("a /walks/<id> link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {

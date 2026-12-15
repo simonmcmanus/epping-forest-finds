@@ -4427,12 +4427,9 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-function walkCardsHtml(entries) {
-  const pace = walkingDistanceToMetres(1);
-  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
-  const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardMarkupMemoised(
+// One walk's card: the markup every walk list and the search results share, so a walk looks the same wherever it is listed.
+function walkCardFor(walk, pace = walkingDistanceToMetres(1)) {
+  return walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
     walkSummaryText(walk, distanceMetres, pace),
@@ -4442,11 +4439,21 @@ function walkCardsHtml(entries) {
       colour: walkColourFor(walk),
       townNames: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
       townIcons: (walk.towns && walk.towns.length ? walk.towns : [walk.town]).map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
+      checkpointCoins: walkCheckpointCoinsTotal(walk),
+      coinHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
     },
-  )).join("")}</ul>` : "";
+  );
+}
+
+function walkCardsHtml(entries) {
+  const pace = walkingDistanceToMetres(1);
+  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
+  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  const enter = townEntranceAttrs("walks", listKey);
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardFor(walk, pace)).join("")}</ul>` : "";
   return cards;
 }
 
@@ -4680,11 +4687,11 @@ function walkScreenHtml(walk, screen) {
   return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml() + (walkPageFilterKeys.length ? "" : `<p class="empty">No location selected</p>`) }, escapeHtml);
 }
 
-// "Part of <Town>" rows on a walk's own page, the starting town first, each linking to that town's place page.
+// The walk screen's "Places" chips: the towns the walk goes through, the starting town first, each linking to that town's place page.
 function walkPartOfHtml(walk) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
-  return slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => townPartOfMarkup(town, appIconHtml(town.signpost || town.icon || "nearby"), escapeHtml)).join("");
+  return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
+    .map((town) => ({ name: town.name, iconHtml: appIconHtml(town.signpost || town.icon || "nearby", "app-icon walk-card-town-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -4700,6 +4707,7 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
+    else if (data && typeof notifyInteractiveDataChange === "function") notifyInteractiveDataChange();
   }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
@@ -4709,6 +4717,11 @@ function walkCheckpointCoinsNow(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   return checkpointCoinsEarned(list, reached, walk.id);
+}
+// What a walk's checkpoints can pay in all (0 until the checkpoints have loaded, or when it has none): the walk card's coin chip.
+function walkCheckpointCoinsTotal(walk) {
+  ensureWalkCheckpointsLoaded();
+  return walkCheckpointsData ? checkpointCoinsTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";

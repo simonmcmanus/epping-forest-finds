@@ -317,7 +317,7 @@ function walkMapPreviewSvg(walk, backdrop, project) {
 /**
  * One walk card, full width: a large map preview with the walk's icon sitting on it, then the title, "N stops · X.X km · about
  * N min", the towns it passes and its difficulty, and the progress. A button, so the whole card is the target. `summary` is
- * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, townNames, backdrop, project }. No coins here.
+ * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, townNames, backdrop, project, checkpointCoins, coinHtml }; the coin chip shows only when checkpointCoins > 0.
  */
 function pointsCurrencyWordSafe(n) {
   return typeof pointsCurrencyWord === "function" ? pointsCurrencyWord(n) : Number(n) === 1 ? "coin" : "coins";
@@ -328,13 +328,30 @@ function walkDifficultyIconSvg() {
   return '<svg class="walk-difficulty-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 19l6-11 4 7 2.5-4L21 19z"/></svg>';
 }
 
+/** One town as a chip (the card's towns row, the walk screen's Places list): its badge image and name; a link when `href` is given. */
+function walkTownChipMarkup(name, iconHtml, escape, href = "") {
+  const inner = `${iconHtml ? `<span class="walk-card-town-badge" aria-hidden="true">${iconHtml}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span>`;
+  return href ? `<a class="walk-card-towns" href="${escape(href)}">${inner}</a>` : `<span class="walk-card-towns">${inner}</span>`;
+}
+
+/** The walk screen's "Places" section: the towns the walk goes through as wrapping chips, under the same small heading as Nearest and Related. */
+function walkPlacesMarkup(towns, escape) {
+  if (!Array.isArray(towns) || !towns.length) return "";
+  return `<section class="walk-places" aria-label="Places"><h3 class="detail-section-heading">Places</h3><ul class="walk-card-chips walk-places-list">` +
+    towns.map((town) => `<li>${walkTownChipMarkup(town.name, town.iconHtml, escape, town.href)}</li>`).join("") + `</ul></section>`;
+}
+
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const towns = (extra.townNames || []).filter(Boolean);
   // One chip per town, two at most and "+N" for the rest; the difficulty is its own, differently drawn, chip.
   const townIcons = extra.townIcons || [];
-  const townChips = towns.slice(0, 2).map((name, i) => `<span class="walk-card-towns">${townIcons[i] ? `<span class="walk-card-town-badge" aria-hidden="true">${townIcons[i]}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span></span>`).join("") +
+  const townChips = towns.slice(0, 2).map((name, i) => walkTownChipMarkup(name, townIcons[i], escape)).join("") +
     (towns.length > 2 ? `<span class="walk-card-towns walk-card-more">+${towns.length - 2}</span>` : "");
-  const chips = townChips + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
+  // Live app only: the generated pages never call this renderer, so they carry no coins. Nothing at all for a walk with no coin checkpoints.
+  const coinChip = extra.checkpointCoins > 0
+    ? `<span class="walk-card-coins-chip" aria-label="${escape(walkCoinsPhrase(extra.checkpointCoins))} at checkpoints"><span class="walk-card-coins-icon" aria-hidden="true">${extra.coinHtml || ""}</span><span>${escape(String(extra.checkpointCoins))}</span></span>`
+    : "";
+  const chips = townChips + coinChip + (walk.difficulty ? `<span class="walk-card-difficulty">${walkDifficultyIconSvg()}${escape(walk.difficulty)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -359,6 +376,7 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     (extra.townNames || []).join("\u0001"),
     extra.iconHtml || "",
     extra.coinHtml || "",
+    extra.checkpointCoins || 0,
     extra.colour ? extra.colour.light : "",
   ].join("\u0002");
   const hit = walkCardMemo.get(walk.id);
@@ -521,9 +539,9 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
-    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}${partOfHtml || ""}` +
+    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
-    `${trail ? `${checkpointsHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}`}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${partOfHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}${partOfHtml || ""}`}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: a veteran tree's recorded girth (never an invented age), or a plain line for a bend,
@@ -557,6 +575,11 @@ function checkpointEarnsCoin(cp) {
 }
 
 // The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
+/** The most a walk can pay at its checkpoints: one coin for each checkpoint that earns one (the rule checkpointCoinsEarned counts by). */
+function checkpointCoinsTotal(checkpoints) {
+  return Array.isArray(checkpoints) ? checkpoints.filter(checkpointEarnsCoin).length : 0;
+}
+
 function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
   if (!Array.isArray(checkpoints)) return 0;
   return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
@@ -596,7 +619,7 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHt
       `<span class="walk-stop-text"><span class="walk-stop-name">${escape(feature)}</span></span>` +
       `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}<span class="walk-stop-chev" aria-hidden="true">›</span></button></li>`;
   }).join("");
-  return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3>Checkpoints</h3>` +
+  return `<section class="walk-checkpoints" aria-label="Checkpoints"><h3 class="detail-section-heading">Checkpoints</h3>` +
     `<ol class="walk-stops">${items}</ol></section>`;
 }
 
@@ -813,6 +836,9 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    walkTownChipMarkup,
+    checkpointCoinsTotal,
+    walkPlacesMarkup,
     walkCardMarkupMemoised,
     walkColourFor,
     WALK_COLOURS,
