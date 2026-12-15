@@ -131,3 +131,58 @@ test("the towns page description is a whole sentence that fits", () => {
   const description = /<meta name="description" content="([^"]*)">/.exec(html)[1];
   assert.ok(description.length <= 160 && /[.!]$/.test(description), description);
 });
+
+test("Loughton's Neighbouring towns name Theydon Bois and not Chingford, from the curated list in data/towns.json", () => {
+  const root = siteRoot();
+  generateTownHubPages(root);
+  const html = fs.readFileSync(path.join(root, "towns", "loughton", "index.html"), "utf8");
+  const nav = html.match(/<nav class="town-neighbours".*?<\/nav>/s)[0];
+  assert.match(nav, /href="\/towns\/theydon-bois\/"/);
+  assert.doesNotMatch(nav, /chingford/i);
+});
+
+test("every town's curated neighbours are real towns, never itself, and the page lists exactly them", () => {
+  const towns = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "towns.json"), "utf8")).towns;
+  const slugs = new Set(towns.map((t) => t.slug));
+  const root = siteRoot();
+  generateTownHubPages(root);
+  for (const town of towns) {
+    assert.ok(Array.isArray(town.neighbours) && town.neighbours.length >= 2, town.slug + " has a curated neighbours list");
+    for (const n of town.neighbours) assert.ok(slugs.has(n) && n !== town.slug, town.slug + " -> " + n);
+    const html = fs.readFileSync(path.join(root, "towns", town.slug, "index.html"), "utf8");
+    const nav = html.match(/<nav class="town-neighbours".*?<\/nav>/s)[0];
+    assert.deepEqual([...nav.matchAll(/href="\/towns\/([a-z-]+)\/"/g)].map((m) => m[1]), town.neighbours);
+  }
+});
+
+const crypto = require("node:crypto");
+test("the walk stop plaque images are numbered 1 to 20 in file order (stop-NN.png shows the number NN)", () => {
+  // Fingerprints of the artwork checked by eye: each plaque's digits match its file name (they were out of order, so the Save the Forest stops read 1, 4, 3, 5, 2 ...).
+  const expected = [
+    "07cb2b98d437820b63b6becb3a08017799d99dafddfab1a0569e49298b27b792",
+    "675ccd42cea3b82f2285afb00275961b70e3965d78bbd03867cf5f42f6967d37",
+    "b21a5b6730b43196e7ee1e3f3e83ddfc15e7d963cf01af11a6c6f87f950b6ad1",
+    "f4005e3b70b0749ad7776e930544b92606b3ecd86b790ea4b07c80072e1b48b8",
+    "de852b46defd968ed32a4960dc2770eeef132c439fbe74b53683d74c61990c59",
+    "2f250033f1cbd917b48b37bfbbffc1a9d616004052530f52261d8b3d8a2732da",
+    "06ab55c8e68b5e33042b001a1cad010d1f61228575dd45e53728cfc8c32194a8",
+    "616ffb8814bb9f05c2a4491d4751458ebd180b623ef34f41ba65a3418a90cd5d",
+    "6e8446720d1b26bf4950320100fa9db00500d2a75d5e0360567131c01522496e",
+    "fdfb4ad3047318ce5d8820680e4ad65facc079d1a928c6758ba5c6abf81f3c52",
+    "7ca5d21dbcc4e3248d984ecd964662454091c9f10171ccb1505294c5e04ac3bc",
+    "a6e9b18cab19191ef72419f82cb0c36f24ba76bdbc7c17173b6fc4242f9bdb0f",
+    "19bd6f1f4dca59bfd9874d6040c56986ac5f5867923f571223693ff0d951af8d",
+    "75d61c592cdf671a69e724de291c9fc8422f19efcee12d4a01aea0a43c191619",
+    "e452a3f78d48c3c3e2b29b86c733cd6f27c547230eec114d63197308debfd8f4",
+    "b96ee6ea2783a2f1edc43ad928e85ed7dae7e6ed8f52d5f4b18b7ea539b895ad",
+    "5787e1e45438fa69cd94e29777a0f719ad60eff8839dfe09fad9a91cf8ff8a33",
+    "cbbd2ee3375af5c51db2efa882e5673d967f7ee954e344d9cc55fca59065863b",
+    "9c5de5e0aebbff64b8210f943c33feecdb2c74066effe17070c60e65abb25ceb",
+    "690769abee5055766c1acf8616bc204391b2a67ce558c572cb916ba0a1d5b1d4",
+  ];
+  const dir = path.join(__dirname, "..", "data", "icons", "walk-stops");
+  expected.forEach((hash, i) => {
+    const file = "stop-" + String(i + 1).padStart(2, "0") + ".png";
+    assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, file))).digest("hex"), hash, file + " must show the number " + (i + 1));
+  });
+});
