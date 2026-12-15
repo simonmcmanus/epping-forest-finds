@@ -121,6 +121,27 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
+  test("searching the walks list by name finds a walk from part of its name, in any case, and says so when nothing matches", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const search = page.getByRole("searchbox", { name: "Search walks" });
+    await expect(search).toBeVisible();
+    await search.fill("golden hill");
+    const cards = page.locator("#inspectorBody .walk-card:visible");
+    await expect(cards.filter({ hasText: "Golden Hill" }).first()).toBeVisible();
+    await expect(cards.filter({ hasText: "Oak Trail" })).toHaveCount(0);
+    await search.fill("zzzz no such walk");
+    await expect(cards).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .walks-search-empty")).toBeVisible();
+    await search.fill("");
+    await expect(cards.first()).toBeVisible();
+  });
+  test("a town's Walks tab has the same walk search", async ({ page }) => {
+    await open(page, "/places/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await page.getByRole("searchbox", { name: "Search walks" }).fill("Golden Hill");
+    await expect(page.locator("#inspectorBody .walk-card:visible").filter({ hasText: "Golden Hill" }).first()).toBeVisible();
+  });
   test("a beta visitor whose feature answer is still unknown keeps /places/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

@@ -4505,8 +4505,9 @@ function walksSectionHtml() {
   const walks = loadedWalks();
   const heading = state.walksPage ? "Walks in Epping Forest" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
   // The heading is for screen readers on both walks pages: a town's Walks tab and /walks show the walks themselves, with no title or total.
-  const wrap = (inner, { link = false } = {}) => {
-    return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escapeHtml(heading)}</h3></div>${inner}</section>`;
+  const wrap = (inner, { link = false, search = false } = {}) => {
+    const field = search ? `<input class="report-textarea community-input walks-search" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Search walks by name" aria-label="Search walks" data-walks-search><p class="empty walks-search-empty" role="status" hidden>No walks match that name.</p>` : "";
+    return `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escapeHtml(heading)}</h3></div>${field}${inner}</section>`;
   };
   if (!walks) {
     const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml();
@@ -4514,7 +4515,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`);
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? sheet.town.signpost || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
@@ -4522,8 +4523,34 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? walksFurtherAwayHtml(walks, sheet.town) : ""}`, { link: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}${sheet ? walksFurtherAwayHtml(walks, sheet.town) : ""}`, { link: true, search: true });
 }
+
+// The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.
+function filterWalkCards(section, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  let shown = 0;
+  section.querySelectorAll(".walk-card").forEach((card) => {
+    const title = (card.querySelector(".walk-card-title") || card).textContent.toLowerCase();
+    const match = !needle || title.includes(needle);
+    const item = card.closest("li") || card;
+    item.hidden = !match;
+    if (match) shown += 1;
+  });
+  section.querySelectorAll("ul.walk-list").forEach((list) => {
+    const empty = !list.querySelector(":scope > li:not([hidden])");
+    list.hidden = empty;
+    const group = list.closest(".walks-town-group");
+    if (group) group.hidden = empty;
+  });
+  const none = section.querySelector(".walks-search-empty");
+  if (none) none.hidden = !(needle && !shown);
+}
+document.addEventListener("input", (event) => {
+  const field = event.target && event.target.closest && event.target.closest("[data-walks-search]");
+  const section = field && field.closest(".nearby-walks");
+  if (section) filterWalkCards(section, field.value);
+});
 
 function walksCountText(count) {
   return `${count} ${count === 1 ? "walk" : "walks"}`;
@@ -4758,7 +4785,7 @@ function renderWalkScreen() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
-  setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon"), showBack: true });
+  setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = walk.title;
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));

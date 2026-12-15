@@ -368,6 +368,39 @@ test.describe("town sheet and walks", () => {
     expect(result.painted / Math.max(1, result.inView), "the town's border is drawn").toBeGreaterThan(0.6);
   });
 
+  test("a walk page's figures sit in a square-cornered row across the full width, each with an icon, and the title badge is large enough to read", async ({ page }) => {
+    await open(page, "/walks/save-the-forest");
+    const stats = page.locator("#inspectorBody .walk-stats");
+    await expect(stats).toBeVisible();
+    const items = stats.locator(".walk-stat");
+    expect(await items.count()).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < await items.count(); i++) {
+      await expect(items.nth(i).locator("svg")).toBeVisible();
+      expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(0);
+    }
+    const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
+    const row = await stats.boundingBox();
+    const first = await items.first().boundingBox();
+    const last = await items.last().boundingBox();
+    expect(row.width).toBeGreaterThan(body.width - 2);
+    expect(first.x).toBeLessThan(body.x + 4);
+    expect(last.x + last.width).toBeGreaterThan(body.x + body.width - 4);
+    // The walk's own badge in the header was 44px wide; it is at least 1.5 times that.
+    const badge = await page.locator("#inspector .title-icon").first().boundingBox();
+    expect(badge.width).toBeGreaterThanOrEqual(66);
+  });
+  test("moving between stops keeps the progress bar in place and slides only the highlighted section along it", async ({ page }) => {
+    await open(page, "/walks/save-the-forest");
+    await page.locator("[data-walk-stop]").first().click();
+    const bars = page.locator("#inspectorBody .walk-segments");
+    await expect(bars).toBeVisible();
+    const marker = page.locator("#inspectorBody .walk-segments-marker");
+    await expect(marker).toBeVisible();
+    const before = await marker.boundingBox();
+    await page.locator("[data-walk-segment]").nth(1).click();
+    await expect.poll(async () => (await marker.boundingBox()).x).toBeGreaterThan(before.x + 4);
+    await expect(bars).toBeVisible();
+  });
   test("snapshot: app on load with a town, Loughton walks", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/");

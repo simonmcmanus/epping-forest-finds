@@ -2321,6 +2321,17 @@ function applyScreenTransition(direction, onDone) {
 
   _transitionAnimation = inAnim;
 
+  // The progress bar stays put; the highlighted section slides along it from the old stop to the new one.
+  if (slideTarget) {
+    const marker = screen.querySelector(".walk-segments-marker");
+    const oldMarker = ghost.querySelector(".walk-segments-marker");
+    if (marker && oldMarker) {
+      const step = marker.offsetWidth + 4;
+      const from = (Number(oldMarker.dataset.index) - Number(marker.dataset.index)) * step;
+      if (from) marker.animate([{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }], { duration: dur, easing: ease });
+    }
+  }
+
   inAnim.finished.then(() => {
     _transitionAnimation = null;
     _cleanupTransition();

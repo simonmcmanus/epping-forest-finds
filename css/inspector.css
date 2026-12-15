@@ -616,6 +616,11 @@
   width: calc(44px * var(--icon-scale));
   height: calc(44px * var(--icon-scale));
 }
+/* The walk's own badge: the owner-drawn badge art needs about twice the room to read. */
+.title-icon.walk-title-icon {
+  width: calc(80px * var(--icon-scale));
+  height: calc(80px * var(--icon-scale));
+}
 
 .inspector-title-link {
   display: block;
@@ -3797,6 +3802,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   width: 100%;
   height: 100%;
 }
+.inspector-title-emoji:has(.walk-title-icon) {
+  width: calc(84px * var(--icon-scale));
+  height: calc(84px * var(--icon-scale));
+}
 
 .inspector-tools {
   background: var(--surface-soft);
@@ -5308,8 +5317,10 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
-.walk-stats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.walk-stat { display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 12px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+.walk-stat { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 10px 8px; border: 1px solid var(--tile-border); border-radius: 0; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--forest-deep, var(--ink)); }
+.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
 .walk-stat strong { color: var(--ink); font-weight: 800; }
 .walk-coins-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--walk-card-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-coins-badge strong { font-size: 1.05rem; }
@@ -5379,8 +5390,12 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-segment-bar { display: block; width: 100%; height: 5px; border-radius: 3px; background: #dedbd2; }
 .walk-segment:focus-visible { outline: 2px solid var(--accent, #2e3a46); outline-offset: 1px; }
 .walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink, #806100); }
-.walk-segment.is-here:not(.is-reached) .walk-segment-bar { background: #8f7d35; }
-.walk-segment.is-here .walk-segment-bar { height: 8px; }
+/* The highlighted section is one marker that stays on the bar and slides to the current stop (js/inspector.js animates it between panels). */
+.walk-segments { position: relative; }
+.walk-segments-marker { position: absolute; left: calc(var(--i) * ((100% - (var(--n) - 1) * 4px) / var(--n) + 4px)); top: 50%; width: calc((100% - (var(--n) - 1) * 4px) / var(--n)); height: 8px; margin-top: -4px; border-radius: 3px; background: #8f7d35; pointer-events: none; }
+.walk-segments-marker.is-reached { background: var(--gold-ink, #806100); }
+:root[data-theme="dark"] .walk-segments-marker { background: #a8923f; }
+:root[data-theme="dark"] .walk-segments-marker.is-reached { background: #f0c85a; }
 .walk-fact { margin: 0; padding: 12px 14px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; line-height: 1.4; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.9rem; }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }

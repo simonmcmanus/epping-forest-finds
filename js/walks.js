@@ -470,6 +470,16 @@ function trailWalkMarkup(walk, escape) {
  * The three figures at the top of a walk's screen, [{ label, value }]: Stops, Distance, Time. A trail walk shows only the figures
  * its source gives (no stop count of its own); a walk with none shows no tiles.
  */
+/** A small outline glyph for a walk figure (stops: a pin; distance: a route between two points; time: a clock), drawn in the app's stroke style. */
+function walkStatIconSvg(label) {
+  const paths = /^Stops?$/.test(label)
+    ? '<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'
+    : label === "Distance"
+      ? '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 17c6 0 2-10 8-10"/>'
+      : '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>';
+  return `<svg class="walk-stat-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+}
+
 function walkStatTiles(walk, distanceMetres, metresPerMinute) {
   const tiles = [];
   if (!walk.routeKind) tiles.push({ label: walk.stops.length === 1 ? "Stop" : "Stops", value: String(walk.stops.length) });
@@ -509,7 +519,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and Start sits straight under them so it
   // is never below the fold on a phone.
   const figures = Array.isArray(stats) && stats.length
-    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat" data-walk-stat="${escape(tile.label.toLowerCase())}">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</li>`).join("")}</ul>`
+    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   return `<article class="walk-detail">${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}<button class="walk-btn" type="button" data-walk-share><span class="walk-btn-icon-slot" aria-hidden="true">${shareIconHtml || "\u2197"}</span><span>Share</span></button></div>${badge}` +
@@ -648,6 +658,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   const reached = progress.reached.includes(stopIndex);
   // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
   const segments = walk.stops.map((other, index) => `<button class="walk-segment${progress.reached.includes(index) ? " is-reached" : ""}${index === stopIndex ? " is-here" : ""}" type="button" data-walk-segment="${index}" aria-label="${escape(`Stop ${index + 1} of ${walk.stops.length}: ${other.name}${progress.reached.includes(index) ? ", reached" : ""}`)}"${index === stopIndex ? ' aria-current="step"' : ""}><span class="walk-segment-bar" aria-hidden="true"></span></button>`).join("");
+  const marker = `<span class="walk-segments-marker${reached ? " is-reached" : ""}" data-index="${stopIndex}" style="--n:${walk.stops.length};--i:${stopIndex}" aria-hidden="true"></span>`;
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
   let action;
   if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape, fixTrusted);
@@ -655,7 +666,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   const shareIcon = shareIconHtml || `<span aria-hidden="true">Share</span>`;
   // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
-  return `<article class="walk-stop-panel"><div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}</div><div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
+  return `<article class="walk-stop-panel"><div class="walk-segments" role="group" aria-label="Stops: ${progress.count} of ${walk.stops.length} reached">${segments}${marker}</div><div class="walk-stop-body"><div class="walk-stop-head">${walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager")}` +
     `<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(stop.name)}</h2>` +
     `<p class="walk-stop-sub">Stop ${stopIndex + 1} of ${walk.stops.length} \u00b7 ${escape(walk.title)}</p></div>` +
     `<button class="walk-end" type="button" data-walk-end><span class="walk-end-back" aria-hidden="true">\u2039</span> All stops</button></div>` +
