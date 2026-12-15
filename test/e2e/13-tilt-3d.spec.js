@@ -59,6 +59,39 @@ async function tiltToSettled(page, beta) {
   await expect.poll(() => page.evaluate(() => state.canvasMotion.capped)).toBe(false);
 }
 
+/**
+ * Freeze the page's clock so a test steps time itself. The camera's zoom reads elapsed time (a recorded fit pitch
+ * counts as the phone still moving for HEADING_UP_SCALE_TILT_FIT_FRESH_MS, the pitch spring and the zoom ease
+ * integrate per frame), so a test that measures the zoom through a lift gets a different answer on a machine slow
+ * enough to stretch a frame or a step, and that is load, not behaviour.
+ */
+async function freezeClock(page) {
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+}
+
+/**
+ * One degree of a lift on the frozen clock: the phone is at `beta` with the compass live, the camera is fitted for it
+ * (forced, as tiltToSettled does, so the scale is the fit's and not a part-way ease), and 50 fake milliseconds pass
+ * before the next degree, as they would while someone lifts a phone steadily. Needs freezeClock first.
+ */
+async function liftStepOnClock(page, beta) {
+  await page.evaluate((b) => {
+    state.compassHeadingTarget = 0;
+    state.compassHeading = 0;
+    state.renderedNavigationHeading = 0;
+    state.compassLastEventAt = performance.now();
+    state.tiltBetaTarget = b;
+    state.tiltBetaSmoothed = b;
+    stopViewportAnimation();
+    for (let i = 0; i < 4; i += 1) {
+      alignHeadingUpNavigationViewport({ force: i > 0 });
+      draw();
+    }
+  }, beta);
+  await page.clock.runFor(50);
+}
+
 test.describe("3D tilt view", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
@@ -174,11 +207,12 @@ test.describe("3D tilt view", () => {
   test("raising the phone one degree at a time through the ease-out of flat never zooms the map back out", async ({ page }) => {
     // Lifting the phone out of flat eases the tilt in gently; the zoom that comes with it must keep
     // up, or the map zooms out a little just past the threshold before zooming in.
-    await tiltToSettled(page, 10);
+    await freezeClock(page);
+    await liftStepOnClock(page, 10);
     let previous = (await page.evaluate(() => state.viewport.scale));
     const ratios = [];
     for (let beta = 11; beta <= 30; beta += 1) {
-      await tiltToSettled(page, beta);
+      await liftStepOnClock(page, beta);
       const scale = await page.evaluate(() => state.viewport.scale);
       ratios.push(`${beta}:${(scale / previous).toFixed(4)}`);
       expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.999);
@@ -226,7 +260,7 @@ test.describe("3D tilt view", () => {
     // clock a loaded machine stretches frames to 40-400ms; the pitch spring and the zoom ease each integrate a
     // clamped step per frame, so they fall behind a lift timed in real seconds by different amounts, and the zoom
     // measured at 25 degrees (the thing asserted) shifted with how slow the frames were, not with the behaviour.
-    await page.clock.install();
+    await freezeClock(page);
     const FRAME_MS = 33;
     await page.evaluate(() => {
       state.compassHeadingTarget = 40;
@@ -269,10 +303,11 @@ test.describe("3D tilt view", () => {
     // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
     // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
     // the degree before did, and no one degree moves it by more than the steepest the fit itself climbs.
-    await tiltToSettled(page, 10);
+    await freezeClock(page);
+    await liftStepOnClock(page, 10);
     const scales = [await page.evaluate(() => state.viewport.scale)];
     for (let beta = 11; beta <= 30; beta += 1) {
-      await tiltToSettled(page, beta);
+      await liftStepOnClock(page, beta);
       scales.push(await page.evaluate(() => state.viewport.scale));
     }
     const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
