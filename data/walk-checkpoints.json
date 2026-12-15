@@ -16,7 +16,8 @@
     "latin": "Quercus robur",
     "recordNumber": 21515,
     "named": null,
-    "treeOffsetM": 23
+    "treeOffsetM": 23,
+    "girthMetres": 0
    }
   },
   {
@@ -119,7 +120,8 @@
     "latin": "Quercus robur",
     "recordNumber": 24248,
     "named": null,
-    "treeOffsetM": 11
+    "treeOffsetM": 11,
+    "girthMetres": 0
    }
   },
   {
@@ -134,7 +136,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 18049,
     "named": null,
-    "treeOffsetM": 12
+    "treeOffsetM": 12,
+    "girthMetres": 2.93
    }
   },
   {
@@ -149,7 +152,8 @@
     "latin": "Quercus robur",
     "recordNumber": 21722,
     "named": null,
-    "treeOffsetM": 21
+    "treeOffsetM": 21,
+    "girthMetres": 2.52
    }
   },
   {
@@ -164,7 +168,8 @@
     "latin": "Carpinus betulus",
     "recordNumber": 20725,
     "named": null,
-    "treeOffsetM": 5
+    "treeOffsetM": 5,
+    "girthMetres": 0
    }
   },
   {
@@ -245,7 +250,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 17034,
     "named": null,
-    "treeOffsetM": 21
+    "treeOffsetM": 21,
+    "girthMetres": 2
    }
   },
   {
@@ -260,7 +266,8 @@
     "latin": "Quercus robur",
     "recordNumber": 16496,
     "named": null,
-    "treeOffsetM": 11
+    "treeOffsetM": 11,
+    "girthMetres": 2.65
    }
   },
   {
@@ -275,7 +282,8 @@
     "latin": "Quercus robur",
     "recordNumber": 13301,
     "named": null,
-    "treeOffsetM": 15
+    "treeOffsetM": 15,
+    "girthMetres": 2.5
    }
   },
   {
@@ -290,7 +298,8 @@
     "latin": "Quercus robur",
     "recordNumber": 21334,
     "named": null,
-    "treeOffsetM": 13
+    "treeOffsetM": 13,
+    "girthMetres": 2.47
    }
   },
   {
@@ -305,7 +314,8 @@
     "latin": "Quercus robur",
     "recordNumber": 22110,
     "named": null,
-    "treeOffsetM": 6
+    "treeOffsetM": 6,
+    "girthMetres": 2.44
    }
   },
   {
@@ -320,7 +330,8 @@
     "latin": "Quercus robur",
     "recordNumber": 21588,
     "named": null,
-    "treeOffsetM": 8
+    "treeOffsetM": 8,
+    "girthMetres": 3.2
    }
   },
   {
@@ -335,7 +346,8 @@
     "latin": "Quercus robur",
     "recordNumber": 19566,
     "named": null,
-    "treeOffsetM": 25
+    "treeOffsetM": 25,
+    "girthMetres": 2.83
    }
   },
   {
@@ -350,7 +362,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 24351,
     "named": null,
-    "treeOffsetM": 15
+    "treeOffsetM": 15,
+    "girthMetres": 2.8
    }
   },
   {
@@ -365,7 +378,8 @@
     "latin": "Quercus robur",
     "recordNumber": 17586,
     "named": null,
-    "treeOffsetM": 19
+    "treeOffsetM": 19,
+    "girthMetres": 0
    }
   },
   {
@@ -402,7 +416,8 @@
     "latin": "Quercus robur",
     "recordNumber": 22136,
     "named": null,
-    "treeOffsetM": 13
+    "treeOffsetM": 13,
+    "girthMetres": 3.08
    }
   },
   {
@@ -417,7 +432,8 @@
     "latin": "Quercus robur",
     "recordNumber": 18898,
     "named": null,
-    "treeOffsetM": 23
+    "treeOffsetM": 23,
+    "girthMetres": 3.27
    }
   },
   {
@@ -432,7 +448,8 @@
     "latin": "Quercus robur",
     "recordNumber": 17586,
     "named": null,
-    "treeOffsetM": 24
+    "treeOffsetM": 24,
+    "girthMetres": 0
    }
   },
   {
@@ -447,7 +464,8 @@
     "latin": "Quercus robur",
     "recordNumber": 22541,
     "named": null,
-    "treeOffsetM": 20
+    "treeOffsetM": 20,
+    "girthMetres": 2.85
    }
   },
   {
@@ -462,7 +480,8 @@
     "latin": "Quercus robur",
     "recordNumber": 21365,
     "named": null,
-    "treeOffsetM": 21
+    "treeOffsetM": 21,
+    "girthMetres": 2.2
    }
   },
   {
@@ -477,7 +496,8 @@
     "latin": "Quercus robur",
     "recordNumber": 7956,
     "named": null,
-    "treeOffsetM": 9
+    "treeOffsetM": 9,
+    "girthMetres": 3.5
    }
   },
   {
@@ -492,7 +512,8 @@
     "latin": "Quercus robur",
     "recordNumber": 2217,
     "named": null,
-    "treeOffsetM": 15
+    "treeOffsetM": 15,
+    "girthMetres": 0
    }
   },
   {
@@ -507,7 +528,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 2531,
     "named": null,
-    "treeOffsetM": 19
+    "treeOffsetM": 19,
+    "girthMetres": 1.43
    }
   },
   {
@@ -522,7 +544,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 11763,
     "named": null,
-    "treeOffsetM": 7
+    "treeOffsetM": 7,
+    "girthMetres": 2.1
    }
   },
   {
@@ -537,7 +560,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 11891,
     "named": null,
-    "treeOffsetM": 22
+    "treeOffsetM": 22,
+    "girthMetres": 4.15
    }
   },
   {
@@ -552,7 +576,8 @@
     "latin": "Quercus robur",
     "recordNumber": 16496,
     "named": null,
-    "treeOffsetM": 8
+    "treeOffsetM": 8,
+    "girthMetres": 2.65
    }
   },
   {
@@ -567,7 +592,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 17034,
     "named": null,
-    "treeOffsetM": 20
+    "treeOffsetM": 20,
+    "girthMetres": 2
    }
   },
   {
@@ -604,7 +630,8 @@
     "latin": "Quercus robur",
     "recordNumber": 19932,
     "named": null,
-    "treeOffsetM": 5
+    "treeOffsetM": 5,
+    "girthMetres": 2.95
    }
   },
   {
@@ -619,7 +646,8 @@
     "latin": "Quercus robur",
     "recordNumber": 22012,
     "named": null,
-    "treeOffsetM": 6
+    "treeOffsetM": 6,
+    "girthMetres": 3.7
    }
   },
   {
@@ -843,7 +871,8 @@
     "latin": "Fagus sylvatica",
     "recordNumber": 20828,
     "named": null,
-    "treeOffsetM": 9
+    "treeOffsetM": 9,
+    "girthMetres": 2.04
    }
   }
  ]
