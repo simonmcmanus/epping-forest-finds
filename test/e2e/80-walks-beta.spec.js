@@ -25,6 +25,23 @@ async function panMap(page, dx, dy) {
   await page.mouse.up();
 }
 // The far-from-the-forest card and the 3D prompt sit in the corner the button takes on a phone; answering them clears it.
+/** How many of the open walk's route points and stops are outside the map the sheet leaves (0 = the whole route is in view). */
+function routePointsOutsideVisibleMap(page, walkId = "loughton-pub-crawl") {
+  return page.evaluate((id) => {
+    const walk = loadedWalkById(id);
+    const box = els.canvas.getBoundingClientRect();
+    const f = box.width / state.canvasLogicalWidth;
+    const sheet = els.inspector.getBoundingClientRect();
+    const bottom = isBottomSheetLayout();
+    return walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).filter(([lon, lat]) => {
+      const at = worldToScreen(projectLonLat(lon, lat));
+      const x = box.left + at.x * f;
+      const y = box.top + at.y * f;
+      return !(x >= 0 && y >= 0 && x <= window.innerWidth && y <= (bottom ? sheet.top : window.innerHeight) && (bottom || x <= sheet.left));
+    }).length;
+  }, walkId);
+}
+
 async function clearPrompts(page) {
   for (const name of ["OK", "Not now"]) {
     const answer = page.getByRole("button", { name, exact: true });
@@ -347,19 +364,7 @@ test.describe("a walk's camera", () => {
       await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), "the pitch eases to flat").toBe(0);
       await waitForUiToSettle(page);
       await settleCamera(page);
-      const outside = await page.evaluate(() => {
-        const walk = loadedWalkById("loughton-pub-crawl");
-        const box = els.canvas.getBoundingClientRect();
-        const f = box.width / state.canvasLogicalWidth;
-        const sheet = els.inspector.getBoundingClientRect();
-        const bottom = isBottomSheetLayout();
-        return walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).filter(([lon, lat]) => {
-          const at = worldToScreen(projectLonLat(lon, lat));
-          const x = box.left + at.x * f;
-          const y = box.top + at.y * f;
-          return !(x >= 0 && y >= 0 && x <= window.innerWidth && y <= (bottom ? sheet.top : window.innerHeight) && (bottom || x <= sheet.left));
-        }).length;
-      });
+      const outside = await routePointsOutsideVisibleMap(page);
       expect(outside, "every route point and stop is inside the visible map").toBe(0);
     });
   }
@@ -392,18 +397,21 @@ test.describe("a walk's map once the reader has moved it", () => {
     await openWalkAndSettle(page);
     const back = page.getByRole("button", { name: "Back to the walk" });
     await expect(back).toBeHidden();
-    const framed = await canvasViewport(page);
-    await panMap(page, 90, 60);
+    await panMap(page, 400, 300);
     await expect(back).toBeVisible();
     await clearPrompts(page);
+    const moved = await canvasViewport(page);
+    expect(await routePointsOutsideVisibleMap(page), "the reader has moved the route out of view").toBeGreaterThan(0);
     const size = await back.boundingBox();
     expect(size.height, "a touch-sized control").toBeGreaterThanOrEqual(44);
     await back.click();
     await expect(back).toBeHidden();
-    await expect.poll(async () => {
-      const now = await canvasViewport(page);
-      return Math.abs(now.tx - framed.tx) + Math.abs(now.ty - framed.ty) + Math.abs(now.scale - framed.scale);
-    }, "the map is framed on the walk route again").toBeLessThan(2);
+    // The whole route is in the map the sheet leaves *now*: the sheet's height is not the one it had when the walk first opened
+    // (a phone's consent banner and location invite come and go), so the frame is judged by what is in view, not by the first camera.
+    await expect.poll(() => routePointsOutsideVisibleMap(page), "the whole route is in view above the sheet again").toBe(0);
+    await settleCamera(page);
+    const framed = await canvasViewport(page);
+    expect(Math.abs(framed.tx - moved.tx) + Math.abs(framed.ty - moved.ty), "the map came back from where it was moved to").toBeGreaterThan(10);
   });
 
   test("a map the reader has moved stays where they put it: a new GPS fix and a resize neither snap it to them nor to the whole route", async ({ page, context }) => {
