@@ -472,10 +472,6 @@ function trailWalkMarkup(walk, escape) {
     `${links.length ? `<p>${links.map((href, index) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${index ? "More about the route" : "See the route source"} <span aria-hidden="true">\u2197</span></a>`).join("")}</p>` : ""}${assetsMarkup}</div></div>`;
 }
 
-/**
- * The three figures at the top of a walk's screen, [{ label, value }]: Stops, Distance, Time. A trail walk shows only the figures
- * its source gives (no stop count of its own); a walk with none shows no tiles.
- */
 /** A small outline glyph for a walk figure (stops: a pin; distance: a route between two points; time: a clock), drawn in the app's stroke style. */
 function walkStatIconSvg(label) {
   const paths = /^Stops?$/.test(label)
@@ -486,6 +482,10 @@ function walkStatIconSvg(label) {
   return `<svg class="walk-stat-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 }
 
+/**
+ * The three figures at the top of a walk's screen, [{ label, value }]: Stops, Distance, Time. A trail walk shows only the figures
+ * its source gives (no stop count of its own); a walk with none shows no tiles.
+ */
 function walkStatTiles(walk, distanceMetres, metresPerMinute) {
   const tiles = [];
   if (!walk.routeKind) tiles.push({ label: walk.stops.length === 1 ? "Stop" : "Stops", value: String(walk.stops.length) });
@@ -534,11 +534,6 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, st
     `${trail ? `${checkpointsHtml || ""}${trail}` : `<ol class="walk-stops">${stops}</ol>${checkpointsHtml || ""}`}</article>`;
 }
 
-/**
- * The checkpoints of a trail walk: an ordered list, each marked Reached once the walker has come within 10 m of it. Nothing to
- * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
- * ids ("walk#order") already ticked. Empty when the walk has none.
- */
 // The "Did you know" line of a checkpoint's panel: a veteran tree's recorded girth (never an invented age), or a plain line for a bend,
 // the start, the end or a far point. Nothing about verifying a tree is shown here.
 function checkpointFactText(cp) {
@@ -593,6 +588,11 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "")
     `</div></article>`;
 }
 
+/**
+ * The checkpoints of a trail walk: an ordered list, each marked Reached once the walker has come within 10 m of it. Nothing to
+ * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
+ * ids ("walk#order") already ticked. Empty when the walk has none.
+ */
 function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {

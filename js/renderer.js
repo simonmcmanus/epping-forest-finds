@@ -1069,8 +1069,9 @@ function drawWalkRoute(ctx, toScreen) {
   const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
     ? checkpointsFor(walk.id, walkCheckpointsData) : null;
   const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
+  const storeReached = trailCheckpoints ? readWalkCheckpoints()[walk.id] || [] : [];
   const reached = trailCheckpoints
-    ? trailCheckpoints.map((cp, index) => (readWalkCheckpoints()[walk.id] || []).includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
+    ? trailCheckpoints.map((cp, index) => storeReached.includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
     : progressFor(walk.id, walk.stops.length).reached;
   ctx.save();
   ctx.lineJoin = "round";

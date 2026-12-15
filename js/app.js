@@ -4687,10 +4687,14 @@ let walkCheckpointsRequested = false;
 function ensureWalkCheckpointsLoaded() {
   if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
   walkCheckpointsRequested = true;
-  fetch(WALK_CHECKPOINTS_URL).then((response) => (response.ok ? response.json() : null)).then((data) => {
+  // A failed or non-ok fetch clears the flag so the next render that needs checkpoints tries again.
+  fetch(WALK_CHECKPOINTS_URL).then((response) => {
+    if (!response.ok) throw new Error("walk checkpoints unavailable");
+    return response.json();
+  }).then((data) => {
     walkCheckpointsData = data;
     if (data && walkScreen()) renderWalkScreen();
-  }).catch(() => {});
+  }).catch(() => { walkCheckpointsRequested = false; });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
 function walkCheckpointCoinsNow(walk) {
