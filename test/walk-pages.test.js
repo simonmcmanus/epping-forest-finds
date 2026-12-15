@@ -43,7 +43,7 @@ test("no generated walk page carries a walk card's checkpoint coin chip (coins a
   const { pages } = collectWalkPages(ROOT);
   for (const entry of pages) {
     const html = renderWalkPage(APP_HTML, { ...entry, rules: loadAppRules() });
-    assert.ok(!/walk-card-coins-chip/.test(html), `${entry.walk.id} has no coin chip`);
+    assert.ok(!/walk-card-coin-total/.test(html), `${entry.walk.id} has no coin chip`);
   }
 });
 

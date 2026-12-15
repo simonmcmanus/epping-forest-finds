@@ -97,7 +97,7 @@ test.describe("Searching the map", () => {
     await page.fill("#mapSearchInput", "Golden Hill");
     await expect(page.locator("#mapSearchResults .walk-card").first()).toBeVisible();
     // The checkpoint coins load after the results first draw and join the open results when they land.
-    await expect(page.locator("#mapSearchResults .walk-card .walk-card-coins-chip").first()).toBeVisible();
+    await expect(page.locator("#mapSearchResults .walk-card .walk-card-coin-total").first()).toBeVisible();
     await expect(page).toHaveScreenshot("search-results-walk.png");
   });
 

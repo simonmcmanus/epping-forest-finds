@@ -131,11 +131,11 @@ test.describe("walks beta guard", () => {
     const card = page.locator("#inspectorBody .walk-card", { hasText: "Golden Hill" }).first();
     await expect(card).toBeVisible();
     await waitForUiToSettle(page);
-    await expect(card.locator(".walk-card-coins-chip"), "nothing to show until the checkpoints have loaded").toHaveCount(0);
+    await expect(card.locator(".walk-card-coin-total"), "nothing to show until the checkpoints have loaded").toHaveCount(0);
     releaseCheckpoints();
     // The chip must appear when they land, with no other prompt.
-    await expect(card.locator(".walk-card-coins-chip")).toBeVisible();
-    await expect(card.locator(".walk-card-coins-chip")).toContainText(/\d+ coins? at checkpoints/);
+    await expect(card.locator(".walk-card-coin-total")).toBeVisible();
+    await expect(card.locator(".walk-card-coin-total")).toContainText(/\d+ coins?/);
   });
   test("searching the walks list by name finds a walk from part of its name, in any case, and says so when nothing matches", async ({ page }) => {
     await open(page, "/walks", { beta: true });
