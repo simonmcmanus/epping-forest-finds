@@ -9,21 +9,38 @@ const { openStore } = require("./lib/community-store");
 const { mapLimit } = require("./lib/map-limit");
 
 const PREFIXES = ["native-code-used/", "native-revoked/"];
+// The cap is on deletions. Keys are read in batches, the two prefixes interleaved so neither starves the other, and the
+// scan stops at PRUNE_MAX_PER_RUN deletions or PRUNE_MAX_SCANNED keys looked at, so unexpired records never hide expired ones
+// behind them (up to the scan bound) and a run stays bounded.
 const PRUNE_MAX_PER_RUN = 2000;
+const PRUNE_MAX_SCANNED = 20000;
+const PRUNE_BATCH = 200;
 const PRUNE_CONCURRENCY = 8;
 
+function interleave(lists) {
+  const out = [];
+  for (let i = 0; lists.some((list) => i < list.length); i += 1) for (const list of lists) if (i < list.length) out.push(list[i]);
+  return out;
+}
+
 async function pruneNativeRecords(store, now = Date.now()) {
-  const keys = [];
-  for (const prefix of PREFIXES) keys.push(...(await store.list(prefix)));
-  const results = await mapLimit(keys.slice(0, PRUNE_MAX_PER_RUN), PRUNE_CONCURRENCY, async (key) => {
-    try {
-      const record = await store.get(key);
-      if (!record || typeof record.exp !== "number" || !Number.isFinite(record.exp) || record.exp > now) return 0;
-      await store.delete(key);
-      return 1;
-    } catch { return 0; }
-  });
-  return { scanned: Math.min(keys.length, PRUNE_MAX_PER_RUN), deleted: results.reduce((a, b) => a + b, 0) };
+  const keys = interleave(await Promise.all(PREFIXES.map((prefix) => store.list(prefix)))).slice(0, PRUNE_MAX_SCANNED);
+  let scanned = 0;
+  let deleted = 0;
+  while (scanned < keys.length && deleted < PRUNE_MAX_PER_RUN) {
+    const batch = keys.slice(scanned, scanned + Math.min(PRUNE_BATCH, PRUNE_MAX_PER_RUN - deleted));
+    const results = await mapLimit(batch, PRUNE_CONCURRENCY, async (key) => {
+      try {
+        const record = await store.get(key);
+        if (!record || typeof record.exp !== "number" || !Number.isFinite(record.exp) || record.exp > now) return 0;
+        await store.delete(key);
+        return 1;
+      } catch { return 0; }
+    });
+    scanned += batch.length;
+    deleted += results.reduce((a, b) => a + b, 0);
+  }
+  return { scanned, deleted };
 }
 
 exports.pruneNativeRecords = pruneNativeRecords;

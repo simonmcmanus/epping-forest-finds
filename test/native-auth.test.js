@@ -459,3 +459,23 @@ test("the scheduled prune survives a failing delete or read and still removes th
   assert.strictEqual(summary.deleted, 1);
   assert.ok(store.has("native-code-used/a") && store.has("native-code-used/c") && !store.has("native-code-used/b"));
 });
+
+test("the scheduled prune still reaches expired records of one prefix behind more than 2000 unexpired ones of the other", async () => {
+  const prune = require("../netlify/functions/auth-native-prune-scheduled.js");
+  const store = memoryStore();
+  const now = 1_700_000_000_000;
+  for (let i = 0; i < 2100; i += 1) await store.put(`native-code-used/live${i}`, { exp: now + 60_000 });
+  await store.put("native-revoked/old", { exp: now - 1 });
+  const summary = await prune.pruneNativeRecords(store, now);
+  assert.strictEqual(summary.deleted, 1);
+  assert.ok(!store.has("native-revoked/old"));
+});
+
+test("the scheduled prune deletes at most 2000 expired records per run", async () => {
+  const prune = require("../netlify/functions/auth-native-prune-scheduled.js");
+  const store = memoryStore();
+  const now = 1_700_000_000_000;
+  for (let i = 0; i < 2300; i += 1) await store.put(`native-revoked/old${i}`, { exp: now - 1 });
+  const summary = await prune.pruneNativeRecords(store, now);
+  assert.strictEqual(summary.deleted, 2000);
+});

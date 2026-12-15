@@ -14,11 +14,15 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
-async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false } = {}) {
-  await page.addInitScript(({ stored, authSession, holdRestore }) => {
-    window.__native = { opened: [], closed: 0, secure: {}, listeners: {} };
+// failRevokeSet / failRevokeRead: the secure store refuses to write, or to read, the sign-out revoke queue.
+async function runAsNativeApp(page, { stored = null, authSession = false, holdRestore = false, failRevokeSet = false, failRevokeRead = false } = {}) {
+  await page.addInitScript(({ stored, authSession, holdRestore, failRevokeSet, failRevokeRead }) => {
+    // The keystore outlives a reload (a relaunch of the app): mirrored into sessionStorage.
+    const kept = sessionStorage.getItem("__secure");
+    window.__native = { opened: [], closed: 0, secure: kept ? JSON.parse(kept) : {}, listeners: {} };
+    const mirror = () => sessionStorage.setItem("__secure", JSON.stringify(window.__native.secure));
     if (holdRestore) window.__holdRestore = new Promise((resolve) => { window.__releaseRestore = resolve; });
-    if (stored) window.__native.secure["ff-native-session-v1"] = JSON.stringify(stored);
+    if (stored && !kept) window.__native.secure["ff-native-session-v1"] = JSON.stringify(stored);
     const on = (event, callback) => { window.__native.listeners[event] = callback; return Promise.resolve({ remove: async () => {} }); };
     // Test hooks: what the redirect and the browser's own chrome would do.
     window.__deepLink = (url) => { window.__native.listeners.appUrlOpen({ url }); };
@@ -36,13 +40,17 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
         App: { addListener: on, getLaunchUrl: async () => null, getInfo: async () => ({ version: "1.0.0", build: "7" }) },
         SecureStorage: {
           internalGetItem: async ({ prefixedKey }) => {
+            if (failRevokeRead && prefixedKey === "ff-native-revoke-v1") throw new Error("keystore unavailable");
             // A slow keystore: the stored-session read waits until the test calls __releaseRestore().
             const data = prefixedKey in window.__native.secure ? window.__native.secure[prefixedKey] : null;
             if (window.__holdRestore && prefixedKey === "ff-native-session-v1") { await window.__holdRestore; }
             return { data };
           },
-          internalSetItem: async ({ prefixedKey, data }) => { window.__native.secure[prefixedKey] = data; },
-          internalRemoveItem: async ({ prefixedKey }) => { const had = prefixedKey in window.__native.secure; delete window.__native.secure[prefixedKey]; return { success: had }; },
+          internalSetItem: async ({ prefixedKey, data }) => {
+            if (failRevokeSet && prefixedKey === "ff-native-revoke-v1") throw new Error("keystore full");
+            window.__native.secure[prefixedKey] = data; mirror();
+          },
+          internalRemoveItem: async ({ prefixedKey }) => { const had = prefixedKey in window.__native.secure; delete window.__native.secure[prefixedKey]; mirror(); return { success: had }; },
         },
       },
     };
@@ -66,7 +74,7 @@ async function runAsNativeApp(page, { stored = null, authSession = false, holdRe
     }
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
-  }, { stored, authSession, holdRestore });
+  }, { stored, authSession, holdRestore, failRevokeSet, failRevokeRead });
   await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
 }
 
@@ -211,7 +219,6 @@ test.describe("signing in from the native app", () => {
     await page.evaluate(() => window.__releaseRestore());
     // The late answer lands: Native.auth.ready (the restore, no longer racing the timeout) settles once it is handled.
     await page.evaluate(() => window.Native.auth.ready);
-    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const kept = await page.evaluate(() => window.__native.secure["ff-native-session-v1"] || "");
     expect(kept).toContain(ACCOUNT.token);
   });
@@ -237,6 +244,50 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
     await expect.poll(() => seen.logouts.length).toBe(1);
     expect(await page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(true);
+    // Relaunch: the server accepts this time.
+    await page.unroute("**/api/auth/native-logout");
+    const later = [];
+    await page.route("**/api/auth/native-logout", (route) => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+      later.push(route.request().headers().authorization || "");
+      return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ ok: true }) });
+    });
+    await page.reload();
+    await expect.poll(() => later).toEqual([`Bearer ${ACCOUNT.token}`]);
+    await expect.poll(() => page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(false);
+  });
+
+  for (const [status, leaves] of [[401, true], [429, false]]) {
+    test(`a revoke answered ${status} ${leaves ? "leaves the queue and is not retried" : "stays queued for the next launch"}`, async ({ page }) => {
+      const seen = await open(page, "/community", { stored: ACCOUNT, api: { logoutStatus: status } });
+      await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+      await page.locator("#communitySignOut").click();
+      await expect.poll(() => seen.logouts.length).toBe(1);
+      await expect.poll(() => page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(!leaves);
+      await page.reload();
+      await page.evaluate(() => window.Native.auth.ready);
+      await expect.poll(() => seen.logouts.length).toBe(leaves ? 1 : 2);
+      expect(await page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(!leaves);
+    });
+  }
+
+  test("a secure store that cannot write the revoke queue still sends one revoke for the token being signed out", async ({ page }) => {
+    const seen = await open(page, "/community", { stored: ACCOUNT, failRevokeSet: true });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount [data-action='native-signin']")).toBeVisible();
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
+    expect(await page.evaluate(() => "ff-native-revoke-v1" in window.__native.secure)).toBe(false);
+  });
+
+  test("a revoke queue that cannot be read is not overwritten, and signing out still sends its own revoke", async ({ page }) => {
+    const left = JSON.stringify([{ token: "left.over.token", expiresAt: Date.now() + 86400000 }]);
+    await page.addInitScript(([revoke, session]) => { if (!sessionStorage.getItem("__secure")) sessionStorage.setItem("__secure", JSON.stringify({ "ff-native-revoke-v1": revoke, "ff-native-session-v1": session })); }, [left, JSON.stringify(ACCOUNT)]);
+    const seen = await open(page, "/community", { failRevokeRead: true });
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await page.locator("#communitySignOut").click();
+    await expect.poll(() => seen.logouts).toEqual([`Bearer ${ACCOUNT.token}`]);
+    expect(await page.evaluate(() => window.__native.secure["ff-native-revoke-v1"])).toBe(left);
   });
 
   test("a queued revoke left from an earlier launch is sent at launch and then forgotten", async ({ page }) => {

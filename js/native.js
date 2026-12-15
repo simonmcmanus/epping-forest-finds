@@ -459,38 +459,56 @@
     // The revoke queue (see AUTH_REVOKE_KEY). Every change goes through one chain so two never interleave.
     let revokeChain = Promise.resolve();
     const revokeLocked = (task) => { const run = revokeChain.then(task, task); revokeChain = run.catch(() => {}); return run; };
+    // null when the queue cannot be read: callers then write nothing, so an unreadable queue is never replaced by a shorter one.
     async function revokeRead() {
       try {
         const stored = await SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY });
         const list = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : [];
         return Array.isArray(list) ? list.filter((e) => e && typeof e.token === "string" && e.token && Number.isFinite(e.expiresAt) && e.expiresAt > Date.now()) : [];
-      } catch { return []; }
+      } catch { return null; }
     }
     async function revokeWrite(list) {
       try {
         if (list.length) await SecureStorage.internalSetItem({ prefixedKey: AUTH_REVOKE_KEY, data: JSON.stringify(list) });
         else await SecureStorage.internalRemoveItem({ prefixedKey: AUTH_REVOKE_KEY });
-      } catch {}
+        return true;
+      } catch { return false; }
     }
-    const revokeQueue = (entry) => revokeLocked(async () => {
-      const list = (await revokeRead()).filter((e) => e.token !== entry.token);
-      list.push(entry);
-      await revokeWrite(list.slice(-AUTH_REVOKE_MAX));
-    });
-    // One request per queued token. Gone from the queue on success or a refusal that will never change (the token is
-    // already revoked, invalid or expired: 4xx other than 408/429); kept on a network failure, a 5xx, 408 or 429.
-    const revokeFlush = () => revokeLocked(async () => {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    const revokeOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+    // True when the token needs no further attempt: revoked, or refused for good (already revoked, invalid or expired: 4xx other than 408/429).
+    // False on a network failure, a 5xx, 408 or 429.
+    async function revokeSend(token) {
+      try {
+        const response = await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
+        return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429);
+      } catch { return false; }
+    }
+    // One request per queued token; the entry leaves the queue when revokeSend says it is done. Repeated calls (several
+    // `online` events) share the flush already waiting or running instead of stacking another.
+    let flushing = null;
+    const revokeFlush = () => {
+      if (flushing) return flushing;
+      const run = revokeLocked(async () => {
+        if (revokeOffline()) return;
+        const list = await revokeRead();
+        if (!list || !list.length) return;
+        const kept = [];
+        for (const entry of list) if (!(await revokeSend(entry.token))) kept.push(entry);
+        await revokeWrite(kept);
+      });
+      flushing = run.finally(() => { flushing = null; });
+      return flushing;
+    };
+    // Signing out: the token is queued (kept across a kill or an unreachable server), then its own revoke is tried from
+    // memory, even when the queue could not be written, unless the device knows it is offline. Other queued tokens wait for
+    // the next launch or `online` event rather than holding this sign-out up.
+    const revokeOwn = (entry) => revokeLocked(async () => {
       const list = await revokeRead();
-      const kept = [];
-      for (const entry of list) {
-        try {
-          const response = await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${entry.token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
-          const done = response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429);
-          if (!done) kept.push(entry);
-        } catch { kept.push(entry); }
-      }
-      if (list.length) await revokeWrite(kept);
+      if (list) await revokeWrite([...list.filter((e) => e.token !== entry.token), entry].slice(-AUTH_REVOKE_MAX));
+      if (revokeOffline()) return;
+      if (!(await revokeSend(entry.token))) return;
+      const after = await revokeRead();
+      if (after && after.some((e) => e.token === entry.token)) await revokeWrite(after.filter((e) => e.token !== entry.token));
     });
 
     const restore = (async () => {
@@ -635,9 +653,7 @@
         const old = session;
         if (!old) return;
         await discard();
-        // Queued first (kept across a kill or an unreachable server), then tried now unless the device knows it is offline.
-        await revokeQueue({ token: old.token, expiresAt: old.expiresAt });
-        await revokeFlush();
+        await revokeOwn({ token: old.token, expiresAt: old.expiresAt });
       },
     };
     return {

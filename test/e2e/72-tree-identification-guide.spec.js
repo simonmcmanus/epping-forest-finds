@@ -380,13 +380,27 @@ test.describe("How to identify card", () => {
   });
 
   test("the closed card's stack photos load straight away, even with the card below the first screen", async ({ page }) => {
+    // The card is pushed far below the first screen (further than a browser's lazy-load margin), as a long species
+    // description would. The row thumbnails inside the closed card are the same image files and would fill the browser cache
+    // for the stack, so they are left out here: only the stack photos' own loading is under test.
+    await page.addInitScript(() => {
+      const rowPhoto = /<img class="tree-guide-row-photo"[^>]*>/g;
+      const innerHTML = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+      Object.defineProperty(Element.prototype, "innerHTML", { ...innerHTML, set(html) { innerHTML.set.call(this, typeof html === "string" ? html.replace(rowPhoto, "") : html); } });
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = ".tree-detail .tree-guide { margin-top: calc(100vh * 12) !important; }";
+        document.head.append(style);
+      });
+    });
     await openTree(page, BEECH);
     const photos = page.locator(".tree-detail .tree-guide .tree-guide-stack-photo");
     await expect(photos).toHaveCount(3);
-    await photos.first().scrollIntoViewIfNeeded();
-    // A lazy image would wait for the scroll position; an eager one is already decoded whatever the scroll.
+    // No scrolling first: scrolling would start a lazy image loading by itself. The card must really sit below the first screen.
+    const below = await page.locator(".tree-detail .tree-guide").evaluate((card) => card.getBoundingClientRect().top >= window.innerHeight);
+    expect(below, "the closed card starts below the first screen").toBe(true);
+    // A lazy image would still be waiting for the scroll position; an eager one is already decoded.
     await expect.poll(() => photos.evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
-    await expect(photos.first()).not.toHaveAttribute("loading", "lazy");
   });
 
   // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): a pointer press leaves no outline.
