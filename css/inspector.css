@@ -5278,7 +5278,8 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Walks as quests: the walk screen, the compact panel at a stop, completion, the progress summary, the banner and the share sheet
    (spec-data-rendering.md "Walks as quests"). One gold coins badge per walk; coins show in the app only. */
-.walk-detail, .walk-stop-panel, .walk-complete { display: grid; gap: 10px; }
+.walk-detail, .walk-stop-panel, .walk-complete { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -5292,10 +5293,20 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-coin-dot { border-radius: 50%; background: #d9a21b; border: 2px solid var(--gold-ink); box-sizing: border-box; }
 .walk-detail-note { margin: 0; color: var(--text, inherit); }
 /* "Getting to the start" is plain information, so a neutral card; gold stays with the coins. */
-.walk-start-line { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; }
+.walk-start-line { margin: 0; color: var(--muted); }
+.walk-start-card { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
+.walk-start-heading { margin: 0; font-size: 1rem; }
+.walk-start-name { margin: 0; font-weight: 700; }
+.walk-start-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 4px; background: var(--accent, #2e3a46); border-color: var(--accent, #2e3a46); color: #fff; text-align: center; line-height: 1.25; }
+:root[data-theme="dark"] .walk-start-cta { color: #11161b; }
+.walk-btn-icon-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.walk-btn-icon-slot svg { width: 20px; height: 20px; }
+.walk-detail-actions { margin-block: 6px; gap: 12px; }
+.walk-detail-actions .walk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* Navigate (fills the row, name ellipsised) beside Open in Maps (a real outline button with an external-link glyph). */
 .walk-nav-row { display: flex; gap: 8px; align-items: stretch; }
-.walk-navigate { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.walk-nav-row { flex-wrap: wrap; }
+.walk-navigate { flex: 1 1 12rem; min-width: 0; display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; padding-block: 10px; }
 .walk-directions-external { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; font-size: 0.9rem; background: transparent; color: var(--text, inherit); border: 1.5px solid var(--nav, var(--tile-border)); }
 .walk-external-icon { width: 16px; height: 16px; flex: none; }
 .walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); }
@@ -5334,10 +5345,14 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-end { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--gold-ink); font: inherit; font-weight: 800; cursor: pointer; white-space: nowrap; }
 .walk-end-back { font-size: 1.4rem; line-height: 1; }
 .walk-segments { display: flex; gap: 6px; }
-.walk-segment { flex: 1; height: 5px; border-radius: 3px; background: #dedbd2; }
-.walk-segment.is-reached { background: var(--gold-ink, #806100); }
-.walk-segment.is-here:not(.is-reached) { background: #8f7d35; }
-.walk-fact { margin: 0; padding: 8px 12px; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.9rem; }
+.walk-segments { gap: 4px; }
+.walk-segment { flex: 1; min-width: 0; height: 24px; padding: 0; margin: 0; border: 0; background: transparent; display: flex; align-items: center; cursor: pointer; }
+.walk-segment-bar { display: block; width: 100%; height: 5px; border-radius: 3px; background: #dedbd2; }
+.walk-segment:focus-visible { outline: 2px solid var(--accent, #2e3a46); outline-offset: 1px; }
+.walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink, #806100); }
+.walk-segment.is-here:not(.is-reached) .walk-segment-bar { background: #8f7d35; }
+.walk-segment.is-here .walk-segment-bar { height: 8px; }
+.walk-fact { margin: 0; padding: 12px 14px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; line-height: 1.4; border: 1px solid #e3d28a; border-radius: 12px; background: #fdf6dc; color: #2b2410; font-size: 0.9rem; }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }
 .walk-complete-icon .app-icon { width: 56px; height: 56px; }
@@ -5388,8 +5403,8 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .walk-btn-icon { flex: none; width: 44px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
-.walk-stop-panel { gap: 6px; }
-.walk-stop-panel .walk-fact { padding: 6px 10px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
+.walk-stop-panel { gap: 10px; }
+.walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
 
@@ -5398,9 +5413,9 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
 :root[data-theme="dark"] .walk-ring-track { stroke: #4a525b; }
-:root[data-theme="dark"] .walk-segment { background: #4a525b; }
-:root[data-theme="dark"] .walk-segment.is-reached { background: #f0c85a; }
-:root[data-theme="dark"] .walk-segment.is-here:not(.is-reached) { background: #a8923f; }
+:root[data-theme="dark"] .walk-segment-bar { background: #4a525b; }
+:root[data-theme="dark"] .walk-segment.is-reached .walk-segment-bar { background: #f0c85a; }
+:root[data-theme="dark"] .walk-segment.is-here:not(.is-reached) .walk-segment-bar { background: #a8923f; }
 :root[data-theme="dark"] .walk-fact { background: #3a3114; border-color: #6b5a1c; color: #f3ecd2; }
 :root[data-theme="dark"] .walk-fact-label { color: #f0c85a; }
 

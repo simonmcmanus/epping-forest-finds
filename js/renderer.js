@@ -963,6 +963,32 @@ function walkStartAtScreenPoint(screen) {
   return best ? best.walk : null;
 }
 
+// Set while a chosen stop's pin pulses: the frame loop asks for another draw so the pulse keeps going.
+let walkPulseWanted = false;
+function walkPulseTick() {
+  if (!walkPulseWanted) return;
+  walkPulseWanted = false;
+  requestAnimationFrame(() => { if (typeof requestDraw === "function") requestDraw(); });
+}
+
+/** The stop pin of the open walk under a screen point (pins stand on the stop, their heads above it), or -1. */
+function walkStopAtScreenPoint(screen) {
+  const sel = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = sel && typeof loadedWalkById === "function" ? loadedWalkById(sel.walkId) : null;
+  if (!walk) return -1;
+  const dpr = pixelRatio();
+  const { stops } = walkWorldPoints(walk);
+  let best = -1;
+  let bestDistance = 24 * dpr;
+  stops.forEach((world, index) => {
+    const point = worldToScreen(world);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const d = Math.min(Math.hypot(screen.x - point.x, screen.y - point.y), Math.hypot(screen.x - point.x, screen.y - (point.y - 18 * dpr)));
+    if (d < bestDistance) { bestDistance = d; best = index; }
+  });
+  return best;
+}
+
 function drawWalkRoute(ctx, toScreen) {
   const screen = state.selected && state.selected.type === "walk" ? state.selected : null;
   const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
@@ -988,7 +1014,19 @@ function drawWalkRoute(ctx, toScreen) {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const done = reached.includes(index);
-    const radius = (index === screen.stopIndex ? 15 : 11) * dpr;
+    const chosen = index === screen.stopIndex;
+    // The chosen stop is bigger and pulses (a steady, larger pin with reduced motion).
+    const pulse = chosen && !(typeof prefersReducedMotion === "function" && prefersReducedMotion()) ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
+    const radius = (chosen ? 17 + 2 * pulse : 11) * dpr;
+    if (chosen) {
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, (10 + 14 * pulse) * dpr, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.45 * (1 - pulse);
+      ctx.fillStyle = MP.walkStopTodo;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      if (!(typeof prefersReducedMotion === "function" && prefersReducedMotion())) walkPulseWanted = true;
+    }
     const cy = point.y - radius * 1.55;
     ctx.beginPath();
     ctx.moveTo(point.x, point.y);
@@ -1001,13 +1039,14 @@ function drawWalkRoute(ctx, toScreen) {
     ctx.lineWidth = 2 * dpr;
     ctx.strokeStyle = MP.walkStopRim;
     ctx.stroke();
-    ctx.font = `800 ${(index === screen.stopIndex ? 14 : 12) * dpr}px system-ui`;
+    ctx.font = `800 ${(chosen ? 16 : 12) * dpr}px system-ui`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = MP.walkStopInk;
     ctx.fillText(done ? "✓" : String(index + 1), point.x, cy + 0.5 * dpr);
   });
   ctx.restore();
+  walkPulseTick();
 }
 
 function drawNearbyAnchorMarker(ctx, toScreen) {
@@ -5986,7 +6025,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // isDefault: see drawUser's own comment -- the device's real heading pointing out of a
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
   // not just a mislabelled dot.
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea || (typeof walksPageShowing === "function" && walksPageShowing())) {
     // Not painted at all: a later loss must not fade a cone from stale values.
     state.radarConeAlpha = 1;
     state.radarConeHeading = null;
@@ -6241,6 +6280,7 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   // real fix -- drawing "You" there would tell the reader they've been located somewhere they
   // are not actually standing.
   if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return;
+  if (typeof walksPageShowing === "function" && walksPageShowing()) return; // the walks pages do not show the reader
   const dpr = pixelRatio();
   // Use provided toScreen function (handles tilt projection), fallback to worldToScreen
   if (!toScreen) toScreen = worldToScreen;

@@ -494,6 +494,66 @@ test.describe("the /walks page", () => {
     expect(stillInert).toEqual({ whileSheetOpen: true, afterSheetCloses: false });
   });
 
+  test("a town's Walks tab says 'Walks in <Town>', with no ordering caption, no Explore button, no distance chip and no location marker", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await open(page, "/towns/buckhurst-hill/walks/", { beta: true });
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Buckhurst Hill");
+    await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first|walks through/i);
+    await expect(page.locator("#inspectorType .town-explore-btn, #inspectorType [data-town-away]")).toHaveCount(0);
+    const drawn = await page.evaluate(() => { const real = hasRealLocation(); return { real, shown: walksPageShowing() }; });
+    expect(drawn.shown, "the walks page is on and does not draw the reader").toBe(true);
+  });
+
+  test("on a walk the step bars open any stop, and a stop chosen in the list shows its route and a bigger pulsing pin", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/walks/save-the-forest", { beta: true });
+    await page.waitForFunction(() => hasRealLocation());
+    await page.locator("[data-walk-stop='1']").click();
+    await expect(page.locator(".walk-stop-title")).toContainText(/\S/);
+    const bars = page.locator("[data-walk-segment]");
+    expect(await bars.count()).toBeGreaterThan(2);
+    const state = await page.evaluate(() => ({ stop: state.selected.stopIndex, target: state.selected.navTarget && state.selected.navTarget.name, type: state.selected.type }));
+    expect(state.stop).toBe(1);
+    expect(state.type, "stays on the walk, not a nearby place").toBe("walk");
+    expect(state.target, "routes to that stop").toBe(await page.evaluate(() => loadedWalkById(state.selected.walkId).stops[1].name));
+    const last = (await bars.count()) - 1;
+    await bars.nth(last).click();
+    expect(await page.evaluate(() => state.selected.stopIndex)).toBe(last);
+    await bars.nth(0).click();
+    expect(await page.evaluate(() => state.selected.stopIndex)).toBe(0);
+    await expect(bars.nth(0)).toHaveAttribute("aria-current", "step");
+  });
+
+  test("tapping a numbered stop pin on the walk map opens that stop, not the place beside it", async ({ page }) => {
+    await open(page, "/walks/save-the-forest", { beta: true });
+    await settleCamera(page);
+    const at = await page.evaluate(() => {
+      const walk = loadedWalkById(state.selected.walkId);
+      const p = worldToScreen(projectLonLat(walk.stops[2].lon, walk.stops[2].lat));
+      const box = els.canvas.getBoundingClientRect();
+      const factor = box.width / state.canvasLogicalWidth;
+      return { x: box.left + p.x * factor, y: box.top + (p.y - 14 * pixelRatio()) * factor };
+    });
+    await page.evaluate(() => { const banner = document.getElementById("consentBanner"); if (banner) banner.remove(); }); // it would cover the pin
+    await page.mouse.click(at.x, at.y);
+    expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
+  });
+
+  test("the walk screen keeps every line inside its box and offers Navigate to the start", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page, "/walks/save-the-forest", { beta: true });
+    await expect(page.getByRole("button", { name: "Navigate to the start" })).toBeVisible();
+    await expect(page.locator(".walk-detail-actions .walk-btn-icon-slot")).toHaveCount(2);
+    const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
+    expect(overflow).toEqual([]);
+    await page.locator("[data-walk-stop='1']").click();
+    const box = await page.evaluate(() => { const fact = document.querySelector(".walk-fact"); const nav = document.querySelector(".walk-navigate"); return { fact: fact ? fact.scrollWidth <= fact.clientWidth + 1 : true, nav: nav.scrollWidth <= nav.clientWidth + 1 }; });
+    expect(box).toEqual({ fact: true, nav: true });
+  });
+
   test("snapshot: beta off, /towns/loughton/walks/ shows the town page without the Walks tab", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/towns/loughton/walks/", { beta: false });

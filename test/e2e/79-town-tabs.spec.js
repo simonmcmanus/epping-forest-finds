@@ -427,7 +427,7 @@ test.describe("town page tabs", () => {
 
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks through Loughton");
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
     await expect(page.locator("#inspectorBody .town-about")).toHaveCount(0);
     // The walks tab lists walks, never an empty places list.
     await expect(page.locator("#inspectorBody .nearby-category-results")).toHaveCount(0);

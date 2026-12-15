@@ -3860,7 +3860,18 @@ function walksAnswerPending() {
   return typeof communityFeaturesKnown === "function" && !communityFeaturesKnown() && Boolean(state.walksPage || (state.townSlug && state.townTab === "walks"));
 }
 
+// The walks pages (a town's Walks tab, /walks) are about places, not the reader: no location marker, no distances from them.
+function townWalksTabShowing() {
+  return Boolean(state.townSlug && state.townTab === "walks" && typeof townPageTab === "function" && townPageTab() === "walks");
+}
+function walksPageShowing() {
+  return Boolean(state.walksPage) || townWalksTabShowing();
+}
+
 function walksOrigin() {
+  // A town's Walks tab orders from the town centre: it does not use the reader's location.
+  const sheet = townCategoryContext();
+  if (sheet && sheet.town && sheet.town.centre && townWalksTabShowing()) return townStandIn(sheet.town);
   return nearbyOrigin() || highBeachStandIn();
 }
 
@@ -3984,7 +3995,7 @@ function townNoticeHtml() {
 function walksSectionHtml() {
   const sheet = townCategoryContext();
   const walks = loadedWalks();
-  const heading = state.walksPage ? "All walks" : sheet ? `Walks through ${sheet.town.name}` : "Walks";
+  const heading = state.walksPage ? "All walks" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
   const wrap = (inner, { link = false, count = 0 } = {}) => {
     const allLink = link && !state.walksPage ? `<a class="walks-all-link" href="${WALKS_PAGE_PATH}" data-all-walks>All walks<span class="walks-all-chev" aria-hidden="true">\u203a</span></a>` : "";
     const countPill = count ? `<span class="walks-count">${walksCountText(count)}</span>` : "";
@@ -4004,8 +4015,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another town, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another town</button></p></div>`);
   }
-  const caption = walksOriginCaption(sheet ? sheet.town : null, townCentreStandInInForce());
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}<p class="walks-caption">${escapeHtml(caption)}</p>${walkCardsHtml(entries)}`, { link: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml)}${walkCardsHtml(entries)}`, { link: true });
 }
 
 function walksCountText(count) {
@@ -4020,7 +4030,7 @@ function walksPageGroupsHtml(walks) {
   const more = walkStartOnlySectionHtml(walks.filter(isStartOnlyWalk));
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })), { startOnly: false }) + more;
   return realGroups.map(({ town, walks: inTown }) =>
-    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks through ${town.name}`)}">` +
+    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
     `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></button><span class="walks-town-count">${walksCountText(inTown.length)}</span></h4>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })), { startOnly: false })}</section>`).join("") + more;
 }
@@ -4064,6 +4074,8 @@ function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 function townSheetLineHtml(context) {
+  // The Walks tab is not about the reader: no Explore button and no "km away from you" chip there.
+  if (townWalksTabShowing()) return townSheetLineMarkup(context.town, escapeHtml);
   const away = hasRealLocation() ? townAwayLabel(state.userLocation, context.town, formatDistance) : "";
   const explore = `<a class="town-explore-btn" href="/towns/" data-explore-forest>Explore<span class="sr-only"> the forest</span></a>`;
   return townSheetLineMarkup(context.town, escapeHtml) + explore + (away ? `<span class="town-away-chip" data-town-away>${escapeHtml(away)}</span>` : "");
@@ -4141,7 +4153,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml() }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), shareIconHtml: SHARE_ICON_SVG }, escapeHtml);
 }
 
 // Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").
@@ -4325,6 +4337,7 @@ function setWalkView({ stopIndex = null, complete = false }) {
   if (!walk) return;
   screen.stopIndex = Number.isInteger(stopIndex) ? stopIndex : null;
   screen.complete = Boolean(complete);
+  screen.navTarget = null; // a route belongs to the stop it was drawn for
   clearWalkBanner();
   renderWalkScreen();
   frameWalk(walk, screen.stopIndex);
@@ -4542,6 +4555,16 @@ function openWalkShare(opener) {
   overlay.querySelector(".walk-share-action").focus({ preventScroll: true });
 }
 
+// Opens a stop of the open walk: its panel, its pin on the map made bigger and pulsing, and (with a real location) the route to
+// it, kept on screen until another stop or the walk is chosen. It never opens the place that happens to stand near the stop.
+function walkSelectStop(index, { askLocation = false } = {}) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !Number.isInteger(index) || index < 0 || index >= walk.stops.length) return;
+  setWalkView({ stopIndex: index });
+  if (askLocation || hasRealLocation()) walkNavigateToStop();
+}
+
 // "Navigate to <stop>": draws the walking route from the reader to the stop on the map and frames it, in the app (the same route a
 // selected place gets). With no real location it asks for it, as "Use my location to check in" does.
 function walkNavigateToStop() {
@@ -4564,8 +4587,9 @@ function walkNavigateToStop() {
 function handleWalkScreenClick(event) {
   const target = event.target;
   const open = (selector) => target.closest(selector);
-  const stop = open("[data-walk-stop]");
-  if (stop) { setWalkView({ stopIndex: Number(stop.dataset.walkStop) }); return true; }
+  const stop = open("[data-walk-stop], [data-walk-segment]");
+  if (stop) { walkSelectStop(Number(stop.dataset.walkStop ?? stop.dataset.walkSegment)); return true; }
+  if (open("[data-walk-nav-start]")) { walkSelectStop(0, { askLocation: true }); return true; }
   if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-navigate]")) { walkNavigateToStop(); return true; }

@@ -47,6 +47,12 @@ function handleMapClick(event) {
     return;
   }
 
+  // On a walk, a tap on one of its numbered pins opens that stop (its route, its pin highlighted), never the place beside it.
+  if (typeof walkScreen === "function" && walkScreen() && typeof walkStopAtScreenPoint === "function") {
+    const stopHit = walkStopAtScreenPoint(screen);
+    if (stopHit >= 0) { walkSelectStop(stopHit); return; }
+  }
+
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
   if (tapLandsOnFrozenPaintedMarker(screen)) return;
