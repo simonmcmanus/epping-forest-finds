@@ -5699,10 +5699,10 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 /* The places page (/places/): each place a full-width button with a big signpost, like the Nearby rows. */
 .forest-place-list { gap: 10px; }
-.forest-place-btn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 112px; padding: 8px 16px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--surface-soft); color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; text-align: left; cursor: pointer; }
+.forest-place-btn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 78px; padding: 8px 12px; box-sizing: border-box; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--surface-soft); color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; text-align: left; cursor: pointer; }
 .forest-place-btn:hover { background: var(--surface-tint); }
 .forest-place-btn:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
-.forest-place-icon .app-icon { width: 96px; height: 96px; flex: none; }
+.forest-place-icon .app-icon { width: 67px; height: 67px; flex: none; }
 .forest-place-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .forest-place-name { min-width: 0; font-family: var(--town-name-font); font-size: 1.2rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
 .forest-place-snippet { font-size: 0.8rem; line-height: 1.3; font-weight: 500; color: var(--muted, #5b6560); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
