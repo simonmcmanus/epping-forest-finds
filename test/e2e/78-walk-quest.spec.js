@@ -6,7 +6,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { contrastOver } = require("./contrast-audit");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const FOREST = "save-the-forest";
@@ -682,5 +682,35 @@ test.describe("walks as quests", () => {
     await expect(page.locator(".walk-score")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-progress-view.png");
+  });
+});
+
+test.describe("the walk map with a fix and a compass heading", () => {
+  const camera = () => ({ scale: Math.round(state.viewport.scale), tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), rotation: Math.round(state.renderedNavigationHeading || 0) });
+  test("compass ticks and a drag release leave the camera on the route, flat and north-up", async ({ page, context }) => {
+    await openForestWalk(page);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition((position) => { applyLocationFix(position); resolve(); }, resolve, { maximumAge: 0 })));
+    await waitForUiToSettle(page);
+    const before = await page.evaluate(camera);
+    // The phone turns: every compass tick tries to re-align the map on the reader.
+    const during = await sampleEvery(page, () => {
+      let heading = 90;
+      const tick = () => { heading += 7; state.compassHeading = heading; state.compassHeadingTarget = heading; state.compassLastEventAt = performance.now(); };
+      tick();
+      window.__ticker = setInterval(tick, 30);
+    }, camera, 30, 50);
+    await page.evaluate(() => clearInterval(window.__ticker));
+    for (const sample of during) expect(sample, "the camera stays on the route").toEqual(before);
+    // Drag the map and let go: it stays where the reader put it, never easing back to the walking ring.
+    const box = await page.locator("#mapCanvas, canvas").first().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 120);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + 160, { steps: 6 });
+    await page.mouse.up();
+    const released = await page.evaluate(camera);
+    const after = await sampleEvery(page, () => {}, camera, 30, 50);
+    for (const sample of after) expect(sample, "the camera stays where it was left").toEqual(released);
   });
 });
