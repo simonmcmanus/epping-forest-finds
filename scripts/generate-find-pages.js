@@ -38,6 +38,7 @@ const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
+const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
   townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townNeighbours, townSheetLineMarkup,
