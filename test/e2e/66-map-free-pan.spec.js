@@ -275,13 +275,22 @@ test.describe("Free pan, pins and the Nearby view", () => {
       await waitForPanSettled(page);
       found = await findTarget(clearOnly);
     }
-    // Pointers merge only where they overlap, so out there may be groups only: zoom in about the middle of the open
-    // map, a step at a time as a user would, until a pin stands alone, then let the pan settle.
+    // Pointers merge only where they overlap, so out there may be groups only: zoom in on the group nearest the middle
+    // of the open map (the map shows only that part of the forest), a step at a time as a user would, bringing it to
+    // the middle as it grows, until a pin stands alone, then let the pan settle.
     for (let step = 0; step < 12 && !found.target; step += 1) {
       await page.evaluate(() => {
         const rect = bestVisibleCanvasRect();
         const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-        const world = screenToWorld(centre.x, centre.y);
+        const outside = activeIconLookup().outOfRadius;
+        let anchor = centre;
+        let best = Infinity;
+        for (const marker of buildActiveMapMarkers(worldToScreen, false)) {
+          if (!marker.items.some((item) => outside.has(item))) continue;
+          const away = Math.hypot(marker.screenPt.x - centre.x, marker.screenPt.y - centre.y);
+          if (away < best) { best = away; anchor = marker.screenPt; }
+        }
+        const world = screenToWorld(anchor.x, anchor.y);
         state.viewport.scale *= 1.4;
         for (let i = 0; i < 2; i += 1) {
           const now = worldToScreen(world);
