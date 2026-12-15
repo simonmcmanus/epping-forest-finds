@@ -61,6 +61,8 @@ test.describe("Community screen snapshots", () => {
     await expect(check.locator(".community-status-icon-wrong").first()).toBeVisible();
     await expect(check.locator(".community-tree-tag-icon")).toHaveAttribute("src", "/data/icons/tree-tag.png");
     await expect(check).toHaveScreenshot("tree-verification-card-choices.png", { animations: "disabled" });
+    await check.locator(".community-status-icon-wrong").last().scrollIntoViewIfNeeded();
+    await expect(check.locator(".community-choices")).toHaveScreenshot("tree-verification-choices.png", { animations: "disabled" });
   });
 
   test("snapshot: community screen, signed out", async ({ page }) => {
