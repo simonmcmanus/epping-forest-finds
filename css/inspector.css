@@ -5180,17 +5180,16 @@ body.nearby-missing-open { overflow: hidden; }
 /* Nothing sits under the town's name: the line stays in the markup only as the hook the sheet-height rules read (.town-sheet-line). */
 .inspector.nearby-overview .type.town-sheet-line { display: none; }
 /* Explore the forest closes the About tab (a pill link, 44px tall). */
-.town-about .town-about-explore { margin: 20px 0 12px; }
+.town-about .town-about-explore { margin: var(--space-5) 0 var(--space-3); }
 /* "Explore the forest": a full-width button at the foot of the About tab. The sign it carries is --town-explore-icon-size big and set on a
    light disc so the black sign reads on the dark button in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
-.town-explore-btn { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 6px 18px; border-radius: 14px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; font-size: 1.05rem; text-decoration: none; }
+.town-explore-btn { display: flex; align-items: center; justify-content: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 52px; padding: var(--space-2) var(--space-5); border-radius: 14px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; font-size: 1.05rem; text-decoration: none; }
 .town-explore-btn:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 3px; }
 .town-explore-btn-icon { flex: none; display: inline-flex; width: 36px; height: 36px; padding: 3px; box-sizing: border-box; border-radius: 50%; background: var(--explore-sign-disc); }
 .town-explore-btn-icon .app-icon, .town-explore-btn-icon img { width: 100%; height: 100%; object-fit: contain; }
-.town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
+.town-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
 .towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
-.town-away-chip { display: inline-block; margin: var(--space-1) 0 0 var(--space-2); padding: 2px var(--space-3); border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--surface-soft, #eef3ec); border: 1px solid var(--tile-border); color: inherit; }
 .nearby-walks h3 { margin: 12px 0 8px; }
 .nearby-walks .walks-search { margin-top: 16px; margin-bottom: 16px; }
 /* One corner radius for every walk surface, and one soft shadow like the place rows. */
@@ -5587,17 +5586,15 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 6px; font-size: 1.12rem; line-height: 1.55; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 /* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
-.town-royal + p.town-about-facts { margin-top: 18px; }
+.town-royal + p.town-about-facts { margin-top: var(--space-5); }
 .town-about p.town-about-facts { margin-bottom: 16px; }
 /* The landmark picture floats right; its transparent edge is pulled into the text column so the story wraps close to the building. */
 .town-about-figure { float: right; width: min(34%, 124px); margin: 2px 0 2px -12px; padding: 0; display: grid; justify-items: center; gap: 2px; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto 4px; } }
-/* The monarch's card: the year floats top left and the monarch's badge floats bottom right, and the sentence flows round both. The body is the
-   card's only flex item, so it stretches to the card's height and its percentage-height spacer (zero wide, floated right) can push the badge
-   down to the bottom edge while the text beside it wraps. */
-.town-royal { clear: both; margin: 8px 0 14px; --royal-pic: 60px; }
+/* The monarch's card is a two-row grid: the year (left) and the monarch's badge (right) share the first row, and the sentence spans the second. */
+.town-royal { clear: both; margin: var(--space-2) 0 var(--space-4); --royal-pic: 60px; }
 .town-royal .tree-measurement-story { display: block; margin: 0; padding: var(--space-4); }
 .town-royal-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year pic" "fact fact"; align-items: center; column-gap: var(--space-3); row-gap: var(--space-3); min-width: 0; }
 .town-royal-year { grid-area: year; min-width: 0; }
@@ -5611,7 +5608,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
 .town-royal .town-royal-fact { grid-area: fact; margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; hyphens: manual; }
 .town-neighbours { clear: both; margin: var(--space-4) 0 var(--space-5, 20px); }
-.town-about .town-neighbours .detail-section-heading { margin: 18px 0 6px; padding-top: 14px; font-size: 1rem; line-height: normal; }
+.town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); padding-top: var(--space-4); font-size: 1rem; line-height: normal; }
 .town-neighbours ul { list-style: none; margin: 0; padding: 0; }
 .town-about p.town-about-sources { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0 14px; border-top: 1px solid var(--border-soft); font-size: 0.9rem; line-height: 1.45; font-weight: 500; color: var(--muted); }
 .town-about-sources-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
@@ -5709,3 +5706,5 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
+/* The Explore button's label keeps its own ink on the accent fill in both themes (a link colour rule must not recolour it: blue on pale blue was unreadable in dark). */
+a.town-explore-btn, a.town-explore-btn:link, a.town-explore-btn:visited, .town-about a.town-explore-btn { color: var(--surface, #fff); }

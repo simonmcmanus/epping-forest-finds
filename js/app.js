@@ -324,7 +324,7 @@ const state = {
   // The town the reader is looking at from /places/<slug>/walks/ (the town sheet), or null. The slug is validated against the loaded
   // towns only when they arrive (settleTownArrival); townArrivalPending says that has not happened yet for this arrival.
   townSlug: null,
-  // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks" (js/towns.js TOWN_TABS).
+  // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks".
   // On the /walks page: every walk, listed under each town it passes through (a beta feature, like every walks surface).
   walksPage: false,
   // True while a touch long-press on a walk's map line is fading the other walks (js/nav.js); the tap that ends it opens nothing.
