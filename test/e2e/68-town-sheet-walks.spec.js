@@ -389,6 +389,27 @@ test.describe("town sheet and walks", () => {
     const badge = await page.locator("#inspector .title-icon").first().boundingBox();
     expect(badge.width).toBeGreaterThanOrEqual(66);
   });
+  test("toggling a walk page's filter leaves the panel where it is and fills the full width", async ({ page }) => {
+    await open(page, "/walks/save-the-forest");
+    const panel = page.locator("#inspectorBody .walk-detail");
+    const rail = page.locator("#inspectorBody .filter-rail");
+    await expect(rail).toBeVisible();
+    const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
+    const bar = await rail.boundingBox();
+    expect(bar.width, "the filter row spans the whole panel").toBeGreaterThanOrEqual(body.width + 30);
+    const before = await panel.boundingBox();
+    const fold = page.locator("#inspectorBody .rail-fold");
+    if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+    await page.locator("#inspectorBody .rail-ico").first().click();
+    // sample during the would-be slide
+    for (const wait of [0, 30, 120, 250]) {
+      await page.waitForTimeout(wait);
+      await expect(page.locator(".inspector-screen-ghost"), "no outgoing copy slides away").toHaveCount(0);
+      const now = await panel.boundingBox();
+      expect(Math.abs(now.x - before.x), "the panel does not slide sideways").toBeLessThanOrEqual(1);
+      expect(Math.abs(now.y - before.y)).toBeLessThanOrEqual(1);
+    }
+  });
   test("a walk stop's Did you know box has a small icon on its right", async ({ page }) => {
     await open(page, "/walks/save-the-forest");
     await page.locator("[data-walk-stop]").first().click();

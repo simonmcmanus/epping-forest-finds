@@ -5325,6 +5325,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-start-cta, .walk-detail-actions .walk-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .walk-detail-actions { flex-wrap: wrap; }
 .walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
+.walk-detail > .filter-rail { max-width: none; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
@@ -5646,16 +5647,17 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* One boxed group per place on /walks: the place's heading (its signpost badge at the place page's size; a tap goes to the place) and its walk
    count, with the walks indented beneath it inside the box. */
 /* A town's group runs the panel's full width, so its cards are as wide as the search field above and match the rail. */
-.walks-town-group { margin: 0 -16px 16px; padding: 12px 16px 16px; border: 1px solid var(--tile-border); border-width: 1px 0; border-radius: 0; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
+.walks-town-group { margin: 0 -16px 14px; padding: 10px 16px 14px; border: 1px solid var(--tile-border); border-width: 1px 0; border-radius: 0; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
 .walks-town-group:first-child { margin-top: 6px; }
-.walks-town-group > .walk-list { gap: 14px; }
-.walks-town-heading { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 0 0 12px; font-size: 1.05rem; line-height: 1.2; }
-.walks-town-link { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
-.walks-town-label { display: inline-flex; align-items: center; gap: 6px; }
+.walks-town-group > .walk-list { gap: 10px; margin-left: 6px; padding-left: 14px; border-left: 3px solid var(--nav, #24382f); }
+.walks-town-heading { margin: 0 0 10px; font-size: 1.05rem; line-height: 1.2; }
+.walks-town-link { display: grid; grid-template-columns: 48px 1fr; grid-template-areas: "icon label" "icon count"; column-gap: 12px; row-gap: 2px; align-items: center; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
 .walks-town-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 8px; }
-.walks-town-icon .app-icon { width: 92px; height: 92px; display: block; }
+.walks-town-icon { grid-area: icon; }
+.walks-town-icon .app-icon { width: 48px; height: 48px; display: block; }
+.walks-town-label { grid-area: label; display: flex; align-items: center; justify-content: space-between; gap: 6px; align-self: end; }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
-.walks-town-count { align-self: flex-start; margin: 0; }
+.walks-town-count { grid-area: count; justify-self: start; align-self: start; margin: 0; }
 /* Empty: the town's signpost over a friendly line. Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walks-empty { display: grid; justify-items: center; gap: 6px; padding: 18px 12px; text-align: center; }
 .walks-empty-icon .app-icon { width: 64px; height: 64px; display: block; }
