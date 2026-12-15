@@ -542,9 +542,21 @@ function searchWalksHtml(needle) {
   if (!walks) return "";
   const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
   if (!hits.length) return "";
-  return `<ul class="nearest-list search-walks">${hits.map((walk) =>
-    `<li class="nearest-item search-walk"><button class="town-link" type="button" data-walk-open="search" data-walk-id="${escapeHtml(walk.id)}">` +
-    `<span class="nearest-name">${escapeHtml(walk.title)}</span><span class="search-town-label">Walk</span></button></li>`).join("")}</ul>`;
+  return `<ul class="nearest-list search-walks">${hits.map((walk) => {
+    const time = searchWalkTimeText(walk);
+    return `<li class="nearest-item search-walk"><button class="town-link" type="button" data-walk-open="search" data-walk-id="${escapeHtml(walk.id)}">` +
+      `${walk.icon ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(walk.icon)}</span>` : ""}` +
+      `<span class="nearest-name">${escapeHtml(walk.title)}</span>` +
+      `${time ? `<span class="walk-chip walk-chip--ready search-walk-time"><span class="walk-chip-values">${escapeHtml(time)}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>` : ""}` +
+      `<span class="search-town-label">Walk</span></button></li>`;
+  }).join("")}</ul>`;
+}
+
+// A walk's time as a place row's badge says it ("1 hr 20 min", no "about"): the source's own duration, else worked out from its length.
+function searchWalkTimeText(walk) {
+  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : (typeof walkLengthKm === "function" ? walkLengthKm(walk, 0) : 0);
+  const text = walkSourceDuration(walk) || (km ? walkTimeText(km, walkingDistanceToMetres(1)) : "");
+  return text.replace(/^about\s+/i, "");
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the
