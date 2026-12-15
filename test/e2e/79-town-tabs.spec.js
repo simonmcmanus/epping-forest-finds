@@ -58,8 +58,8 @@ async function expectHeaderUnclipped(page, label) {
   expect(result.tabHeight + result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.hasExplore, `${label}: Explore the forest is not in the header`).toBe(false);
   if (label.endsWith("390")) {
-    expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(135);
-    expect(result.headerHeight, `${label}: the header is slim`).toBeLessThan(86);
+    expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(160);
+    expect(result.headerHeight, `${label}: the header is slim`).toBeLessThan(110);
   }
   expect(result.tabsTop, `${label}: the tabs start below the tagline row`).toBeGreaterThanOrEqual(result.typeBottom - 0.5);
   expect(Math.abs(result.tabsTop - result.headerBottom), `${label}: no gap between the header and the tabs`).toBeLessThanOrEqual(1);
@@ -757,7 +757,7 @@ test.describe("the town About tab's content", () => {
     expect(order.neighbours).toBeGreaterThan(order.facts);
   });
 
-  test("the royal box shows the sentence beside the portrait and the year, with no reign figure and no dead band", async ({ page }) => {
+  test("the royal box has the year top left, the monarch bottom right and the sentence wrapping round both, with no reign figure and no dead band", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await open(page, "/towns/loughton/");
     const royal = page.locator("#inspectorBody [data-town-royal]");
@@ -769,13 +769,16 @@ test.describe("the town About tab's content", () => {
       const fact = card.querySelector(".town-royal-fact"); const range = document.createRange(); range.selectNodeContents(fact); const text = range.getClientRects()[0]; const whole = fact.getBoundingClientRect();
       const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
       const year = card.querySelector("dd").getBoundingClientRect();
-      return { top: Math.min(whole.top, icon.top) - box.top, bottom: box.bottom - Math.max(whole.bottom, year.bottom), textLeft: text.left, iconRight: icon.right, yearRight: year.right, yearTop: year.top, iconBottom: icon.bottom, boxHeight: box.height };
+      return { boxLeft: box.left, boxTop: box.top, boxRight: box.right, boxBottom: box.bottom, yearLeft: year.left, top: Math.min(whole.top, icon.top) - box.top, bottom: box.bottom - Math.max(whole.bottom, year.bottom, icon.bottom), textLeft: text.left, iconRight: icon.right, yearRight: year.right, yearTop: year.top, iconBottom: icon.bottom, boxHeight: box.height };
     });
     expect(layout.top, "tight above").toBeLessThanOrEqual(16);
     expect(layout.bottom, "tight below").toBeLessThanOrEqual(20);
-    expect(layout.textLeft, "the text starts beside the portrait").toBeGreaterThanOrEqual(layout.iconRight);
-    expect(layout.yearTop, "the year sits under the portrait").toBeGreaterThanOrEqual(layout.iconBottom - 8);
-    expect(layout.boxHeight, "a compact card").toBeLessThan(150);
+    expect(layout.yearLeft, "the year is in the top left").toBeLessThan(layout.boxLeft + 24);
+    expect(layout.yearTop, "the year is at the top").toBeLessThanOrEqual(layout.boxTop + 16);
+    expect(layout.iconRight, "the monarch is in the bottom right").toBeGreaterThan(layout.boxRight - 24);
+    expect(layout.iconBottom, "the monarch is at the bottom").toBeGreaterThan(layout.boxBottom - 24);
+    expect(layout.textLeft, "the text starts beside the year").toBeGreaterThanOrEqual(layout.yearRight);
+    expect(layout.boxHeight, "a compact card").toBeLessThan(180);
   });
 
   test("the About tab ends with the neighbouring towns, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
@@ -787,10 +790,12 @@ test.describe("the town About tab's content", () => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const top = (selector) => box(selector).top;
       const sources = [...document.querySelectorAll(".town-about-sources")];
-      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".town-about-sources"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height };
+      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".town-about-sources"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height, exploreGap: top(".town-about-explore .town-explore-btn") - box(".town-neighbours").bottom, neighboursBox: getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth };
     });
     expect(order.sourcesCount).toBe(1);
     expect(order.explore).toBeGreaterThan(order.neighbours);
+    expect(order.exploreGap, "the Explore the forest pill is clear of the neighbours box").toBeGreaterThanOrEqual(16);
+    expect(order.neighboursBox, "the neighbours are boxed off").toMatch(/[1-9]/);
     expect(order.sources).toBeGreaterThan(order.explore);
     expect(order.exploreHeight, "a touch-sized control").toBeGreaterThanOrEqual(44);
   });

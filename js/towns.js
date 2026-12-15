@@ -291,7 +291,7 @@ function townFigureMarkup(town, escape, iconHtml) {
 
 /**
  * The town's royal fact, as a compact card in the tree detail's colours: the monarch's portrait on its badge (the crown where there is
- * no portrait) with the year under it, floated left, and the sentence (it names the monarch) wrapping beside and under them.
+ * no portrait) floated bottom right, the year floated top left, and the sentence (it names the monarch) wrapping round both.
  * `iconHtml(name, className)` draws a registry icon; the live app and the generated page pass their own, so the page and the booted app read the same.
  */
 function townRoyalMarkup(town, escape, iconHtml) {
@@ -301,8 +301,9 @@ function townRoyalMarkup(town, escape, iconHtml) {
   const picture = royal.icon && String(royal.icon).startsWith("monarch-")
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
-  const year = royal.figure ? `<div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div>` : "";
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-aside">${picture}${year}</div><p class="town-royal-fact">${escape(royal.fact)}</p></div></div>`;
+  const year = royal.figure ? `<div class="town-royal-year"><div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div></div>` : "";
+  // The year floats top left and the monarch bottom right (the picture ends the sentence, so it floats on the last line); the text wraps round both.
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story">${year}<p class="town-royal-fact">${escape(royal.fact)}<span class="town-royal-aside">${picture}</span></p></div></div>`;
 }
 
 /** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */
