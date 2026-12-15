@@ -5483,6 +5483,9 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-neighbours ul { list-style: none; margin: 0; padding: 0; }
 .town-neighbours .place-part-of { margin-top: 8px; }
 .town-about-sources { font-size: 0.9rem; color: var(--muted); }
+/* The About tab runs right down to the sheet's bottom edge: no reserved gap under its last block (only the device's safe area). */
+.inspector-body:has(.town-about) { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.town-about > :last-child { margin-bottom: 0; }
 
 /* Place screen: the "Part of <Town>" and "On the <walk>" cards sit under the location details, as app cards: a tinted icon tile, a
    soft shadow and a gentle rise when the screen opens (not with reduced motion). */

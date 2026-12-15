@@ -251,6 +251,20 @@ test.describe("the town About tab's crawl links", () => {
   });
 });
 
+test.describe("the town About tab's foot", () => {
+  test("the About tab runs right down to the bottom of the sheet: no reserved gap under the last block", async ({ page }) => {
+    await open(page, "/towns/loughton/");
+    const gap = await page.evaluate(() => {
+      const scroller = document.querySelector("#inspector .inspector-scroll") || document.querySelector("#inspectorBody");
+      scroller.scrollTop = scroller.scrollHeight;
+      const lastBlock = document.querySelector("#inspectorBody .town-about").lastElementChild.getBoundingClientRect();
+      return Math.round(scroller.getBoundingClientRect().bottom - lastBlock.bottom);
+    });
+    expect(gap, "the last About block ends at the sheet's bottom edge").toBeLessThanOrEqual(2);
+    await expect(page.locator("#inspectorBody .nearby-missing-footer"), "the About tab has no 'Something missing' footer").toHaveCount(0);
+  });
+});
+
 test.describe("the town's landmark picture", () => {
   test("Loughton's About tab shows its landmark picture in the body, the header shows the signpost, on the generated page and after boot", async ({ page, browser, baseURL }) => {
     const check = async (target) => {

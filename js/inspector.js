@@ -1192,12 +1192,14 @@ function selectOverview(animate = false) {
     railPatchPending = false;
     return;
   }
+  // The town About tab is text to read: no "Something missing" control and no gap under its last block.
+  const townAboutOpen = typeof townPageTab === "function" && townPageTab() === "about";
   const listHtml = forestView ? forestPanelHtml() : overviewNearestListHtml();
   nearbyCueSettle();
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
   const chooseTownHtml = nearbyChooseTownHtml();
-  const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${nearbyMissingToggleHtml()}`;
+  const nearestSummary = `${listHtml}${sunsetHtml}${chooseTownHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else els.inspectorType.textContent = forestView ? "" : overviewHeadingText();
