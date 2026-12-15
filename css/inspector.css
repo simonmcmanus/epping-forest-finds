@@ -5267,14 +5267,20 @@ body.nearby-missing-open { overflow: hidden; }
   background: var(--surface, #fff); border: 1px solid var(--border-soft); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
 .walk-card-foot { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: color-mix(in srgb, #000 5%, var(--surface-soft, #fff)); }
 :root[data-theme="dark"] .walk-card-foot { background: color-mix(in srgb, #000 16%, var(--surface-soft, #1b2128)); }
-.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 6px; padding-right: 92px; }
+.walk-card-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+/* Only the title and summary keep clear of the walk badge that overhangs the foot; the chip row sits below it and uses the full width. */
+.walk-card-title, .walk-card-meta { padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
-.walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2, 8px) var(--sp-1, 4px); margin-top: 2px; }
 .walk-card-towns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .walk-card-towns:has(.walk-card-town-badge) { padding-left: 4px; min-height: 36px; box-sizing: border-box; }
 .walk-card-town-badge { flex: none; display: inline-flex; width: 28px; height: 28px; }
 .walk-card-town-badge .app-icon { width: 28px; height: 28px; display: block; }
+/* A walk's places are shown as shields only, bigger than the 28px badge slot; the chips beside them match their height so the row aligns. */
+.walk-card-shield { flex: none; display: inline-flex; width: 44px; height: 44px; }
+.walk-card-shield .app-icon { width: 44px; height: 44px; display: block; object-fit: contain; }
+.walk-card-chips .walk-card-towns { min-height: 44px; }
 .walks-see-all { margin: 18px 0 8px; text-align: center; font-weight: 800; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
