@@ -107,6 +107,30 @@ def make_icon(size, path, shape="rounded", height_fraction=LEAF_HEIGHT,
     print(f"  wrote {path}")
 
 
+def admin_from_mark(mark, shape):
+    """Recolour an app mark's gold ground to the admin teal, keeping the leaf.
+
+    Pixels whose red is not below green and blue are the warm ground; the
+    green leaf is left alone. Alpha is kept, so a rounded mark stays rounded.
+    """
+    tile = mark.convert("RGBA")
+    w, h = tile.size
+    pixels = tile.load()
+    span = max(1, 2 * (w - 1))
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = pixels[x, y]
+            if a == 0 or not (r >= g and r >= b):
+                continue
+            t = (x + y) / span
+            pixels[x, y] = tuple(
+                round(c0 + (c1 - c0) * t) for c0, c1 in zip(ADMIN_TOP, ADMIN_BOTTOM)
+            ) + (a,)
+    if shape == "rounded":
+        tile = round_corners(tile, max(4, int(w * 0.19)))
+    return tile
+
+
 def circle_crop(tile):
     """Mask a tile to a circle (anti-aliased by drawing the mask at 4x)."""
     size = tile.size[0]
@@ -176,6 +200,11 @@ def make_native_icons():
 
 if __name__ == "__main__":
     print("Generating oak-leaf app icons…")
+    # Read the app marks first: the admin icons are derived from them below.
+    with Image.open(os.path.join(OUT, "favicon.png")) as im:
+        favicon_mark = im.convert("RGBA").copy()
+    with Image.open(os.path.join(OUT, "apple-touch-icon.png")) as im:
+        touch_mark = im.convert("RGBA").copy()
     make_icon(192, os.path.join(OUT, "icon-192.png"))
     make_icon(512, os.path.join(OUT, "icon-512.png"))
     make_icon(512, os.path.join(OUT, "icon-maskable-512.png"),
@@ -184,12 +213,17 @@ if __name__ == "__main__":
     make_icon(128, os.path.join(OUT, "favicon.png"), shape="rounded",
               height_fraction=FAVICON_LEAF_HEIGHT)
 
-    # The admin dashboard gets the same oak on a teal tile, so its tab
-    # and iOS home-screen icon are told apart from the app's at a glance.
-    make_icon(128, os.path.join(OUT, "admin-favicon.png"), shape="rounded",
-              height_fraction=FAVICON_LEAF_HEIGHT, top=ADMIN_TOP, bottom=ADMIN_BOTTOM)
-    make_icon(180, os.path.join(OUT, "admin-apple-touch-icon.png"), shape="square",
-              top=ADMIN_TOP, bottom=ADMIN_BOTTOM)
+    # The admin icons are the app mark recoloured to teal, so the tab and iOS
+    # home-screen icon are told apart from the app's at a glance. They come
+    # from the marks read before the app icons were rewritten above.
+    for mark, shape, name in ((favicon_mark, "rounded", "admin-favicon.png"),
+                              (touch_mark, "square", "admin-apple-touch-icon.png")):
+        path = os.path.join(OUT, name)
+        admin = admin_from_mark(mark, shape)
+        if shape == "square":
+            admin = admin.convert("RGB")
+        admin.save(path, "PNG", optimize=True)
+        print(f"  wrote {path}")
 
     # The bare oak is the logo on the loading screen and onboarding welcome.
     shutil.copyfile(os.path.join(OUT, LEAF), os.path.join(OUT, "trees/logo.png"))
