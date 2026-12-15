@@ -126,7 +126,7 @@ test("the score view totals coins and walks done, and says nothing before a firs
 
 test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {
   const forest = walk("save-the-forest");
-  assert.equal(walksLib.walkSharePath(forest), "/nearby#walk=save-the-forest");
+  assert.equal(walksLib.walkSharePath(forest), "/walks/save-the-forest");
   const card = walksLib.walkShareCardMarkup({ walk: forest, stopIndex: 1, townName: "Loughton", iconHtml: "" }, esc);
   assert.match(card, /Stop 2 of 3 · Save the forest/);
   assert.match(card, /Thomas Willingale, the lopper who helped save Epping Forest/);

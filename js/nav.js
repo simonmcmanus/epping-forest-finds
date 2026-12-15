@@ -4239,8 +4239,8 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // Nearby nav button, the Report form's Cancel, the inspector back arrow with no history to
   // retrace) never runs inside that depth, so this never suppresses a genuine "leave" there.
   const arrivingAtLandingPage = routeApplyDepth > 0 && filterKeysFromFindPath(window.location.pathname).length > 0;
-  // Likewise Back from a walk (or a place) onto the town sheet's own address: the Walks chip is that view's default, not a leftover.
-  const arrivingAtTownSheet = routeApplyDepth > 0 && Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname));
+  // Likewise Back from a walk (or a place) onto the town sheet's own address (or the all-walks page): the Walks chip is that view's default, not a leftover.
+  const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || state.walksPage);
   if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters());
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.

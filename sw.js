@@ -464,7 +464,7 @@ function isStableAppShellPath(pathname) {
 // would then see that wrong page's title and JSON-LD. So these are never written to that cache
 // slot; they're read from it only as a last-resort offline fallback (see the navigate
 // branch below), keeping it exactly as generic as it already is for the five stable paths above.
-const FIND_PAGE_PATTERN = /^\/(?:walks|(?:nearby|find)\/[a-z0-9-]+|towns(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
+const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find)\/[a-z0-9-]+|towns(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
 function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
 }

@@ -451,7 +451,7 @@ test.describe("town page tabs", () => {
     expect(await page.evaluate(() => typeof walkMapLines === "function" && walkMapLines().length > 0)).toBe(true);
     const at = await lineMid();
     await page.mouse.click(at.x, at.y);
-    await expect(page).toHaveURL(/walk=loughton-pub-crawl/);
+    await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
   });
 
 });

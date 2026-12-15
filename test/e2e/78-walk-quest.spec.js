@@ -139,23 +139,44 @@ test.describe("walks as quests", () => {
     await expect(page.locator(".walk-stop-row")).toHaveCount(3);
     await expect(page.locator(".walk-stop-row").first()).toContainText("Lopping Hall");
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`#walk=${FOREST}$`));
+    await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}$`));
     await page.goBack();
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
   });
 
-  test("a walk link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {
-    await open(page, `/nearby#walk=${FOREST}`);
+  test("a /walks/<id> link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {
+    await open(page, `/walks/${FOREST}`);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
     await expect(page.locator(".walk-coins-badge")).toBeVisible();
     const other = await page.context().newPage();
     await skipOnboarding(other);
     await mockCowApi(other);
-    await gotoAndWaitForMap(other, "/nearby#walk=no-such-walk");
+    await gotoAndWaitForMap(other, "/walks/no-such-walk");
     await other.waitForFunction(() => loadedWalks());
     await expect(other.locator(".walk-detail")).toHaveCount(0);
-    await expect(other).not.toHaveURL(/walk=no-such-walk/);
+    await expect(other).not.toHaveURL(/no-such-walk/);
+  });
+
+  test("an old #walk=<id> link opens the walk and the address becomes /walks/<id>", async ({ page }) => {
+    await open(page, `/nearby#walk=${FOREST}`);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}$`));
+    expect(await page.evaluate(() => window.location.hash)).toBe("");
+  });
+
+  test("a walk has its own address, /walks/<id>, and Back and Forward move between /walks and the walk", async ({ page }) => {
+    await open(page, "/walks");
+    await page.locator(`#inspectorBody .walk-card[data-walk-id="${FOREST}"]`).click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/walks$/);
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.locator(".walk-detail")).toHaveCount(0);
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}$`));
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
   });
 
   test("a tradition stop is labelled wherever its text shows, on the walk screen and at the stop", async ({ page }) => {
@@ -354,7 +375,7 @@ test.describe("walks as quests", () => {
     await sheet.getByRole("button", { name: "Copy link" }).click();
     const field = sheet.getByRole("textbox", { name: "Link to copy" });
     await expect(field).toBeVisible();
-    await expect(field).toHaveValue(new RegExp(`#walk=${FOREST}`));
+    await expect(field).toHaveValue(new RegExp(`/walks/${FOREST}`));
     await expect(sheet).not.toContainText("Couldn't copy");
   });
 
@@ -370,7 +391,7 @@ test.describe("walks as quests", () => {
     await expect(sheet.locator(".walk-share-card")).not.toContainText(/coin/i);
     await sheet.getByRole("button", { name: "Copy link" }).click();
     await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`#walk=${FOREST}`);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/walks/${FOREST}`);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
     await expect(page.locator(".walk-stop-panel")).toBeVisible();

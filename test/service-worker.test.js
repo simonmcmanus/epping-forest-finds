@@ -436,6 +436,16 @@ test.describe("serving requests", () => {
     }
   });
 
+  test("offline, a walk's own page, /walks/<id>, opens this release's app shell", async () => {
+    const sw = loadServiceWorker({ network: offline });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/walks/save-the-forest/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", `${pathname} should open offline`);
+    }
+  });
+
   test("only real town page paths are treated as generated pages", async () => {
     const sw = loadServiceWorker({ network: () => new Response("network") });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));

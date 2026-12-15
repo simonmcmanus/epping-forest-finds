@@ -168,7 +168,7 @@ function currentScreenRoute() {
   if (selection.type === "settings") return ROUTE_SETTINGS;
   if (selection.type === "report") return ROUTE_REPORT;
   if (selection.type === "community") return ROUTE_COMMUNITY;
-  // A walk is a screen with no map item of its own: its address is the walk's id (`#walk=<id>`), whichever view of it is open.
+  // A walk is a screen with no map item of its own: its address is /walks/<id>, whichever view of it is open.
   if (selection.type === "walk") return selection.walkId ? routeParam("walk", selection.walkId) : "";
   if (!selection.item) return "";
   const route = SELECTION_ROUTES.find((entry) => entry.type === selection.type);
@@ -209,6 +209,10 @@ function urlPartsForRouteValue(value) {
   // would land on, so copying the address bar, sharing it, or search-engine indexing are all one
   // and the same link. Anything else selectable (a tree, a cow, a bus stop, a historic site) has
   // no such page and keeps the existing hash-on-/nearby form unchanged.
+  if (name === "walk") {
+    const walkId = new URLSearchParams(value).get("walk");
+    if (walkId) return { pathname: walkPagePathFor(walkId), hash: "" };
+  }
   if (name === "place") {
     const item = findPlaceByHashKey(new URLSearchParams(value).get("place"));
     if (item && item.findSlug) return { pathname: `/find/${item.findSlug}/`, hash: "" };
@@ -323,6 +327,9 @@ function routeValueFromLocation() {
     const item = findPlaceByFindSlug(findMatch[1]);
     if (item) return routeParam("place", placeHashKey(item));
   }
+  // /walks/<id> is a walk's own page (the old #walk=<id> hash form below still reads, see migrateLegacyWalkHash).
+  const walkId = walkIdFromPath(pathname);
+  if (walkId) return routeParam("walk", walkId);
   return window.location.hash.replace(/^#/, "").trim();
 }
 
@@ -524,9 +531,18 @@ function applySelectionFromHash(announceMissing = true) {
   return applyRoute(raw, announceMissing);
 }
 
+// An old shared link, /nearby#walk=<id>, becomes the walk's own address, /walks/<id>, in place (no extra history entry).
+function migrateLegacyWalkHash() {
+  if (walkIdFromPath(window.location.pathname)) return;
+  const walkId = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("walk");
+  if (!walkId) return;
+  try { window.history.replaceState(window.history.state, "", walkPagePathFor(walkId)); } catch {}
+}
+
 // Puts the app on the screen `raw` names. Nothing in here writes the URL -- the URL is where
 // `raw` came from.
 function applyRoute(raw, announceMissing = false) {
+  migrateLegacyWalkHash();
   routeApplyDepth += 1;
   try {
     return applyRouteToScreen(raw, announceMissing);
@@ -591,7 +607,7 @@ function applyRouteToScreen(raw, announceMissing) {
     return true;
   }
 
-  // `#walk=<id>`: a walk's screen. While the walks file is still arriving the link waits (the arrival re-applies the launch route);
+  // `/walks/<id>` (or the old `#walk=<id>`): a walk's screen. While the walks file is still arriving the link waits (the arrival re-applies the launch route);
   // once it has settled, a walk it does not know falls through to "not found" below.
   if (params.has("walk")) {
     if (loadedWalkById(params.get("walk"))) {

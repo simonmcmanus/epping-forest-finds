@@ -2827,7 +2827,7 @@ function applyFeatureGates() {
     goToInitialView(false);
     replaceHashInPlace("");
   } else if (!on && communityFeaturesKnown() && !state.selected && launchRouteStillToApply()) {
-    // A #walk=<id> launch link waited for this answer: without the beta it is not found.
+    // A /walks/<id> launch link waited for this answer: without the beta it is not found.
     applySelectionFromHash(false);
   }
   // A /towns/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
@@ -4045,7 +4045,7 @@ function placeWalkRowsHtml(place) {
 
 // --- The walk screen (a walk is a quest) -------------------------------------------------------------------------------
 // A walk opens as its own screen: state.selected = { type: "walk", item: null, walkId, stopIndex, complete }. It has no map item, so
-// the pins' selection code (which reads `selected.item`) never sees it; its address is `#walk=<id>` (the router's hash form, like a
+// the pins' selection code (which reads `selected.item`) never sees it; its address is /walks/<id> (like a
 // place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
 // at a stop (`stopIndex` set) and the walk-complete card (`complete`). Reaching a stop is the reader's own tap ("I'm here"): the
 // device needs no location and nothing leaves it (progress is js/walk-progress.js, coins are worked out from it).

@@ -604,9 +604,9 @@ function walksScoreMarkup(walks, progressOf, escape) {
     `<p class="walk-score-note">Coins show in the app only.</p></section>`;
 }
 
-/** The app address a shared walk opens on (the route the router already speaks: `#walk=<id>`). */
+/** The app address a shared walk opens on: the walk's own page, /walks/<id>. */
 function walkSharePath(walk) {
-  return `/nearby#walk=${encodeURIComponent(walk.id)}`;
+  return `/walks/${encodeURIComponent(walk.id)}`;
 }
 
 /** The words that go with a shared link: the stop's fact (and its tradition label), or the walk's name. No coins. */

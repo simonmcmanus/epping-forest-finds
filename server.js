@@ -310,6 +310,13 @@ function handleRequest(req, res) {
     return;
   }
 
+  if (/^\/walks\/[^/]+\/?$/.test(url.pathname)) {
+    const appFile = path.join(ROOT, "app.html");
+    if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, appFile);
+    return;
+  }
+
   if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community", "/walks"].includes(url.pathname)) {
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }

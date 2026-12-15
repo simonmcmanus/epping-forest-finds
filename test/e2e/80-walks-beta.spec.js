@@ -60,7 +60,7 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
   });
 
-  test("a #walk link on a first visit whose feature answer is still unknown opens the walk once the beta answer arrives", async ({ page }) => {
+  test("a /walks/<id> link on a first visit whose feature answer is still unknown opens the walk once the beta answer arrives", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => { try { localStorage.removeItem("ff-features-v1"); } catch {} });
@@ -68,18 +68,18 @@ test.describe("walks beta guard", () => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) });
     });
-    await page.goto("/nearby#walk=save-the-forest");
+    await page.goto("/walks/save-the-forest");
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest", { timeout: 20000 });
-    await expect(page).toHaveURL(/#walk=save-the-forest$/);
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
   test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {
-    await open(page, "/nearby#walk=save-the-forest", { beta: true });
+    await open(page, "/walks/save-the-forest", { beta: true });
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
     await page.evaluate(() => { communityFeaturesMemory = { community: false, at: Date.now(), v: 2 }; applyFeatureGates(); });
     await expect(page.locator(".walk-detail")).toHaveCount(0);
     await expect(page.locator("#inspectorTitle")).not.toHaveText("Save the forest");
-    await expect(page).not.toHaveURL(/walk=/);
+    await expect(page).not.toHaveURL(/\/walks\/save-the-forest/);
   });
 
   async function holdFeatures(page, community) {
@@ -171,7 +171,7 @@ test.describe("walks beta guard", () => {
 
 test.describe("trail walks in the app", () => {
   test("a start-marker walk says its route is approximate, links its source and starts without a 0.0 km", async ({ page }) => {
-    await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+    await open(page, "/walks/nazeing-country-walk", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     const detail = page.locator("#inspectorBody .walk-detail");
     await expect(detail).toBeVisible();
@@ -183,7 +183,7 @@ test.describe("trail walks in the app", () => {
   });
 
   test("an official-route walk shows its length and time from the data", async ({ page }) => {
-    await open(page, "/nearby#walk=golden-hill-trail", { beta: true });
+    await open(page, "/walks/golden-hill-trail", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     const detail = page.locator("#inspectorBody .walk-detail");
     await expect(detail).toContainText("2.6 km");
@@ -194,7 +194,7 @@ test.describe("trail walks in the app", () => {
   test.describe("navigating to a stop, in the app", () => {
     test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
     test("Start the walk offers 'Navigate to <first point>': it draws the walking route from the reader to it on the map, in the app, with Open in Maps only a small secondary link", async ({ page, context }) => {
-      await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+      await open(page, "/walks/nazeing-country-walk", { beta: true });
       await page.waitForFunction(() => loadedWalks());
       await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
       const navigate = page.locator("#inspectorBody [data-walk-navigate]");
@@ -400,7 +400,7 @@ test.describe("the /walks page", () => {
 
   test("snapshot: trail walk, start marker only", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/nearby#walk=nazeing-country-walk", { beta: true });
+    await open(page, "/walks/nazeing-country-walk", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
     await settleMapIconsAndDraw(page);
