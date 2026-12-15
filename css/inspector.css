@@ -5191,7 +5191,7 @@ body.nearby-missing-open { overflow: hidden; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; }
 /* A compact header: the name row and one tagline row, with no reserved second line and little padding round them. */
 /* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 18px; padding-bottom: 12px; grid-template-rows: auto minmax(2.5rem, auto); min-height: 105px; overflow: visible; box-sizing: border-box; border-bottom: 0; }
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 8px; padding-bottom: 6px; grid-template-rows: auto minmax(2.5rem, auto); min-height: 0; overflow: visible; box-sizing: border-box; border-bottom: 0; }
 /* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image or the tagline), so the header does not grow when the story and picture arrive. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { flex: none; overflow: visible; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji .app-icon { width: 75px; height: 75px; aspect-ratio: 1; }
@@ -5560,7 +5560,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tabs.town-enter { animation: town-tabs-in 340ms ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
 .town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }
-.town-tabs:not(:has(+ .filter-rail)) { margin-bottom: 10px; }
+.town-tabs:not(:has(+ .filter-rail)) { margin-bottom: 4px; }
 .town-tab {
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 12px; text-align: center; overflow-wrap: anywhere;
   font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
@@ -5570,9 +5570,9 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.05rem; line-height: 1.2; }
-.town-about { padding-top: 8px; }
+.town-about { padding-top: 0; }
 .town-about p { margin: 0 0 14px; line-height: 1.65; font-size: 1.05rem; font-weight: 450; letter-spacing: 0.01em; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: auto; max-width: 62ch; }
-.town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 10px; }
+.town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 6px; }
 .town-about p.town-about-facts { margin-bottom: 14px; }
 .town-about-figure { float: right; width: min(38%, 150px); margin: 2px 0 2px 0; padding: 0; display: grid; justify-items: center; gap: 2px; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
