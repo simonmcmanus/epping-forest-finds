@@ -954,6 +954,14 @@ test.describe("the places page (/places/)", () => {
     expect(await page.evaluate(() => walkingRingHiddenOnScreen()), "no walking-radius circle over the map").toBe(true);
   });
 
+  test("each place button shows a small snippet of its page's opening line under the name", async ({ page }) => {
+    await open(page, "/places/");
+    const button = page.locator('[data-forest-town="loughton"]');
+    await expect(button.locator(".forest-place-snippet")).toContainText("Epping Forest");
+    const size = await button.locator(".forest-place-snippet").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size, "the snippet is small").toBeLessThanOrEqual(13.5);
+  });
+
   test("the Walks tab goes to /walks", async ({ page }) => {
     await open(page, "/places/");
     await page.locator("#inspectorBody .town-tab", { hasText: "Walks" }).click();
