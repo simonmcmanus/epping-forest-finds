@@ -930,7 +930,9 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // /walks: every walk. Without the beta (once the feature answer is known) it is plain Nearby, and the address says so.
   state.walksPage = pathname === WALKS_PAGE_PATH && (walksEnabled() || !communityFeaturesKnown());
   if (pathname === WALKS_PAGE_PATH && !state.walksPage) {
-    try { window.history.replaceState(window.history.state, "", `${NEARBY_PATH}${window.location.search}${window.location.hash}`); } catch {}
+    // The query is dropped: while the walks chip was the only filter, its removal had the address write "?filters=false", which is not
+    // something the reader asked for (the reader's own filters come back below).
+    try { window.history.replaceState(window.history.state, "", `${NEARBY_PATH}${window.location.hash}`); } catch {}
   }
   if (state.walksPage) {
     state.townSlug = null;
