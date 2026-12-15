@@ -532,6 +532,16 @@ test.describe("the /walks page", () => {
     expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
   });
 
+  test("choosing another chip on the Walks page brings the walking radius back", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkingRadiusOff())).toBe(true);
+    await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkingRadiusOff()), "the ring applies to another filter").toBe(false);
+  });
+
   test("All walks from a walk opened on /walks does not stack a second /walks entry; Back goes to the walk's page before", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());

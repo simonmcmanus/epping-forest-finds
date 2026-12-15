@@ -5595,7 +5595,7 @@ function computeCategoryLandingSurvey() {
 let _surveyFitCache = null;
 // The top-level Walks page (/walks, no town, no single walk) surveys every walk: the camera shows all their routes and stops with no walking ring.
 function walksPageSurvey() {
-  return Boolean(state.walksPage && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
+  return Boolean(state.walksPage && state.overviewFilters.length === 1 && state.overviewFilters[0] === WALKS_FILTER_KEY && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
 }
 let _walksFitCache = null;
 function walksPageFitPoints() {
