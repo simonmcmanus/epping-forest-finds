@@ -639,9 +639,10 @@ function drawOverlay() {
   }
 }
 
-// The Community screen's marks: a coloured disc with a check (verified), a cross (reported wrong) or a plus
-// (a tree the user added), over a soft halo so it reads against any pin or footpath underneath. Kinds differ
-// by shape as well as colour. `radius` is the disc's (10.5 CSS px for a lone mark, a chip's for a group face).
+// The Community screen's marks: coloured discs with a check (verified), question mark (needs checking),
+// cross (definitely wrong), arrow (reported moved) or plus (a tree the user added), over a soft halo so they
+// read against any pin or footpath underneath. Kinds differ by shape as well as colour. `radius` is the
+// disc's (10.5 CSS px for a lone mark, a chip's for a group face).
 function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
   const style = COMMUNITY_MARK_STYLE[kind] || COMMUNITY_MARK_STYLE.questioned;
   const k = radius / 10.5;
@@ -663,9 +664,15 @@ function drawCommunityDisc(ctx, kind, x, y, radius, withHalo) {
   ctx.lineJoin = "round";
   ctx.beginPath();
   if (kind === "verified") {
-    ctx.moveTo(x - 4.2 * k, y + 0.4 * k);
-    ctx.lineTo(x - 1.2 * k, y + 3.4 * k);
-    ctx.lineTo(x + 4.4 * k, y - 3 * k);
+    ctx.moveTo(x - 5 * k, y + 0.2 * k);
+    ctx.lineTo(x - 1.4 * k, y + 3.8 * k);
+    ctx.lineTo(x + 5.2 * k, y - 3.8 * k);
+  } else if (kind === "questioned") {
+    ctx.moveTo(x - 3.6 * k, y - 3.2 * k);
+    ctx.bezierCurveTo(x - 1.8 * k, y - 5.1 * k, x + 3.8 * k, y - 4.5 * k, x + 3.6 * k, y - 1.3 * k);
+    ctx.bezierCurveTo(x + 3.4 * k, y + 0.8 * k, x + 0.4 * k, y + 0.8 * k, x + 0.4 * k, y + 3 * k);
+    ctx.moveTo(x + 0.4 * k, y + 6 * k);
+    ctx.arc(x + 0.4 * k, y + 6 * k, 0.45 * k, 0, Math.PI * 2);
   } else if (kind === "moved") {
     // A ring with a dot: "the spot", unlike the check, cross and plus.
     ctx.moveTo(x + 4.6 * k, y);

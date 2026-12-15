@@ -20,6 +20,10 @@ const COMMUNITY_OVERLAY_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 const COMMUNITY_ICONS = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+  statusCheck: '<path d="m4.3 12.1 5.1 5.1L19.8 6.3" stroke-width="2.8"/>',
+  statusQuestion: '<path d="M8.4 9.1a3.6 3.6 0 1 1 5.5 3.05c-1.35.83-1.9 1.5-1.9 2.95" stroke-width="2.5"/><path d="M12 18.2h.01" stroke-width="2.8"/>',
+  statusWrong: '<path d="m5.1 5.1 13.8 13.8M18.9 5.1 5.1 18.9" stroke-width="2.8"/>',
+  statusMoved: '<circle cx="12" cy="12" r="6.7" stroke-width="2.2"/><path d="m7.2 16.8 9.6-9.6M12.8 7.2h4v4" stroke-width="2.5"/>',
   tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2-2.3 3.4"/><path d="M12 17h.01"/>',
   swap: '<path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/>',
@@ -101,22 +105,39 @@ const COMMUNITY_STATUS_TEXT = {
   NEW_PLACE: "Reported a missing place",
 };
 const COMMUNITY_STATUS_ICON = {
-  VERIFIED: "check",
-  NO_TAG_LIKELY_SAME: "tag",
-  NO_TAG_UNSURE: "help",
-  DIFFERENT_TREE: "swap",
-  NOT_HERE: "cross",
-  MOVED: "locate",
-  MOVED_CONFIRMED: "check",
+  VERIFIED: "statusCheck",
+  NO_TAG_LIKELY_SAME: "statusQuestion",
+  NO_TAG_UNSURE: "statusQuestion",
+  DIFFERENT_TREE: "statusWrong",
+  NOT_HERE: "statusWrong",
+  MOVED: "statusMoved",
+  MOVED_CONFIRMED: "statusCheck",
   NEW_TREE: "plus",
   FEEDBACK: "edit",
-  OPEN_CONFIRMED: "check",
-  CLOSED: "cross",
-  RENAMED: "tag",
-  DETAILS_CHANGED: "edit",
-  WRONG_CATEGORY: "swap",
+  OPEN_CONFIRMED: "statusCheck",
+  CLOSED: "statusWrong",
+  RENAMED: "statusQuestion",
+  DETAILS_CHANGED: "statusQuestion",
+  WRONG_CATEGORY: "statusWrong",
   NEW_PLACE: "plus",
 };
+
+const COMMUNITY_STATUS_UNCERTAIN = new Set(["NO_TAG_LIKELY_SAME", "NO_TAG_UNSURE", "RENAMED", "DETAILS_CHANGED"]);
+const COMMUNITY_STATUS_DEFINITE_WRONG = new Set(["DIFFERENT_TREE", "NOT_HERE", "CLOSED", "WRONG_CATEGORY"]);
+
+function communityStatusKind(status) {
+  if (communityStatusIsPositive(status)) return "check";
+  if (status === "MOVED") return "moved";
+  if (COMMUNITY_STATUS_DEFINITE_WRONG.has(status)) return "wrong";
+  if (COMMUNITY_STATUS_UNCERTAIN.has(status)) return "question";
+  return "neutral";
+}
+
+function communityStatusIconHtml(status, className = "community-status-icon") {
+  const kind = communityStatusKind(status);
+  const icon = COMMUNITY_STATUS_ICON[status] || (kind === "check" ? "statusCheck" : "alert");
+  return communityIcon(icon, `${className} community-status-icon-${kind}`);
+}
 
 const COMMUNITY_RANKS = [
   { min: 0, name: "Seedling", icon: "sprout" },
@@ -684,7 +705,7 @@ function communityBadgeHtml(entry) {
   // A moved tree's block (communityMovedBlockHtml) says this and more, beside the facts rather than inside the card.
   if (communityIsMovedEntry(entry)) return "";
   if (entry.s === "questioned") {
-    return `<div class="community-badge community-badge-questioned">${communityIcon("alert")}
+    return `<div class="community-badge community-badge-questioned">${communityStatusIconHtml(entry.st || "NO_TAG_UNSURE")}
         <p><strong>Questioned by the community</strong><span>${escapeHtml(COMMUNITY_STATUS_TEXT[entry.st] || "Needs checking")} (${escapeHtml(entry.n)} people). The official record is unchanged.</span></p></div>`;
   }
   return "";
@@ -1124,17 +1145,19 @@ function communityProblemEntry(target) {
 function communityVerifiedChipHtml(target) {
   const problem = communityProblemEntry(target);
   if (problem) {
+    const problemText = COMMUNITY_STATUS_TEXT[problem.st] || "A problem";
     const label = problem.optimistic
-      ? "You reported a problem with this tree"
-      : `Problem reported by ${problem.n} ${problem.n === 1 ? "person" : "people"}`;
-    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityIcon("alert")}<strong>${escapeHtml(problem.n)}</strong></button>`;
+      ? `You reported a problem with this tree: ${problemText}`
+      : `Problem reported by ${problem.n} ${problem.n === 1 ? "person" : "people"}: ${problemText}`;
+    const kind = communityStatusKind(problem.st);
+    return `<button type="button" class="community-verified-chip community-status-chip community-status-chip-${kind} community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityStatusIconHtml(problem.st || "NO_TAG_UNSURE")}<strong>${escapeHtml(problem.n)}</strong></button>`;
   }
   const entry = communityVerifiedEntry(target);
   if (!entry) return "";
   const label = entry.optimistic
     ? "You verified this tree"
     : `Verified by ${entry.n} ${entry.n === 1 ? "person" : "people"}`;
-  return `<button type="button" class="community-verified-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityIcon("shield")}<strong>${escapeHtml(entry.n)}</strong></button>`;
+  return `<button type="button" class="community-verified-chip community-status-chip community-status-chip-check" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityStatusIconHtml("VERIFIED")}<strong>${escapeHtml(entry.n)}</strong></button>`;
 }
 
 function communityVerifiedDetailHtml(target) {
@@ -1179,7 +1202,7 @@ function communityNearestClueInnerHtml(target, localReports, place, reportedHere
   if (mine && mine.status) {
     const positive = communityStatusIsPositive(mine.status);
     const text = positive ? "Verified by you" : "Problem reported by you";
-    html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-text">${text}</span></span>`;
+    html += `<span class="nearest-community-clue${positive ? "" : " nearest-community-clue-problem"}">${communityStatusIconHtml(mine.status)}<span class="nearest-community-text">${text}</span></span>`;
   }
   // Other people's state from the shared overlay: a muted outlined clue, visibly unlike the solid own one.
   const entry = communityOverlay.entries[target];
@@ -1188,7 +1211,7 @@ function communityNearestClueInnerHtml(target, localReports, place, reportedHere
     const positive = entry.s === "verified" || entry.s === "confirmed";
     if (positive || entry.s === "questioned") {
       const text = `${positive ? "Verified" : "Problem reported"} by ${n} ${n === 1 ? "person" : "people"}`;
-      html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityIcon(positive ? "shield" : "alert")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
+      html += `<span class="nearest-community-clue nearest-community-others${positive ? "" : " nearest-community-clue-problem"}">${communityStatusIconHtml(entry.st || "NO_TAG_UNSURE")}<span class="nearest-community-count" aria-hidden="true">${n}</span><span class="nearest-community-text">${text}</span></span>`;
     }
   }
   // A tree that could still earn this walker something carries its gold edge's meaning in words too.
@@ -1546,10 +1569,11 @@ if (typeof document !== "undefined" && document.addEventListener) {
 function communityChoiceHtml(choice, chosen) {
   const attrs = `data-action="community-report" data-status="${choice.status}"${choice.needsPosition ? ' data-needs-position="1"' : ""}`;
   const copy = `<span class="community-verify-copy"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span>`;
+  const icon = COMMUNITY_STATUS_ICON[choice.status] ? communityStatusIconHtml(choice.status, "community-icon community-verify-icon") : communityIcon(choice.icon, "community-icon community-verify-icon");
   if (choice.status === "VERIFIED") {
-    return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${communityIcon(choice.icon, "community-icon community-verify-icon")}${copy}</button>`;
+    return `<button class="community-verify${chosen ? " is-chosen" : ""}" type="button" ${attrs}>${icon}${copy}</button>`;
   }
-  return `<button class="community-chip${chosen ? " is-chosen" : ""}" type="button" ${attrs}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span></button>`;
+  return `<button class="community-chip${chosen ? " is-chosen" : ""}" type="button" ${attrs}><span class="community-chip-icon">${icon}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong>${choice.hint ? `<small>${escapeHtml(choice.hint)}</small>` : ""}</span></button>`;
 }
 
 // "Something not right?" is a disclosure: the alternatives stay folded until asked for (or while changing an
@@ -1732,13 +1756,13 @@ function communityUpdateRangeNotes() {
 // "You reported: ..." as one quiet line; the thank-you and points detail opens on demand.
 function communityMineHtml(title, status, adventure = false) {
   const confirmed = communityStatusIsPositive(status);
-  const icon = COMMUNITY_STATUS_ICON[status] || (confirmed ? "check" : "alert");
+  const statusKind = communityStatusKind(status);
   const reviewNote = !confirmed && (status === "CLOSED" || status === "MOVED" || status === "RENAMED" || status === "DETAILS_CHANGED" || status === "WRONG_CATEGORY")
     ? "A person will review this"
     : "";
   const placeConfirmedNote = status === "OPEN_CONFIRMED" ? "You have verified this location" : "";
   return `<div class="community-mine community-mine-compact community-local-status${confirmed ? " community-local-status-confirmed" : " community-local-status-problem"}${status === "OPEN_CONFIRMED" ? " community-place-confirmed-marker" : ""}">
-      <div class="community-place-status-summary"><span class="community-mine-icon">${communityIcon(icon)}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${communityPointsPhrase(COMMUNITY_POINTS.adventure)}</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}</span></div>
+      <div class="community-place-status-summary"><span class="community-mine-icon community-status-badge-${statusKind}">${communityStatusIconHtml(status, "community-icon community-status-icon-on-badge")}</span><span class="community-place-status-copy"><strong>${placeConfirmedNote || "Your report"}</strong><small>You reported: ${escapeHtml(title)}</small>${adventure && confirmed ? `<small>Adventure complete · +${communityPointsPhrase(COMMUNITY_POINTS.adventure)}</small>` : ""}${reviewNote ? `<small>${reviewNote}</small>` : ""}</span></div>
       <button class="community-link" type="button" data-action="community-change">Change</button>
     </div>`;
 }
@@ -1757,7 +1781,7 @@ function communityCorrectionHint() {
 function communityCorrectionHtml(chosen) {
   const choice = COMMUNITY_MOVED_CHOICE;
   const ready = communityCurrentFix().ok;
-  return `<p class="community-correct-lead">The tree isn't where the map says?</p><button class="community-chip community-correct${chosen ? " is-chosen" : ""}" type="button" data-action="community-report" data-status="${choice.status}" data-needs-position="1" data-community-correct${ready ? "" : ' aria-disabled="true"'}><span class="community-chip-icon">${communityIcon(choice.icon)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong><small data-community-correct-hint>${escapeHtml(communityCorrectionHint())}</small></span></button>`;
+  return `<p class="community-correct-lead">The tree isn't where the map says?</p><button class="community-chip community-correct${chosen ? " is-chosen" : ""}" type="button" data-action="community-report" data-status="${choice.status}" data-needs-position="1" data-community-correct${ready ? "" : ' aria-disabled="true"'}><span class="community-chip-icon">${communityStatusIconHtml(choice.status)}</span><span class="community-chip-label"><strong>${escapeHtml(choice.label)}</strong><small data-community-correct-hint>${escapeHtml(communityCorrectionHint())}</small></span></button>`;
 }
 
 // Follows each fix so the action's line and state always match what a tap would do.
@@ -3799,7 +3823,8 @@ function communityNoteFeedback(payload) {
 // moved or changed. Blue: a tree the user added.
 const COMMUNITY_MARK_STYLE = {
   verified: { color: "#2f8a4f", halo: "rgba(47, 138, 79, 0.25)", label: "Verified" },
-  questioned: { color: "#d68a0c", halo: "rgba(214, 138, 12, 0.28)", label: "Reported wrong" },
+  questioned: { color: "#d68a0c", halo: "rgba(214, 138, 12, 0.28)", label: "Needs attention" },
+  wrong: { color: "#b34733", halo: "rgba(179, 71, 51, 0.25)", label: "Reported wrong" },
   added: { color: "#2b6cb0", halo: "rgba(43, 108, 176, 0.25)", label: "Added by you" },
   moved: { color: "#b7791f", halo: "rgba(240, 184, 58, 0.34)", label: COMMUNITY_MOVED_COPY.reportedHere },
 };
@@ -3826,7 +3851,11 @@ function communityRecordCoords(record) {
 
 function communityMarkKind(entry) {
   if (entry.status === "NEW_TREE") return "added";
-  return communityStatusIsPositive(entry.status) ? "verified" : "questioned";
+  const kind = communityStatusKind(entry.status);
+  if (kind === "check") return "verified";
+  if (kind === "moved") return "moved";
+  if (kind === "wrong") return "wrong";
+  return "questioned";
 }
 
 // The shared verdict on the tree whose page is open (from the overlay, so everyone's reports show), drawn
@@ -3837,7 +3866,8 @@ function communitySelectedTreeMarks() {
   const key = communityTreeTarget(item);
   const entry = key && communityOverlay.entries[key];
   if (!entry || !["verified", "confirmed", "questioned"].includes(entry.s)) return [];
-  return [{ lat: Number(item.latitude), lon: Number(item.longitude), kind: entry.s === "questioned" ? "questioned" : "verified", key }];
+  const kind = entry.s === "questioned" ? communityMarkKind({ status: entry.st || "NO_TAG_UNSURE" }) : "verified";
+  return [{ lat: Number(item.latitude), lon: Number(item.longitude), kind, key }];
 }
 
 // [{ lat, lon, kind, status, key }] for every report this device has made that has a position, and, unless
@@ -3967,7 +3997,7 @@ function communityFitPoints() {
 }
 
 function communityLegendHtml(marks) {
-  const kinds = ["verified", "questioned", "added", "moved"].filter((kind) => marks.some((m) => m.kind === kind));
+  const kinds = ["verified", "questioned", "wrong", "added", "moved"].filter((kind) => marks.some((m) => m.kind === kind));
   if (!kinds.length) return "";
   return `<p class="community-legend" aria-label="Highlighted on the map">On the map: ${kinds.map((kind) => `<span class="community-legend-item"><span class="community-dot" style="background:${COMMUNITY_MARK_STYLE[kind].color}"></span>${COMMUNITY_MARK_STYLE[kind].label}</span>`).join("")}</p>`;
 }

@@ -2718,6 +2718,23 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 }
 @container (max-width: calc(14.9em + 72px)) { .community-quiet-subrow .community-points-chip-word { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .community-status-problem-chip { border-color: #d9a21b; background: var(--gold-tint); color: var(--c-reward-ink); }
+.community-status-icon {
+  box-sizing: border-box; width: 22px; height: 22px; flex: none; padding: 3px;
+  border-radius: 50%; color: #fff; background: var(--tree-fill);
+}
+.community-status-icon-check { background: #2f8a4f; }
+.community-status-icon-question { background: #d68a0c; }
+.community-status-icon-wrong { background: var(--status-error); }
+.community-status-icon-moved { background: #b7791f; }
+.community-verify .community-status-icon { width: 24px; height: 24px; padding: 3px; }
+.community-chip-icon .community-status-icon { width: 22px; height: 22px; padding: 3px; }
+.community-verified-chip .community-status-icon { width: 20px; height: 20px; padding: 3px; }
+.community-status-chip-check { border-color: var(--tree); background: var(--ok-bg); color: var(--ok-ink); }
+.community-verified-chip.community-status-chip-question { border-color: #d9a21b; background: var(--gold-tint); color: var(--warn-ink); }
+.community-verified-chip.community-status-chip-wrong { border-color: var(--status-error); background: #fbe9e4; color: var(--status-error); }
+.community-verified-chip.community-status-chip-moved { border-color: #b7791f; background: var(--gold-tint); color: var(--c-reward-ink); }
+.community-badge-questioned:has(.community-status-icon-wrong) { background: #fbe9e4; border-color: var(--status-error); color: var(--status-error); }
+.community-local-status .community-mine-icon .community-status-icon { width: 24px; height: 24px; padding: 3px; }
 .community-place-confirmed-marker { display: flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 9px; border: 1px solid rgba(var(--forest-rgb), 0.18); border-radius: 8px; background: var(--tint-ok); color: var(--action-solid); font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
 .community-place-confirmed-marker .community-icon { width: 16px; height: 16px; flex: none; }
 .community-place-confirmed-marker-attention { animation: community-place-confirmed-attention 900ms ease-out 2; }
@@ -3441,6 +3458,7 @@ dd {
 .community-mine-details summary::-webkit-details-marker { display: none; }
 .community-mine-compact .community-mine-icon { width: 24px; height: 24px; flex: none; }
 .community-mine-compact .community-mine-icon .community-icon { width: 14px; height: 14px; }
+.community-mine-compact .community-local-status .community-mine-icon .community-status-icon { width: 24px; height: 24px; padding: 3px; }
 .community-mine-details summary strong { flex: 1; min-width: 0; }
 .community-mine-details p { margin: 8px 0 2px 32px; }
 /* Your Finds is a list of tiles like Nearby's, so it has no card around it: tiles inside a card would be cards inside a
@@ -4997,6 +5015,10 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-verify-copy small { color: #9db7a9; }
 :root[data-theme="dark"] :is(.community-chip:hover, .community-feedback-link:hover, .community-intro:hover, .community-action-row:hover, .community-action-card .community-action-row:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] :is(.community-verified-chip, .community-verified-detail) { background: var(--ok-bg); }
+:root[data-theme="dark"] .community-verified-chip.community-status-chip-question { background: var(--gold-tint); color: var(--warn-ink); }
+:root[data-theme="dark"] .community-verified-chip.community-status-chip-wrong { background: rgba(255, 143, 122, 0.16); border-color: var(--status-error); color: var(--status-error); }
+:root[data-theme="dark"] .community-verified-chip.community-status-chip-moved { background: var(--gold-tint); color: var(--c-reward-ink); }
+:root[data-theme="dark"] .community-badge-questioned:has(.community-status-icon-wrong) { background: rgba(255, 143, 122, 0.16); border-color: var(--status-error); color: var(--status-error); }
 :root[data-theme="dark"] .community-hero { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
 :root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }

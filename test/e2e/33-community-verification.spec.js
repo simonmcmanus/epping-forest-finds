@@ -480,7 +480,7 @@ test.describe("Community tree verification with location shared", () => {
     await expect(legend).toContainText("Verified");
     await expect(legend).toContainText("Reported wrong");
     await expect(legend).toContainText("Added by you");
-    expect(await page.evaluate(() => communityMapMarks().map((m) => m.kind).sort())).toEqual(["added", "questioned", "verified"]);
+    expect(await page.evaluate(() => communityMapMarks().map((m) => m.kind).sort())).toEqual(["added", "verified", "wrong"]);
 
     // The verified mark is a green disc on the map; sample just beside its tick. Only that mark is drawn for
     // this check, so a neighbour's disc can never sit over the sampled pixel.
@@ -632,7 +632,7 @@ test.describe("Community tree verification with location shared", () => {
       expect(painted).toContain("6");
       const kinds = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false)
         .find((m) => m.items.length === 6).items.map((i) => i.kind).sort().join());
-      expect(kinds).toBe("added,questioned,questioned,verified,verified,verified");
+      expect(kinds).toBe("added,verified,verified,verified,wrong,wrong");
     });
 
     test("marks far apart stay individual discs", async ({ page }) => {

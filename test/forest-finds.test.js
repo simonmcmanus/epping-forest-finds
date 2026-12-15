@@ -1082,6 +1082,7 @@ globalThis.__forestFindsTest = {
   communityPlaceSectionHtml,
   communityVerifiedChipHtml,
   communityVerifiedDetailHtml,
+  communityMineHtml,
   communityPlaceStatusChipHtml,
   communityPlaceStatusDetailHtml,
   communityPlaceIssueStatusHtml,
@@ -15226,6 +15227,43 @@ test("the recentre control crosshair is drawn from the shared icon registry, dec
   assertHasElement(html, 'circle[fill="currentColor"][stroke="none"]', "the centre dot is solid, not outlined");
   assertHasElement(html, 'circle[r="7.2"]', "the ring");
   assertHasElement(html, "path", "the four ticks");
+});
+
+test("tree verification status badges distinguish confirmed, uncertain, wrong and moved reports", () => {
+  const target = "tree:status-icon-sample";
+  const savedLocal = app.communityReadLocal();
+  const savedEntry = app.communityOverlay.entries[target];
+  try {
+    app.communityWriteLocal({});
+    app.communityOverlay.entries[target] = { s: "verified", n: 1 };
+    assert.match(app.communityVerifiedChipHtml(target), /community-status-icon-check/, "confirmed uses the readable check");
+
+    for (const status of ["NO_TAG_LIKELY_SAME", "NO_TAG_UNSURE"]) {
+      app.communityOverlay.entries[target] = { s: "questioned", st: status, n: 1 };
+      assert.match(app.communityVerifiedChipHtml(target), /community-status-icon-question/, `${status} uses the amber question`);
+    }
+
+    for (const status of ["DIFFERENT_TREE", "NOT_HERE"]) {
+      app.communityOverlay.entries[target] = { s: "questioned", st: status, n: 1 };
+      assert.match(app.communityVerifiedChipHtml(target), /community-status-icon-wrong/, `${status} uses the muted red cross`);
+    }
+
+    assert.match(app.communityMineHtml("Listed spot looks wrong", "MOVED"), /community-status-icon-moved/, "moved uses the gold location cue");
+
+    app.communityWriteLocal({
+      "tree:uncertain": { id: "uncertain", status: "NO_TAG_UNSURE", ts: 1, lat: 51.66, lon: 0.0001 },
+      "tree:wrong": { id: "wrong", status: "NOT_HERE", ts: 1, lat: 51.66, lon: 0.0002 },
+      "tree:moved": { id: "moved", status: "MOVED", ts: 1, lat: 51.66, lon: 0.0003 },
+    });
+    const marks = app.communityMapMarks({ ownOnly: true });
+    assert.equal(marks.find((mark) => mark.key === "tree:uncertain").kind, "questioned", "uncertain map marks stay amber");
+    assert.equal(marks.find((mark) => mark.key === "tree:wrong").kind, "wrong", "definite wrong map marks use the cross state");
+    assert.equal(marks.find((mark) => mark.key === "tree:moved").kind, "moved", "moved map marks use the location state");
+  } finally {
+    app.communityWriteLocal(savedLocal);
+    if (savedEntry === undefined) delete app.communityOverlay.entries[target];
+    else app.communityOverlay.entries[target] = savedEntry;
+  }
 });
 
 test("openInMapsHtml is an icon-only control with an accessible name", () => {
