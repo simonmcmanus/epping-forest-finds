@@ -85,7 +85,7 @@ test("walk cards: a coin chip with the checkpoint coin count, nothing when the w
   const summary = "5 stops · 3 km · about 40 min";
   const tree = (order, recordNumber) => ({ order, feature: { type: "veteran-tree", recordNumber } });
   const checkpoints = [tree(1, "A1"), { order: 2, feature: { type: "corner" } }, tree(3, "A3"), tree(4, null)];
-  const count = walksLib.checkpointCoinsTotal(checkpoints);
+  const count = walksLib.walkCheckpointCoinTotal(checkpoints);
   assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
   assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
   const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: count, coinIconHtml: "<img>" });

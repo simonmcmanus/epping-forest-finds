@@ -563,6 +563,7 @@ const state = {
 };
 
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
+// null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
@@ -715,11 +716,11 @@ const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
 // Declared above the top-level boot() call: boot draws synchronously and reads this.
+let watchFirstFixMotionSetupDone = false;
 // { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
-let watchFirstFixMotionSetupDone = false;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
@@ -4634,7 +4635,7 @@ function forestPanelHtml() {
 // With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
-  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
