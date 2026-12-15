@@ -5256,7 +5256,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();
-  if (!restoreToken) writeHistoryEntry("pushState", { ...(history.state || {}), townPicker: townPickerState.token }, `${window.location.pathname}${window.location.search}${window.location.hash}`);
+  // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
+  if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
   overlay.addEventListener("click", (event) => {
     if (event.target.closest("[data-town-picker-close]")) { closeTownPicker({ viaHistory: true }); return; }
     const pick = event.target.closest("[data-town-pick]");

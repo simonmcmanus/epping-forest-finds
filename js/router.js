@@ -224,6 +224,8 @@ function urlPartsForRouteValue(value) {
 // Where the Nearby overview lives: /places/<slug>/walks/ while a town is on the sheet (a known town, once the towns
 // have arrived or while its arrival is pending), else /nearby.
 function nearbyOverviewPath() {
+  // The forest-wide places list (the town picker, js/app.js) is /places/.
+  if (state.townChoosing) return "/places/";
   if (!state.townSlug) return state.walksPage && railSelection().length === 1 && railSelection()[0] === WALKS_FILTER_KEY ? WALKS_PAGE_PATH : NEARBY_PATH;
   // The town page's three tabs each have their own address (About is the town's own).
   return townTabPathFor(state.townSlug, state.townTab);

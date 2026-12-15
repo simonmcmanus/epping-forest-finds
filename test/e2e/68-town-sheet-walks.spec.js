@@ -947,6 +947,26 @@ test.describe("the towns page", () => {
     await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
   });
 
+  test("Explore the forest leaves the address at /places/, Back returns to the town, and a hard load of /places/ shows the places list", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns());
+    await page.getByRole("link", { name: "Explore the forest" }).click();
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await expect(page.getByRole("region", { name: "Choose a place" })).toHaveCount(0);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await page.reload();
+    await page.waitForFunction(() => loadedTowns());
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+  });
+
   test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
