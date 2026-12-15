@@ -19,11 +19,12 @@ const userOnScreen = (page) => page.evaluate(() => {
 });
 
 // Presses on the map, drags by (dx, dy) in CSS pixels and lets go.
-async function dragMap(page, box, dx, dy, { release = true } = {}) {
+// Each move redraws the map, so a caller on a heavy view can pass fewer steps.
+async function dragMap(page, box, dx, dy, { release = true, steps = 8 } = {}) {
   const from = { x: box.x + box.width * 0.5, y: box.y + box.height * 0.25 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + (dx * i) / 8, from.y + (dy * i) / 8);
+  for (let i = 1; i <= steps; i++) await page.mouse.move(from.x + (dx * i) / steps, from.y + (dy * i) / steps);
   if (release) await page.mouse.up();
 }
 
@@ -3294,13 +3295,19 @@ test.describe("Free pan, limits", () => {
     // Left of the sheet, which covers the right of a desktop canvas.
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.3);
     const start = await page.evaluate(() => state.viewport.scale);
-    for (let i = 0; i < 30; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    // Control held is a trackpad pinch, which zooms four times as fast per tick, so far fewer redraws of
+    // the full tree layer reach the floor than the plain wheel's thirty.
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 6; i += 1) { await page.mouse.wheel(0, 300); await waitForFrames(page, 2); }
+    await page.keyboard.up("Control");
     await expect.poll(() => page.evaluate(() => state.zoomChase == null), { timeout: 40000 }).toBe(true);
     const out = await viewAgainstExtent(page);
     expect(out.scale, "the wheel zoomed out").toBeLessThan(start / 3);
     expect(out.scale, "and stopped no further out than the data (plus margin) fills the view").toBeGreaterThanOrEqual(await page.evaluate(() => panExtentFitScale()) - 1e-6);
     expectWithinMargin(out, "zoomed right out");
-    for (let i = 0; i < 10; i += 1) await dragMap(page, box, -box.width * 0.9, box.height * 0.5);
+    // Every move redraws the whole tree layer (about 1 s each here), so one big two-step drag per
+    // direction: each overshoots the data's edge, which is what the margin has to stop.
+    for (const [dx, dy] of [[-0.9, 0.5], [0.9, 0.5], [0.9, -0.5], [-0.9, -0.5]]) await dragMap(page, box, dx * box.width * 2, dy * box.height * 2, { steps: 2 });
     const after = await viewAgainstExtent(page);
     expectWithinMargin(after, "dragged while zoomed out");
     expect(after.scale, "dragging does not zoom").toBeCloseTo(out.scale, 6);
