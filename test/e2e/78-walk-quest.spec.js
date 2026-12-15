@@ -50,6 +50,16 @@ async function reachStop(page) {
 const storedProgress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), PROGRESS_KEY);
 
 test.describe("walks as quests", () => {
+  test("the stop's Did you know box is a labelled, keyboard-focusable group so its scrolled text can be reached", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    const fact = page.locator(".walk-stop-panel .walk-fact");
+    await expect(fact).toHaveAttribute("tabindex", "0");
+    await expect(page.locator(".walk-stop-panel").getByRole("group", { name: "Did you know" })).toBeVisible();
+    await fact.focus();
+    await expect(fact).toBeFocused();
+  });
+
   test("a coarse fix at the stop shows no I'm here, only a wait for a clearer fix, and a stale fix likewise", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();

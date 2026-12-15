@@ -5455,7 +5455,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
    its own background over the rail's upward shadow, so the labels are never half hidden. */
 :root { --town-tabs-h: 40px; }
 .town-tabs {
-  display: flex; gap: 4px; margin: 4px 0 0; min-height: var(--town-tabs-h); box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  display: flex; gap: 4px; margin: 4px 0 0; min-height: 40px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: sticky; top: var(--grab-overhang); z-index: 3; background: var(--surface-soft); box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
 }
 .town-tabs + .filter-rail { margin-top: 0; top: calc(var(--grab-overhang) + var(--town-tabs-h)); }

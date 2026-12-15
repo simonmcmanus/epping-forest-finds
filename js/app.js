@@ -2339,7 +2339,7 @@ function settledExpandedInspectorRect() {
   probe.style.pointerEvents = "none";
   // The sheet's height rules can depend on what it holds (a town sheet keeps its half-screen height under the first-run card, :has(.town-sheet-line)):
   // a childless copy would settle at the shorter default and the camera would frame the town under the real sheet. A town whose sheet has not rendered yet (the towns just arrived) counts too: it renders next.
-  if (live.querySelector(".town-sheet-line") || (!state.townChoosing && typeof townSheetContext === "function" && townSheetContext())) {
+  if (live.querySelector(".town-sheet-line") || (!state.townChoosing && isOverviewScreenActive() && typeof townSheetContext === "function" && townSheetContext())) {
     const stand = document.createElement("span");
     stand.className = "town-sheet-line";
     stand.hidden = true;
@@ -3799,7 +3799,9 @@ function syncTownTabsStrip() {
   strip.outerHTML = html;
   if (focused) {
     const again = els.inspectorBody.querySelector(`.town-tabs [data-town-tab="${focused}"]`);
-    if (again) again.focus({ preventScroll: true });
+    // The Walks tab can go with the beta answer: focus moves to the current tab rather than falling to the page.
+    const target = again || els.inspectorBody.querySelector(".town-tabs [aria-current]") || els.inspectorBody.querySelector(".town-tabs [data-town-tab]");
+    if (target) target.focus({ preventScroll: true });
   }
 }
 
@@ -4017,9 +4019,12 @@ function openWalksPage({ keepUrl = false } = {}) {
   state.townNotFound = false;
   state.townArrivalPending = false;
   setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+  const lengthBefore = history.length;
   if (!isOverviewScreenActive()) goToInitialView();
   selectOverview();
-  if (!keepUrl) writeHistoryEntry("pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  // Leaving a walk screen already pushed the Nearby entry for the render: that entry becomes /walks (one entry for the page,
+  // never /nearby and /walks stacked, nor a second /walks beside an existing one).
+  if (!keepUrl) writeHistoryEntry(history.length > lengthBefore || window.location.pathname === WALKS_PAGE_PATH ? "replaceState" : "pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
@@ -10734,3 +10739,22 @@ function pixelRatio() {
   return Number(els.canvas.dataset.dpr || cappedDevicePixelRatio());
 }
 
+
+// The filter rail sticks right under the town tabs, whose height grows when labels wrap (large text, narrow phones):
+// the strip's real height drives --town-tabs-h so the two never overlap.
+(function trackTownTabsHeight() {
+  if (typeof ResizeObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
+  let observed = null;
+  const measure = () => {
+    const strip = els.inspectorBody.querySelector(".town-tabs");
+    if (strip !== observed) {
+      if (observed) resizeObserver.unobserve(observed);
+      observed = strip;
+      if (strip) resizeObserver.observe(strip);
+    }
+    if (strip) document.documentElement.style.setProperty("--town-tabs-h", `${Math.ceil(strip.getBoundingClientRect().height)}px`);
+  };
+  const resizeObserver = new ResizeObserver(measure);
+  new MutationObserver(measure).observe(els.inspectorBody, { childList: true, subtree: true });
+  measure();
+})();

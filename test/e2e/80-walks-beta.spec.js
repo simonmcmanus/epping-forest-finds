@@ -369,6 +369,22 @@ test.describe("a walk's map once the reader has moved it", () => {
 });
 
 test.describe("the /walks page", () => {
+  test("All walks from a walk opened on /walks does not stack a second /walks entry; Back goes to the walk's page before", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const before = await page.evaluate(() => history.length);
+    await page.locator("#inspectorBody .walk-card").first().click();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await page.evaluate(() => openWalksPage());
+    await expect(page).toHaveURL(/\/walks$/);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => history.length), "the walk, then one /walks entry").toBe(before + 2);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/walks\/[^/]+$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/walks$/);
+  });
+
   test("lists every walk under each town it passes through, with a link from the town's Walks tab", async ({ page }) => {
     await open(page, "/towns/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());

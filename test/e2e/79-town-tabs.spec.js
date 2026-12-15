@@ -683,6 +683,32 @@ test.describe("the town tab strip", () => {
     expect(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-town-tab"))).toBe("nearby");
   });
 
+  test("a tab the redraw removes hands focus to the current tab, not the page", async ({ page }) => {
+    await open(page, "/towns/loughton/");
+    await page.locator('#inspectorBody .town-tabs [data-town-tab="walks"]').focus();
+    await page.evaluate(() => { walksEnabled = () => false; walksAnswerPending = () => false; syncTownTabsStrip(); });
+    await expect(page.locator('#inspectorBody .town-tabs [data-town-tab="walks"]')).toHaveCount(0);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-town-tab"))).toBe("about");
+  });
+
+  test("at 320px with text at 200% the category rail sticks below the wrapped tab strip while the list scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page, "/towns/loughton/nearby/");
+    await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .rail-ico").nth(1).click();
+    await waitForUiToSettle(page);
+    for (const top of [0, 120, 400]) {
+      await page.evaluate((value) => { document.querySelector(".inspector-scroll").scrollTop = value; }, top);
+      await expect.poll(() => page.evaluate(() => {
+        const tabs = document.querySelector("#inspectorBody .town-tabs").getBoundingClientRect();
+        const rail = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect();
+        return rail.top - tabs.bottom;
+      }), `scrolled to ${top}: the rail starts at or below the bottom of the tabs`).toBeGreaterThanOrEqual(-0.5);
+    }
+  });
+
   test("at 360px with text at 200% every tab is whole inside the strip", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await open(page, "/towns/loughton/");

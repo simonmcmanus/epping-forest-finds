@@ -1021,13 +1021,6 @@ function renderTownHubPage(appHtml, context) {
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
     about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
   };
-  const countLinks = links.length
-    ? `<section class="town-hub-counts" aria-labelledby="townCountsHeading"><h2 id="townCountsHeading">Nearby in ${escapeHtml(town.name)}</h2><ul>${links.map(({ category, count, href }) =>
-      `<li><a href="${escapeHtml(href)}">${escapeHtml(category.label)}: ${count}</a></li>`).join("")}</ul></section>`
-    : "";
-  const walkLinks = walks.length
-    ? `<section class="town-hub-walks" aria-labelledby="townWalksHeading"><h2 id="townWalksHeading">Walks starting here</h2><p><a href="${escapeHtml(townWalksPathFor(town.slug))}">${walkText} in ${escapeHtml(town.name)}</a></p><ul>${walks.map((walk) => `<li>${escapeHtml(walk.title)}</li>`).join("")}</ul></section>`
-    : "";
   // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
   // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
   // from Nearby, which the sitemap and the Nearby page list too.

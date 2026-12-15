@@ -265,6 +265,48 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/towns\/epping\/$/);
   });
 
+  test("Cancel from the choosing map restores the same town sheet and address with no extra history entry", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    const before = await page.evaluate(() => history.length);
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    const bar = page.getByRole("region", dialogName);
+    await expect(bar).toBeVisible();
+    await bar.getByRole("button", { name: "Cancel" }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks through Loughton");
+    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 1);
+  });
+
+  test("choosing a town from the picker leaves one history entry for it, and Back returns to the town before", async ({ page }) => {
+    await open(page, "/towns/loughton/walks/");
+    const before = await page.evaluate(() => history.length);
+    await page.locator("#inspectorTitle .town-sheet-name").click();
+    await tapTown(page, "epping");
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => history.length), "one entry added for the choice, not a picker entry and a town entry").toBe(before + 1);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/towns\/loughton\/walks\/$/);
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+  });
+
+  test("with the location card showing, a place about to open inside a chosen town is fitted for the first-run 34% sheet, not the town sheet's half-screen one", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/towns/loughton/");
+    await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = false; });
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
+    await expect(page.locator(".place-part-of")).toBeVisible();
+    await waitForUiToSettle(page);
+    // The place sheet is about to be drawn fresh (its town header not on it yet): the camera aims at the sheet it will have.
+    const fraction = await page.evaluate(() => {
+      document.querySelectorAll("#inspector .town-sheet-line").forEach((el) => el.remove());
+      return settledExpandedInspectorRect().height / window.innerHeight;
+    });
+    expect(fraction, "a third of the screen under the first-run card, not the town sheet's half").toBeLessThan(0.4);
+  });
+
   test("tapping a town on the towns map moves the camera once, straight to that town", async ({ page }) => {
     await open(page, "/towns/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();

@@ -374,6 +374,10 @@ function walkLabelMarkup(stop, escape) {
   return label ? `<span class="walk-stop-label">${escape(label)}</span>` : "";
 }
 
+function walkCoinIconMarkup(coinIconHtml) {
+  return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
+}
+
 /** A compact plaque for a walk stop. The image is fixed-size and the wrapper names the stage without repeating the pixels. */
 function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy") {
   const file = reached ? "blank.png" : "stop-" + String(stopNumber).padStart(2, "0") + ".png";
@@ -564,7 +568,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     `${reached ? "" : `<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
       `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
     `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
-    `${stop.fact ? `<p class="walk-fact"><span class="walk-fact-label">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</article>`;
+    `${stop.fact ? `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="walkStopFactLabel"><span class="walk-fact-label" id="walkStopFactLabel">Did you know</span>${escape(stop.fact)}</p>` : ""}${walkLabelMarkup(stop, escape)}</article>`;
 }
 
 /** The walk-complete screen: coins for the walk and for each stop, what comes next, Share and Next walk. */

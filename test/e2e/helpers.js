@@ -419,10 +419,8 @@ async function waitForCameraStill(page) {
   }, null, { polling: "raf", timeout: 15000 });
 }
 
-// Waits on observable state, not the clock: a few frames for anything just triggered to start (a fix arriving, a refit queued),
-// then until the camera has landed and held still.
+// Waits on observable state, not the clock or a frame count: until the camera has landed and held still.
 async function settleCamera(page) {
-  await waitForFrames(page, 30);
   await waitForCameraStill(page);
 }
 
