@@ -910,6 +910,11 @@ let _serverRenderedNearbyList = false;
 // True on bare /nearby's generated index (scripts/generate-find-pages.js, renderNearbyIndexPage),
 // whose list is built for the default filters from the no-fix High Beach origin only.
 let _staticNearbyIndex = false;
+// True on a /nearby/<slug>/ landing whose generated page carries only a blurb and no list rows (a category
+// with nothing within the High Beach walk, e.g. plaques). Nothing there is worth keeping, so boot holds a
+// skeleton and the live survey list replaces it as soon as the data is in.
+let _landingStaticListEmpty = false;
+// Until the data is in, such a landing's blurb is all there is and stays valid (a failed boot, an unanswered bound).
 
 // The static index is only a valid stand-in for the default filter set (DEFAULT_FILTERS, js/app.js).
 function staticNearbyIndexFiltersAreDefault() {
@@ -932,7 +937,7 @@ function townSheetReadyToRender() {
 }
 function serverRenderedNearbyListStillValid() {
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
-  if (!_serverRenderedNearbyList || hasRealLocation()) return false;
+  if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }
 
@@ -962,6 +967,7 @@ let _nearbyHoldMode = "skeleton";
 // it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
 let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
+let _landingBlurbSnapshot = null;
 
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
@@ -1007,7 +1013,8 @@ function paintNearbyHold(animate = false) {
     setNearbyBusy(!_nearbyHoldLocating);
     return;
   }
-  els.inspectorType.textContent = "Finding places near you…";
+  // A category landing keeps its own type line: "Finding places near you…" would flash over it.
+  if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -1031,7 +1038,12 @@ function beginNearbySkeleton(mode = "skeleton") {
   _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
   els.inspector.classList.add("nearby-overview");
   if (mode === "skeleton") {
-    els.inspectorTitle.textContent = "Nearby";
+    // A blurb-only category landing keeps its heading and type line (no Plaques -> Nearby -> Plaques flash) and
+    // remembers its server-rendered blurb so a failed boot or an unanswered bound can put it back.
+    _landingBlurbSnapshot = _landingStaticListEmpty
+      ? { body: els.inspectorBody.innerHTML, title: els.inspectorTitle.textContent, type: els.inspectorType.textContent }
+      : null;
+    if (!_landingBlurbSnapshot) els.inspectorTitle.textContent = "Nearby";
     paintNearbyHold();
   } else {
     els.inspectorBody.setAttribute("aria-busy", "true");
@@ -1041,6 +1053,18 @@ function beginNearbySkeleton(mode = "skeleton") {
 // Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
 // pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
 // draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+// Puts a blurb-only landing's server-rendered content back over a skeleton that no data will replace.
+function restoreLandingBlurb() {
+  const snap = _landingBlurbSnapshot;
+  _landingBlurbSnapshot = null;
+  if (!snap || !nearbySkeletonShowing()) return;
+  els.inspectorBody.innerHTML = snap.body;
+  els.inspectorTitle.textContent = snap.title;
+  els.inspectorType.textContent = snap.type;
+  _overviewListKey = undefined;
+  if (typeof swapStaticChipsForRail === "function") swapStaticChipsForRail();
+}
+
 function endNearbyHold(keepPendingCue = false) {
   if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
   clearTimeout(_nearbySkeletonTimer);
@@ -1074,6 +1098,10 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
     return;
   }
   endNearbyHold(true);
+  // No data by the bound: show the landing's blurb again rather than a skeleton that never resolves. Data that
+  // arrives later still draws the live list (selectOverview).
+  if (!state.dataLoaded) restoreLandingBlurb();
+  else _landingBlurbSnapshot = null;
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
   if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
@@ -1187,7 +1215,7 @@ function selectOverview(animate = false) {
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
   else if (forestView) els.inspectorTitle.textContent = "Epping Forest";
-  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || "Nearby";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
   // On a town the back button leaves the town for the whole forest and says so.
@@ -1393,6 +1421,8 @@ let railScrollFreezeUntil = 0;
 // One in-flight card move per rail: { anims, hold, meta, finish }.
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
+// The chip row the shared observer watches besides the strip (it is disconnected wherever the strip is re-observed).
+let _railObservedRow = null;
 
 // While a rail move runs the layout is already final and a translate hides the difference, so the browser also
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
@@ -1482,10 +1512,43 @@ function railIndicatorSpot(nav) {
   };
 }
 
+// The edge fade says "the row scrolls this way": it shows only while the chip row overflows and is not at its end.
+// The row's extent comes from the chips' layout offsets, not scrollWidth: a chip's entrance transform (translateX,
+// up to ~400ms) would otherwise make a row that overflows by a few pixels read as fitting. One class write, no layout
+// change. Trade-off: this is the first line of placeRailIndicator, so its reads can follow the caller's writes (one
+// extra layout per patch); threading the result through the callers' read phases would couple every call site to it.
+function syncRailFade(nav) {
+  const card = nav.querySelector(".rail-peek");
+  const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
+  if (!chips) return;
+  if (!nav._railFadeBound) {
+    nav._railFadeBound = true;
+    nav.addEventListener("scroll", (event) => {
+      if (event.target.classList && event.target.classList.contains("rail-peek-chips")) syncRailFade(nav);
+    }, { capture: true, passive: true });
+  }
+  // A rebuilt row is observed again (one observer, so observing the same row twice is a no-op).
+  if (_railResizeObserver && _railObservedRow !== chips) {
+    if (_railObservedRow) _railResizeObserver.unobserve(_railObservedRow);
+    _railResizeObserver.observe(chips);
+    _railObservedRow = chips;
+  }
+  let more = false;
+  const first = chips.firstElementChild;
+  const last = chips.lastElementChild;
+  if (!card.hidden && first && last) {
+    const style = getComputedStyle(chips);
+    const extent = last.offsetLeft - first.offsetLeft + last.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    more = extent - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < extent - 2; // offsets are rounded: a row scrolled to its end can read up to ~1.5px short
+  }
+  card.classList.toggle("has-more-chips", more);
+}
+
 // Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
 // starts in place and fades in.
 // `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
 function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
+  syncRailFade(nav);
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
   const open = nav.querySelector(".rail-ico.is-open");
@@ -1514,19 +1577,21 @@ function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null
 function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
-  placeRailIndicator(nav);
-  if (typeof ResizeObserver !== "function") return;
-  if (!_railResizeObserver) {
-    _railResizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const owner = entry.target.closest(".filter-rail");
-        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
-      }
-    });
+  if (typeof ResizeObserver === "function") {
+    if (!_railResizeObserver) {
+      _railResizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const owner = entry.target.closest(".filter-rail");
+          if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+        }
+      });
+    }
+    _railResizeObserver.disconnect();
+    const strip = nav.querySelector(".rail-strip");
+    if (strip) _railResizeObserver.observe(strip);
+    _railObservedRow = null; // disconnected above: placeRailIndicator (syncRailFade) observes the live chip row
   }
-  _railResizeObserver.disconnect();
-  const strip = nav.querySelector(".rail-strip");
-  if (strip) _railResizeObserver.observe(strip);
+  placeRailIndicator(nav);
 }
 
 // One count badge changes: the old digit slides out as the new one slides in.

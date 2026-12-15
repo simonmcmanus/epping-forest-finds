@@ -394,6 +394,17 @@ function setHashFromSelection(value, { force = false } = {}) {
   );
 }
 
+// Rewrites the address bar to the screen now showing, in place (no history entry), also while the router is still
+// booting. For a screen the app left by itself (a place that turned out to be off the map), so Back does not
+// return to it.
+function replaceUrlWithCurrentScreenRoute() {
+  const { pathname, hash } = urlPartsForRouteValue(currentScreenRoute());
+  const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (currentUrl === nextUrl) return;
+  writeHistoryEntry("replaceState", history.state, nextUrl);
+}
+
 // Called after every Nearby browse move (a cluster tap, a tap on open ground, or clearing the
 // anchor) to record it in history -- named for that purpose rather than left as a bare
 // syncHashFromSelection() call so each call site still reads as "record this anchor move".
@@ -880,6 +891,32 @@ function filterKeysFromFindPath(pathname) {
   const group = FILTER_GROUPS_BY_KEY.get(key);
   if (!group) return [];
   return group.subfilters.map((s) => s.key).filter((k) => ALL_OVERVIEW_FILTER_KEYS.has(k));
+}
+
+// The /nearby/<slug>/ page whose own category is exactly this filter set: one subfilter's page, or a whole
+// group's (every subfilter the group has). "" for any other set (several groups, part of a group, everything).
+// The reverse of filterKeysFromFindPath; the rail uses it to keep the address bar naming the set it shows.
+function nearbyLandingPathForFilters(keys) {
+  const wanted = Array.from(new Set(keys || []));
+  if (!wanted.length) return "";
+  const slugFor = (key) => `${NEARBY_PATH}/${String(key).replace(/_/g, "-")}/`;
+  if (wanted.length === 1 && FILTER_SUBFILTERS_BY_KEY.has(wanted[0])) return slugFor(wanted[0]);
+  const group = FILTER_GROUPS.find((candidate) => {
+    const members = candidate.subfilters.map((subfilter) => subfilter.key);
+    return members.length === wanted.length && members.every((key) => wanted.includes(key));
+  });
+  return group ? slugFor(group.key) : "";
+}
+
+// A rail pick on a category landing is that page's own lens: it stays a view (not saved) and the address bar
+// follows it -- the page for the set when one exists, otherwise /nearby?show= (written by
+// searchStringForPath as the filters change). One history entry per pick, so Back steps through the sets.
+function pushRailLensUrl(nextKeys) {
+  if (routeApplyDepth > 0 || routerBooting) return;
+  const target = nearbyLandingPathForFilters(nextKeys) || NEARBY_PATH;
+  const url = `${target}${window.location.hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` === url) return;
+  writeHistoryEntry("pushState", history.state, url);
 }
 
 // ?show=pubs,cafes -- /filter's own live query string (searchStringForPath) writes exactly

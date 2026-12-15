@@ -418,3 +418,18 @@ test("no generated page's rail links to a Nearby path that is not generated, and
   const withoutWalks = rules.FILTER_GROUPS.filter((g) => g.key !== "walks").length;
   assert.equal([...pubs.matchAll(/data-rail-key="/g)].length, withoutWalks);
 });
+
+test("the generated /nearby/plaques/ page headlines the same radius-free \"Nearest Plaques around High Beach\" the live survey shows", () => {
+  const rules = loadAppRules();
+  const pages = collectPages(rules, { groups: [{ key: "history", label: "History", subfilters: [{ key: "plaques", label: "Plaques", count: 68 }] }] });
+  const plaques = pages.find((p) => p.key === "plaques");
+  const html = renderPage(plaques, APP_HTML, { rules });
+  assert.match(html, /<p id="inspectorType" class="type">Nearest Plaques around High Beach<\/p>/, "no walking-radius count in the heading");
+});
+
+test("generated single-category pages headline the radius-free \"Nearest <Title> around High Beach\" the live survey shows, never a within-radius count", () => {
+  const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
+  const html = renderPage(pubs, APP_HTML);
+  assert.match(html, /<p id="inspectorType" class="type">Nearest [^<]+ around High Beach<\/p>/);
+  assert.doesNotMatch(html, /<p id="inspectorType" class="type">\d+ /);
+});

@@ -39,7 +39,8 @@ function tiltActive() {
   // A walk and the forest-wide towns map are always flat: the pitch eases down to it, so the map is drawn tilted until it has
   // (no snap on opening), but a fit solved meanwhile (fitToPoints) is for the flat map.
   if (tiltFlatFitting) return false;
-  return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+  // A radius-off survey (category landing, Nearby All) frames the whole forest north-up and flat.
+  return Boolean(hasRealLocation()) && !radiusOffSurvey() && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see

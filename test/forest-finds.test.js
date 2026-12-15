@@ -515,6 +515,10 @@ globalThis.__forestFindsTest = {
   toPathFeature,
   extractWaterFeatures,
   overviewNearestHtml,
+  overviewRadiusChipHtml,
+  walkingRadiusOff,
+  radiusOffSurvey,
+  categoryLandingSurvey,
   filterRailHtml,
   railSelection,
   railNextFilters,
@@ -580,10 +584,10 @@ globalThis.__forestFindsTest = {
   townScopeEntries,
   townScopePlaces,
   townCategoryChipEntries,
-  walkingRadiusOff,
   townsRegistry,
   loadStepStatus,
   setLoadedTowns,
+  nearbyLandingPathForFilters,
   filterKeysFromQuery,
   isLandingPageArrival,
   allEntriesForFilterKey,
@@ -742,6 +746,19 @@ globalThis.__forestFindsTest = {
   tiltRotatedHeadingOffset,
   worldToScreenForOverlayTilted,
   metresPerWorldUnit,
+  MAP_REACH_MARGIN_METRES,
+  MAP_REACH_CELL_METRES,
+  clipLineItemToMapReach,
+  clipLineItemsToMapReach,
+  clipFeaturesToMapReach,
+  panAxisLimits,
+  panVisibleRect,
+  panAxisShift,
+  panAxisAllowance,
+  withinMapReach,
+  mapReachBox,
+  geometryWithinMapReach,
+  pruneBeyondMapReach,
   metresToWorldUnits,
   projectCanvasPoint,
   rawWorldToScreen,
@@ -805,6 +822,8 @@ globalThis.__forestFindsTest = {
   appIconHtml,
   matchesPlaceFilter,
   normalizeFolkloreLocations,
+  buildOsmCategoryTags,
+  reconcileLinkedLandmarks,
   getTransportType,
   placePrimaryFilterKey,
   placeIconSlug,
@@ -914,6 +933,10 @@ globalThis.__forestFindsTest = {
   zoomAlongTween,
   viewportAlongTween,
   zoomAwareDurationMs,
+  zoomJourneyDurationMs,
+  categorySurveyFramePoints,
+  SURVEY_MIN_SPAN_METRES,
+  metresPerWorldUnit,
   rotateScreenPoint,
   navigationMapRotationDegrees,
   drawLandmarkIcon,
@@ -2220,6 +2243,132 @@ test("the final merge sweep still leaves no painted pointer covered and nothing 
   }
 });
 
+// A fingerprint of everything the map shows from one grouping: which places form each marker, its kind, where it is anchored
+// and how wide its cell is. The values below were recorded from the grouping before its per-build cost was cut (#1207, #1175),
+// so a faster implementation must reproduce them exactly.
+function groupingFingerprint(markers) {
+  const text = markers.map((m) => [m.items.map((i) => i.id).join(","), m.kind, m.itemType, m.cellWidth, m.screenPt.x, m.screenPt.y,
+    Object.keys(m.itemsByType).map((k) => `${k}${m.itemsByType[k].length}`).join("/")].join(";")).join("|");
+  return `${markers.length}:${require("node:crypto").createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
+}
+const GROUPING_GOLDEN = {
+  "dense-mixed@0.2/limit24": "3:b0e1c4fda0a3f817 3:83f5a2a9ee0de762 3:f53b0f50dc4dc608",
+  "dense-mixed@0.2/limit1": "1:b013ada3c07c727c 1:c5cd6b8ae75380a7 1:045c028655e8b8c3",
+  "dense-mixed@1/limit24": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
+  "dense-mixed@1/limit1": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
+  "dense-mixed@3/limit24": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
+  "dense-mixed@3/limit1": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
+  "town-trees@0.2/limit24": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
+  "town-trees@0.2/limit1": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
+  "town-trees@1/limit24": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
+  "town-trees@1/limit1": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
+  "town-trees@3/limit24": "1183:a253ba2228853a49 1183:646f7de5bb76fef0 1183:e5275763e6ec0672",
+  "town-trees@3/limit1": "1177:84f485f3a38da46d 1177:ad3f907e4fac47c0 1177:66b3a30e738f3bc2",
+  "one-spot-heaps@0.2/limit24": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
+  "one-spot-heaps@0.2/limit1": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
+  "one-spot-heaps@1/limit24": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
+  "one-spot-heaps@1/limit1": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
+  "one-spot-heaps@3/limit24": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
+  "one-spot-heaps@3/limit1": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
+  "sparse-trees@0.2/limit24": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
+  "sparse-trees@0.2/limit1": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
+  "sparse-trees@1/limit24": "672:031d66fd802f3519 672:a85a68a8775bf9b7 672:a6b341d469a024a7",
+  "sparse-trees@1/limit1": "672:031d66fd802f3519 672:a85a68a8775bf9b7 672:a6b341d469a024a7",
+  "sparse-trees@3/limit24": "697:beb430c97ea6e0af 697:2bb9bb3a44510bd3 697:f1f3e633ae1a9bea",
+  "sparse-trees@3/limit1": "697:beb430c97ea6e0af 697:2bb9bb3a44510bd3 697:f1f3e633ae1a9bea",
+};
+test("the map groups places into exactly the same clusters as before its cost was cut, flat, zoomed, panned and at every merge-round limit", () => {
+  const previous = app.state.emojiScaleAnimated;
+  const seen = {};
+  try {
+    app.state.emojiScaleAnimated = 1;
+    for (const [name, count, spread, types] of [
+      ["dense-mixed", 1500, 500, ["tree", "landmark", "cow", "path", "water"]],
+      ["town-trees", 4000, 1500, ["tree", "landmark"]],
+      ["one-spot-heaps", 900, 60, ["tree", "tree", "landmark"]],
+      ["sparse-trees", 700, 9000, ["tree"]],
+    ]) {
+      const items = markerScatter(count, spread, types);
+      // Real places carry a category, which is what splits a pub from a shop in a cluster's kind.
+      const categories = ["pub", "cafe", "shop", "bus", "plaque", "history", "convenience", "other"];
+      items.forEach(({ type, item }, i) => { if (type === "landmark") item.category = categories[i % categories.length]; });
+      const lookup = markerLookup(items);
+      for (const scale of [0.2, 1, 3]) {
+        for (const limit of [24, 1]) {
+          app.setMarkerMergeRoundLimit(limit);
+          app.resetMarkerGroupMemory();
+          const steps = [0, 1, 2].map((step) => groupingFingerprint(app.groupMapMarkers(lookup, (p) => ({ x: p.x * scale + step * 37, y: p.y * scale + step * 11 }), "golden", false)));
+          seen[`${name}@${scale}/limit${limit}`] = steps.join(" ");
+        }
+      }
+    }
+  } finally {
+    app.setMarkerMergeRoundLimit();
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
+  if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(seen, null, 2));
+  assert.deepEqual(seen, GROUPING_GOLDEN);
+});
+
+const FOOTPRINT_GOLDEN = {
+  "town@0.4": "9:56792ca3e857f196 9:55e5b912c47ae126 9:b2c1ab7c95276588",
+  "town@1": "61:c6013f9d0669dab3 61:63a560a7e6f2edf3 61:e01fcfb24f4f2fbb",
+  "town@2.5": "201:a9b0912c4895f7f6 201:2beb065b0e87b80a 201:2fb7290bd5340b65",
+  "mixed@0.4": "2:2c13265b56253b4f 2:9d54e8f3dfa29e09 2:7a64af83dd78234a",
+  "mixed@1": "4:5c7300505a5b0436 4:cf1ae50c853fdd91 4:955993bc3dca3700",
+  "mixed@2.5": "35:f1dc0a45faf0d792 35:f99f51a7ee13c400 35:f7b2b043a945e9e2",
+  "heaps@0.4": "1:1ad7e5a08f7fefd3 1:7ac389890f0f0dfe 1:2e13de1cf8ff5bb3",
+  "heaps@1": "1:4b96e7990442cb0c 1:cdf8501b2932743c 1:f14c94c88ce72fc2",
+  "heaps@2.5": "1:0eccde00396ca1ab 1:c34fbaa7adef0d5b 1:22a72c7d747d47a9",
+};
+test("cluster footprints outline exactly the same ground as before, for several layouts, scales and pan steps", () => {
+  const previous = app.state.emojiScaleAnimated;
+  const seen = {};
+  const hash = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex").slice(0, 16);
+  try {
+    app.state.emojiScaleAnimated = 1;
+    for (const [name, count, spread, types] of [["town", 2500, 900, ["tree", "landmark"]], ["mixed", 1200, 300, ["tree", "landmark", "cow", "water"]], ["heaps", 600, 40, ["tree"]]]) {
+      const items = markerScatter(count, spread, types);
+      const categories = ["pub", "cafe", "shop", "bus", "plaque", "history", "other"];
+      items.forEach(({ type, item }, i) => { if (type === "landmark") item.category = categories[i % categories.length]; });
+      const lookup = markerLookup(items);
+      for (const scale of [0.4, 1, 2.5]) {
+        app.resetMarkerGroupMemory();
+        const markers = app.groupMapMarkers(lookup, (p) => ({ x: p.x * scale, y: p.y * scale }), "fp-golden", false);
+        const steps = [0, 1, 2].map((step) => {
+          const at = (p) => ({ x: p.x * scale + step * 13, y: p.y * scale + step * 5 });
+          const out = app.markerFootprints(markers, at, (p) => p, null, false);
+          const text = out.map(({ marker, polygons }) => `${marker.items.length}:` + polygons.map((poly) => poly.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(" ") + `/${(poly.cuts || []).map(Number).join("")}`).join(";")).join("|");
+          return `${out.length}:${hash(text)}`;
+        });
+        seen[`${name}@${scale}`] = steps.join(" ");
+      }
+    }
+  } finally {
+    app.state.emojiScaleAnimated = previous;
+    app.resetMarkerGroupMemory();
+  }
+  if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(seen, null, 2));
+  assert.deepEqual(seen, FOOTPRINT_GOLDEN);
+});
+
+test("probing how far a group must zoom to fall apart answers exactly as before, and leaves the live map's grouping memory alone", () => {
+  const answers = {};
+  for (const [name, count, spread, types] of [["trees", 300, 400, ["tree"]], ["mixed", 600, 300, ["tree", "landmark", "cow"]], ["spread", 100, 25, ["tree"]]]) {
+    const items = markerScatter(count, spread, types);
+    const group = { items: items.map(({ item }) => item), itemsByType: {} };
+    for (const { type, item } of items) (group.itemsByType[type] || (group.itemsByType[type] = [])).push(item);
+    app.resetMarkerGroupMemory();
+    const live = app.buildMapMarkers(markerLookup(items), markerScreen);
+    answers[name] = [app.clusterSplitScale(group, 0.05, 40), app.clusterSplitScale(group, 0.3, 10, null, { largestShare: 0.6 }), app.clusterTapScale(group, 0.05, 40)];
+    assert.deepEqual(app.buildMapMarkers(markerLookup(items), markerScreen).map((m) => m.items.length), live.map((m) => m.items.length), `${name}: the probes did not disturb the live grouping`);
+  }
+  if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(answers));
+  assert.deepEqual(answers, SPLIT_GOLDEN);
+});
+const SPLIT_GOLDEN = {"trees":  [0.9795881028715668, 0.9802027332603777, 1.1371698584075833], "mixed":  [0.16755708541801237, 0.4100407340208021, 0.4931046426290805], "spread":  [14.075122419816351, null, 40]};
+
 test("in a tilted view, group faces and pins drawn at their tilt scales never cover one another", () => {
   const items = markerScatter(300, 600, ["tree", "landmark", "cow"]);
   const tiltAt = (point) => (point.x < 300 ? 0.4 : point.x < 450 ? 0.7 : 1);
@@ -3382,6 +3531,72 @@ test("a big zoom is given more time than a small one, up to a cap", () => {
   assert.ok(sixX > 700 && sixX < 1000, `a 6.7x zoom should take noticeably longer, got ${sixX}`);
   assert.ok(app.zoomAwareDurationMs(500, 12) > sixX, "and a bigger zoom takes longer still");
   assert.equal(app.zoomAwareDurationMs(500, 100000), 1200, "capped so a huge zoom does not drag");
+});
+
+test("a journey across a large zoom range takes longer the further it zooms, on a log scale, and small zooms are untouched", () => {
+  assert.equal(app.zoomJourneyDurationMs(1.2), 0, "a small zoom has no journey duration");
+  assert.equal(app.zoomJourneyDurationMs(3), 0, "nor does one at the minimum ratio");
+  const ten = app.zoomJourneyDurationMs(10);
+  const forty = app.zoomJourneyDurationMs(40);
+  assert.ok(ten >= 550 && ten < forty, `10x ${ten} should be shorter than 40x ${forty}`);
+  assert.ok(forty < app.zoomJourneyDurationMs(80) + 1, "80x is the longest");
+  assert.equal(app.zoomJourneyDurationMs(80), 1900, "a forest-wide to street-level zoom takes the full 1.9s");
+  assert.equal(app.zoomJourneyDurationMs(100000), 1900, "capped so a huge zoom does not drag");
+  assert.ok(app.zoomJourneyDurationMs(80) - app.zoomJourneyDurationMs(40) < app.zoomJourneyDurationMs(40) - app.zoomJourneyDurationMs(20) + 400, "growth is logarithmic, not linear");
+});
+
+// --- The category survey frame: the category's own points, held inside the forest ---------------------
+
+function surveyFrameBox(app) {
+  const corners = app.categorySurveyFramePoints();
+  if (!corners.length) return null;
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+}
+
+function surveyFixture({ forest, trees }) {
+  const survey = loadAppForTests();
+  survey.state.overviewFilters = ["trees"];
+  survey.state.trees = trees.map(([longitude, latitude]) => ({ longitude, latitude }));
+  survey.state.layers = forest
+    ? [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [forest] } }] } }]
+    : [];
+  return survey;
+}
+
+// A forest roughly 0.2 degrees of longitude wide (about 14 km) and 0.12 tall, near High Beach.
+const SURVEY_FOREST_RING = [[0.0, 51.6], [0.2, 51.6], [0.2, 51.72], [0.0, 51.72], [0.0, 51.6]];
+
+test("a category survey frames every located point, including one far outside the forest", () => {
+  const trees = [[0.05, 51.64], [0.1, 51.68], [0.15, 51.7], [0.9, 51.2]];
+  const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees });
+  const frame = surveyFrameBox(survey);
+  for (const [longitude, latitude] of trees) {
+    const p = survey.projectLonLat(longitude, latitude);
+    assert.ok(p.x >= frame.minX - 1e-9 && p.x <= frame.maxX + 1e-9 && p.y >= frame.minY - 1e-9 && p.y <= frame.maxY + 1e-9,
+      `the point at ${longitude},${latitude} is inside the frame`);
+  }
+});
+
+test("a category survey whose points are all outside the forest frames those points", () => {
+  const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees: [[0.9, 51.2], [0.95, 51.25]] });
+  const frame = surveyFrameBox(survey);
+  const a = survey.projectLonLat(0.9, 51.2), b = survey.projectLonLat(0.95, 51.25);
+  assert.ok(frame.minX <= Math.min(a.x, b.x) + 1e-9 && frame.maxX >= Math.max(a.x, b.x) - 1e-9, "across");
+  assert.ok(frame.minY <= Math.min(a.y, b.y) + 1e-9 && frame.maxY >= Math.max(a.y, b.y) - 1e-9, "and down");
+});
+
+test("a category survey of one or two clustered points still shows 1.5 km of ground round them", () => {
+  for (const trees of [[[0.1, 51.66]], [[0.1, 51.66], [0.1001, 51.6601]]]) {
+    const survey = surveyFixture({ forest: SURVEY_FOREST_RING, trees });
+    const frame = surveyFrameBox(survey);
+    const centre = survey.unprojectPoint({ x: (frame.minX + frame.maxX) / 2, y: (frame.minY + frame.maxY) / 2 });
+    const minSpan = 1500 / survey.metresPerWorldUnit(centre.latitude);
+    assert.ok(frame.maxX - frame.minX >= minSpan - 1e-9, `${trees.length} point(s): at least 1.5 km across`);
+    assert.ok(frame.maxY - frame.minY >= minSpan - 1e-9, `${trees.length} point(s): at least 1.5 km down`);
+    assert.ok(frame.maxX - frame.minX < minSpan * 1.2, "and not wider than needed");
+  }
 });
 
 test("a zoom with a pan still lands exactly on both ends", () => {
@@ -5444,6 +5659,15 @@ test("a town category tests each place against the borders once, however often i
   }, { places });
 });
 
+test("nearbyLandingPathForFilters names the /nearby/<slug>/ page whose category is exactly the filter set", () => {
+  assert.equal(app.nearbyLandingPathForFilters(["cows"]), "/nearby/cows/");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams"]), "/nearby/ponds-streams/");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams", "trees", "cows"]), "/nearby/nature/", "a whole group's subfilters, in any order");
+  assert.equal(app.nearbyLandingPathForFilters(["trees", "cows"]), "", "part of a group has no page of its own");
+  assert.equal(app.nearbyLandingPathForFilters(["trees", "pubs"]), "", "two groups have no page of its own");
+  assert.equal(app.nearbyLandingPathForFilters([]), "");
+});
+
 test("nearbyCountCopy reads as a plain count from the place, in the reader's own walking radius", () => {
   const saved = app.state.walkingDistanceMinutes;
   app.state.walkingDistanceMinutes = 30;
@@ -5571,6 +5795,95 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
   assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
   app.state.showAllOutsideRadius = false;
+});
+
+test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.location.pathname = "/nearby/plaques/";
+  app.location.search = "";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.state.selected = null;
+  app.state.clusterExpanded = null;
+  app.state.showAllOutsideRadius = false;
+  app.state.nearbyAnchor = null;
+  assert.equal(app.categoryLandingSurvey(), true, "the bare landing surveys the category");
+  app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
+  assert.equal(app.categoryLandingSurvey(), false, "a browse-point anchor ends the survey");
+  assert.equal(app.radiusOffSurvey(), false, "and the radius camera applies");
+  app.state.nearbyAnchor = null;
+});
+
+test("radiusOffSurvey: the plain Nearby All pill shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.location.pathname = "/nearby/";
+  app.location.search = "";
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = false;
+  app.state.selected = null;
+  app.state.clusterExpanded = null;
+  app.state.showAllOutsideRadius = false;
+  assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
+  app.state.showAllOutsideRadius = true;
+  assert.equal(app.radiusOffSurvey(), true, "the All pill surveys the active filters");
+  app.state.clusterExpanded = { members: [] };
+  assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
+  app.state.clusterExpanded = null;
+  app.state.selected = { type: "landmark", item: {} };
+  assert.equal(app.radiusOffSurvey(), false, "a selection frames itself");
+  app.state.selected = null;
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
+  app.state.showAllOutsideRadius = false;
+  assert.equal(app.radiusOffSurvey(), false, "the pill back on a radius restores the ring framing");
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the pill stays on the plain Nearby screen");
+});
+
+test("a category landing applies no walking radius and offers no radius pill, with or without a real location; an edited filter or another screen restores both", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.state.overviewFilters = ["plaques"];
+  app.state.overviewFiltersEphemeral = true;
+  app.location.pathname = "/nearby/plaques/";
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  app.state.userLocation.isDefault = true;
+  assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
+  assert.equal(app.walkingRadiusOff(), true, "the radius is off, so the list is every plaque nearest first");
+
+  // Any other category landing is a survey too, single subfilter or whole group.
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.walkingRadiusOff(), true, "pubs landing");
+  assert.equal(app.overviewRadiusChipHtml(), "");
+  app.location.pathname = "/nearby/food/";
+  app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
+  assert.equal(app.walkingRadiusOff(), true, "group landing");
+
+  // Filters the reader changed are no longer the page's own lens.
+  app.state.overviewFilters = ["pubs"];
+  assert.equal(app.walkingRadiusOff(), false, "a subset of the group is not the page's own lens");
+  app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
+  app.state.overviewFiltersEphemeral = false;
+  assert.equal(app.walkingRadiusOff(), false, "saved filters are not a landing lens");
+  app.state.overviewFiltersEphemeral = true;
+
+  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = ["pubs"];
+  app.state.userLocation.isDefault = false;
+  assert.equal(app.overviewRadiusChipHtml(), "", "a real fix keeps the survey: still no pill");
+  assert.equal(app.walkingRadiusOff(), true, "a real fix keeps the survey: still no radius");
+  assert.equal(app.nearbyNavigationAnchorActive(), false, "a real fix does not anchor the camera on the reader");
+  app.location.search = "?radius=10";
+  assert.equal(app.walkingRadiusOff(), false, "an explicit ?radius= opts out of the survey");
+  app.location.search = "";
+
+  app.state.userLocation.isDefault = true;
+  app.location.pathname = "/nearby/";
+  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the plain Nearby screen keeps its radius pill");
+  app.location.pathname = "/";
+  app.state.overviewFiltersEphemeral = false;
+  app.state.userLocation = null;
 });
 
 test("the Nearby rail has one icon per group, each naming how many of its subcategories are shown", () => {
@@ -5798,21 +6111,21 @@ test("switching the last chip off on a landing selects Everything and keeps the 
   app.location.search = "";
 });
 
-test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen \"Nearby <Category>\" instead of the generic \"Nearby\"", () => {
+test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the generic \"Nearby\"", () => {
   resetData(app);
 
   app.location.pathname = "/nearby/pubs/";
   assert.equal(app.landingPageCategoryLabel(), "Pubs & bars");
   app.state.overviewFilters = ["pubs"];
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby Pubs & bars");
+  assert.equal(app.els.inspectorTitle.textContent, "Pubs & bars");
   assert.equal(app.documentStub.title, "Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
 
   app.location.pathname = "/nearby/nature/";
   assert.equal(app.landingPageCategoryLabel(), "Nature");
   app.state.overviewFilters = ["trees", "ponds_streams"];
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby Nature");
+  assert.equal(app.els.inspectorTitle.textContent, "Nature");
   assert.equal(app.documentStub.title, "Nearby Nature in Epping Forest | Epping Forest Finds");
 
   // The plain, unfiltered Nearby screen -- and a reader's own filter choice from the Filters
@@ -6332,10 +6645,14 @@ test("the pan-reach scan covers the visible map from its centre and is capped wh
   app.state.userLocation = here;
   app.state.canvasLogicalWidth = 800;
   app.state.canvasLogicalHeight = 600;
+  app.state.canvasVisibleWidth = 800;
+  app.state.canvasVisibleHeight = 600;
+  // The scan is centred on the middle of the visible map (the canvas less whatever covers it), so centre on that.
+  const rect = app.panVisibleRect();
   const centreOn = (scale) => {
     app.state.viewport.scale = scale;
-    app.state.viewport.tx = 400 - here.point.x * scale;
-    app.state.viewport.ty = 300 - here.point.y * scale;
+    app.state.viewport.tx = rect.x + rect.width / 2 - here.point.x * scale;
+    app.state.viewport.ty = rect.y + rect.height / 2 - here.point.y * scale;
   };
 
   centreOn(app.state.viewport.scale || 1);
@@ -6390,10 +6707,13 @@ test("the pan-reach scan still covers the far ground when only some corners have
   resetData(app);
   app.state.canvasLogicalWidth = 800;
   app.state.canvasLogicalHeight = 600;
+  app.state.canvasVisibleWidth = 800;
+  app.state.canvasVisibleHeight = 600;
+  const rect = app.panVisibleRect();
   const here = app.projectLonLat(0.045, 51.665);
   const far = app.projectLonLat(0.145, 51.665);
-  // The top corners look at the sky; the bottom-right corner is about 7km east of the middle.
-  const reach = app.panReachFromViewport((x, y) => (y === 0 ? { x: NaN, y: NaN } : (x === 800 && y === 600 ? far : here)));
+  // The top corners look at the sky; the bottom-right corner of the visible map is about 7km east of the middle.
+  const reach = app.panReachFromViewport((x, y) => (y === rect.y ? { x: NaN, y: NaN } : (x === rect.x + rect.width && y === rect.y + rect.height ? far : here)));
   assert.ok(reach.metres > 6000 && reach.metres < 8000, `the finite corner sets the reach (${reach.metres})`);
 });
 
@@ -20409,6 +20729,46 @@ test("a map group glows when any tree inside it is high value, and not otherwise
   });
 });
 
+test("a map group's glow is not worked out again for every tree on every frame, and still follows the overlay and this walker's reports", () => {
+  const trees = Array.from({ length: 40 }, (_, i) => hvTree(String(960000 + i), 100 + i));
+  const marker = { itemsByType: { tree: trees } };
+  const confirmed = Object.fromEntries(trees.map((t, i) => [`tree:${960000 + i}`, { s: "confirmed", n: 2, t: 1 }]));
+  withWalker(() => {
+    setCommunityOverlay(5, confirmed);
+    let asked = 0;
+    const real = app.swapGlobalFunction("communityTreeHighValue", null);
+    app.swapGlobalFunction("communityTreeHighValue", (tree) => { asked += 1; return real(tree); });
+    try {
+      for (let frame = 0; frame < 5; frame += 1) assert.equal(app.clusterHasHighValueTree(marker), false, "every tree is confirmed");
+      assert.ok(asked <= trees.length, `five frames ask about each tree at most once (asked ${asked})`);
+      setCommunityOverlay(6, { ...confirmed, "tree:960003": { s: "verified", n: 1, t: 1 } });
+      assert.equal(app.clusterHasHighValueTree(marker), true, "a changed overlay is read at once");
+      app.communityWriteLocal({ "tree:960003": { id: "mine", status: "VERIFIED", ts: 1 } });
+      assert.equal(app.clusterHasHighValueTree(marker), false, "so is this walker's own report");
+    } finally {
+      app.swapGlobalFunction("communityTreeHighValue", real);
+      app.communityWriteLocal({});
+    }
+  });
+});
+
+test("a map group's remembered glow follows the walker moving past the reach margin and a changed walking radius", () => {
+  const far = hvTree("961000", 2000);
+  const marker = { itemsByType: { tree: [far] } };
+  withWalker(() => {
+    setCommunityOverlay(5, {});
+    app.state.walkingDistanceMinutes = 5;
+    assert.equal(app.clusterHasHighValueTree(marker), false, "a never-checked tree far beyond the walking radius carries no cue");
+    assert.equal(app.clusterHasHighValueTree(marker), false, "asked again, the same");
+    app.state.walkingDistanceMinutes = 60;
+    assert.equal(app.clusterHasHighValueTree(marker), true, "a longer walk brings it into reach");
+    app.state.walkingDistanceMinutes = 5;
+    assert.equal(app.clusterHasHighValueTree(marker), false, "and a shorter one takes it out again");
+    app.state.userLocation = makePoint(app, HV_HERE.latitude + 2000 / 111320, HV_HERE.longitude);
+    assert.equal(app.clusterHasHighValueTree(marker), true, "the walker arriving beside it brings the cue");
+  });
+});
+
 test("the map asks which trees are high value without re-reading the saved reports for every tree on every frame", () => {
   const trees = Array.from({ length: 60 }, (_, i) => hvTree(String(920000 + i), 100 + i));
   const original = app.localStorage.getItem;
@@ -25803,7 +26163,7 @@ function runPivotArc(options) {
     app.state.nearbyOriginTransition = null;
     app.state.viewport = { ...from };
     assert.equal(app.moveCamera(target, 900, undefined, { deliberate: true, focusPoint: focus, ...options(pivot) }), "started");
-    for (let ms = 0; ms <= 1200; ms += 20) {
+    for (let ms = 0; ms <= 2200; ms += 20) {
       stepCamera(ms);
       ys.push(app.state.viewport.ty + pivot.y * app.state.viewport.scale);
       if (!app.state.viewportAnimationTo) break;
@@ -25999,10 +26359,14 @@ function freePannedRealMap() {
   panApp.state.userLocation = { latitude: 51.66, longitude: 0.05, point: panApp.projectLonLat(0.05, 51.66) };
   panApp.state.canvasLogicalWidth = 800;
   panApp.state.canvasLogicalHeight = 600;
+  panApp.state.canvasVisibleWidth = 800;
+  panApp.state.canvasVisibleHeight = 600;
+  // Centred on the middle of the visible map, which is where the pan-reach scan is centred.
+  const rect = panApp.panVisibleRect();
   const centre = panApp.projectLonLat(0.05, 51.66);
   panApp.state.viewport.scale = 0.002;
-  panApp.state.viewport.tx = 400 - centre.x * panApp.state.viewport.scale;
-  panApp.state.viewport.ty = 300 - centre.y * panApp.state.viewport.scale;
+  panApp.state.viewport.tx = rect.x + rect.width / 2 - centre.x * panApp.state.viewport.scale;
+  panApp.state.viewport.ty = rect.y + rect.height / 2 - centre.y * panApp.state.viewport.scale;
   panApp.state.freePan = true;
   panApp.state.dragging = false;
   return panApp;
@@ -26836,6 +27200,277 @@ test("no tree in the register gains more than 40 years from its GPS date, whatev
   assert.ok(checked > 1000);
 });
 
+test("places, cows and paddocks farther than the reach margin from the forest outline are outside the map's reach, and a paddock that overlaps it stays", () => {
+  const savedLayers = app.state.layers;
+  const saved = { cows: app.state.cows, pastures: app.state.cowPastures, landmarks: app.state.landmarks };
+  try {
+    app.state.layers = [];
+    const farPoint = app.projectLonLat(1, 51.66);
+    assert.equal(app.withinMapReach(farPoint), true, "nothing is judged before the forest outline has loaded");
+    app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 51.6], [0.1, 51.6], [0.1, 51.7], [0, 51.7], [0, 51.6]]] } }] } }];
+    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.65)), true, "inside the forest");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 3 / 69.3, 51.65)), true, "3 km past the edge is within reach");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 4.5 / 69.3, 51.65)), false, "4.5 km past the edge is beyond it");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.05, 51.7 + 4.5 / 111.2)), false, "and 4.5 km north");
+    // The reach follows the outline, not its bounding box: the corner of the box grown by the margin is far from the forest.
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 3 / 69.3, 51.7 + 3 / 111.2)), false, "3 km out on both axes at a corner (4.2 km from it) is beyond the reach, though inside the box grown by the margin");
+    assert.equal(app.withinMapReach(app.projectLonLat(0.1 + 2 / 69.3, 51.7 + 2 / 111.2)), true, "2 km out on both axes (2.8 km from the corner) is within it");
+    const box = app.mapReachBox();
+    const corner = app.projectLonLat(0.1 + 3 / 69.3, 51.7 + 3 / 111.2);
+    assert.ok(corner.x < box.maxX && corner.y > box.minY, "that corner point lies inside the box the old reach was judged against");
+    const square = (lon, lat) => ({ type: "Polygon", coordinates: [[[lon, lat], [lon + 0.01, lat], [lon + 0.01, lat + 0.01], [lon, lat + 0.01], [lon, lat]]] });
+    assert.equal(app.geometryWithinMapReach(square(0.05, 51.65)), true, "a paddock inside the forest");
+    assert.equal(app.geometryWithinMapReach(square(0.1 + 3 / 69.3, 51.65)), true, "a paddock that only overlaps the edge of the reach stays");
+    assert.equal(app.geometryWithinMapReach(square(0.5, 51.65)), false, "a paddock wholly beyond it goes");
+    const near = { point: app.projectLonLat(0.05, 51.65), latitude: 51.65, longitude: 0.05, serialNo: "near" };
+    const far = { point: farPoint, latitude: 51.66, longitude: 1, serialNo: "far" };
+    app.state.cows = [near, far];
+    app.state.cowPastures = [{ geometry: square(0.05, 51.65) }, { geometry: square(0.5, 51.65) }];
+    app.state.landmarks = [{ id: "a", name: "A", point: near.point }, { id: "b", name: "B", point: farPoint }];
+    assert.equal(app.pruneBeyondMapReach({ trees: false }), true);
+    assert.deepEqual(app.state.cows.map((cow) => cow.serialNo), ["near"]);
+    assert.equal(app.state.cowPastures.length, 1);
+    assert.deepEqual(app.state.landmarks.map((place) => place.id), ["a"]);
+    assert.equal(app.pruneBeyondMapReach({ trees: false }), false, "nothing more to drop");
+  } finally {
+    app.state.layers = savedLayers;
+    Object.assign(app.state, { cows: saved.cows, cowPastures: saved.pastures, landmarks: saved.landmarks });
+  }
+});
+
+function realDataReach() {
+  const dataDir = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8"));
+  app.state.layers = [{ key: "forest", data: readJson("epping-forest-land.geojson") }];
+  return { dataDir, readJson, box: app.mapReachBox() };
+}
+
+test("on the shipped data, every tree and mapped place lies inside the reach, and each paddock is kept exactly when some of it does", () => {
+  const savedLayers = app.state.layers;
+  try {
+    const { dataDir, readJson } = realDataReach();
+    let trees = 0;
+    for (const file of fs.readdirSync(path.join(dataDir, "trees")).filter((name) => name.endsWith(".json"))) {
+      for (const tree of readJson(path.join("trees", file)).trees || []) {
+        const at = tree.location && tree.location.wgs84;
+        if (!at || !Number.isFinite(at.latitude) || !Number.isFinite(at.longitude) || (at.latitude === 0 && at.longitude === 0)) continue;
+        trees += 1;
+        assert.ok(app.withinMapReach(app.projectLonLat(at.longitude, at.latitude)), `tree at ${at.latitude},${at.longitude} is beyond the reach`);
+      }
+    }
+    assert.ok(trees > 1000, "the tree chunks were read");
+    let places = 0;
+    for (const file of fs.readdirSync(dataDir).filter((name) => /^local-landmarks-.*\.geojson$/.test(name))) {
+      for (const feature of readJson(file).features) {
+        if (!feature.geometry || feature.geometry.type !== "Point") continue;
+        places += 1;
+        const [lon, lat] = feature.geometry.coordinates;
+        assert.ok(app.withinMapReach(app.projectLonLat(lon, lat)), `${file} place at ${lat},${lon} is beyond the reach`);
+      }
+    }
+    assert.ok(places > 1000, "the place files were read");
+    let paddocksDropped = 0;
+    for (const pasture of readJson("cow-grazing-history.json").pastures) {
+      const reaches = pasture.ring.some(([lon, lat]) => app.withinMapReach(app.projectLonLat(lon, lat)));
+      assert.equal(app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }), reaches, `paddock ${pasture.id}`);
+      if (!reaches) paddocksDropped += 1;
+    }
+    assert.ok(paddocksDropped > 0, "the shipped paddocks include some beyond the reach, so the rule is exercised");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
+// Data regression guard: names today's far-off records so a change to the reach (or to the data) that brings them back
+// is noticed. Update the lists when the data legitimately changes; the invariant test above does not need to change.
+test("data regression guard: the four far grazing paddocks and the five far folklore places (High Laver and Ongar) are left off the map", () => {
+  const savedLayers = app.state.layers;
+  try {
+    const { readJson } = realDataReach();
+    const dropped = readJson("cow-grazing-history.json").pastures
+      .filter((pasture) => !app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }))
+      .map((pasture) => String(pasture.id)).sort();
+    assert.deepEqual(dropped, ["257523", "263085", "53372", "58147"]);
+    const folklore = readJson("epping_forest_folklore_locations.json").locations
+      .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude)
+        && !app.withinMapReach(app.projectLonLat(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude)))
+      .map((place) => place.name).sort();
+    assert.deepEqual(folklore, ["Epping Ongar Railway Screen Location", "Greensted Church, Chipping Ongar", "High Laver and The Favourite Connection", "John Locke at High Laver", "Ongar Castle Mound and Saxon / Norman Town Layout"]);
+    const slugs = new Set(require("../scripts/generate-business-pages.js").loadBusinessIndex().map((entry) => entry.slug));
+    assert.equal(slugs.has("greensted-church-chipping-ongar"), false, "the Ongar-area place has no landing page");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
+test("roads and paths are cut at the reach: only their runs inside it stay, and nothing beyond it is kept", () => {
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[0, 51.6], [0.1, 51.6], [0.1, 51.7], [0, 51.7], [0, 51.6]]] } }] } }];
+    const line = (...points) => points.map(([lon, lat]) => app.projectLonLat(lon, lat));
+    const item = (segments) => ({ name: "A road", segments, bbox: { minX: 0, maxX: 1, minY: 0, maxY: 1 } });
+    const inside = item([line([0.02, 51.65], [0.05, 51.65], [0.08, 51.66])]);
+    assert.equal(app.clipLineItemToMapReach(inside), inside, "a road wholly inside is the same object");
+    const running = item([line([0.05, 51.65], [0.1 + 2 / 69.3, 51.65], [0.1 + 9 / 69.3, 51.65], [0.1 + 20 / 69.3, 51.65])]);
+    const cut = app.clipLineItemToMapReach(running);
+    assert.notEqual(cut, running);
+    assert.equal(cut.segments.length, 1);
+    assert.equal(cut.segments[0].length, 2, "the points beyond the reach are gone");
+    assert.ok(cut.bbox.maxX < app.projectLonLat(0.1 + 4 / 69.3, 51.65).x, "and the road's own bounds follow");
+    const far = item([line([0.5, 51.65], [0.6, 51.65])]);
+    assert.equal(app.clipLineItemToMapReach(far), null, "a road wholly beyond it goes");
+    const named = { name: "Long Lane", roadType: "primary", segments: running.segments, bbox: { minX: 0.05, maxX: 0.5, minY: -60.5, maxY: -60.4 } };
+    const hashBefore = app.roadHashKey(named);
+    const cutRoad = app.clipLineItemToMapReach(named);
+    assert.notDeepEqual(cutRoad.bbox, named.bbox, "the cut road has its own bounds");
+    const savedRoads = app.state.roads;
+    app.state.roads = [cutRoad];
+    assert.equal(app.findRoadByHashKey(hashBefore), cutRoad, "an address made before the cut still finds the road");
+    assert.equal(app.roadHashKey(cutRoad), hashBefore, "and the cut road is still keyed the same");
+    app.state.roads = savedRoads;
+    const list = [inside, far, running];
+    const clipped = app.clipLineItemsToMapReach(list);
+    assert.equal(clipped.length, 2);
+    assert.equal(app.clipLineItemsToMapReach([inside]).length, 1);
+    const same = [inside];
+    assert.equal(app.clipLineItemsToMapReach(same), same, "the list is kept as it was when nothing is cut");
+    const feature = (lon, lat) => ({ geometry: { type: "Point", coordinates: [lon, lat] }, properties: {} });
+    assert.equal(app.clipFeaturesToMapReach([feature(0.05, 51.65), feature(0.9, 51.65)]).length, 1);
+    app.state.layers = [];
+    assert.equal(app.clipLineItemToMapReach(far), far, "nothing is cut before the outline has loaded");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
+test("the build leaves a place beyond the map's reach without a landing page, and agrees with the app on every shipped place", () => {
+  const { loadBusinessIndex } = require("../scripts/generate-business-pages.js");
+  const all = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "business-slugs.json"), "utf8")).entries;
+  const kept = new Set(loadBusinessIndex().map((entry) => entry.slug));
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "epping-forest-land.geojson"), "utf8")) }];
+    let beyond = 0;
+    for (const entry of all) {
+      const inReach = app.withinMapReach(app.projectLonLat(entry.lon, entry.lat));
+      if (!inReach) beyond += 1;
+      assert.equal(kept.has(entry.slug), inReach, `${entry.slug}: the page generator and the app judge the reach alike`);
+    }
+    assert.ok(beyond > 0, "the shipped data has a place beyond the reach, so the filter is exercised");
+    assert.equal(kept.size, all.length - beyond, "every place within the reach keeps its page, and none beyond it has one");
+    assert.ok(kept.size > 1000, "the pages were read");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
+test("the page build and the app use the same map reach margin, and the build refuses to run without the forest outline", () => {
+  const generator = require("../scripts/lib/map-reach.js");
+  assert.equal(generator.MAP_REACH_MARGIN_METRES, app.MAP_REACH_MARGIN_METRES, "the two copies of the margin agree");
+  assert.equal(generator.MAP_REACH_CELL_METRES, app.MAP_REACH_CELL_METRES, "and of the cell size");
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "epping-forest-land.geojson"), "utf8")) }];
+    const within = generator.loadMapReach();
+    let compared = 0;
+    let differing = 0;
+    for (let lat = 51.45; lat <= 51.85; lat += 0.01) {
+      for (let lon = -0.2; lon <= 0.4; lon += 0.01) {
+        compared += 1;
+        if (within(lon, lat) !== app.withinMapReach(app.projectLonLat(lon, lat))) differing += 1;
+      }
+    }
+    assert.ok(compared > 2000);
+    assert.equal(differing, 0, "the page build and the app judge a grid of points over the whole area alike");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+  assert.throws(() => generator.loadMapReach(path.join(__dirname, "no-such-root")), /forest outline/);
+});
+
+test("the pan limit lets the visible range run past the drawn extent by 8% of itself and no further", () => {
+  // extent 0..100 on a view 40 wide: margin 3.2 each side, so the view may span -3.2..103.2
+  const shift = (view0, view1, allow) => app.panAxisShift(view0, view1, 0, 100, allow);
+  assert.equal(shift(10, 50), 0, "inside: untouched");
+  assert.equal(shift(-3, 37), 0, "within the margin: untouched");
+  assert.ok(Math.abs(shift(-20, 20) - 16.8) < 1e-9, "past the low side: held at the margin");
+  assert.ok(Math.abs(shift(80, 120) - (-16.8)) < 1e-9, "past the high side: held at the margin");
+  assert.ok(Math.abs(app.panAxisLimits(0, 1000, 0, 5000).margin - 80) < 1e-9, "8% of the view");
+  assert.ok(Math.abs(app.panAxisLimits(0, 2, 0, 5000).margin - 0.16) < 1e-12, "still 8% on a small view: no fixed floor");
+  const empty = app.panAxisLimits(5, 5, 0, 100);
+  assert.ok(Number.isFinite(empty.margin) && Number.isFinite(empty.offset), "a zero-sized view does not divide by zero");
+  assert.ok(Number.isFinite(app.panAxisShift(5, 5, 0, 100, app.panAxisAllowance(5, 5, 0, 100))), "nor does its shift");
+});
+
+test("a zoomed-out view whose extent fits is held centred, and a gesture that begins off-centre or past the edge is never snapped but never goes further out", () => {
+  // extent 0..10 on a view 100 wide: fits, so centred on 5
+  assert.equal(app.panAxisShift(-45, 55, 0, 10), 0, "already centred");
+  assert.ok(Math.abs(app.panAxisShift(-20, 80, 0, 10) - (-25)) < 1e-9, "off-centre: brought to the middle");
+  const allow = app.panAxisAllowance(-20, 80, 0, 10);
+  assert.equal(app.panAxisShift(-20, 80, 0, 10, allow), 0, "began off-centre: left where it is");
+  assert.ok(Math.abs(app.panAxisShift(0, 100, 0, 10, allow) - (-20)) < 1e-9, "further off than it began (centre at 50, began 25 off): held 25 off, not 45");
+  // extent 0..100, view 40 wide that begins 20 past the low edge
+  const past = app.panAxisAllowance(-23.2, 16.8, 0, 100);
+  assert.ok(Math.abs(past.lo - 0.5) < 1e-6, "records how far past it began, as a share of the view");
+  assert.equal(app.panAxisShift(-23.2, 16.8, 0, 100, past), 0, "not moved");
+  assert.ok(app.panAxisShift(-30, 10, 0, 100, past) > 0, "stopped from going further out");
+  assert.ok(app.panAxisShift(-10, 30, 0, 100, past) === 0, "free to come back");
+});
+
+test("zooming a view that began past the limit across the point where the extent starts to fit moves it gradually, in either direction", () => {
+  // extent 0..10; the extent plus its margin fits a view wider than 11.9. Begin 25% of the view off-centre on one side.
+  for (const [startSize, endSize] of [[14, 9], [9, 14]]) {
+    for (const side of [-1, 1]) {
+      const size0 = startSize;
+      let centre = 5 + side * 0.25 * size0;
+      let view0 = centre - size0 / 2;
+      const allow = app.panAxisAllowance(view0, view0 + size0, 0, 10);
+      let worst = 0;
+      const steps = 500;
+      for (let i = 1; i <= steps; i += 1) {
+        const size = startSize + ((endSize - startSize) * i) / steps;
+        // zoom about the view's centre, as a wheel on the middle of the map does
+        view0 = centre - size / 2;
+        const shift = app.panAxisShift(view0, view0 + size, 0, 10, allow);
+        worst = Math.max(worst, Math.abs(shift) / size);
+        centre += shift;
+      }
+      assert.ok(worst < 0.01, `${startSize} -> ${endSize}, begun ${side} side: no step moves the view by more than 1% of itself (worst ${worst})`);
+    }
+  }
+});
+
+test("every category count the homepage and the category pages quote is the number of places the map keeps for it", () => {
+  const { buildInventory } = require("../scripts/report/map-inventory.js");
+  const dataDir = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8"));
+  const savedLayers = app.state.layers;
+  try {
+    app.state.layers = [{ key: "forest", data: readJson("epping-forest-land.geojson") }];
+    const osm = fs.readdirSync(dataDir).filter((name) => /^local-landmarks-.*\.geojson$/.test(name)).flatMap((file) => readJson(file).features
+      .filter((feature) => feature.geometry && feature.geometry.type === "Point")
+      .map((feature) => {
+        const [longitude, latitude] = feature.geometry.coordinates;
+        return { ...feature.properties, categoryTags: app.buildOsmCategoryTags(feature.properties), latitude, longitude, point: app.projectLonLat(longitude, latitude) };
+      }));
+    const places = app.reconcileLinkedLandmarks([...osm, ...app.normalizeFolkloreLocations(readJson("epping_forest_folklore_locations.json"))]);
+    const kept = new Map();
+    for (const place of places) {
+      if (!app.withinMapReach(place.point)) continue;
+      const key = app.placeLabelFilterKey(place);
+      if (key) kept.set(key, (kept.get(key) || 0) + 1);
+    }
+    const inventory = buildInventory();
+    const quoted = inventory.groups.flatMap((group) => group.subfilters).filter((sub) => sub.key !== "trees" && sub.key !== "ponds_streams");
+    assert.ok(quoted.length > 15, "the inventory lists categories");
+    for (const sub of quoted) assert.equal(sub.count, kept.get(sub.key) || 0, `${sub.key}: the quoted count is what the map keeps`);
+    const dropped = places.filter((place) => !app.withinMapReach(place.point)).length;
+    assert.ok(dropped > 0, "the shipped data has a place beyond the reach, so the filter is exercised");
+  } finally {
+    app.state.layers = savedLayers;
+  }
+});
+
 // A scatter of places of several kinds: trees plus landmarks of the categories that map to the other kinds.
 function kindScatter(count, spread) {
   const cats = [null, "pub", "convenience", "plaque", "cafe", null, "bus_stop"];
@@ -27193,6 +27828,43 @@ test("the selection-exit grouping is reused while the camera rests and rebuilt a
     app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
     Object.assign(view, { tx: saved.tx, ty: saved.ty, scale: saved.scale });
     app.state.canvasLogicalWidth = saved.width;
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.resetMarkerGroupMemory();
+  }
+});
+
+test("a selection exit that has finished leaves no grouping behind, and a resize during the next exit regroups", () => {
+  const items = markerScatter(40, 300, ["tree"]);
+  const lookup = markerLookup(items);
+  let builds = 0;
+  const realBuild = app.swapGlobalFunction("buildMapMarkers", (...args) => { builds += 1; return realBuild(...args); });
+  const near = app.swapGlobalFunction("isNearCanvas", () => false);
+  let revealing = true;
+  const reveal = app.swapGlobalFunction("selectionOutgoingRevealInProgress", () => revealing);
+  const view = app.state.viewport;
+  const savedWidth = app.state.canvasLogicalWidth;
+  try {
+    app.state.selectionTransition.outgoingIconLookup = lookup;
+    const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+    const frame = () => app.drawSelectionExitMarkers(ctx, (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty }), false);
+    frame();
+    const afterFirst = builds;
+    frame();
+    assert.equal(builds, afterFirst, "sanity: a resting camera reuses the grouping during the exit");
+    revealing = false;
+    frame();
+    revealing = true;
+    frame();
+    assert.ok(builds > afterFirst, "once the exit has finished its grouping is dropped, so a later exit groups afresh");
+    const afterRestart = builds;
+    app.state.canvasLogicalWidth += 40;
+    frame();
+    assert.ok(builds > afterRestart, "a resize during the exit regroups");
+  } finally {
+    app.swapGlobalFunction("buildMapMarkers", realBuild);
+    app.swapGlobalFunction("isNearCanvas", near);
+    app.swapGlobalFunction("selectionOutgoingRevealInProgress", reveal);
+    app.state.canvasLogicalWidth = savedWidth;
     app.state.selectionTransition.outgoingIconLookup = null;
     app.resetMarkerGroupMemory();
   }

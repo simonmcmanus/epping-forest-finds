@@ -3013,12 +3013,12 @@ function endNearbyRadiusGesture() {
 
 // Every screen that draws the walking-radius ring resizes it on a wheel or a trackpad pinch;
 // anywhere else (a real selection, which replaces the view) the wheel still zooms the map as it
-// always has. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
+// always has. A category survey landing has no ring, so its wheel/pinch zooms the map too. Same gate the two-finger pinch uses in setupMapCanvasHandlers below.
 //
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && !communityScreenOpen() && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean(state.userLocation && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3044,6 +3044,8 @@ function freePanZoomFocus(point) {
 function startFreePanPinch(kind, point, distance) {
   if (state.freePanPinch) {
     // A repeated gesturestart on a Safari-owned pinch: its cumulative scale restarts at 1, so measure from here.
+    // It is the same pinch, so the pan-limit allowance recorded when it began stands (the view has only been held
+    // within it since); a fresh one would be taken from a view the limit already shaped.
     if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
       const focus = freePanZoomFocus(point);
       const live = state.freePanPinch;
@@ -3059,6 +3061,7 @@ function startFreePanPinch(kind, point, distance) {
   if (freePanEligible()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
+  beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
   state.freePanPinch = {
     kind,
@@ -3082,6 +3085,7 @@ function applyFreePanPinch(ratio, point) {
   state.viewport.scale = scale;
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
 }
 
@@ -3174,6 +3178,7 @@ function beginMapDrag(clientX, clientY) {
   // threshold (see pointermove), so a press that never becomes a drag leaves refits untouched.
   state.anchoredDragHold = Boolean(state.moved) && navigationAnchorActive();
   state.dragApplied = null;
+  beginPanLimitGesture();
   state.dragStart = {
     x: clientX,
     y: clientY,
@@ -3387,11 +3392,21 @@ function settlePan() {
   const reach = panReachFromViewport();
   // The tilt the scan was made at rides along so the pins' cache key tells a tilted scan from a flat one.
   state.panReach = reach && { ...reach, tilt: tiltActive() ? Math.round(state.tiltBetaSmoothed) : 0 };
+  state.panReachRectKey = panVisibleRectKey();
   _panReachTiltBeta = state.tiltBetaSmoothed;
   // Scan here, in this timer task, so the draw that reveals the pins only reads the result.
   if (panReachActive()) panReachScanEntries(state.panReach);
   endMarkerPause("pan");
   requestDraw();
+}
+
+// The visible map changed after a pan settled (the sheet raised, lowered or minimised, the panel closed): the scan
+// covered only the old visible map, so the strip it revealed has no pins until the same debounced settle scans
+// again. Called when the sheet or nav bar resizes.
+function rescanPanReachForVisibleRect() {
+  if (!state.freePan || !state.panReach || state.panReachRectKey == null) return;
+  if (panVisibleRectKey() === state.panReachRectKey) return;
+  if (_panSettleTimer == null) schedulePanSettle();
 }
 
 // The tilt changed after a pan settled: the ground drawn towards the horizon is no longer what was scanned, so
@@ -3418,7 +3433,7 @@ function panReachTopRow() {
   return Number.isFinite(far.y) ? clamp(far.y, 0, state.canvasLogicalHeight) : 0;
 }
 
-// How far the scan must reach, in metres, from the middle of the canvas to cover all the ground drawn on
+// How far the scan must reach, in metres, from the middle of the visible map to cover all the ground drawn on
 // it: out to the farthest corner of the area that shows ground (panReachTopRow), uncapped. A corner with no
 // ground under it (a steep tilt looking at the sky) is skipped; metres is null only when no corner has ground
 // (or the canvas has no size). What the scan of a tilted view covers
@@ -3427,11 +3442,15 @@ function panReachScanMetres(toWorld = screenToWorld) {
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return null;
-  const centre = unprojectPoint(toWorld(width / 2, height / 2));
+  // From the middle of the visible map (above the sheet and nav bar, or beside the panel) out to its corners: ground the
+  // sheet hides is not scanned, and the zoom-out floor keeps the visible corners inside the cap.
+  const rect = panVisibleRect();
+  const centre = unprojectPoint(toWorld(rect.x + rect.width / 2, rect.y + rect.height / 2));
   if (!Number.isFinite(centre.latitude) || !Number.isFinite(centre.longitude)) return null;
-  const top = panReachTopRow();
+  const top = Math.max(rect.y, panReachTopRow());
+  const bottom = rect.y + rect.height;
   let metres = 0;
-  for (const [x, y] of [[0, top], [width, top], [width, height], [0, height]]) {
+  for (const [x, y] of [[rect.x, top], [rect.x + rect.width, top], [rect.x + rect.width, bottom], [rect.x, bottom]]) {
     const corner = unprojectPoint(toWorld(x, y));
     const away = distanceMetres(centre.latitude, centre.longitude, corner.latitude, corner.longitude);
     if (Number.isFinite(away)) metres = Math.max(metres, away);
@@ -3474,6 +3493,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   _tiltProjectionCache = undefined;
   endFreePanPinch({ settle: false });
   state.panReach = null;
+  state.panReachRectKey = null;
   state.freePanHeading = null;
   hideRecentreMapButton();
   clearPanSettleTimer();
@@ -3671,6 +3691,8 @@ function setupMapCanvasHandlers() {
         // where the press began nor loses the distance the finger has travelled.
         stopViewportAnimation();
         state.anchoredDragHold = true;
+        // The view the refit left is where this drag begins, so the limit is judged from there.
+        beginPanLimitGesture();
         const applied = state.dragApplied || { dx: 0, dy: 0 };
         state.dragStart = {
           x: state.dragStart.x,
@@ -3681,6 +3703,7 @@ function setupMapCanvasHandlers() {
       }
       state.moved = true;
       markWalkMapExplored();
+      markSurveyCameraMoved();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
@@ -3706,7 +3729,8 @@ function setupMapCanvasHandlers() {
     const ratio = pixelRatio();
     state.viewport.tx = state.dragStart.tx + dx * ratio;
     state.viewport.ty = state.dragStart.ty + dy * ratio;
-    state.dragApplied = { dx: dx * ratio, dy: dy * ratio };
+    clampViewportToPanBounds();
+    state.dragApplied = { dx: state.viewport.tx - state.dragStart.tx, dy: state.viewport.ty - state.dragStart.ty };
     requestDraw();
   });
 
@@ -3960,6 +3984,12 @@ function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
   syncInspectorDragHandleValue();
+  // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
+  if (typeof ResizeObserver === "function") {
+    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); });
+    watch.observe(els.inspector);
+    if (els.inspectorActions) watch.observe(els.inspectorActions);
+  }
   // The default height eases in (and out again after a spring-back), so read it once it has settled.
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") {
@@ -3967,10 +3997,12 @@ function setupInspectorDragResize() {
       if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
     }
   });
+
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
     const clamped = Math.max(20, Math.min(85, percent));
     state.inspectorHeightPercent = clamped;
+    forgetPanVisibleRect();
     els.inspector.style.setProperty("--inspector-height", `${clamped}%`);
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
   }
@@ -4048,6 +4080,7 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout() && state.inspectorHeightPercent !== null) {
       els.inspector.style.removeProperty("--inspector-height");
       state.inspectorHeightPercent = null;
+      forgetPanVisibleRect();
     }
     syncInspectorDragHandleValue();
   });
@@ -4060,6 +4093,7 @@ function restoreInspectorDefaultHeight() {
   if (state.inspectorHeightPercent === null) return;
   els.inspector.style.removeProperty("--inspector-height");
   state.inspectorHeightPercent = null;
+  forgetPanVisibleRect();
   syncInspectorDragHandleValue();
 }
 
@@ -4075,6 +4109,7 @@ function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
   els.inspector.classList.toggle("minimized", minimized);
+  forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
     // Expanding the inspector is the app's one sanctioned re-frame for an existing selection
     // ("Expand from minimized: recenter once", spec-data-rendering.md), so it takes the camera

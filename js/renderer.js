@@ -3206,6 +3206,23 @@ function markerCellKey(cx, cy) {
   return cx * 4194304 + cy;
 }
 
+// One number per (kind, world cell), exact: a cell index inside +/-2^20 packs into 21 bits, so two distinct cells (or kinds)
+// never share a key (the grouping and the footprints test cell ownership for every member, and a template string per
+// member was the main cost of that at 25k places). A cell outside the range, a kind this table does not list or a
+// non-finite index falls back to the string the packing replaces, which never equals a number.
+// (A null-prototype table: a kind named like an inherited property, such as "constructor", is not in it.)
+const CLUSTER_KIND_INDEX = Object.assign(Object.create(null), { tree: 0, food: 1, shop: 2, transport: 3, history: 4, nature: 5, other: 6, community: 7, _mixed: 8 });
+const CLUSTER_CELL_HALF_RANGE = 1048576;
+function clusterCellKey(cx, cy) {
+  if (!(cx > -CLUSTER_CELL_HALF_RANGE && cx < CLUSTER_CELL_HALF_RANGE && cy > -CLUSTER_CELL_HALF_RANGE && cy < CLUSTER_CELL_HALF_RANGE)) return `${cx},${cy}`;
+  return (cx + CLUSTER_CELL_HALF_RANGE) * 2097152 + cy + CLUSTER_CELL_HALF_RANGE;
+}
+function clusterWorldCellKey(kind, cx, cy) {
+  const k = CLUSTER_KIND_INDEX[kind];
+  if (k === undefined || !(cx > -CLUSTER_CELL_HALF_RANGE && cx < CLUSTER_CELL_HALF_RANGE && cy > -CLUSTER_CELL_HALF_RANGE && cy < CLUSTER_CELL_HALF_RANGE)) return `${kind}|${cx},${cy}`;
+  return (k * 2097152 + cx + CLUSTER_CELL_HALF_RANGE) * 2097152 + cy + CLUSTER_CELL_HALF_RANGE;
+}
+
 // The world cell width (a power of two, in world units) that a chain of overlapping pins is cut along: at least
 // CLUSTER_CELL_FACES painted faces wide on screen in both directions (the ground can be foreshortened by tilt), taken
 // from the local projection of a few of the scan's own points. `previous` is the level used last time in this context.
@@ -3394,6 +3411,13 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
   const cell = Math.max(MARKER_REACH_X * 2 * dpr, MARKER_REACH_Y * dpr) + margin;
   let live = groups.filter((group) => group.members.length);
   const budget = { left: CLUSTER_REANCHOR_BUDGET };
+  // The ownership and member-cell tables outlive the rounds: a round only changes the groups that merged (a new group object
+  // each, the groups they replaced marked `dead`), so only those are added again. Two groups that were both unchanged were
+  // already tested against each other the round before and found clear, so the result is the one a rebuild from scratch gives.
+  // Entries of a dead group are ignored where they are read.
+  const owner = new Map();
+  const memberCell = new Map();
+  let fresh = live;
   for (let round = 0; ; round++) {
     const sweep = round >= _markerMergeRoundLimit;
     // Ordered by first member (lookup order), not rank: rank leans on grid-cell occupancy, which a pan can change.
@@ -3412,35 +3436,36 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     const touched = new Uint8Array(live.length);
     let merged = false;
     const kindOfGroup = live.map((group) => clusterDominantKind(nodes, group.members));
+    live.forEach((group, gi) => { group.gi = gi; });
     // Two clusters never share a world cell: their footprints are drawn cell by cell, so one cell has one owner.
     if (Number.isFinite(cellWidth) && cellWidth > 0) {
-      const owner = new Map();
-      live.forEach((group, gi) => {
-        if (group.members.length < 2) return;
+      for (const group of fresh) {
+        if (group.members.length < 2) continue;
+        const gi = group.gi;
+        const kind = kindOfGroup[gi];
         for (const i of group.members) {
           const point = nodes[i].item.point;
           // One owner per kind and cell: clusters of different kinds share ground, two of one kind never do.
-          const key = `${kindOfGroup[gi]}|${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth)}`;
+          const key = clusterWorldCellKey(kind, Math.floor((point.x - CLUSTER_GRID_ORIGIN) / cellWidth), Math.floor((point.y - CLUSTER_GRID_ORIGIN) / cellWidth));
           const other = owner.get(key);
-          if (other === undefined) owner.set(key, gi);
-          else if (find(other) !== find(gi)) { parent[find(gi)] = find(other); merged = true; }
+          if (other === undefined || other.dead) owner.set(key, group);
+          else if (other !== group && find(other.gi) !== find(gi)) { parent[find(gi)] = find(other.gi); merged = true; }
         }
-      });
+      }
     }
     // A cluster whose face would cover a place that belongs to another cluster takes it in: that place's footprint
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
     {
       const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
-      const memberCell = new Map();
-      live.forEach((group, gi) => {
-        if (group.members.length < 2) return;
+      for (const group of fresh) {
+        if (group.members.length < 2) continue;
         for (const i of group.members) {
           const key = markerCellKey(Math.floor(nodes[i].sp.x / cell), Math.floor(nodes[i].sp.y / cell));
           const list = memberCell.get(key);
-          if (list) list.push(i, gi); else memberCell.set(key, [i, gi]);
+          if (list) list.push(i, group); else memberCell.set(key, [i, group]);
         }
-      });
+      }
       live.forEach((group, gi) => {
         if (group.members.length < 2) return;
         const seedNode = nodes[group.seed];
@@ -3453,8 +3478,12 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
             if (!list) continue;
             for (let k = 0; k < list.length; k += 2) {
               const sp = nodes[list[k]].sp;
-              if (sp.x > left && sp.x < right && sp.y > top && sp.y < bottom && find(list[k + 1]) !== find(gi) && kindsConflict(list[k + 1], gi)) {
-                parent[find(list[k + 1])] = find(gi);
+              if (!(sp.x > left && sp.x < right && sp.y > top && sp.y < bottom)) continue;
+              const other = list[k + 1];
+              if (other.dead) continue;
+              const oi = other.gi;
+              if (find(oi) !== find(gi) && kindsConflict(oi, gi)) {
+                parent[find(oi)] = find(gi);
                 merged = true;
               }
             }
@@ -3495,18 +3524,32 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     live.forEach((group, gi) => {
       const root = find(gi);
       const into = byRoot.get(root);
-      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0, key: group.key }); return; }
+      if (!into) { byRoot.set(root, { members: group.members.slice(), seed: group.seed, cut: group.cut, size: group.members.length, aim: group.aim, moves: group.moves || 0, key: group.key, parts: [group] }); return; }
       for (const m of group.members) into.members.push(m);
       into.moves = Math.max(into.moves || 0, group.moves || 0);
       if (group.members.length > into.size) { into.seed = group.seed; into.aim = group.aim; into.key = group.key; }
       into.size = Math.max(into.size, group.members.length);
       into.cut = true;
+      into.parts.push(group);
     });
     live = [];
+    fresh = [];
     for (const group of byRoot.values()) {
+      const parts = group.parts;
+      if (parts.length === 1) {
+        // Nothing merged into this group: it carries over as it stands, and its table entries stay valid.
+        const kept = parts[0];
+        kept.moves = group.moves;
+        if (kept.members.length > 1) kept.cut = true;
+        live.push(kept);
+        continue;
+      }
+      for (const part of parts) part.dead = true;
+      delete group.parts;
       if (group.members.length > 1) group.cut = true;
       group.members.sort((x, y) => x - y);
       live.push(group);
+      fresh.push(group);
     }
   }
 }
@@ -3548,8 +3591,9 @@ function setMarkerMergeRoundLimit(limit = MARKER_MERGE_ROUND_LIMIT) {
 }
 
 // The grouping pass itself. clusterSplitScale probes it directly so a tap's what-if builds are not
-// confused with the live map regrouping (which the camera flight must not do).
-function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
+// confused with the live map regrouping (which the camera flight must not do). With `countsOnly` it returns just each
+// marker's member count (the same markers, in the same order) and builds neither the marker objects nor the memory.
+function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, countsOnly = false) {
   let memory = _markerMemory.get(memoryKey);
   const memoryEntry = memory;
   const dpr = pixelRatio();
@@ -3563,6 +3607,8 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   const screenRect = canvasRect && canvasRect.width > 0 && canvasRect.height > 0
     ? { left: canvasRect.x - badgePad, top: canvasRect.y - badgePad, right: canvasRect.x + canvasRect.width + badgePad, bottom: canvasRect.y + canvasRect.height + badgePad }
     : null;
+  // Without a tilt every lone pin draws at the map's own pin scale, which is the same number for the whole build.
+  const flatLoneScale = hasTiltScale ? 1 : markerLoneScale(null, false);
   const nodes = [];
   const nodeOfItem = new Map();
   let minWidth = Infinity, minHeight = Infinity, maxWidth = 0, maxHeight = 0;
@@ -3573,7 +3619,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
       if (!item.point) continue;
       const sp = toScreen(item.point);
       if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
-      const loneUnit = dpr * markerLoneScale(item, tilted);
+      const loneUnit = dpr * (hasTiltScale ? markerLoneScale(item, tilted) : flatLoneScale);
       const index = nodes.length;
       // A group's face is drawn at the seed's tilt scale, floored (drawMapMarkers).
       const faceUnit = dpr * (hasTiltScale ? Math.max(0.65, tiltPinScale(item.point)) : 1);
@@ -3983,7 +4029,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   for (const root of roots) {
     const members = [];
     for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
-    nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
+    if (!countsOnly) nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
     if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
     const width = levelOf();
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -4002,17 +4048,17 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
     const byCell = new Map();
     for (const i of members) {
       const point = nodes[i].item.point;
-      const key = `${Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width)},${Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width)},${nodes[i].kind}`;
-      const list = byCell.get(key);
-      if (list) list.push(i); else byCell.set(key, [i]);
+      const cx = Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width);
+      const key = clusterWorldCellKey(nodes[i].kind, cx, cy);
+      const cell = byCell.get(key);
+      if (cell) cell.part.push(i); else byCell.set(key, { cx, cy, kind: nodes[i].kind, part: [i] });
     }
-    for (const [key, part] of byCell) {
+    for (const { cx, cy, kind, part } of byCell.values()) {
       if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
-      const [cx, cy, kind] = key.split(",");
       const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
-      const centreX = CLUSTER_GRID_ORIGIN + (Number(cx) + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (Number(cy) + (slot[1] + 0.5) / 3) * width;
+      const centreX = CLUSTER_GRID_ORIGIN + (cx + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + (slot[1] + 0.5) / 3) * width;
       // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
-      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${key}#${part[0]}` });
+      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${cx},${cy},${kind}#${part[0]}` });
     }
   }
   // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
@@ -4021,6 +4067,11 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
   if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
+  if (countsOnly) {
+    const sizes = [];
+    for (const group of groups) if (group.members.length) sizes.push(group.members.length);
+    return sizes;
+  }
   const markers = [];
   for (const group of groups) {
     if (!group.members.length) continue;
@@ -4070,15 +4121,15 @@ function clusterSplitScale(group, minScale, maxScale, probeAt = null, { largestS
   const stillOneMarker = (scale) => {
     const key = "cluster-split-probe";
     _markerMemory.delete(key);
-    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted);
-    let markers;
+    const build = (toScreen, tilted) => groupMapMarkers(byType, toScreen, key, tilted, true);
+    let sizes;
     try {
-      markers = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
+      sizes = probeAt ? probeAt(scale, build) : build((p) => ({ x: p.x * scale, y: p.y * scale }), false);
     } finally {
       _markerMemory.delete(key);
     }
     // largestShare < 1: a group that only sheds a place or two at its edge is still, for a tap's purposes, one marker.
-    return markers.length === 1 || (largestShare < 1 && markers.some((marker) => marker.items.length > count * largestShare));
+    return sizes.length === 1 || (largestShare < 1 && sizes.some((size) => size > count * largestShare));
   };
   if (!stillOneMarker(minScale)) return minScale;
   if (stillOneMarker(maxScale)) return null;
@@ -4156,14 +4207,14 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
   const shareAt = (members, scale, counter) => {
     counter();
     _markerMemory.delete(key);
-    let markers;
+    let sizes;
     try {
-      markers = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false);
+      sizes = groupMapMarkers(members, (p) => ({ x: p.x * scale, y: p.y * scale }), key, false, true);
     } finally {
       _markerMemory.delete(key);
     }
     const count = Object.values(members).reduce((sum, list) => sum + list.length, 0);
-    return markers.reduce((most, marker) => Math.max(most, marker.items.length), 0) / count;
+    return sizes.reduce((most, size) => Math.max(most, size), 0) / count;
   };
   const probe = (scale) => shareAt(sample, scale, () => { clusterTapStats.probes += 1; });
   const top = probe(maxScale);
@@ -4471,7 +4522,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
     owners = new Map();
     for (const marker of markers) {
       if (marker.items.length < 2 || !(marker.cellWidth > 0)) continue;
-      for (const piece of footprintPieces(marker)) owners.set(`${marker.kind}|${piece.cx},${piece.cy}`, marker);
+      for (const piece of footprintPieces(marker)) owners.set(clusterWorldCellKey(marker.kind, piece.cx, piece.cy), marker);
     }
     _footprintOwners.set(markers, owners);
   }
@@ -4492,7 +4543,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       const entry = { marker, rect };
       for (let cx = Math.floor(rect.left / cell); cx <= Math.floor(rect.right / cell); cx++) {
         for (let cy = Math.floor(rect.top / cell); cy <= Math.floor(rect.bottom / cell); cy++) {
-          const key = `${cx},${cy}`;
+          const key = clusterCellKey(cx, cy);
           const list = faces.get(key);
           if (list) list.push(entry); else faces.set(key, [entry]);
         }
@@ -4535,7 +4586,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
         // Cut only along the edges of this cell that another cluster's cell touches (a diagonal neighbour counts as
         // its vertical edge); where nothing is next door the piece keeps its full padding and heads.
         const width = marker.cellWidth;
-        const taken = (dx, dy) => { const other = owners.get(`${marker.kind}|${piece.cx + dx},${piece.cy + dy}`); return other !== undefined && other !== marker; };
+        const taken = (dx, dy) => { const other = owners.get(clusterWorldCellKey(marker.kind, piece.cx + dx, piece.cy + dy)); return other !== undefined && other !== marker; };
         const left = taken(-1, 0) || taken(-1, -1) || taken(-1, 1), right = taken(1, 0) || taken(1, -1) || taken(1, 1);
         const above = taken(0, -1), below = taken(0, 1);
         if (left || right || above || below) {
@@ -4556,7 +4607,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       const near = new Set();
       for (let cx = Math.floor(minX / grid.cell); cx <= Math.floor(maxX / grid.cell); cx++) {
         for (let cy = Math.floor(minY / grid.cell); cy <= Math.floor(maxY / grid.cell); cy++) {
-          for (const entry of grid.get(`${cx},${cy}`) || []) if (entry.marker !== marker && entry.marker.kind === marker.kind) near.add(entry);
+          for (const entry of grid.get(clusterCellKey(cx, cy)) || []) if (entry.marker !== marker && entry.marker.kind === marker.kind) near.add(entry);
         }
       }
       let parts = [points];
@@ -4658,7 +4709,8 @@ const CLUSTER_JOIN_COOLDOWN_MS = 400;
 // pointless to attempt anyway (nothing would be visible); this floor keeps it a real, if tiny,
 // draw for the first frame of a shrink or grow.
 const CLUSTER_JOIN_MIN_SCALE = 0.05;
-const _prevClusterSizeByItem = new Map();
+// Keyed by the item object, so an item that leaves the data takes its entry with it.
+let _prevClusterSizeByItem = new WeakMap();
 const _clusterJoinAnimations = new Map();
 const _clusterJoinCooldownUntil = new Map();
 
@@ -4814,7 +4866,7 @@ function settleClusterJoinAnimations() {
   _clusterJoinAnimations.clear();
   // Also forget which size each item was last drawn in: a lone-to-group jump is what starts a
   // join, so without this the very next draw after a camera change would start one again.
-  _prevClusterSizeByItem.clear();
+  _prevClusterSizeByItem = new WeakMap();
   _joinTrackedReset();
 }
 
@@ -4837,8 +4889,9 @@ function clusterJoinAnimationState(cluster, now = performance.now()) {
   if (items.length <= 1) {
     const only = items[0];
     if (only) {
-      _clusterJoinAnimations.delete(only);
-      _prevClusterSizeByItem.set(only, 1);
+      if (_clusterJoinAnimations.size) _clusterJoinAnimations.delete(only);
+      // A pin that stayed lone is not written again each frame.
+      if (_prevClusterSizeByItem.get(only) !== 1) _prevClusterSizeByItem.set(only, 1);
     }
     return null;
   }
@@ -4881,7 +4934,7 @@ function clusterJoinAnimationState(cluster, now = performance.now()) {
     } else {
       allStillJoiningFromScratch = false;
     }
-    _prevClusterSizeByItem.set(item, items.length);
+    if (_prevClusterSizeByItem.get(item) !== items.length) _prevClusterSizeByItem.set(item, items.length);
   }
 
   if (!shrinking.length) return null;
@@ -5173,12 +5226,26 @@ function drawClusterMarker(ctx, x, y, count, iconSources, dpr, scale = 1, overfl
 }
 
 // A group carries the cue when any tree inside it is high value (other kinds never do). Memo hits only.
+// Remembered per marker (by its list of trees, which a build never changes) for as long as nothing the answer reads has
+// changed: the high-value memo itself (communityHighValueChanged replaces it), its per-tree answers (replaced when the walker
+// moves or the radius changes) and the overlay. A tree with a moved-spot entry is judged from the walker's fix every time, but
+// never carries the cue (communityTreeHighValue reads it as none), so it cannot change the answer.
+const _clusterHighValueMemo = new WeakMap();
 function clusterHasHighValueTree(marker) {
   if (typeof communityTreeHighValue !== "function") return false;
   const trees = marker.itemsByType && marker.itemsByType.tree;
   if (!trees) return false;
-  for (const tree of trees) if (communityTreeHighValue(tree)) return true;
-  return false;
+  const keyed = typeof communityHighValueMemo === "object" && communityHighValueMemo !== null
+    && typeof communityHighValueSyncReach === "function" && typeof communityOverlay === "object";
+  if (keyed) {
+    communityHighValueSyncReach(communityHighValueMemo);
+    const hit = _clusterHighValueMemo.get(trees);
+    if (hit && hit.memo === communityHighValueMemo && hit.kinds === communityHighValueMemo.kinds && hit.overlay === communityOverlay) return hit.value;
+  }
+  let value = false;
+  for (const tree of trees) if (communityTreeHighValue(tree)) { value = true; break; }
+  if (keyed) _clusterHighValueMemo.set(trees, { memo: communityHighValueMemo, kinds: communityHighValueMemo.kinds, overlay: communityOverlay, value });
+  return value;
 }
 
 // What a lone pin draws for one item, at `size`.
@@ -5594,8 +5661,8 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
 let _selectionExitCache = null;
 function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const lookup = state.selectionTransition.outgoingIconLookup;
-  if (!lookup) _selectionExitCache = null;
-  if (!lookup || !selectionOutgoingRevealInProgress()) return;
+  // The grouping is only kept while the exit is playing: a finished or cleared exit holds nothing.
+  if (!lookup || !selectionOutgoingRevealInProgress()) { _selectionExitCache = null; return; }
   // The camera mostly rests while the old pins reveal away, so the grouping built for it is reused while everything the
   // projection and the grouping read is unchanged (the fields buildRotatedOrTiltedMarkers keys on, plus the tilt and heading).
   const view = state.viewport, rect = bestVisibleCanvasRect();
@@ -5745,7 +5812,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.showAllOutsideRadius}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone

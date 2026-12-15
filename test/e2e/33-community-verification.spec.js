@@ -652,7 +652,15 @@ test.describe("Community tree verification with location shared", () => {
       const at = await clientOf(page, face);
       await page.mouse.move(at.x, at.y);
       await page.mouse.down();
-      await page.mouse.move(at.x + 40, at.y + 24, { steps: 6 });
+      // Towards the middle of the data: the Community camera opens centred on the marks, which on a wide screen can leave
+      // the view already past the pan limit on one side, so a drag further out (revealing more blank map) is held by
+      // design, while one towards the data moves the map. The direction is read from where the view sits.
+      const toward = await page.evaluate(() => {
+        const rect = bestVisibleCanvasRect();
+        const centre = rawScreenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return { x: centre.x < (state.bounds.minX + state.bounds.maxX) / 2 ? -1 : 1, y: centre.y > (state.bounds.minY + state.bounds.maxY) / 2 ? 1 : -1 };
+      });
+      await page.mouse.move(at.x + toward.x * 40, at.y + toward.y * 24, { steps: 6 });
       await page.mouse.up();
       await expect.poll(() => page.evaluate((b) => state.viewport.tx !== b.tx, before)).toBe(true);
       const result = await page.evaluate((b) => {

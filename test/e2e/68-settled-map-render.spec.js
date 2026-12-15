@@ -21,6 +21,10 @@ async function settledMap(page) {
   // captures the Nearby sheet's text and icons over the map, and the compositor re-rasters those
   // a few seconds after the UI is calm (the same page gives different pixels on consecutive
   // screenshots with nothing in the DOM changing), which has nothing to do with the map render.
+  return mapPicture(page);
+}
+
+function mapPicture(page) {
   return page.evaluate(() => ["mapCanvas", "overlayCanvas"].map((id) => document.getElementById(id)?.toDataURL("image/png") || "").join("|"));
 }
 
@@ -42,10 +46,13 @@ test.describe("Settled map render", () => {
 
   test("the resting map is identical whichever side the hidden You label last sat on", async ({ page }) => {
     const reference = await settledMap(page);
+    expect(await page.evaluate(() => state.userLabelVisible), "the You label is hidden at rest").toBe(false);
     for (const side of ["left", "below", "above", "right"]) {
+      // Redraw the resting map straight from the app, not through settleMapIconsAndDraw: that helper
+      // resets the label's side itself, which would hide exactly the leak this checks for.
       await page.evaluate((s) => { _userLabelSide = s; draw(); }, side);
       // data-URL strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
-      expect(await settledMap(page) === reference, `label last on the ${side}`).toBe(true);
+      expect(await mapPicture(page) === reference, `label last on the ${side}`).toBe(true);
     }
   });
 });
