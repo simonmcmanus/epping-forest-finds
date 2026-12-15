@@ -117,14 +117,6 @@ test("Part of: a point inside a town resolves to it, a point outside every town 
   assert.match(row, />Part of</);
 });
 
-test("the town sheet line has no link out: nothing without a story, the tagline with one", () => {
-  const plain = townsLib.townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: null }, esc);
-  assert.equal(plain, "");
-  const storied = townsLib.townSheetLineMarkup({ slug: "loughton", name: "Loughton", story: { text: "Where it was won. More follows.", sources: [{}] } }, esc);
-  assert.match(storied, /Where it was won\./);
-  assert.doesNotMatch(storied, /Read the story|<a /);
-});
-
 test("townPlaceIndex tests the border before classifying, so a place in no town is never classified", () => {
   const loughton = TOWNS.find((town) => town.slug === "loughton");
   const places = [

@@ -337,18 +337,12 @@ function townPartOfMarkup(town, iconHtml, escape) {
     `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
 }
 
-/** The first sentence of a town's sourced story, for the town sheet's one line ("" when there is no story). */
+/** The first sentence of a town's sourced story, for the Places list and neighbour rows ("" when there is no story). */
 function townTagline(town) {
   const text = town && town.story && typeof town.story.text === "string" ? town.story.text.trim() : "";
   if (!text) return "";
   const sentence = /^.*?[.!?](?=\s|$)/.exec(text);
   return sentence ? sentence[0] : text;
-}
-
-/** The line under the town's name in the town sheet: the tagline of a sourced story, else nothing. It links nowhere. */
-function townSheetLineMarkup(town, escape) {
-  const tagline = townTagline(town);
-  return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
 }
 
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
@@ -406,7 +400,6 @@ if (typeof module !== "undefined" && module.exports) {
     townAwayLabel,
     townPartOfMarkup,
     townTagline,
-    townSheetLineMarkup,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,

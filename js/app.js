@@ -4629,10 +4629,6 @@ function townSheetIconHtml(context) {
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
-function townSheetLineHtml(context) {
-  // No tab's header says how far the reader is from the town: the page is about the place, not the reader.
-  return townSheetLineMarkup(context.town, escapeHtml);
-}
 
 // "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
 function placePartOfHtml(place) {
