@@ -27702,6 +27702,32 @@ test("a footprint's outline skips the edges cut along a cell seam or a neighbour
   assert.deepEqual(Array.from(app.footprintCutEdges(piece, [])), [false, false, false, false], "nothing cut leaves every edge outlined");
 });
 
+test("a town's page stays flat in 2D on every tab and while one of its places is open, whatever the phone's tilt", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.state.userLocation = makePoint(app, 51.6415, 0.0780);
+  app.state.compassHeading = null;
+  app.state.tiltBetaTarget = 60;
+  app.state.tiltBetaSmoothed = 45;
+  const settle = () => { for (let frame = 0; frame < 600; frame += 1) app.tiltAdvanceBeta(1 / 60); };
+  app.state.townSlug = "loughton";
+  for (const tab of ["about", "nearby"]) {
+    app.state.townTab = tab;
+    app.state.tiltBetaSmoothed = 45;
+    app.location.pathname = "/places/loughton/";
+    settle();
+    assert.equal(Math.round(app.state.tiltBetaSmoothed), 0, `the ${tab} tab eases to flat`);
+    assert.equal(app.tiltActive(), false, `the ${tab} tab draws no tilt`);
+  }
+  app.state.townSlug = null;
+  app.location.pathname = "/nearby";
+  app.state.tiltBetaSmoothed = 45;
+  settle();
+  assert.equal(Math.round(app.state.tiltBetaSmoothed), 60, "off a town page the phone's tilt still applies");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
