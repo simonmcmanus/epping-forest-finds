@@ -4427,12 +4427,9 @@ function walkBackdropFor(walk) {
   return backdrop;
 }
 
-function walkCardsHtml(entries) {
-  const pace = walkingDistanceToMetres(1);
-  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
-  const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardMarkupMemoised(
+// One walk's card: the markup every walk list and the search results share, so a walk looks the same wherever it is listed.
+function walkCardFor(walk, pace = walkingDistanceToMetres(1)) {
+  return walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
     walkSummaryText(walk, distanceMetres, pace),
@@ -4448,7 +4445,15 @@ function walkCardsHtml(entries) {
       backdrop: () => walkBackdropFor(walk),
       project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
     },
-  )).join("")}</ul>` : "";
+  );
+}
+
+function walkCardsHtml(entries) {
+  const pace = walkingDistanceToMetres(1);
+  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
+  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  const enter = townEntranceAttrs("walks", listKey);
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardFor(walk, pace)).join("")}</ul>` : "";
   return cards;
 }
 

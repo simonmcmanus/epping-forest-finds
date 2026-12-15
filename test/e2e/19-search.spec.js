@@ -30,16 +30,30 @@ test.describe("Searching the map", () => {
     await expect(page.locator("#mapSearchInput")).toBeVisible();
   });
 
-  test("a walk's name finds the walk: the walk's icon and its walking time in a place row's badge", async ({ page }) => {
-    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
-    await page.click("#searchToggle");
-    await page.fill("#mapSearchInput", "Turpin");
-    const row = page.locator("#mapSearchResults .search-walk").first();
-    await expect(row).toContainText("Walk");
-    await expect(row.locator(".town-link-icon img")).toHaveCount(1);
-    await expect(row.locator(".walk-chip .walk-chip-values")).toHaveText(/\d+ (min|hr)/);
-    await expect(row.locator(".walk-chip img.walk-icon")).toHaveCount(1);
-  });
+  for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
+    test(`a walk's name finds the walk as the same card the walk lists use, inside the panel with no sideways overflow (${size.name})`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+      await page.click("#searchToggle");
+      await page.fill("#mapSearchInput", "Turpin");
+      const card = page.locator("#mapSearchResults .walk-card").first();
+      await expect(card).toBeVisible();
+      await expect(card.locator(".walk-card-title")).toContainText("Turpin");
+      await expect(card.locator(".walk-card-map svg")).toBeVisible();
+      await expect(card.locator(".walk-card-towns").first()).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
+        const body = document.querySelector(".inspector-body");
+        const c = document.querySelector("#mapSearchResults .walk-card").getBoundingClientRect();
+        return { cardLeft: c.left, cardRight: c.right, panelLeft: panel.left, panelRight: panel.right, overflow: body.scrollWidth - body.clientWidth };
+      });
+      expect(fit.cardRight).toBeLessThanOrEqual(fit.panelRight + 0.5);
+      expect(fit.cardLeft).toBeGreaterThanOrEqual(fit.panelLeft - 0.5);
+      expect(fit.overflow).toBeLessThanOrEqual(0);
+      await card.dispatchEvent("click");
+      await expect(page.locator("#inspectorTitle")).toContainText("Turpin");
+    });
+  }
 
   test("the search panel is one dark colour to its bottom edge, with no grey showing under the results", async ({ page }) => {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
