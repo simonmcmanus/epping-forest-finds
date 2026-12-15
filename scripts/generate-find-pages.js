@@ -1133,8 +1133,8 @@ function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = 
 }
 
 function walkFacts(walk) {
-  const { walkDistanceKm, walkingMetresPerMinute } = require("./lib/walks.js");
-  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : walkDistanceKm(walk.route && walk.route.length >= 2 ? walk.route : walk.stops.map((stop) => [stop.lon, stop.lat]));
+  const { walkDistanceKm, routePieces, walkingMetresPerMinute } = require("./lib/walks.js");
+  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : routePieces(walk.route, walk.routeGaps).reduce((sum, piece) => sum + walkDistanceKm(piece), 0);
   const kmText = km > 0 ? `${Math.round(km * 10) / 10} km` : "";
   const duration = walk.durationText || (km > 0 ? `About ${Math.max(1, Math.round((km * 1000) / walkingMetresPerMinute()))} min` : "");
   return { kmText, duration };

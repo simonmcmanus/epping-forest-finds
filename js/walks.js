@@ -117,6 +117,23 @@ function walkRoutePoints(walk) {
   return walk.route && walk.route.length >= 2 ? walk.route : walk.stops.map((stop) => [stop.lon, stop.lat]);
 }
 
+/**
+ * The runs of the walk's route that are drawn, each a list of [lon, lat]. A leg with no walkable route is a gap (walk.routeGaps
+ * lists the route indexes that start a new run), so nothing is drawn across it; a walk with no route at all has no run and shows
+ * its stops only. Never a straight line between stops.
+ */
+function walkRoutePieces(walk) {
+  const route = walk && Array.isArray(walk.route) ? walk.route : [];
+  const gaps = walk && Array.isArray(walk.routeGaps) ? walk.routeGaps : [];
+  const pieces = [];
+  let start = 0;
+  for (const gap of [...gaps, route.length]) {
+    if (gap > start) pieces.push(route.slice(start, gap));
+    start = gap;
+  }
+  return pieces.filter((piece) => piece.length >= 2);
+}
+
 /** A start marker with no route: the walk is only a point on the map (data/walks-trails.json routeKind "start-only"). */
 function isStartOnlyWalk(walk) {
   return Boolean(walk) && walk.routeKind === "start-only";
@@ -138,9 +155,11 @@ function walkStartOnlyRowMarkup(walk, summary, iconHtml, escape) {
 
 function walkLengthKm(walk, distanceMetres) {
   if (Number.isFinite(walk.km) && walk.km > 0) return walk.km;
-  const points = walkRoutePoints(walk);
+  // Only the drawn runs count: a leg with no walkable route is not a length, and a walk with none has no length.
   let metres = 0;
-  for (let i = 1; i < points.length; i += 1) metres += distanceMetres(points[i - 1][1], points[i - 1][0], points[i][1], points[i][0]);
+  for (const points of walkRoutePieces(walk)) {
+    for (let i = 1; i < points.length; i += 1) metres += distanceMetres(points[i - 1][1], points[i - 1][0], points[i][1], points[i][0]);
+  }
   return metres / 1000;
 }
 
@@ -171,6 +190,7 @@ function walkLengthTimeText(walk, distanceMetres, metresPerMinute) {
     return [length, time].filter(Boolean).join(" \u00b7 ");
   }
   const km = walkLengthKm(walk, distanceMetres);
+  if (!(km > 0)) return "";
   return `${km.toFixed(1)} km \u00b7 ${walkTimeText(km, metresPerMinute)}`;
 }
 
@@ -179,7 +199,7 @@ function walkSummaryText(walk, distanceMetres, metresPerMinute) {
   const lengthTime = walkLengthTimeText(walk, distanceMetres, metresPerMinute);
   if (walk.routeKind) return lengthTime || "Length not stated";
   const count = walk.stops.length;
-  return [`${count} ${count === 1 ? "stop" : "stops"}`, lengthTime].join(" \u00b7 ");
+  return [`${count} ${count === 1 ? "stop" : "stops"}`, lengthTime].filter(Boolean).join(" \u00b7 ");
 }
 
 function normalisedStopName(text) {
@@ -236,14 +256,14 @@ function walkThumbnailSvg(walk) {
   const offsetX = (WALK_THUMB_SIZE - spanX * scale) / 2;
   const offsetY = (WALK_THUMB_SIZE - spanY * scale) / 2;
   const project = ([lon, lat]) => [offsetX + (lon - west) * lonScale * scale, offsetY + (north - lat) * scale];
-  const path = points.map((point, index) => {
+  const path = walkRoutePieces(walk).map((piece) => piece.map((point, index) => {
     const [x, y] = project(point);
     return `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
-  }).join("");
+  }).join("")).join("");
   const [startX, startY] = project(points[0]);
   return `<svg class="walk-thumb-svg" viewBox="0 0 ${WALK_THUMB_SIZE} ${WALK_THUMB_SIZE}" aria-hidden="true" focusable="false">` +
     `<rect width="${WALK_THUMB_SIZE}" height="${WALK_THUMB_SIZE}" rx="10" class="walk-thumb-bg"/>` +
-    `<path d="${path}" class="walk-thumb-route" fill="none"/>` +
+    `${path ? `<path d="${path}" class="walk-thumb-route" fill="none"/>` : ""}` +
     `<circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="4.5" class="walk-thumb-start"/></svg>`;
 }
 
@@ -278,6 +298,7 @@ function walkMapPreviewSvg(walk, backdrop, project) {
   const lonLat = walkRoutePoints(walk);
   const toWorld = typeof project === "function" ? project : ([lon, lat]) => [lon * Math.cos((lat * Math.PI) / 180), lat];
   const pts = lonLat.map(toWorld);
+  const pieces = walkRoutePieces(walk).map((piece) => piece.map(toWorld));
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
   let minX = Math.min(...xs); let maxX = Math.max(...xs); let minY = Math.min(...ys); let maxY = Math.max(...ys);
@@ -310,7 +331,7 @@ function walkMapPreviewSvg(walk, backdrop, project) {
   const [endX, endY] = at(pts[pts.length - 1]).split(" ");
   return `<svg class="walk-map-svg" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">` +
     `<rect width="${WALK_PREVIEW_W}" height="${WALK_PREVIEW_H}" class="walk-map-ground"/><g class="walk-map-back">${back}</g>` +
-    `<path d="${pathOf(pts)}" class="walk-map-route-casing" fill="none"/><path d="${pathOf(pts)}" class="walk-map-route" fill="none"/>` +
+    `${pieces.length ? `<path d="${pieces.map((piece) => pathOf(piece)).join("")}" class="walk-map-route-casing" fill="none"/><path d="${pieces.map((piece) => pathOf(piece)).join("")}" class="walk-map-route" fill="none"/>` : ""}` +
     `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="4" class="walk-map-start"/></svg>`;
 }
 
@@ -896,6 +917,7 @@ if (typeof module !== "undefined" && module.exports) {
     walksByStartDistance,
     walkStopLabel,
     walkRoutePoints,
+    walkRoutePieces,
     walkLengthKm,
     walkTimeText,
     walkSummaryText,

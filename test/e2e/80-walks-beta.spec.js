@@ -765,6 +765,17 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveScreenshot("walks-page.png");
   });
 
+  for (const [id, label] of [["wanstead-flats-at-war", "a walk with no walkable route shows its stops and no line"], ["forest-edge-ponds", "a walk with one leg undrawn shows the gap, not a straight line"]]) {
+    test(`snapshot: ${label}`, async ({ page }) => {
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, `/walks/${id}`, { beta: true });
+      await page.waitForFunction(() => loadedWalks());
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`walk-${id}.png`);
+    });
+  }
+
   test("snapshot: trail walk, start marker only", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/walks/nazeing-country-walk", { beta: true });

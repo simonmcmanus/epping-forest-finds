@@ -180,6 +180,29 @@ test("setLoadedWalks drops malformed walks instead of letting the list throw", (
   assert.equal(walksLib.loadedWalks().length, WALKS.length, "every shipped walk is usable");
 });
 
+test("a walk's card and thumbnail never draw a line across a leg with no walkable route", () => {
+  const stops = [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.052, lat: 51.652 }, { name: "C", lon: 0.07, lat: 51.67 }];
+  const gapped = { id: "g", title: "G", town: "loughton", stops, route: [[0.05, 51.65], [0.051, 51.651], [0.052, 51.652], [0.07, 51.67]], routeGaps: [3], km: 0.3 };
+  const routeD = (svg, cls) => (svg.match(new RegExp(`<path d="([^"]*)" class="${cls}"`)) || [])[1];
+  const drawn = routeD(walksLib.walkMapPreviewSvg(gapped), "walk-map-route");
+  assert.equal((drawn.match(/M/g) || []).length, 1, "one drawn piece");
+  assert.equal((drawn.match(/L/g) || []).length, 2, "A to B only, the leg to C is not drawn");
+  assert.ok(routeD(walksLib.walkThumbnailSvg(gapped), "walk-thumb-route"), "the thumbnail draws the piece");
+  assert.deepEqual(walksLib.walkRoutePieces(gapped), [[[0.05, 51.65], [0.051, 51.651], [0.052, 51.652]]]);
+  assert.equal(walksLib.walkSummaryText(gapped, distanceMetres, 80), "3 stops \u00b7 0.3 km \u00b7 about 4 min", "the km is the drawn length");
+});
+
+test("a walk with no route at all shows its stops and start only, no line and no length", () => {
+  const plain = { id: "p", title: "P", town: "loughton", stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.07, lat: 51.67 }] };
+  const preview = walksLib.walkMapPreviewSvg(plain);
+  assert.ok(!preview.includes("walk-map-route"), "no route line in the map preview");
+  assert.ok(preview.includes("walk-map-start") && preview.includes("walk-map-end"), "start and end markers stay");
+  const thumb = walksLib.walkThumbnailSvg(plain);
+  assert.ok(!thumb.includes("walk-thumb-route") && thumb.includes("walk-thumb-start"));
+  assert.deepEqual(walksLib.walkRoutePieces(plain), []);
+  assert.equal(walksLib.walkSummaryText(plain, distanceMetres, 80), "2 stops", "no invented km");
+});
+
 test("category headings and walk captions say where the list is measured from", () => {
   const pubs = townsLib.TOWN_CATEGORY_DEFS.find((def) => def.key === "pubs");
   assert.equal(townsLib.townCategoryResultsHeading(pubs), "Pubs, nearest the centre first", "the static page's heading");
