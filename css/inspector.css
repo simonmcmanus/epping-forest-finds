@@ -5398,6 +5398,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stop-sub { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .walk-end { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--gold-ink); font: inherit; font-weight: 800; cursor: pointer; white-space: nowrap; }
 .walk-end-back { font-size: 1.4rem; line-height: 1; }
+.walk-end-own-line { justify-self: start; } /* the checkpoint panel's "All checkpoints": a line of its own, so the title keeps the full width */
 .walk-segments { display: flex; gap: 6px; }
 .walk-segments { gap: 4px; }
 .walk-segment { flex: 1; min-width: 0; height: 24px; padding: 0; margin: 0; border: 0; background: transparent; display: flex; align-items: center; cursor: pointer; }
