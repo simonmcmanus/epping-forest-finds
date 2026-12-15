@@ -5179,7 +5179,7 @@ body.nearby-missing-open { overflow: hidden; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; }
 /* A compact header: the name row and one tagline row, with no reserved second line and little padding round them. */
 /* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 18px; padding-bottom: 6px; grid-template-rows: auto minmax(2.5rem, auto); min-height: 99px; box-sizing: border-box; border-bottom: 0; }
+.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 18px; padding-bottom: 12px; grid-template-rows: auto minmax(2.5rem, auto); min-height: 105px; overflow: visible; box-sizing: border-box; border-bottom: 0; }
 /* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image or the tagline), so the header does not grow when the story and picture arrive. */
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { flex: none; overflow: visible; }
 .inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji .app-icon { width: 75px; height: 75px; aspect-ratio: 1; }
@@ -5195,7 +5195,7 @@ body.nearby-missing-open { overflow: hidden; }
 .inspector.nearby-overview .type.town-sheet-line {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-height: none; overflow: visible; padding: 0;
 }
-.type.town-sheet-line .town-sheet-tagline { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; padding-bottom: 1px; }
+.type.town-sheet-line .town-sheet-tagline { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.4; padding-bottom: 4px; }
 .type.town-sheet-line .town-away-chip { margin: 0; }
 /* Explore the forest closes the About tab (a pill link, 44px tall). */
 .town-about .town-about-explore { margin: 20px 0 12px; }
