@@ -166,7 +166,7 @@ const treeGuideEnlargeIcon = `<svg class="tree-guide-enlarge" viewBox="0 0 16 16
 // accessible name stays text only. It is part of the summary, so tapping a photo toggles the card like tapping anywhere else on it: it is
 // not a control, has no enlarge glyph (that would promise a viewer) and the photo viewer is only reachable from the open card's row thumbnails.
 function treeGuideStackHtml(guide) {
-  return `<span class="tree-guide-stack" data-count="${TREE_GUIDE_STACK_KINDS.length}" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind, slot) => `<img class="tree-guide-stack-photo" data-photo="${kind}" data-slot="${slot}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" loading="lazy" decoding="async">`).join("")}</span>`;
+  return `<span class="tree-guide-stack" data-count="${TREE_GUIDE_STACK_KINDS.length}" aria-hidden="true">${TREE_GUIDE_STACK_KINDS.map((kind, slot) => `<img class="tree-guide-stack-photo" data-photo="${kind}" data-slot="${slot}" src="${treeGuidePhotoSrc(guide, kind)}" width="320" height="240" alt="" decoding="async">`).join("")}</span>`;
 }
 
 

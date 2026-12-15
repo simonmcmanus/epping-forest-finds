@@ -379,6 +379,16 @@ test.describe("How to identify card", () => {
     await expect(summary).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Explore\s+Smooth, silver-grey bark/);
   });
 
+  test("the closed card's stack photos load straight away, even with the card below the first screen", async ({ page }) => {
+    await openTree(page, BEECH);
+    const photos = page.locator(".tree-detail .tree-guide .tree-guide-stack-photo");
+    await expect(photos).toHaveCount(3);
+    await photos.first().scrollIntoViewIfNeeded();
+    // A lazy image would wait for the scroll position; an eager one is already decoded whatever the scroll.
+    await expect.poll(() => photos.evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+    await expect(photos.first()).not.toHaveAttribute("loading", "lazy");
+  });
+
   // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): a pointer press leaves no outline.
   test("a press on the closed stack leaves no outline round the card, its title row or anything in it, in light and dark", async ({ page }) => {
     for (const theme of ["light", "dark"]) {
