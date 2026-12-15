@@ -4546,7 +4546,7 @@ function walksPageGroupsHtml(walks) {
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
     `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
-    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span></button><span class="walks-town-count">${walksCountText(inTown.length)}</span></h4>` +
+    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(town.signpost || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 
@@ -4791,7 +4791,7 @@ function scheduleWalkTrustCheck() {
   walkTrustTimer = setTimeout(() => { refreshWalkReachZone(); scheduleWalkTrustCheck(); }, WALK_TRUST_RECHECK_MS);
 }
 
-function renderWalkScreen() {
+function renderWalkScreen({ inPlace = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
@@ -4801,7 +4801,7 @@ function renderWalkScreen() {
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
   // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
-  transitionInspectorBody(walkScreenHtml(walk, screen), "forward");
+  transitionInspectorBody(walkScreenHtml(walk, screen), "forward", null, { preserveScroll: inPlace });
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
@@ -5178,7 +5178,8 @@ function highlightWalkCheckpoint(order) {
 function toggleWalkPageFilter(key) {
   if (!key) return;
   walkPageFilterKeys = walkPageFilterKeys.includes(key) ? walkPageFilterKeys.filter((k) => k !== key) : walkPageFilterKeys.concat(key);
-  renderWalkScreen();
+  // A filter only changes what the map shows: the panel stays put (no slide).
+  renderWalkScreen({ inPlace: true });
   requestDraw();
 }
 
