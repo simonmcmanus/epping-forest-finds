@@ -1739,64 +1739,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   outline-offset: 2px;
 }
 
-/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and a two-line subtitle
-   reserve, so the rail still does not move when the summary changes length. The copy wrapper dissolves so the title,
-   subtitle and radius pill are cells of one grid: emoji column spanning both rows, title on row 1, and the subtitle and
-   pill sharing row 2, each centred in it. A one-line subtitle therefore lines up with the pill, and a two-line one
-   fills the row with the pill centred beside it. */
-.inspector.nearby-overview .inspector-title-section {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  gap: 0;
-  align-items: start;
-  padding-top: 12px;
-  padding-right: 16px;
-  padding-bottom: 8px;
-}
-
-.inspector.nearby-overview .inspector-title-section:has(#inspectorType:not(:empty)) {
-  /* Two lines of the subtitle (0.88rem at 1.25 line height). */
-  grid-template-rows: auto minmax(2.2rem, auto);
-}
-
-.inspector.nearby-overview .inspector-title-copy {
-  display: contents;
-}
-
-.inspector.nearby-overview .inspector-title-emoji {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  margin-right: 10px;
-}
-
-.inspector.nearby-overview #inspectorTitle {
-  grid-column: 2 / span 2;
-  grid-row: 1;
-  margin-bottom: 3px;
-  min-width: 0;
-}
-
-.inspector.nearby-overview .type {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
-  margin: 0;
-  min-width: 0;
-}
-
-/* The walking-radius pill: Nearby's header, in the subtitle's row at the right padding edge, centred on it. It takes
-   the compass corner's room (Nearby has no compass arrow), and the subtitle wraps in the space left beside it. */
+/* The walking-radius pill is Nearby's header action (js/inspector.js syncHeaderRadiusPill). Where it sits is the shared
+   panel header's business: see "Panel header" below. */
 .inspector-header-action {
   flex: none;
   align-self: flex-end;
-}
-
-.inspector.nearby-overview .inspector-header-action {
-  grid-column: 3;
-  grid-row: 2;
-  align-self: center;
-  margin-left: 10px;
 }
 
 /* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
@@ -3763,6 +3710,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .inspector.nearby-overview .nearest-list {
   gap: var(--tile-gap);
 }
+/* Rows below the fold are not laid out or painted until they near the screen: a full Nearby list is hundreds of rows, and laying
+   them all out again on every filter tap was the cost of the tap. The size hint keeps the scrollbar steady until a row is seen. */
+/* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
+.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 70px; padding: 4px; margin: -4px; }
 /* One picture size, gap and padding for panel rows: the Nearby rows and the About tab's neighbouring-town rows share these. */
 :root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 7px 10px; }
 /* Tighter Nearby rows: a 38px icon (was 44px), 7px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
@@ -4038,8 +3989,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 /* Tree record: compact cards and clear text hierarchy. */
-.inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
-.inspector-screen:has(.tree-detail:not(.town-royal)) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
+.inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { background: transparent; }
 .tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
@@ -4420,19 +4370,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .inspector-screen:has(.place-detail) .inspector-title-section {
-  padding-top: 16px;
-  padding-bottom: 12px;
   background: transparent;
-  align-items: center;
-  gap: 12px;
 }
 
-.inspector-screen:has(.place-detail) .type {
-  margin-top: 5px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.055em;
-}
 
 .place-detail > .detail-top-row {
   padding-bottom: 12px;
@@ -5174,16 +5114,6 @@ body.nearby-missing-open { overflow: hidden; }
    first thing in the panel header, above the heading (design board 04-category-screen), so the header grid gains a
    row for it and the emoji, heading, subtitle and radius pill step down one row. */
 .town-crumb { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb):has(#inspectorType) {
-  grid-template-rows: auto auto minmax(2.2rem, auto);
-}
-.inspector.nearby-overview .inspector-title-section > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
-/* The tab strip's upward cover (its box-shadow) reaches the header here too: the header paints over it, so the count line is whole. */
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) { position: relative; z-index: 4; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-title-emoji { grid-row: 2 / span 2; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) #inspectorTitle { grid-row: 2; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .type { grid-row: 3; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-header-action { grid-row: 3; }
 .town-crumb-link {
   display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-4) var(--space-1) var(--space-2);
   border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
@@ -5195,21 +5125,54 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .town-sheet-icon { display: inline-block; }
 .town-sheet-icon .app-icon { width: 75px; height: 75px; }
-/* The signpost is 75px, in a 75px box as tall as the picture, centred on the name beside it. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: var(--space-2); }
-/* A compact header: the sign and the name on one row, the name centred on the sign. */
-/* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: var(--space-5); padding-bottom: 0; grid-template-rows: auto; align-items: center; min-height: 0; overflow: visible; box-sizing: border-box; border-bottom: 0; }
-/* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image), so the header does not grow when the story and picture arrive. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { flex: none; overflow: visible; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji .app-icon { width: 75px; height: 75px; aspect-ratio: 1; }
-/* The City of London sign (Nearby, Places and Walks) takes the same fixed 75px header sign box as the town sheet's sign. */
-.inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; flex: none; overflow: visible; }
-.inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji .title-sign { width: 75px; height: 75px; aspect-ratio: 1; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) #inspectorTitle { margin-bottom: 0; align-self: center; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { grid-row: 1; }
-/* The tab strip's upward cover (its box-shadow) reaches the header now that the two touch: the header paints over it. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) { position: relative; z-index: 4; }
+/* Panel header: the one header every inspector panel wears (Nearby, the Epping Forest places panel, the town sheet, Walks,
+   a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
+   one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
+   optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
+   (48px; the 75px sign for Nearby, Places, Walks and a town; the walk's own badge for a walk), so a panel with a sign is as
+   tall as the next one and the rail below does not move. The icon, title, subtitle and action are all centred on one line. */
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header,
+.panel-header:has(.walk-title-icon) {
+  --panel-icon: 48px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0;
+  row-gap: 0;
+  box-sizing: border-box;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  min-height: calc(var(--panel-icon) + var(--space-4) + var(--space-3));
+}
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header:has(.title-sign, .town-sheet-icon) { --panel-icon: 75px; }
+.panel-header:has(.walk-title-icon) { --panel-icon: 84px; }
+/* The compass corner (a selected place, tree or walk) keeps its room at the right. */
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header:has(.title-compass-arrow:not([hidden])),
+.panel-header:has(.walk-title-icon):has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header > .inspector-title-emoji,
+.panel-header:has(.walk-title-icon) > .inspector-title-emoji {
+  grid-column: 1; grid-row: 1; align-self: center;
+  width: var(--panel-icon); height: var(--panel-icon); padding: 2px; margin: 0 var(--space-3) 0 0;
+  flex: none; overflow: visible;
+}
+.panel-header > .inspector-title-emoji[hidden] { display: none; }
+.panel-header:has(.title-sign, .town-sheet-icon) > .inspector-title-emoji { padding: 0; }
+.panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; }
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header > .inspector-title-copy,
+.panel-header:has(.walk-title-icon) > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
+.panel-header #inspectorTitle { margin: 0; min-width: 0; }
+.panel-header .type {
+  margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
+  max-height: 2.5em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.panel-header .type:empty { display: none; }
+.panel-header > .inspector-header-action { grid-column: 3; grid-row: 1; align-self: center; margin-left: var(--space-3); }
+/* The category page's crumb is the first row of the header, above the icon, title and action. */
+.panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
+.panel-header:has(> .town-crumb) > :is(.inspector-title-emoji, .inspector-title-copy, .inspector-header-action) { grid-row: 2; }
+/* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
+.inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
+.inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom: 0; }
+
 /* The name keeps a 44px tap area (the pseudo-element) in a slimmer line box. */
 .town-sheet-name { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; font-weight: 800; }
 .town-sheet-name::after { content: ""; position: absolute; inset: -7px 0; }
@@ -5508,7 +5471,7 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
    The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
    an id in both selectors, then the one with more ids wins, with no repeated classes. */
 /* At a stop the walk header keeps its badge and title but a tighter measure, so the sheet stays compact. */
-.inspector.is-walk-stop .inspector-title-section { padding-top: 8px; padding-bottom: 8px; align-items: center; }
+.inspector.is-walk-stop .inspector-title-section { min-height: 0; padding-top: 8px; padding-bottom: 8px; align-items: center; }
 .inspector.is-walk-stop .inspector-title-emoji:has(.walk-title-icon) { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 .inspector.is-walk-stop .title-icon.walk-title-icon { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
@@ -5597,7 +5560,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root { --explore-sign-disc: #fff; /* white in both themes: the sign is black, so it needs a light disc on the dark button */ }
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
-  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 36px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 39px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
@@ -5613,7 +5576,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere;
   font-size: 0.9rem; font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
-.town-tab::after { content: ""; position: absolute; inset: 0 0 -11px; } /* the 36px strip keeps a 44px tap area (it reaches down 8px past the tab's bottom border: the header sits flush above) */
+.town-tab::after { content: ""; position: absolute; inset: -4px 0 -8px; } /* the 36px strip keeps a 44px+ tap area (a little above and below the strip) */
 .town-tab.is-on { color: var(--ink); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
 .town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }

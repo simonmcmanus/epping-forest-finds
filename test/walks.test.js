@@ -398,13 +398,23 @@ test("no walk's drawn route crosses a building unless that stretch is a mapped p
   }
 });
 
-test("a walk with no walkable leg has no route and no length, and a walk with a missing leg lists it as a gap", () => {
-  const plain = walkById(DOC, "wanstead-flats-at-war");
-  assert.equal(plain.route, undefined, "no made-up line");
-  assert.equal(plain.km, undefined);
-  const gapped = walkById(DOC, "forest-edge-ponds");
-  assert.deepEqual(gapped.routeGaps, [1], "the first leg has no walk and is left undrawn");
-  assert.equal(routePieces(gapped.route, gapped.routeGaps).length, 1);
+test("in the generated file a walk with no route has no length, and a walk with gaps lists them as route indexes inside the route", () => {
+  const unrouted = DOC.walks.filter((w) => !w.route && !w.routeKind);
+  for (const walk of unrouted) {
+    assert.equal(walk.km, undefined, `${walk.id}: no made-up length`);
+    assert.equal(walk.routeGaps, undefined, `${walk.id}: no gaps without a route`);
+  }
+  for (const walk of DOC.walks.filter((w) => w.routeGaps)) {
+    assert.ok(walk.route, `${walk.id}: gaps need a route`);
+    assert.equal(routePieces(walk.route, walk.routeGaps).length >= 1, true, `${walk.id}: something is still drawn`);
+  }
+});
+
+test("routePieces breaks the route at each gap, for a mid-route gap and an end gap alike", () => {
+  const route = [[0, 51], [0.001, 51], [0.002, 51], [0.003, 51], [0.004, 51]];
+  assert.deepEqual(routePieces(route, [2]), [route.slice(0, 2), route.slice(2)], "a leg left undrawn in the middle");
+  assert.deepEqual(routePieces(route, [4]), [route.slice(0, 4)], "an end gap leaves a lone point, which draws nothing");
+  assert.deepEqual(routePieces(route, undefined), [route]);
 });
 
 test("the file is the stable format and regenerating the routes leaves it unchanged", () => {
@@ -488,12 +498,13 @@ test("a connector across a house is refused and the route starts from the road t
   const open = routeWalk(walk, { ...buildNetwork(NEARBY_ROADS, NETWORK_PATHS), connectorBlocked: null });
   const guarded = routeWalk(walk, { ...buildNetwork(NEARBY_ROADS, NETWORK_PATHS), connectorBlocked: blocked });
   assert.ok(open.route, "without the guard it walks across anyway");
-  if (guarded.route) {
-    for (let i = 1; i < guarded.route.length; i += 1) {
-      const [a, b] = [guarded.route[i - 1], guarded.route[i]];
-      if (blocked(toWorld(a), toWorld(b))) assert.fail(`segment ${i} still goes through the house`);
-    }
+  assert.ok(guarded.route, "the walk still gets a route, starting from the road that can be reached");
+  assert.notDeepEqual(guarded.route, open.route, "the guard changes the route");
+  for (let i = 1; i < guarded.route.length; i += 1) {
+    const [a, b] = [guarded.route[i - 1], guarded.route[i]];
+    assert.equal(blocked(toWorld(a), toWorld(b)), false, `segment ${i} goes through the house`);
   }
+  assert.ok(open.route.some((_, i) => i && blocked(toWorld(open.route[i - 1]), toWorld(open.route[i]))), "fixture: the unguarded route does cross the house");
 });
 
 test("a stop whose only nearby road is behind a house has no route to it, rather than a line through the house", () => {

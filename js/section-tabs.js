@@ -52,15 +52,15 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     if (!outgoing.length || !incoming.length || typeof strip.animate !== "function") return;
     const sign = order.indexOf(now) > order.indexOf(before) ? 1 : -1;
     const timing = { duration: 260, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" };
-    const wasStatic = getComputedStyle(body).position === "static";
-    if (wasStatic) body.style.position = "relative";
+    // The body is the layer's containing block; it is left positioned (never reset) so overlapping slides cannot lose it.
+    if (getComputedStyle(body).position === "static") body.style.position = "relative";
     const layer = document.createElement("div");
     layer.setAttribute("aria-hidden", "true");
     layer.setAttribute("inert", "");
     layer.style.cssText = `position:absolute;left:0;right:0;top:${Math.round(strip.getBoundingClientRect().bottom - body.getBoundingClientRect().top)}px;pointer-events:none;`;
     outgoing.forEach((node) => layer.appendChild(node));
     body.appendChild(layer);
-    const done = () => { layer.remove(); if (wasStatic) body.style.position = ""; };
+    const done = () => layer.remove();
     const out = layer.animate([{ transform: "translateX(0)", opacity: 1 }, { transform: `translateX(${-sign * 100}%)`, opacity: 0 }], { ...timing, fill: "forwards" });
     out.onfinish = done;
     out.oncancel = done;

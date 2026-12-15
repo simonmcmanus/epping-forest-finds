@@ -178,7 +178,7 @@ function townTabPathFor(townSlug, tab) {
   return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
-/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (Places), "nearby" or "walks". */
+/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (the town's own page, whose tab reads About), "nearby" or "walks". */
 function townTabsMarkup(town, current, escape, { walks = true } = {}) {
   const build = typeof sectionTabsMarkup === "function" ? sectionTabsMarkup : require("./section-tabs.js").sectionTabsMarkup;
   return build({
