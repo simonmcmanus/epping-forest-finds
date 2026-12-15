@@ -4861,7 +4861,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = walk.title;
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
-  // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
+  // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
   els.inspector.classList.toggle("is-walk-stop", Number.isInteger(screen.stopIndex) && !screen.complete);
   // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
   const walkColour = walkColourFor(walk);
