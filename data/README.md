@@ -49,7 +49,7 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Not reproducible from this repo alone: `scripts/import-osm-walk-routes.js` takes its inputs (the OSM routes GeoJSON and the source-assets file) from the owner's walk-data branch, so the file cannot be regenerated from what is committed. Edit `data/walks-trails.json` directly for small corrections and keep the import inputs with the owner.
 
 - `walk-checkpoints.json`
-  - Source: hand-reviewed checkpoint candidates; the corner names are generated. Run `node scripts/name-walk-checkpoints.js` to rewrite them from `local-landmarks-*.geojson`, `local-roads.geojson` and `local-paths.geojson` (`--check` reports whether they are current).
+  - Source: hand-reviewed checkpoint candidates; the corner names are generated. Run `node scripts/name-walk-checkpoints.js` to rewrite them from the register trees (`data/trees`, `named-trees.json`), `local-landmarks-*.geojson`, `local-roads.geojson` and `local-paths.geojson` (`--check` reports whether they are current).
 
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.

@@ -98,11 +98,18 @@ test("checkpoint names: bends are unique within a walk and short enough for a ph
   }
 });
 
-test("checkpoint names: London Loop section 20 turns say which way and how far, not just 'bend'", () => {
+test("checkpoint names: no name gives a direction to walk", () => {
+  for (const walk of new Set(data.checkpoints.map((cp) => cp.walk))) {
+    for (const name of listedNames(walk, "corner")) assert.ok(!/\b(left|right|turn|turning|bend)\b|\bafter \d/i.test(name), `${walk}: ${name}`);
+  }
+});
+
+test("checkpoint names: London Loop section 20 names things to find, or a plain checkpoint number", () => {
   const names = listedNames("london-loop-section-20");
   assert.equal(names.length, 8);
-  assert.ok(names.every((n) => /^(Near .+|(Sharp )?(Left |Right )?[Tt]urn (at .+|after \d.* (m|km)))( \(\d+\))?$/.test(n)), names.join(" | "));
-  assert.ok(names.includes("Left turn after 850 m"));
+  assert.equal(names[0], "Vicarage Lane");
+  assert.equal(names[3], "Romford Road");
+  assert.equal(names[1], "Checkpoint 2");
 });
 
 test("checkpoint names: a corner with a nearby landmark is named for it, never invented", () => {
@@ -116,8 +123,8 @@ test("checkpoint names: the generator reproduces the stored names (stable across
   assert.equal(r.status, 0, r.stderr);
 });
 
-test("checkpoint names: a corner without a stored name still gets a plain turn-and-distance name", () => {
+test("checkpoint names: a corner without a stored name still gets a plain numbered name", () => {
   const { walkCheckpointsMarkup } = require("../js/walks.js");
   const html = walkCheckpointsMarkup({ id: "w" }, [{ walk: "w", order: 1, alongM: 1240, feature: { type: "corner" } }], [], String);
-  assert.ok(html.includes("Turn after 1.2 km"));
+  assert.ok(html.includes("Checkpoint 1<"));
 });

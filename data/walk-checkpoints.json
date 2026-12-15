@@ -29,7 +29,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 64,
-    "name": "Left turn after 940 m"
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -41,7 +41,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 92,
-    "name": "Left turn after 2.9 km"
+    "name": "Checkpoint 3"
    }
   },
   {
@@ -53,7 +53,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 123,
-    "name": "Left turn after 450 m"
+    "name": "Checkpoint 1"
    }
   },
   {
@@ -65,7 +65,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 117,
-    "name": "Right turn after 2.1 km"
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -101,7 +101,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 126,
-    "name": "Right turn at Green Lane"
+    "name": "Green Lane"
    }
   },
   {
@@ -113,7 +113,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 180,
-    "name": "Turn at Sergeants Green Lane"
+    "name": "Sergeants Green Lane"
    }
   },
   {
@@ -201,7 +201,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 80,
-    "name": "Left turn after 90 m"
+    "name": "Near Harrow Road Car Park"
    }
   },
   {
@@ -213,7 +213,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 78,
-    "name": "Left turn after 1.7 km"
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -237,7 +237,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 96,
-    "name": "Right turn at Ivy Chimneys Road"
+    "name": "Ivy Chimneys Road"
    }
   },
   {
@@ -249,7 +249,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 63,
-    "name": "Right turn at Green Ride"
+    "name": "Near Forest Side Car Park"
    }
   },
   {
@@ -663,7 +663,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 86,
-    "name": "Right turn after 5.0 km"
+    "name": "Checkpoint 4"
    }
   },
   {
@@ -675,7 +675,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 91,
-    "name": "Left turn after 850 m"
+    "name": "Vicarage Lane"
    }
   },
   {
@@ -687,7 +687,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 88,
-    "name": "Right turn after 1.6 km"
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -699,7 +699,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 100,
-    "name": "Right turn after 2.7 km"
+    "name": "Checkpoint 3"
    }
   },
   {
@@ -711,7 +711,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 93,
-    "name": "Right turn at Romford Road"
+    "name": "Romford Road"
    }
   },
   {
@@ -723,7 +723,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 101,
-    "name": "Left turn after 4.6 km"
+    "name": "Checkpoint 5"
    }
   },
   {
@@ -735,7 +735,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 106,
-    "name": "Right turn after 6.1 km"
+    "name": "Checkpoint 6"
    }
   },
   {
@@ -747,7 +747,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 96,
-    "name": "Right turn after 8.0 km"
+    "name": "Checkpoint 7"
    }
   },
   {
@@ -759,7 +759,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 93,
-    "name": "Right turn after 9.0 km"
+    "name": "Checkpoint 8"
    }
   },
   {
@@ -783,7 +783,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 97,
-    "name": "Left turn at Stewards Green Road"
+    "name": "Stewards Green Road"
    }
   },
   {
@@ -795,7 +795,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 99,
-    "name": "Left turn at Stonards Hill"
+    "name": "Stonards Hill"
    }
   },
   {
@@ -807,7 +807,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 120,
-    "name": "Right turn after 3.3 km"
+    "name": "Checkpoint 4"
    }
   },
   {
@@ -819,7 +819,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 104,
-    "name": "Left turn after 7.5 km"
+    "name": "Checkpoint 5"
    }
   },
   {
@@ -831,7 +831,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 97,
-    "name": "Left turn after 9.2 km"
+    "name": "Checkpoint 6"
    }
   },
   {
@@ -843,7 +843,7 @@
    "feature": {
     "type": "corner",
     "turnDeg": 99,
-    "name": "Right turn after 10.6 km"
+    "name": "Checkpoint 7"
    }
   },
   {

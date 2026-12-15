@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 "use strict";
-// Gives every corner checkpoint in data/walk-checkpoints.json a short, honest name from data already in this repo.
-// Veteran-tree and other checkpoints are left as they are. Deterministic: the same data always gives the same names.
+// Gives every corner checkpoint in data/walk-checkpoints.json a short, honest name for something a walker can find there,
+// from data already in this repo. Veteran-tree and other checkpoints are left as they are. Deterministic: same data, same names.
+// No directions are ever put in a name.
 //
 // Naming order for a corner:
-//   1. the nearest named landmark within LANDMARK_RADIUS_M (data/local-landmarks-*.geojson): "Near The Bald Faced Stag"
-//   2. the nearest named road or path within WAY_RADIUS_M (data/local-roads.geojson, data/local-paths.geojson),
-//      with the turn from the route line: "Left turn at Hainault Road"
-//   3. otherwise the turn and the distance walked: "Left turn after 1.2 km"
-// A name that repeats within a walk gets " (2)", " (3)" ... on the later ones. Nothing is invented: no history, no guessed place.
+//   1. the nearest Veteran Tree Register tree within TREE_RADIUS_M (data/trees/chunk-*.json): the tree's name from
+//      data/named-trees.json when it has one ("Bedford's Oak"), otherwise its register common name ("English Oak")
+//   2. the nearest named landmark within LANDMARK_RADIUS_M (data/local-landmarks-*.geojson): "Near The Bull"
+//   3. the nearest named road or path within WAY_RADIUS_M (data/local-roads.geojson, data/local-paths.geojson): "Romford Road"
+//   4. otherwise the plain label "Checkpoint 4" (its number in the walk)
+// A name that repeats within a walk (or matches a tree checkpoint's) gets " (2)", " (3)" ... on the later ones.
 //
 // Usage: node scripts/name-walk-checkpoints.js          rewrite data/walk-checkpoints.json
 //        node scripts/name-walk-checkpoints.js --check  exit 1 if the file is not up to date
@@ -18,9 +20,9 @@ const path = require("path");
 
 const DATA = path.join(__dirname, "..", "data");
 const FILE = path.join(DATA, "walk-checkpoints.json");
-const LANDMARK_RADIUS_M = 60;
-const WAY_RADIUS_M = 15;
-const SHARP_TURN_DEG = 130;
+const TREE_RADIUS_M = 60;
+const LANDMARK_RADIUS_M = 150;
+const WAY_RADIUS_M = 40;
 const M_PER_DEG = 111320;
 
 function readJson(name) {
@@ -69,56 +71,62 @@ function nearestWithin(point, features, radius) {
   return best && best.name;
 }
 
-// Left or right, and whether it is sharp, from the route line at the checkpoint (the checkpoint is one of its vertices).
-function turnOf(route, cp) {
-  let i = route.findIndex((p) => Math.abs(p[0] - cp.lon) < 1e-9 && Math.abs(p[1] - cp.lat) < 1e-9);
-  if (i < 1 || i > route.length - 2) return null;
-  const [ax, ay] = toXY(route[i - 1], cp.lat);
-  const [bx, by] = toXY(route[i], cp.lat);
-  const [cx, cy] = toXY(route[i + 1], cp.lat);
-  const cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
-  if (!cross) return null;
-  return cross > 0 ? "Left" : "Right";
+function registerTrees() {
+  const dir = path.join(DATA, "trees");
+  const named = new Map(readJson("named-trees.json").namedTrees.map((t) => [t.recordNumber, t.name]));
+  const out = [];
+  for (const file of fs.readdirSync(dir).filter((f) => /^chunk-.*\.json$/.test(f)).sort()) {
+    for (const t of JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).trees || []) {
+      const w = t.location && t.location.wgs84;
+      const name = named.get(t.recordNumber) || (t.commonName || "").trim();
+      if (!w || !name || /dead|lost|fallen|felled/i.test(t.status || "")) continue;
+      out.push({ name, geometry: { type: "Point", coordinates: [w.longitude, w.latitude] } });
+    }
+  }
+  return out;
 }
 
-function distancePhrase(alongM) {
-  return alongM < 1000 ? `${Math.max(10, Math.round(alongM / 10) * 10)} m` : `${(alongM / 1000).toFixed(1)} km`;
-}
-
-function turnWord(side, turnDeg) {
-  if (!side) return "Turn";
-  return `${turnDeg >= SHARP_TURN_DEG ? "Sharp " + side.toLowerCase() : side} turn`;
-}
-
-function buildNames(doc, routes, landmarks, ways) {
+function buildNames(doc, trees, landmarks, ways) {
   const taken = new Map();
+  for (const cp of doc.checkpoints) {
+    if (cp.feature && cp.feature.type !== "corner" && cp.feature.name) taken.set(`${cp.walk}|${cp.feature.name}`, 1);
+  }
+  const rule = { tree: 0, landmark: 0, way: 0, neutral: 0 };
   for (const cp of doc.checkpoints) {
     if (!cp.feature || cp.feature.type !== "corner") continue;
     const point = [cp.lon, cp.lat];
-    const turn = turnWord(routes[cp.walk] ? turnOf(routes[cp.walk], cp) : null, cp.feature.turnDeg);
-    const landmark = nearestWithin(point, landmarks, LANDMARK_RADIUS_M);
-    let name;
-    if (landmark) name = `Near ${landmark}`;
+    let name = nearestWithin(point, trees, TREE_RADIUS_M);
+    if (name) rule.tree++;
+    else if ((name = nearestWithin(point, landmarks, LANDMARK_RADIUS_M))) {
+      name = `Near ${name}`;
+      rule.landmark++;
+    } else if ((name = nearestWithin(point, ways, WAY_RADIUS_M))) rule.way++;
     else {
-      const way = nearestWithin(point, ways, WAY_RADIUS_M);
-      name = way ? `${turn} at ${way}` : `${turn} after ${distancePhrase(cp.alongM)}`;
+      name = `Checkpoint ${cp.order}`;
+      rule.neutral++;
     }
     const key = `${cp.walk}|${name}`;
     const seen = (taken.get(key) || 0) + 1;
     taken.set(key, seen);
     cp.feature.name = seen > 1 ? `${name} (${seen})` : name;
   }
+  doc.__rules = rule;
+  return doc;
+}
+
+function stripRules(doc) {
+  if (process.env.NAME_RULES) console.error(JSON.stringify(doc.__rules));
+  delete doc.__rules;
   return doc;
 }
 
 function run() {
   const doc = readJson("walk-checkpoints.json");
-  const routes = {};
-  for (const w of [...readJson("walks.json").walks, ...readJson("walks-trails.json").walks]) if (Array.isArray(w.route)) routes[w.id] = w.route;
+  const trees = registerTrees();
   const landmarks = namedFeatures(fs.readdirSync(DATA).filter((f) => /^local-landmarks-.*\.geojson$/.test(f)).sort());
   const ways = namedFeatures(["local-roads.geojson", "local-paths.geojson"]);
   for (const cp of doc.checkpoints) if (cp.feature && cp.feature.type === "corner") delete cp.feature.name;
-  const next = JSON.stringify(buildNames(doc, routes, landmarks, ways), null, 1) + "\n";
+  const next = JSON.stringify(stripRules(buildNames(doc, trees, landmarks, ways)), null, 1) + "\n";
   const current = fs.readFileSync(FILE, "utf8");
   if (process.argv.includes("--check")) {
     if (next !== current) {
@@ -132,4 +140,4 @@ function run() {
 }
 
 if (require.main === module) run();
-module.exports = { buildNames, turnOf, distancePhrase };
+module.exports = { buildNames };
