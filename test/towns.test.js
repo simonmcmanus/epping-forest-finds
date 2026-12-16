@@ -603,3 +603,26 @@ test("the list footer CTA is one link with its label and a trailing arrow, and n
   assert.doesNotMatch(listCtaMarkup({ href: "/places/", label: "Explore" }), /list-cta-icon|<img|<svg/, "no icon given, no icon slot");
   assert.match(cta, /list-cta-icon/, "an icon given still draws its slot");
 });
+
+test("a town's Trees tile shows its count and opens the Nearby list, and is hidden under the threshold", () => {
+  const { townAboutMarkup, TOWN_TREE_TILE_MIN } = require("../js/towns.js");
+  const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const stats = [{ href: "/places/loughton/pubs/", count: 10, label: "pubs", iconHtml: "" }];
+  const about = (treeCount) => townAboutMarkup({ slug: "loughton", name: "Loughton", treeCount }, [], 0, escape, (name) => `<img data-icon="${name}">`, { stats });
+  const html = about(12506);
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/nearby\/" data-town-chip="trees"><span class="town-stat-icon" aria-hidden="true"><img data-icon="tree"><\/span><strong class="town-stat-count">12,506<\/strong> <span class="town-stat-label">trees<\/span><\/a>/);
+  assert.match(about(TOWN_TREE_TILE_MIN), /data-town-chip="trees"/, "at the threshold the tile shows");
+  assert.doesNotMatch(about(TOWN_TREE_TILE_MIN - 1), /data-town-chip/, "under the threshold it is hidden");
+  assert.doesNotMatch(about(undefined), /data-town-chip/, "a town with no count shows no tile");
+  assert.equal(TOWN_TREE_TILE_MIN, 10);
+});
+
+test("every town's treeCount in data/towns.json matches the veteran tree register", () => {
+  const { treeCountsByTown, withTreeCounts } = require("../scripts/sync-town-tree-counts.js");
+  const text = fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8");
+  const { towns } = JSON.parse(text);
+  const counts = treeCountsByTown(towns);
+  for (const town of towns) assert.equal(town.treeCount, counts.get(town.slug), `${town.slug}: run npm run sync:tree-counts`);
+  assert.equal(withTreeCounts(text, counts), text, "the file is already in sync");
+  assert.ok(counts.get("loughton") > 1000, "Loughton holds the most trees");
+});

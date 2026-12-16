@@ -83,6 +83,7 @@ function validateTowns(doc, options = {}) {
     }
     // The curated neighbouring places (slugs) the About tab lists; each must be another town in this file.
     if (!Array.isArray(town.neighbours) || !town.neighbours.every((slug) => typeof slug === "string" && slug !== town.slug && doc.towns.some((other) => other && other.slug === slug))) fail(where, "neighbours must be an array of other town slugs");
+    if (town.treeCount !== undefined && !(Number.isInteger(town.treeCount) && town.treeCount >= 0)) fail(where, "treeCount must be a whole number (npm run sync:tree-counts)");
     if (typeof town.parish !== "boolean") fail(where, "parish must be true or false");
 
     for (const field of ["icon", "signpost"]) {
