@@ -383,15 +383,15 @@ test.describe("town sheet and walks", () => {
     expect(result.painted / Math.max(1, result.inView), "the town's border is drawn").toBeGreaterThan(0.6);
   });
 
-  test("a walk page's figures sit in a square-cornered row across the full width, each with an icon, and the title badge is large enough to read", async ({ page }) => {
+  test("a walk page's figures sit in a row of the place page's stat chips across the full width, each with an icon, and the title badge is large enough to read", async ({ page }) => {
     await open(page, "/walks/save-the-forest");
     const stats = page.locator("#inspectorBody .walk-stats");
     await expect(stats).toBeVisible();
     const items = stats.locator(".walk-stat");
     expect(await items.count()).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < await items.count(); i++) {
-      await expect(items.nth(i).locator("svg")).toBeVisible();
-      expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(0);
+      await expect(items.nth(i).locator("img.walk-stat-icon")).toBeVisible();
+      expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius)), "the place page's stat chip corners").toBe(8);
     }
     const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
     const row = await stats.boundingBox();
@@ -412,10 +412,13 @@ test.describe("town sheet and walks", () => {
     const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
     const bar = await rail.boundingBox();
     expect(bar.width, "the filter row spans the whole panel").toBeGreaterThanOrEqual(body.width + 30);
-    const before = await panel.boundingBox();
     const fold = page.locator("#inspectorBody .rail-fold");
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-    await page.locator("#inspectorBody .rail-ico").first().click();
+    // Bring the icon fully into the scrolling sheet first, so the click's own scroll-into-view is not mistaken for a slide.
+    const icon = page.locator("#inspectorBody .rail-ico").first();
+    await icon.scrollIntoViewIfNeeded();
+    const before = await panel.boundingBox();
+    await icon.click();
     // sample during the would-be slide
     for (const wait of [0, 30, 120, 250]) {
       await page.waitForTimeout(wait);
@@ -536,17 +539,17 @@ test.describe("town sheet and walks", () => {
     for (const shield of await shields.all()) await expect(shield.locator("img").first()).toBeVisible();
   });
 
-  test("on a phone a walk card's towns flow side by side, and the difficulty chip is as tall and as wide as the town chips", async ({ page }) => {
+  test("on a phone a walk card's towns flow side by side, and the difficulty chip is as tall as the town shields and wide enough to read", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/buckhurst-hill/walks/");
     const card = (title) => page.locator("#inspectorBody .walk-card", { has: page.locator(".walk-card-title", { hasText: title }) });
     const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; }));
-    const two = await boxes(card("Turpin tradition").locator(".walk-card-towns"));
+    const two = await boxes(card("Turpin tradition").locator(".walk-card-shield"));
     expect(two.length).toBe(2);
     expect(two[1].top, "two towns sit on one row").toBe(two[0].top);
     const rowan = card("Rowan");
     await rowan.scrollIntoViewIfNeeded();
-    const [town] = await boxes(rowan.locator(".walk-card-towns").first());
+    const [town] = await boxes(rowan.locator(".walk-card-shield").first());
     const [difficulty] = await boxes(rowan.locator(".walk-card-difficulty"));
     expect(difficulty.height).toBe(town.height);
     expect(difficulty.width).toBeGreaterThanOrEqual(104);
