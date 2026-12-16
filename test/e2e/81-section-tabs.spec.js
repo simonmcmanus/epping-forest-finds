@@ -50,28 +50,31 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
   test("tapping Nearby on the forest Places page slides only the content: no ghost screen, header and strip stay still", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
+    // Record from before the click: ghosts appearing and every animate() target.
+    await page.evaluate(() => {
+      const rec = { ghosts: 0, targets: [] };
+      window.__tabRec = rec;
+      const describe = (el) => ({
+        strip: !!el.closest(".town-tabs") || el.classList.contains("town-tabs"),
+        header: !!el.closest(".inspector-title-section"),
+        screen: el.classList.contains("inspector-screen"),
+        content: !!el.closest("[data-tab-slide-layer]") || !!(el.closest("#inspectorBody") && (document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      });
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (...args) { rec.targets.push(describe(this)); return original.apply(this, args); };
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains("inspector-screen-ghost") || n.querySelector(".inspector-screen-ghost"))) rec.ghosts += 1;
+      }).observe(document.querySelector(".inspector-scroll") || document.body, { childList: true, subtree: true });
+    });
     await strip(page).getByRole("link", { name: "Nearby" }).click();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
-    // Sample while the 280ms slide runs: the content may move, the screen, its title and the strip may not.
-    const seen = await page.evaluate(() => {
-      const moving = (el) => document.getAnimations().some((a) => {
-        const target = a.effect && a.effect.target;
-        return target && (target === el || el.contains(target) || target.contains(el)) && a.playState === "running";
-      });
-      const strip = document.querySelector("#inspectorBody .town-tabs");
-      const header = document.querySelector(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section");
-      const screen = document.querySelector(".inspector-screen:not(.inspector-screen-ghost)");
-      return {
-        ghosts: document.querySelectorAll(".inspector-screen-ghost").length,
-        stripMoving: strip ? [...document.getAnimations()].some((a) => a.effect && a.effect.target && (a.effect.target === strip || strip.contains(a.effect.target))) : false,
-        headerMoving: header ? moving(header) && header.getAnimations().length > 0 : false,
-        screenMoving: screen ? screen.getAnimations().length > 0 : false,
-      };
-    });
-    expect(seen.ghosts, "no whole-screen ghost slides out").toBe(0);
-    expect(seen.stripMoving, "the strip stays put").toBe(false);
-    expect(seen.headerMoving, "the header stays put").toBe(false);
-    expect(seen.screenMoving, "the screen itself does not slide").toBe(false);
+    await page.waitForTimeout(400);
+    const rec = await page.evaluate(() => window.__tabRec);
+    expect(rec.ghosts, "no whole-screen ghost ever appears").toBe(0);
+    expect(rec.targets.filter((t) => t.strip), "the strip is never animated").toHaveLength(0);
+    expect(rec.targets.filter((t) => t.header), "the header is never animated").toHaveLength(0);
+    expect(rec.targets.filter((t) => t.screen), "the screen itself never slides").toHaveLength(0);
+    expect(rec.targets.filter((t) => t.content).length, "the content under the strip slides").toBeGreaterThan(0);
   });
 
   test("the bar is not pinned: it scrolls off the top with the list", async ({ page }) => {

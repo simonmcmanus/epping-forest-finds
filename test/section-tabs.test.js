@@ -37,8 +37,8 @@ test("the homepage tabs carry the same labels and addresses as the shared strip"
 // A minimal DOM, enough for installSectionTabSlide: ordered children, ids, animate() recorded per node.
 function fakeDom() {
   class El {
-    constructor(tag, { cls = [], id = "", tab = "", current = false } = {}) {
-      this.tag = tag; this.nodeType = 1; this.children = []; this.parent = null; this.style = {};
+    constructor(tag, { cls = [], id = "", tab = "", current = false, text = "" } = {}) {
+      this.textContent = text; this.tag = tag; this.nodeType = 1; this.children = []; this.parent = null; this.style = {};
       this.attrs = new Map(); this.animations = [];
       this.classList = { contains: (c) => cls.includes(c) };
       if (id) this.attrs.set("id", id);
@@ -57,6 +57,7 @@ function fakeDom() {
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
     querySelectorAll(sel) {
       if (sel === "[aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current"));
+      if (sel === ".inspector-title-section") return this.descendants().filter((n) => n.classList.contains("inspector-title-section"));
       if (sel === "[id]") return this.descendants().filter((n) => n.attrs.has("id"));
       if (sel === ".town-tabs [aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current") && n.parent && n.parent.classList.contains("town-tabs"));
       return [];
@@ -113,8 +114,10 @@ test("a quick second tab switch does not re-animate the previous slide's layer a
 test("a switch between two tabs of the strip is told apart from any other screen change", () => {
   const { El } = fakeDom();
   const { isSectionTabSwitch } = require("../js/section-tabs.js");
+  let title = "";
   const screen = (...tabs) => {
     const root = new El("div");
+    if (title) root.appendChild(new El("h2", { cls: ["inspector-title-section"], text: title }));
     if (!tabs.length) return root;
     const strip = root.appendChild(new El("nav", { cls: ["town-tabs"] }));
     for (const [key, current] of tabs) strip.appendChild(new El("a", { tab: key, current }));
@@ -127,4 +130,12 @@ test("a switch between two tabs of the strip is told apart from any other screen
   assert.equal(isSectionTabSwitch(places(), screen()), false, "the new screen has no strip");
   assert.equal(isSectionTabSwitch(screen(), nearby()), false, "the old screen has no strip");
   assert.equal(isSectionTabSwitch(null, nearby()), false);
+  title = " Loughton ";
+  const a = places();
+  title = "Loughton";
+  assert.equal(isSectionTabSwitch(a, nearby()), true, "same place title, different tab");
+  title = "Epping Forest";
+  const forest = places();
+  title = "Loughton";
+  assert.equal(isSectionTabSwitch(nearby(), forest), false, "different title, different tab: a screen change");
 });
