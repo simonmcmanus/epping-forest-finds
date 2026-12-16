@@ -674,11 +674,36 @@
       if (btn) btn.setAttribute("aria-expanded", String(open));
       const more = section.querySelector(".ds-more");
       if (more) { more.textContent = open ? "Show fewer variants" : more.dataset.label; more.removeAttribute("aria-expanded"); }
-      if (!silent && section.id) {
-        if (open) history.replaceState(null, "", `#${section.id}`);
-        else if (location.hash === `#${section.id}`) history.replaceState(null, "", location.pathname + location.search);
-      }
+      if (!silent) writeHash();
     };
+
+    // The URL hash records where the reader is, so a refresh (or a shared link) returns to the same point:
+    //   #<section-id>&open=<id>,<id>&y=<px below that section's top>
+    // `open` lists the expanded sections; it is written with replaceState, so scrolling and toggling add no history entries.
+    const topOffset = () => (document.querySelector(".ds-top") ? document.querySelector(".ds-top").offsetHeight : 0) + 16;
+    const currentSection = () => {
+      let found = null;
+      for (const s of sections) { if (s.getBoundingClientRect().top <= topOffset() + 1) found = s; else break; }
+      return found;
+    };
+    let restoring = true;
+    function writeHash() {
+      if (restoring) return;
+      const current = currentSection();
+      const open = sections.filter((s) => s.classList.contains("ds-collapsible") && s.classList.contains("is-open")).map((s) => s.id);
+      const parts = [];
+      if (current) parts.push(current.id);
+      if (open.length) parts.push(`open=${open.join(",")}`);
+      if (current && window.scrollY > 0) parts.push(`y=${Math.max(0, Math.round(topOffset() - current.getBoundingClientRect().top - 16))}`);
+      const next = parts.length ? `#${parts.join("&")}` : "";
+      if (next !== location.hash) history.replaceState(null, "", location.pathname + location.search + next);
+    }
+    let writePending = false;
+    window.addEventListener("scroll", () => {
+      if (writePending) return;
+      writePending = true;
+      requestAnimationFrame(() => { writePending = false; writeHash(); });
+    }, { passive: true });
     sections.forEach((section) => {
       const host = section.querySelector(".ds-host");
       const demos = host ? [...host.children].filter((el) => el.classList.contains("ds-demo")) : [];
@@ -716,18 +741,32 @@
       }).join("")}</ul>`;
     const lead = main.querySelector("noscript");
     if (lead) lead.after(bar); else main.prepend(bar);
-    const all = (open) => { sections.forEach((s) => s.classList.contains("ds-collapsible") && setOpen(s, open, { silent: true })); if (!open) history.replaceState(null, "", location.pathname + location.search); };
+    const all = (open) => { sections.forEach((s) => s.classList.contains("ds-collapsible") && setOpen(s, open, { silent: true })); writeHash(); };
     bar.querySelector('[data-ds-all="open"]').addEventListener("click", () => all(true));
     bar.querySelector('[data-ds-all="close"]').addEventListener("click", () => all(false));
 
     const reveal = () => {
-      let id = location.hash.slice(1);
-      try { id = decodeURIComponent(id); } catch { /* keep the raw text */ }
+      restoring = true;
+      let raw = location.hash.slice(1);
+      try { raw = decodeURIComponent(raw); } catch { /* keep the raw text */ }
+      const [id, ...rest] = raw.split("&");
+      const params = new Map(rest.map((p) => p.split("=")).map(([k, v]) => [k, v || ""]));
+      const opened = (params.get("open") || "").split(",").filter(Boolean);
+      if (params.has("open")) sections.forEach((s) => { if (s.classList.contains("ds-collapsible")) setOpen(s, opened.includes(s.id), { silent: true }); });
       const target = id && document.getElementById(id);
-      if (!target) return;
-      const section = target.closest(".ds-main > section");
-      if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
-      requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+      if (target) {
+        const section = target.closest(".ds-main > section");
+        if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
+      }
+      requestAnimationFrame(() => {
+        if (target) {
+          target.scrollIntoView({ block: "start" });
+          const y = Number(params.get("y"));
+          if (y > 0) window.scrollBy(0, y);
+        }
+        restoring = false;
+        writeHash();
+      });
     };
     window.addEventListener("hashchange", reveal);
     document.querySelectorAll(".ds-toc a, .ds-overview-grid a").forEach((a) => a.addEventListener("click", () => {

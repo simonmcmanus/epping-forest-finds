@@ -63,10 +63,28 @@ test.describe("Design system page", () => {
     await expect(page.getByRole("button", { name: "Nearby tile", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("#nearby-tile .ds-demo").nth(1)).toBeVisible();
     await page.getByRole("button", { name: "Collapse all" }).click();
-    await page.locator("#nearby-tile").getByRole("button", { name: "Show all 2 variants" }).click();
+    await page.locator("#nearby-tile").getByRole("button", { name: /Show all \d+ variants/ }).click();
     await expect(page.locator("#nearby-tile .ds-demo").nth(1)).toBeVisible();
     await page.getByRole("button", { name: "Expand all" }).click();
     await expect(demos.nth(1)).toBeVisible();
+  });
+
+  test("the URL hash records the section in view and the open sections, and a refresh returns there", async ({ page }) => {
+    await open(page, "light");
+    await page.getByRole("button", { name: "Section tabs", exact: true }).click();
+    await page.getByRole("button", { name: "Nearby tile", exact: true }).click();
+    await page.locator("#walk-tile").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 150));
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#walk-tile&open=section-tabs,nearby-tile&y=\d+$/);
+    const historyLength = await page.evaluate(() => history.length);
+    await page.reload();
+    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await expect(page.getByRole("button", { name: "Section tabs", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("button", { name: "Nearby tile", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => page.evaluate(() => Math.round(document.getElementById("walk-tile").getBoundingClientRect().top))).toBeLessThan(0);
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).not.toContain("open=");
   });
 
   const SNAPSHOT_SECTIONS = [
