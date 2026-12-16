@@ -1347,11 +1347,13 @@ function syncHeaderRadiusPill(chipHtml) {
 function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const body = els.inspectorBody;
   const oldRail = body && body.querySelector(".filter-rail:not(.nearby-category-nav)");
-  if (!oldRail || typeof oldRail.querySelector !== "function" || !oldRail.querySelector(".rail-peek-wrap")) return false;
+  // Only a rail that is a direct child of the body can be kept while its siblings are swapped; a rail nested in another screen's
+  // wrapper (the walk page's article) would have its whole wrapper removed with the siblings.
+  if (!oldRail || oldRail.parentNode !== body || typeof oldRail.querySelector !== "function" || !oldRail.querySelector(".rail-peek-wrap")) return false;
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const newRail = tpl.content.querySelector(".filter-rail");
-  if (!newRail) return false;
+  if (!newRail || newRail.parentNode !== tpl.content) return false;
   const listMotion = motion && !prefersReducedMotion();
   // Rows swapped under the reader can clamp or anchor the scroll offset; that is not a scroll gesture.
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;

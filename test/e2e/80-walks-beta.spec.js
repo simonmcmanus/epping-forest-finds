@@ -345,6 +345,21 @@ test.describe("trail walks in the app", () => {
     await expect(detail.getByRole("button", { name: "Start the walk" })).toBeVisible();
   });
 
+  test("a walk page keeps its stops and Start button after late data redraws it", async ({ page }) => {
+    await open(page, "/walks/save-the-forest", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const detail = page.locator("#inspectorBody .walk-detail");
+    const start = detail.getByRole("button", { name: "Start the walk" });
+    await expect(start).toBeVisible();
+    const stops = await detail.locator("li").count();
+    expect(stops).toBeGreaterThan(0);
+    // The redraw the app does when late checkpoint data, a filter or a tick arrives.
+    await page.evaluate(() => renderWalkScreen({ inPlace: true }));
+    await expect(detail).toBeVisible();
+    await expect(start).toBeVisible();
+    await expect(detail.locator("li")).toHaveCount(stops);
+  });
+
   test("an official-route walk shows its length and time from the data", async ({ page }) => {
     await open(page, "/walks/golden-hill-trail", { beta: true });
     await page.waitForFunction(() => loadedWalks());
