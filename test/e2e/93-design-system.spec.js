@@ -94,9 +94,30 @@ test.describe("Design system page", () => {
     await expect.poll(() => page.evaluate(() => location.hash)).not.toContain("open=");
   });
 
+  test("the Icons section opens from #icons and shows a known icon on both panels with where it is used", async ({ page }) => {
+    await page.goto("/design-system/#icons");
+    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await expect(page.getByRole("button", { name: "Icons", exact: true })).toHaveAttribute("aria-expanded", "true");
+    const group = page.getByRole("heading", { level: 3, name: /^Status and rewards/ });
+    await expect(group).toBeVisible();
+    await expect(page.locator("#icons .ds-icon-where", { hasText: "points coin beside every +N chip" })).toBeVisible();
+    const card = page.locator('#icons .ds-icon-card[data-icon="data/icons/tick.png"]');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator(".ds-icon-panel")).toHaveCount(2);
+    await expect(card.locator("img").first()).toBeVisible();
+    await expect.poll(() => card.locator("img").first().evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(card).toContainText("Used in");
+    // An inline SVG renders as markup, with its source file and where it is used.
+    const rail = page.locator('#icons .ds-icon-card[data-icon="rail-chevron"]');
+    await rail.scrollIntoViewIfNeeded();
+    await expect(rail.locator(".ds-icon-panel svg")).toHaveCount(2);
+    await expect(rail).toContainText("js/app.js");
+    await expect(rail).toContainText("Nearby category chip");
+  });
+
   const SNAPSHOT_SECTIONS = [
     "spacing", "colours", "typography", "radii-shadows", "motion", "panel-header", "section-tabs", "nearby-tile",
-    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "states",
+    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "icons", "states",
   ];
   for (const scheme of ["light", "dark"]) {
     test(`snapshot: design system sections, ${scheme}`, async ({ page }) => {

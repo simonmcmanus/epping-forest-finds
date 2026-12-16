@@ -119,3 +119,23 @@ body:has(.onboarding-overlay:not([hidden])) .ds-stage .consent-banner { visibili
 .ds-collapsible:not(.is-open) .ds-host > .ds-demo:nth-child(n+2) { display: none; }
 .ds-more { display: block; margin-top: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border-radius: 999px; border: 1px solid var(--chip-outline); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.85rem; }
 @media (prefers-reduced-motion: reduce) { .ds-main h2.ds-h2 .ds-toggle::after { transition: none; } }
+
+/* Icons: each icon on a --surface panel and an --ink panel, so it is seen on a light and a dark ground in either theme. */
+.ds-icon-where { margin: 0 0 var(--space-3); max-width: 70ch; font-size: 0.85rem; }
+.ds-icon-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.ds-icon-card { display: grid; gap: var(--space-1); align-content: start; min-width: 0; padding: var(--space-2); border: 1px solid var(--tile-border); border-radius: var(--stat-chip-radius); background: var(--surface); }
+.ds-icon-card.ds-icon-wide { grid-column: 1 / -1; }
+.ds-icon-name { min-width: 0; }
+.ds-icon-panels { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+.ds-icon-panel { display: grid; place-items: center; min-height: 64px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--stat-chip-radius); }
+.ds-icon-on-surface { background: var(--surface); color: var(--ink); }
+.ds-icon-on-ink { background: var(--ink); color: var(--surface); }
+.ds-icon-panel img { width: 48px; height: 48px; object-fit: contain; }
+.ds-icon-panels.is-svg svg { width: 32px; height: 32px; }
+.ds-icon-panels.is-wide svg { width: 100%; height: auto; max-height: 120px; }
+.ds-icon-emoji { font-size: 2rem; line-height: 1; }
+.ds-icon-thumbs { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: center; }
+.ds-icon-thumbs img { width: 40px; height: 40px; }
+.ds-icon-used summary { cursor: pointer; font-size: 0.78rem; color: var(--muted); min-height: 24px; }
+.ds-icon-used ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); max-height: 160px; overflow: auto; font-size: 0.75rem; }
+p.ds-icon-used { margin: 0; }
