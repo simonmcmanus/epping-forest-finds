@@ -1351,18 +1351,53 @@ function syncTownCrumb(html) {
 // The walking-radius pill sits in the panel header. The same pill again (a sub-category toggle, a radius
 // change that only moves its label, a GPS refresh) keeps its node and its icon <img>; only text, class,
 // aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
+// The pill fades in after the content slide (a --motion-slow delay) and fades out over --motion-fast before it is hidden,
+// so it never pops while the header stays still. Nothing animates on the first call, under reduced motion, or without
+// Element.animate; the same pill patched in place never animates.
+let headerPillSynced = false;
+let headerPillFade = null;
+function cancelHeaderPillFade() {
+  if (!headerPillFade) return;
+  const fade = headerPillFade;
+  headerPillFade = null;
+  fade.onfinish = null;
+  try { fade.cancel(); } catch (_) { /* already finished */ }
+}
 function syncHeaderRadiusPill(chipHtml) {
   const host = document.getElementById("inspectorHeaderAction");
   if (!host || typeof host.replaceChildren !== "function") return;
+  const seen = headerPillSynced;
+  headerPillSynced = true;
+  const canFade = seen && typeof host.animate === "function" && !prefersReducedMotion();
+  const wasShown = !host.hidden && host.childNodes.length > 0;
+  const wasFadingOut = !!headerPillFade;
+  if (!chipHtml && wasFadingOut) return;
+  cancelHeaderPillFade();
   if (!chipHtml) {
-    host.replaceChildren();
-    host.hidden = true;
+    if (!canFade || !wasShown) {
+      host.replaceChildren();
+      host.hidden = true;
+      return;
+    }
+    const fade = host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: motionToken("--motion-fast", 120), easing: motionToken("--ease-out", "ease-out"), fill: "forwards" });
+    headerPillFade = fade;
+    fade.onfinish = () => {
+      if (headerPillFade !== fade) return;
+      headerPillFade = null;
+      host.replaceChildren();
+      host.hidden = true;
+      try { fade.cancel(); } catch (_) { /* already finished */ }
+    };
     return;
   }
+  const appearing = canFade && !wasShown;
   const next = document.createElement("div");
   next.innerHTML = chipHtml;
   morphChildren(host, next);
   host.hidden = false;
+  if (appearing) {
+    host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motionToken("--motion-base", 200), easing: motionToken("--ease-out", "ease-out"), delay: motionToken("--motion-slow", 280), fill: "backwards" });
+  }
 }
 
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel

@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const strip = (page) => page.locator("#inspectorBody .town-tabs");
@@ -93,6 +93,35 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     const rec = await page.evaluate(() => window.__tabRec);
     expect(rec.ghosts, "a change of place keeps the whole-screen ghost").toBeGreaterThan(0);
   });
+
+  for (const reduced of [false, true]) {
+    test(`the walking-radius pill in the panel header ${reduced ? "changes instantly under reduced motion" : "fades after the tabs animate"} between Nearby and Places`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+      await setup(page, "/nearby");
+      const pill = page.locator("#inspectorHeaderAction [data-action='toggle-radius']");
+      const host = page.locator("#inspectorHeaderAction");
+      await expect(pill).toBeVisible();
+      const fading = () => host.evaluate((el) => el.getAnimations().length > 0);
+      await strip(page).getByRole("link", { name: "Places" }).click();
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
+      if (reduced) {
+        await expect(host).toBeHidden({ timeout: 100 });
+        expect(await fading()).toBe(false);
+      }
+      await expect(host).toBeHidden();
+      await expect(host).toBeEmpty();
+      await strip(page).getByRole("link", { name: "Nearby" }).click();
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+      if (reduced) {
+        expect(await fading(), "no fade under reduced motion").toBe(false);
+      }
+      await expect(pill).toBeVisible();
+      await expect.poll(fading).toBe(false);
+      await expect(host).toHaveCSS("opacity", "1");
+    });
+  }
 
   test("the bar is not pinned: it scrolls off the top with the list", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
