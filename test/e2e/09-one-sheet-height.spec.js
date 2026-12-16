@@ -73,4 +73,53 @@ test.describe("one resting sheet height", () => {
     await waitForUiToSettle(page);
     expect(await settledSheetHeight(page), "a screen change returns to the default").toBe(rest);
   });
+
+  // The Epping Forest panel's tab strip (Places | Nearby | Walks) is never clipped at the foot of the sheet, on a tall and a short phone.
+  for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+    for (const path of ["/places", "/nearby"]) {
+      for (const located of [false, true]) {
+        for (const card of [false, true]) {
+          test(`the forest panel's tabs sit whole inside the sheet: ${size.width}x${size.height} ${path}, location ${located ? "answered" : "not answered"}, first-run card ${card ? "up" : "down"}`, async ({ page, context }) => {
+            await page.setViewportSize(size);
+            if (located) {
+              await context.grantPermissions(["geolocation"]);
+              await context.setGeolocation({ latitude: 51.6396, longitude: 0.0538 });
+            }
+            await boot(page, path);
+            if (path === "/places") {
+              await page.evaluate(() => { if (!state.townChoosing) openTownPicker(); });
+              await page.waitForFunction(() => state.townChoosing === true);
+            }
+            await cardUp(page, !card);
+            await waitForUiToSettle(page);
+            const tabs = page.locator("#inspector .town-tabs .town-tab");
+            await expect(tabs).toHaveCount(3);
+            const sheet = await page.locator("#inspector").boundingBox();
+            for (let i = 0; i < 3; i++) {
+              const tab = tabs.nth(i);
+              await expect(tab).toBeVisible();
+              const box = await tab.boundingBox();
+              const label = await tab.innerText();
+              expect(box.height, `${label} tab is whole`).toBeGreaterThanOrEqual(40);
+              expect(box.y, `${label} tab starts inside the sheet`).toBeGreaterThanOrEqual(sheet.y);
+              expect(box.y + box.height, `${label} tab ends above the sheet's bottom edge`).toBeLessThanOrEqual(sheet.y + sheet.height + 0.5);
+              // Nothing between the tab and the sheet's edge clips it, and its label is what a tap at its foot lands on.
+              const clip = await tab.evaluate((el) => {
+                let bottom = Infinity;
+                for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+                  const o = getComputedStyle(p).overflowY;
+                  if (o !== "visible") bottom = Math.min(bottom, p.getBoundingClientRect().bottom);
+                }
+                const b = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(b.left + b.width / 2, b.bottom - 2);
+                return { bottom, hitsTab: !!hit && hit.closest(".town-tab") === el };
+              });
+              expect(box.y + box.height, `${label} tab is not clipped by the sheet or its scroll area`).toBeLessThanOrEqual(clip.bottom + 0.5);
+              expect(clip.hitsTab, `${label} tab's foot is uncovered`).toBe(true);
+            }
+          });
+        }
+      }
+    }
+  }
 });
