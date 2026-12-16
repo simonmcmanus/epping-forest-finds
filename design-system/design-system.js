@@ -246,20 +246,18 @@
     try { return fixUrls(`<img class="walk-coin-img" src="${pointsCurrencyImageSrc("front", 32)}" alt="" width="22" height="22">`); } catch { return ""; }
   }
 
-  function panelHeaders(towns, walks) {
-    const town = towns && towns[0];
-    const walk = walks && walks[0];
+  function panelHeaders() {
+    // ONE component. Same icon, title and subtitle in every variant; only the optional top-right slot differs.
+    const base = { emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "A line under the title" };
+    const toggle = `<button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button>`;
     const variants = [
-      { title: "Place", html: header({ emojiHtml: icon("beer", "app-icon title-icon"), title: "The Crown", sub: "Pub · 120 m away" }), note: "A place (or tree): the kind's icon, the place name and a line of facts. No action slot." },
-      town ? { title: "Town", html: header({ emojiHtml: `<span class="town-sheet-icon" aria-hidden="true">${icon(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, titleHtml: `<button class="town-sheet-name" type="button">${esc(town.name)}</button>`, title: town.name, typeHtml: townSheetLineMarkup(town, esc), typeClass: "town-sheet-line" }), note: "A town sheet: the town's sign, its name (which opens the town picker) and its one-line tagline." } : null,
-      { title: "Forest (Places, Nearby, Walks)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", typeHtml: forestSheetLineMarkup(esc), typeClass: "forest-sheet-line" }), note: "The forest-wide header: the forest sign, the name and the one-line forest tagline (the same line as a town's tagline)." },
-      walk ? { title: "Walk", html: header({ emojiHtml: icon(walk.icon, "app-icon title-icon walk-title-icon"), title: walk.title, sub: walkSummaryText(walk, undefined, 80) }), note: "A walk: its badge, title and a summary line." } : null,
-      { title: "Nearby (with the radius pill)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Nearby", sub: "Nearest selected filters around High Beach", action: `<button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button>` }), note: "With the optional action slot: the walking-radius pill in the top-right corner. The icon is the same size as in every other header." },
-      { title: "Community (with Sign out)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Community", sub: "Signed in", signOut: true }), note: "The same slot holds Sign out (44px tap target) on Community when signed in." },
-    ].filter(Boolean);
+      { title: "No action", html: header(base), note: "The icon, a title and a subtitle. The top-right slot is empty and hidden." },
+      { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
+      { title: "With a toggle", html: header({ ...base, action: toggle }), note: "A toggle in the top-right slot: the walking-radius pill on Nearby. Same icon size as the other variants." },
+    ];
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
-      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".town-sheet-icon", ".town-sheet-tagline", ".walk-title-icon", ".inspector-header-action", ".community-signout"],
+      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".inspector-header-action", ".walk-chip-toggle", ".community-signout"],
       source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
@@ -748,7 +746,7 @@
     if (townDoc) setLoadedTowns(townDoc);
     const towns = townDoc && Array.isArray(townDoc.towns) ? townDoc.towns.filter((t) => t && t.slug) : null;
     const walks = walkDoc && Array.isArray(walkDoc.walks) ? walkDoc.walks.filter(isUsableWalk) : null;
-    panelHeaders(towns, walks);
+    panelHeaders();
     sectionTabs(towns);
     nearbyTiles(towns);
     walkTiles(walks);
