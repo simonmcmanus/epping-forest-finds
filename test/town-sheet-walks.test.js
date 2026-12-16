@@ -341,4 +341,5 @@ test("a walk card's map preview stays small however detailed the map behind it, 
   assert.ok(svg.includes("walk-map-route") && svg.includes("walk-map-start") && svg.includes("walk-map-end"), "the route and both markers are drawn");
   const forest = (svg.match(/class="walk-map-forest" d="([^"]*)"/) || [])[1];
   assert.ok(forest && forest.endsWith("Z"), "the forest ring still closes");
+  assert.ok((forest.match(/L/g) || []).length < 20, "the thousand points far off the card are not drawn");
 });

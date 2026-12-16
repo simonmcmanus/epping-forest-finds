@@ -4415,7 +4415,7 @@ const _walkBackdropCache = new Map();
 // What the backdrop was built from: it changes only when more of that map data arrives.
 function walkBackdropKey() {
   const forestLayer = state.layers.find((layer) => layer.key === "forest");
-  return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? 1 : 0}`;
+  return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? ((forestLayer.data && forestLayer.data.features) || []).length + 1 : 0}`;
 }
 let _walkBackdropWorld = null;
 function walkBackdropWorld(forestLayer) {
