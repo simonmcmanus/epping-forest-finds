@@ -4032,6 +4032,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 :root {
   /* How to identify tokens: dark retunes them (see the dark block at the end of this file); the light values are the long-standing look. */
   --tree-guide-frame: #fff; /* the photo frame of the stack photos, which the thumbnails wear in flight */
+  --tree-guide-photo-rule: var(--line); /* the border round the row thumbnails and the viewer photo (the same as --tree-rule in light) */
   --tree-guide-photo-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
   --tree-guide-lift-shadow: 0 14px 26px rgba(27, 65, 43, 0.3);
   --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
@@ -4179,7 +4180,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-cue-text { display: grid; flex: 1 1 0; min-width: 0; gap: 0; align-self: center; }
 .tree-guide-part { color: var(--forest-deep); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.015em; }
 .tree-guide-row-btn {
-  position: relative; flex: none; width: var(--tree-guide-thumb); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-rule); border-radius: 8px;
+  position: relative; flex: none; width: var(--tree-guide-thumb); aspect-ratio: 4 / 3; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--tree-guide-photo-rule); border-radius: 8px;
   background: var(--surface); cursor: zoom-in; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-row-btn[hidden] { display: none; }
@@ -4224,7 +4225,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-viewer-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tree-guide-viewer-unavailable { flex: none; margin: 0; padding: 14px 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; text-align: center; }
-.tree-guide-viewer-photo { flex: none; display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-rule); box-sizing: border-box; background: var(--tree-card); }
+.tree-guide-viewer-photo { flex: none; display: block; width: 100%; height: auto; max-height: 40dvh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--tree-guide-photo-rule); box-sizing: border-box; background: var(--tree-card); }
 /* On a short (landscape) screen the photo is height-capped well below its 4:3 box, so show all of it rather than cropping it. */
 @media (max-height: 480px) { .tree-guide-viewer-photo { object-fit: contain; background: var(--tree-card); } }
 .tree-guide-viewer-text { flex: none; margin: 0; font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
@@ -4967,11 +4968,13 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
 :root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
 :root[data-theme="dark"] .tree-guide { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
-/* How to identify in dark: the frame of the stack photos (and of the thumbnails in flight, which copy it) is a slate cut-out rather than a white
-   print, the shadows are black, and the pill and the viewer's Close take a mid green that holds white text at 4.5:1 and the card at 3:1. Text and
-   links use the light green (#8fd1a5, 9:1 on the card); every surface follows --surface, so nothing is white. */
+/* How to identify in dark: the frame of the stack photos (and of the thumbnails in flight, which copy it) and the rules round the row thumbnails and
+   the viewer photo are deliberately white, so the photos keep their white print frame on the dark card. The shadows are black, and the pill and
+   the viewer's Close take a mid green that holds white text at 4.5:1 and the card at 3:1. Text and links use the light green (#8fd1a5, 9:1 on
+   the card); every surface (card, rows, viewer, buttons) follows --surface. */
 :root[data-theme="dark"] {
-  --tree-guide-frame: var(--surface-selected);
+  --tree-guide-frame: #fff;
+  --tree-guide-photo-rule: #fff;
   --tree-guide-photo-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
   --tree-guide-lift-shadow: 0 14px 26px rgba(0, 0, 0, 0.6);
   --tree-guide-fill: #2f8558;
