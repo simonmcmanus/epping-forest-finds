@@ -940,8 +940,14 @@ test.describe("the town About tab's layout and stability", () => {
       const para = document.querySelector(".town-about .free-text");
       const box = para.getBoundingClientRect();
       const pad = { left: parseFloat(getComputedStyle(para).paddingLeft), top: parseFloat(getComputedStyle(para).paddingTop) };
-      const range = document.createRange(); range.selectNodeContents(para);
-      const lines = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2 && r.width < box.width);
+      // Measure only the words: one Range per text node, so the picture's own boxes never count as text.
+      const lines = [];
+      const walker = document.createTreeWalker(para, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.nodeValue.trim() || node.parentElement.closest("[data-town-figure]")) continue;
+        const range = document.createRange(); range.selectNodeContents(node);
+        lines.push(...[...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2));
+      }
       return {
         figure: { left: figure.left, right: figure.right, top: figure.top, bottom: figure.bottom, width: figure.width }, box: { left: box.left, top: box.top }, pad,
         beside: lines.some((r) => r.left >= figure.right - 1 && r.top < figure.bottom - 4 && r.bottom > figure.top + 4),
@@ -955,7 +961,7 @@ test.describe("the town About tab's layout and stability", () => {
     expect(layout.figure.width, "a modest share of the width").toBeLessThanOrEqual(170);
     expect(layout.beside, "text lines sit to the right of the picture").toBe(true);
     expect(layout.overlap, "no words run under the picture").toBe(false);
-    expect(await page.evaluate(() => document.querySelector("[data-town-royal]").getBoundingClientRect().bottom <= document.querySelector(".town-about .free-text").getBoundingClientRect().top + 1), "the royal fact comes first, above the story").toBe(true);
+    expect(await page.evaluate(() => document.querySelector("[data-town-royal]").getBoundingClientRect().top >= document.querySelector(".town-about .free-text").getBoundingClientRect().bottom - 1), "the royal fact sits under the story text").toBe(true);
   });
 
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
