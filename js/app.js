@@ -4343,7 +4343,6 @@ function syncTownTabsStrip() {
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn
 // from the map data and walks (never history we have not sourced).
-let townAboutEnteredSlug = "";
 function townAboutHtml() {
   const context = townCategoryContext();
   if (!context) return "";
@@ -4354,14 +4353,7 @@ function townAboutHtml() {
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
-  // The first render of a town plays the entrance motion; a later redraw of the same town (data arriving) must not replay it.
-  if (els.inspectorBody && typeof els.inspectorBody.hasAttribute === "function") {
-    if (townAboutEnteredSlug !== town.slug && !els.inspectorBody.hasAttribute("data-server-rendered-town")) els.inspectorBody.setAttribute("data-town-enter", "");
-    else els.inspectorBody.removeAttribute("data-town-enter");
-  }
-  townAboutEnteredSlug = town.slug;
-  const stats = townStatEntries(town, townCategoryChipEntries(context));
-  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
+  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours });
 }
 
 // The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".

@@ -129,10 +129,9 @@ test("a category page has the town tabs with Nearby on, the normal rail, and no 
 test("the page's count equals the town page's button and the heading says it", () => {
   for (const { town, category, count } of WRITTEN) {
     const townPage = fs.readFileSync(path.join(SITE, "places", town.slug, "index.html"), "utf8");
-    assert.match(townPage, /<p class="town-about-facts">[^<]*sits at the edge of Epping Forest\.<\/p>/, `${town.slug}: the town page has its intro line`);
-    const tile = new RegExp(`<a class="town-stat" href="/places/${town.slug}/${category.slug}/">(?:<span class="town-stat-icon"[^>]*>.*?</span>)?<strong class="town-stat-count">(\\d+)</strong> <span class="town-stat-label">[^<]*</span></a>`).exec(townPage);
-    assert.ok(tile, `${town.slug}/${category.slug}: the town page has a tile linking to the category`);
-    assert.equal(Number(tile[1]), count, `${town.slug}/${category.slug}: the tile says ${count}`);
+    const facts = /<p class="town-about-facts">([^<]*)<\/p>/.exec(townPage);
+    assert.ok(facts, `${town.slug}: the town page has its facts line`);
+    assert.ok(facts[1].includes(`${count} ${count === 1 ? category.singular : category.noun}`), `${town.slug}/${category.slug}: the town page says ${count}`);
     const html = readPage(town, category);
     assert.equal(cards(html).length, count);
     assert.match(html, new RegExp(`<h1 id="inspectorTitle">${category.label} in ${town.name}</h1>`));

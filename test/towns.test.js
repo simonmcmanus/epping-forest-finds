@@ -368,21 +368,3 @@ test("town name placement is reused for an unchanged map and redone when the vie
   const wider = wanted("c-town"); wider[0].width = 200;
   assert.notEqual(placeTownPlaques(wider, { ...view, width: 380 }, options), reopened, "a changed name width is placed again");
 });
-
-test("the About tab shows one count tile per category, each linking to its category page", () => {
-  const { townAboutMarkup } = require("../js/towns.js");
-  const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  const stats = [
-    { href: "/places/loughton/pubs/", count: 10, label: "pubs", iconHtml: "" },
-    { href: "/places/loughton/cafes/", count: 1, label: "café", iconHtml: "" },
-  ];
-  const town = { slug: "loughton", name: "Loughton" };
-  const html = townAboutMarkup(town, ["10 pubs"], 0, escape, null, { stats });
-  assert.equal((html.match(/<a class="town-stat"/g) || []).length, 2);
-  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
-  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
-  assert.match(html, />In the parish</);
-  assert.match(html, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
-  assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
-  assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
-});
