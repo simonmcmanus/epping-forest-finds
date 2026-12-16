@@ -50,6 +50,29 @@ async function reachStop(page) {
 const storedProgress = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), PROGRESS_KEY);
 
 test.describe("walks as quests", () => {
+  test("each stop has its own #stop-N address: Back and Forward step between stops and a reload reopens the stop", async ({ page }) => {
+    await openForestWalk(page);
+    const walkPath = new URL(page.url()).pathname;
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page).toHaveURL(new RegExp(`${walkPath}#stop-1$`));
+    const title = page.locator(".walk-stop-panel .walk-stop-title");
+    const first = await title.innerText();
+    await page.evaluate(() => walkSelectStop(2));
+    await expect(page).toHaveURL(new RegExp(`#stop-3$`));
+    const third = await title.innerText();
+    expect(third).not.toBe(first);
+    // Back from stop 3 stays in the walk, at stop 1 (the entry before it).
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${walkPath}#stop-1$`));
+    await expect(title).toHaveText(first);
+    await page.goForward();
+    await expect(title).toHaveText(third);
+    await page.reload();
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page).toHaveURL(new RegExp(`#stop-3$`));
+    await expect(page.locator(".walk-stop-panel .walk-stop-title")).toHaveText(third);
+  });
+
   test("the stop's Did you know box is a labelled, keyboard-focusable group so its scrolled text can be reached", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();

@@ -169,7 +169,15 @@ function currentScreenRoute() {
   if (selection.type === "report") return ROUTE_REPORT;
   if (selection.type === "community") return ROUTE_COMMUNITY;
   // A walk is a screen with no map item of its own: its address is /walks/<id>, whichever view of it is open.
-  if (selection.type === "walk") return selection.walkId ? routeParam("walk", selection.walkId) : "";
+  // A stop or the finish card adds to that value (stop=<n>, 1-based, or complete=1), which the address writes as #stop-<n> / #complete.
+  if (selection.type === "walk") {
+    if (!selection.walkId) return "";
+    const params = new URLSearchParams();
+    params.set("walk", selection.walkId);
+    if (selection.complete) params.set("complete", "1");
+    else if (Number.isInteger(selection.stopIndex)) params.set("stop", String(selection.stopIndex + 1));
+    return params.toString();
+  }
   if (!selection.item) return "";
   const route = SELECTION_ROUTES.find((entry) => entry.type === selection.type);
   if (!route) return "";
@@ -211,7 +219,12 @@ function urlPartsForRouteValue(value) {
   // no such page and keeps the existing hash-on-/nearby form unchanged.
   if (name === "walk") {
     const walkId = new URLSearchParams(value).get("walk");
-    if (walkId) return { pathname: walkPagePathFor(walkId), hash: "" };
+    if (walkId) {
+      const params = new URLSearchParams(value);
+      const stop = Number.parseInt(params.get("stop"), 10);
+      const hash = params.get("complete") ? "#complete" : Number.isInteger(stop) && stop > 0 ? `#stop-${stop}` : "";
+      return { pathname: walkPagePathFor(walkId), hash };
+    }
   }
   if (name === "place") {
     const item = findPlaceByHashKey(new URLSearchParams(value).get("place"));
@@ -331,7 +344,15 @@ function routeValueFromLocation() {
   }
   // /walks/<id> is a walk's own page (the old #walk=<id> hash form below still reads, see migrateLegacyWalkHash).
   const walkId = walkIdFromPath(pathname);
-  if (walkId) return routeParam("walk", walkId);
+  if (walkId) {
+    const params = new URLSearchParams();
+    params.set("walk", walkId);
+    const hash = window.location.hash.replace(/^#/, "").trim();
+    const stop = /^stop-(\d+)$/.exec(hash);
+    if (stop && Number(stop[1]) > 0) params.set("stop", stop[1]);
+    else if (hash === "complete") params.set("complete", "1");
+    return params.toString();
+  }
   return window.location.hash.replace(/^#/, "").trim();
 }
 
@@ -626,7 +647,12 @@ function applyRouteToScreen(raw, announceMissing) {
   // once it has settled, a walk it does not know falls through to "not found" below.
   if (params.has("walk")) {
     if (loadedWalkById(params.get("walk"))) {
-      openWalk(params.get("walk"));
+      const stop = Number.parseInt(params.get("stop"), 10) - 1;
+      const view = { stopIndex: Number.isInteger(stop) ? stop : null, complete: params.get("complete") === "1" };
+      const open = typeof walkScreen === "function" ? walkScreen() : null;
+      // Back or Forward between the stops of the walk already open is a move inside it, not a fresh open.
+      if (open && open.walkId === params.get("walk")) setWalkView(view);
+      else openWalk(params.get("walk"), view);
       return true;
     }
     // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).

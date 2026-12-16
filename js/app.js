@@ -5024,7 +5024,9 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   return true;
 }
 
-// Moving inside the open walk (a stop, back to the walk, the complete card) is one screen: same address, no history entry.
+// Moving inside the open walk (a stop, back to the walk, the complete card) keeps the walk's address and adds a fragment
+// (#stop-<n>, #complete) with a history entry of its own, so Back and Forward step between the stops and a reload or shared link
+// reopens the same one. Back/Forward arriving here (router applyRoute) writes nothing: the URL already says it.
 function setWalkView({ stopIndex = null, complete = false }) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
@@ -5036,6 +5038,7 @@ function setWalkView({ stopIndex = null, complete = false }) {
   delete screen.navTarget;
   clearWalkBanner();
   renderWalkScreen();
+  syncHashFromSelection();
   frameWalk(walk, screen.stopIndex);
   requestDraw();
 }
