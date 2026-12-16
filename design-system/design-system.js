@@ -29,6 +29,7 @@
       `<div class="ds-stage${bare ? " is-bare" : ""}${stageClass ? " " + stageClass : ""}">${fixUrls(html)}</div>` +
       (caps.length ? `<p class="ds-cap">${caps.join(" · ")}</p>` : "") +
       (note ? `<p class="ds-cap">${note}</p>` : "");
+    figure.querySelectorAll('img[loading="lazy"]').forEach((img) => { img.loading = "eager"; img.decoding = "sync"; });
     host.appendChild(figure);
     return figure;
   }
