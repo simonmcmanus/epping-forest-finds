@@ -47,6 +47,19 @@ function isSectionTabSwitch(before, after) {
   return titleOf(before) === titleOf(after);
 }
 
+/** The active indicator bar's box inside a strip: left and width from the strip's left edge, given the strip and tab rects and the bar's inset in its tab. */
+function barGeometry(stripRect, tabRect, inset) {
+  return { left: tabRect.left - stripRect.left + inset, width: Math.max(0, tabRect.width - inset * 2) };
+}
+
+/** Keyframes that slide the bar of a tab (rect `tabRect`, inset `inset`, in a strip at `stripRect`) from the geometry `from` to its own place, as left/right insets so the rounded ends keep their shape. */
+function barSlideKeyframes(from, stripRect, tabRect, inset) {
+  const own = barGeometry(stripRect, tabRect, inset);
+  const tabLeft = tabRect.left - stripRect.left;
+  const start = { left: `${from.left - tabLeft}px`, right: `${tabLeft + tabRect.width - (from.left + from.width)}px` };
+  return [start, { left: `${inset}px`, right: `${inset}px` }];
+}
+
 /**
  * The one tab-switch motion, for every panel that shows the strip: when the current tab changes, the strip (and the panel header
  * above it) stays put while the old content slides out and the new content slides in beside it, as if pushing it out. Watches the
@@ -62,11 +75,23 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     return on ? on.getAttribute("data-town-tab") : null;
   };
   let seen = keyOf(stripOf());
+  const insetOf = (tab) => parseFloat(getComputedStyle(tab, "::before").left) || 0;
+  // Where the active bar sits in the live strip; the strip is re-rendered on a tab change, so this is the only memory of the old bar.
+  let bar = null;
+  const measure = () => {
+    const strip = stripOf();
+    const tab = strip && strip.querySelector(".is-on");
+    bar = tab ? barGeometry(strip.getBoundingClientRect(), tab.getBoundingClientRect(), insetOf(tab)) : null;
+  };
+  measure();
+  if (typeof window !== "undefined") window.addEventListener("resize", measure);
   const observer = new MutationObserver((records) => {
     const strip = stripOf();
     const now = keyOf(strip);
     const before = seen;
     seen = now;
+    const previousBar = bar;
+    measure();
     if (!strip || !now || !before || before === now || reducedMotion()) return;
     const outgoing = [];
     records.forEach((record) => record.removedNodes.forEach((node) => {
@@ -95,9 +120,16 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     out.onfinish = done;
     out.oncancel = done;
     incoming.forEach((node) => node.animate([{ transform: `translateX(${sign * 100}%)`, opacity: 0 }, { transform: "translateX(0)", opacity: 1 }], timing));
+    // The selected-state bar slides from the old tab's position to the new one's, with the content.
+    const tab = strip.querySelector(".is-on");
+    if (previousBar && tab) {
+      try {
+        tab.animate(barSlideKeyframes(previousBar, strip.getBoundingClientRect(), tab.getBoundingClientRect(), insetOf(tab)), { ...timing, pseudoElement: "::before" });
+      } catch (_) { /* pseudo-element animation unsupported: the bar simply appears */ }
+    }
   });
   observer.observe(body, { childList: true });
   return observer;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, sectionTabsMarkup, installSectionTabSlide, isSectionTabSwitch };
+if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, barGeometry, barSlideKeyframes, sectionTabsMarkup, installSectionTabSlide, isSectionTabSwitch };

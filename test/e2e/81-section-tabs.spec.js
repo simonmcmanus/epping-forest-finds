@@ -93,6 +93,33 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
   });
 
   for (const reduced of [false, true]) {
+    test(`the selected-state bar ${reduced ? "does not move under reduced motion" : "slides between tab positions"} on a tab change`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      await setup(page, "/nearby");
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+      await page.evaluate(() => {
+        window.__barAnims = [];
+        const original = Element.prototype.animate;
+        Element.prototype.animate = function (keyframes, options) {
+          if (options && options.pseudoElement === "::before") window.__barAnims.push(JSON.parse(JSON.stringify(keyframes)));
+          return original.call(this, keyframes, options);
+        };
+      });
+      expect(await page.evaluate(() => window.__barAnims), "no bar slide before any tab change").toHaveLength(0);
+      await strip(page).getByRole("link", { name: "Walks" }).click();
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
+      if (reduced) {
+        expect(await page.evaluate(() => window.__barAnims)).toHaveLength(0);
+      } else {
+        await expect.poll(() => page.evaluate(() => window.__barAnims.length)).toBe(1);
+        const [frames] = await page.evaluate(() => window.__barAnims);
+        expect(frames[0].left, "starts from the old tab's position").not.toBe(frames[1].left);
+      }
+    });
+  }
+
+  for (const reduced of [false, true]) {
     test(`the walking-radius pill in the panel header ${reduced ? "changes instantly under reduced motion" : "fades after the tabs animate"} between Nearby and Walks`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });

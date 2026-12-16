@@ -155,3 +155,12 @@ test("a switch between two tabs of the strip is told apart from any other screen
   assert.equal(isSectionTabSwitch(forest, forestNearby), true, "extra chip text in the header does not make it another place");
   assert.equal(isSectionTabSwitch(forestNearby, forest), true, "and the other way round");
 });
+
+test("the selected-state bar slides from the old tab's box to the new tab's box, keeping its inset", () => {
+  const { barGeometry, barSlideKeyframes } = require("../js/section-tabs.js");
+  const stripRect = { left: 10, width: 300 };
+  const oldBar = barGeometry(stripRect, { left: 10, width: 100 }, 16);
+  assert.deepEqual(oldBar, { left: 16, width: 68 });
+  // New tab spans 110..210 (strip x 100..200): the bar starts 84px to the left of its own place and ends at its inset.
+  assert.deepEqual(barSlideKeyframes(oldBar, stripRect, { left: 110, width: 100 }, 16), [{ left: "-84px", right: "116px" }, { left: "16px", right: "16px" }]);
+});
