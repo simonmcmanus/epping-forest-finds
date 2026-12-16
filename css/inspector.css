@@ -5276,7 +5276,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-start-name { margin: 0; font-weight: 800; }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
 .walk-btn-icon-slot svg { width: 20px; height: 20px; }
-.walk-detail-actions { margin-block: 0; gap: var(--space-3); }
+.walk-detail-actions { margin-block: var(--space-2) 0; gap: var(--space-3); }
 .walk-detail-actions .walk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* The stop's action is one 48px button: the check-in, or Next / Finish once the stop is reached. */
 .walk-nav-row { display: grid; gap: var(--space-2); }
