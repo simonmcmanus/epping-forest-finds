@@ -566,14 +566,18 @@ test.describe("the town About tab's royal box", () => {
       const staticPage = await noJs.newPage();
       await staticPage.goto(`/places/${town.slug}/`);
       await expect(staticPage.locator("#inspectorBody [data-town-royal]")).toContainText(town.royal.fact);
-      await expect(staticPage.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
+      await expect(staticPage.locator("#inspectorBody [data-town-royal] .town-royal-year")).toHaveText(town.royal.figure);
       await noJs.close();
       await open(page, `/places/${town.slug}/`);
       await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
-      await expect(page.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
+      const royal = page.locator("#inspectorBody [data-town-royal]");
+      await expect(royal.locator(".town-royal-year"), "the year is a chip inside the sentence").toHaveText(town.royal.figure);
+      await expect(royal.locator(".town-royal-fact .town-royal-year")).toHaveCount(1);
+      await expect(royal).not.toContainText(/king from|queen from/i);
       await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveCount(0);
-      const sizes = await page.evaluate(() => ({ figure: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] dd")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-fact")).fontSize) }));
-      expect(sizes.figure, "the year is shown large, like a tree's age").toBeGreaterThan(sizes.sentence * 1.5);
+      const sizes = await page.evaluate(() => ({ year: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-year")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-fact")).fontSize) }));
+      expect(sizes.year, "the year chip is a little bigger than the sentence, not a big figure").toBeGreaterThan(sizes.sentence);
+      expect(sizes.year).toBeLessThan(sizes.sentence * 1.4);
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
@@ -991,33 +995,38 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box puts the year top left and the monarch top right over the sentence, which fills the box width with no ragged line, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as a chip inside the sentence, ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
-      await open(page, "/places/loughton/");
+      await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
-      await expect(royal).toContainText("in the reign of Edward the Confessor, king from 1042 to 1066");
-      await expect(royal.locator("dd"), "only the year is a figure").toHaveText(["1062"]);
-      await expect(royal).not.toContainText(/Reign\b(?!\s+of)/i);
+      await expect(royal).toContainText("In 1253, Henry III granted Waltham Abbey a market at Epping Heath");
+      await expect(royal).not.toContainText(/king from|queen from|Reign\b(?!\s+of)/i);
+      await expect(royal.locator("dd, dt"), "no separate big figure").toHaveCount(0);
       const layout = await royal.evaluate((card) => {
-        const box = card.querySelector(".tree-measurement-story").getBoundingClientRect();
-        const fact = card.querySelector(".town-royal-fact"); const whole = fact.getBoundingClientRect();
+        const story = card.querySelector(".tree-measurement-story");
+        const box = story.getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(story).paddingLeft);
+        const fact = card.querySelector(".town-royal-fact");
+        const badge = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
+        const chip = card.querySelector(".town-royal-year").getBoundingClientRect();
         const range = document.createRange(); range.selectNodeContents(fact);
-        const rects = [...range.getClientRects()].filter((r) => r.width > 2);
-        const lineTops = [...new Set(rects.map((r) => Math.round(r.top)))];
-        const lastLine = rects.filter((r) => Math.round(r.top) === lineTops[lineTops.length - 1]);
-        const lastWidth = Math.max(...lastLine.map((r) => r.right)) - Math.min(...lastLine.map((r) => r.left));
-        const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
-        const year = card.querySelector("dd").getBoundingClientRect();
-        const pad = parseFloat(getComputedStyle(card.querySelector(".tree-measurement-story")).paddingLeft);
-        return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, year: { left: year.left, bottom: year.bottom }, icon: { right: icon.right, left: icon.left, top: icon.top, bottom: icon.bottom }, factTop: whole.top, factLeft: whole.left, factRight: whole.right, textRight: Math.max(...rects.map((r) => r.right)), textLeft: Math.min(...rects.map((r) => r.left)), lines: lineTops.length, lastWidth, factWidth: whole.width, pad };
+        const textRects = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2 && r.width < fact.getBoundingClientRect().width);
+        return {
+          box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, pad,
+          badge: { left: badge.left, right: badge.right, top: badge.top, bottom: badge.bottom },
+          chip: { left: chip.left, right: chip.right, top: chip.top, bottom: chip.bottom }, fact: fact.getBoundingClientRect().toJSON(),
+          besideBadge: textRects.some((r) => r.left >= badge.right - 1 && r.top < badge.bottom && r.bottom > badge.top),
+          aboveBadge: textRects.some((r) => r.bottom <= badge.top + 2),
+          textRight: Math.max(...textRects.map((r) => r.right)),
+        };
       });
-      expect(Math.abs(layout.year.left - layout.box.left - layout.pad), "the year sits in the top left, inside the padding").toBeLessThanOrEqual(2);
-      expect(Math.abs(layout.box.right - layout.icon.right - layout.pad), "the monarch sits in the top right, inside the padding").toBeLessThanOrEqual(2);
-      expect(layout.icon.top - layout.box.top, "the monarch is at the top").toBeLessThanOrEqual(layout.pad + 1);
-      expect(layout.factTop, "the sentence sits under the year and the monarch").toBeGreaterThanOrEqual(Math.max(layout.year.bottom, layout.icon.bottom) - 1);
-      expect(layout.textLeft, "the sentence is contained in the box").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(Math.abs(layout.badge.left - layout.box.left - layout.pad), "the badge sits at the left, inside the padding").toBeLessThanOrEqual(2);
+      expect(Math.abs(layout.box.bottom - layout.badge.bottom - layout.pad), "the badge sits at the bottom, inside the padding").toBeLessThanOrEqual(2);
+      expect(layout.besideBadge, "the sentence wraps beside the badge").toBe(true);
+      expect(layout.aboveBadge, "the first lines of the sentence run above the badge").toBe(true);
+      expect(layout.chip.left, "the year chip is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(layout.chip.right).toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
       expect(layout.textRight, "the sentence is contained in the box").toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
-      expect(layout.lastWidth, "the last line is not a lone word").toBeGreaterThan(layout.factWidth * 0.3);
     });
   }
 
