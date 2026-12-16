@@ -4946,9 +4946,10 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
 :root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
 :root[data-theme="dark"] .tree-guide { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
-/* How to identify in dark: the frame of the stack photos (and of the thumbnails in flight, which copy it) is a slate cut-out rather than a white
-   print, the shadows are black, and the pill and the viewer's Close take a mid green that holds white text at 4.5:1 and the card at 3:1. Text and
-   links use the light green (#8fd1a5, 9:1 on the card); every surface follows --surface, so nothing is white. */
+/* How to identify in dark: the frame of the stack photos (and of the thumbnails in flight, which copy it) and the rules round the row thumbnails and
+   the viewer photo are deliberately white, so the photos keep their white print frame on the dark card. The shadows are black, and the pill and
+   the viewer's Close take a mid green that holds white text at 4.5:1 and the card at 3:1. Text and links use the light green (#8fd1a5, 9:1 on
+   the card); every surface (card, rows, viewer, buttons) follows --surface. */
 :root[data-theme="dark"] {
   --tree-guide-frame: #fff;
   --tree-guide-photo-rule: #fff;

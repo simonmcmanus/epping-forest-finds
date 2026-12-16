@@ -2826,6 +2826,28 @@ test.describe("How to identify card", () => {
     return page.locator(".tree-detail .tree-guide");
   };
 
+  test("dark: the photo borders (closed stack, row thumbnails, viewer photo) are white,", async ({ page }) => {
+    const WHITE = "rgb(255, 255, 255)";
+    const borderOf = (loc) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
+    const guide = await openBeechInDark(page);
+    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(WHITE);
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    expect(await borderOf(rowButton(guide, "bark"))).toBe(WHITE);
+    await openViewerOnPhoto(guide, "bark");
+    await viewerShows(page, "Common Beech bark", BARK_TEXT);
+    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(WHITE);
+  });
+
+  test("light: the row thumbnail border is not white", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    expect(await rowButton(guide, "bark").evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe("rgb(255, 255, 255)");
+  });
+
   test("snapshot: tree detail, how to identify card, dark (closed)", async ({ page }) => {
     const guide = await openBeechInDark(page);
     await expect(guide).toHaveJSProperty("open", false);
