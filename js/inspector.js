@@ -1342,8 +1342,9 @@ function syncHeaderRadiusPill(chipHtml) {
 // stay keep their node and slide to their new position, new rows step in one after another, rows that go
 // fade out from where they were. `motion: false` (a GPS or heading refresh, or reduced motion) keeps the rail
 // node too, so an open card and the focus inside it survive, but swaps the list without animating. Returns
-// false (caller rebuilds the body the ordinary way) only when the old body has no live rail to keep, e.g. the
-// first render over a skeleton.
+// false (caller rebuilds the body the ordinary way) when the old body has no live rail to keep (e.g. the
+// first render over a skeleton), when that rail is nested in a wrapper rather than a direct child of the body,
+// or when the new markup's rail is not top level, since there is then no node to keep and patch.
 function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const body = els.inspectorBody;
   const oldRail = body && body.querySelector(".filter-rail:not(.nearby-category-nav)");
