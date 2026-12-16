@@ -4799,6 +4799,8 @@ function tickOpenWalkCheckpoints(latitude, longitude) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !walk.routeKind || !walkCheckpointsData) return;
+  // A coarse or stale fix (a network fix several hundred metres off) must not earn a coin: the same fix rule as checking in at a stop.
+  if (walkFixIssue(state.rawUserLocation) !== null) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
   if (fresh.length) renderWalkScreen();
 }
@@ -5081,6 +5083,12 @@ function walkReachCurrentStop() {
   }
   const wasComplete = walkProgressOf(walk).status === "complete";
   let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
+  if (!progress.saved) {
+    // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
+    const live = document.getElementById("walkLive");
+    if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
+    return;
+  }
   if (progress.count >= walk.stops.length && !progress.completedAt) progress = markWalkComplete(walk.id, walk.stops.length);
   if (typeof appHaptic === "function") appHaptic("reward");
   const finished = progress.status === "complete" && !wasComplete;
@@ -5128,6 +5136,7 @@ function walkRestart() {
   const screen = walkScreen();
   if (!screen) return;
   resetWalk(screen.walkId);
+  resetWalkCheckpoints(screen.walkId);
   setWalkView({});
 }
 
