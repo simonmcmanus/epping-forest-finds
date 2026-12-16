@@ -5490,7 +5490,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tabs.town-enter { animation: town-tabs-in 340ms ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
 .town-tabs + .filter-rail { margin-top: 0; }
-.town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--space-3); }
+.town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
 .town-tab {
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center; overflow-wrap: anywhere;
   font-size: 0.95rem; font-weight: 650; letter-spacing: -0.005em; color: var(--muted); text-decoration: none; transition: color 140ms ease;

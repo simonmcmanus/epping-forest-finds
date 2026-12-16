@@ -20,4 +20,18 @@ test.describe("Panel body spacing", () => {
     expect(gaps.padBottom).toBeGreaterThanOrEqual(32);
     expect(gaps.below).toBeGreaterThanOrEqual(32);
   });
+
+  test("the gap under the tab strip is at least 20px on Places", async ({ page }) => {
+    await setup(page, "/nearby");
+    await waitForUiToSettle(page);
+    await page.locator(".town-tabs").getByText("Places", { exact: true }).click();
+    await waitForUiToSettle(page);
+    const gap = await page.evaluate(() => {
+      const body = document.getElementById("inspectorBody");
+      const strip = body.querySelector(".town-tabs").getBoundingClientRect();
+      const next = body.querySelector(".town-tabs").nextElementSibling.getBoundingClientRect();
+      return next.top - strip.bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(20);
+  });
 });
