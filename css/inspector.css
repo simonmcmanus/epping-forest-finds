@@ -5094,6 +5094,8 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
 .panel-header:has(> :is(.inspector-header-action, .community-signout):not([hidden])):not(:has(> .town-crumb)) > .inspector-title-copy { grid-column: 2 / -1; }
 .panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
+/* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
+.panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 10px; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* The category page's crumb is the first row of the header, above the icon, title and action. */
 .panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
@@ -5386,7 +5388,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
    differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
    The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
    an id in both selectors, then the one with more ids wins, with no repeated classes. */
-/* At a stop the walk header keeps its badge and title but a tighter measure, so the sheet stays compact. */
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   #inspector.is-walk-stop:not(.minimized),
   body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }

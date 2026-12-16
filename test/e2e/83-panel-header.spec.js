@@ -92,4 +92,51 @@ test.describe("panel header", () => {
       expect(s.height, `${s.label} header height`).toBe(sizes[0].height);
     }
   });
+  test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await open(page, "/nearby");
+    await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+    const nearby = Math.round((await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox()).height);
+    await open(page, "/walks/save-the-forest");
+    await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
+    await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
+    await waitForUiToSettle(page);
+    const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
+    expect(Math.round(head.height), "a stop's header is as tall as Nearby's").toBe(nearby);
+    const sheet = await page.locator("#inspector").boundingBox();
+    const action = await page.locator("#inspector .walk-panel button, #inspector [data-walk-here], #inspector .walk-here, #inspector button:has-text('check in')").last().boundingBox();
+    expect(action.y + action.height, "the check-in action fits inside the sheet at 360x640").toBeLessThanOrEqual(sheet.y + sheet.height + 1);
+    await page.screenshot({ path: "/tmp/panel-header-360-walk-stop.png" });
+  });
+
+  test("at 360px the Community title and subtitle clear the Sign out box", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.route("**/api/auth/me", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Simon McManus-Wellington", account: "acct-aaaa" }) }));
+    await page.route("**/api/auth/link", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await open(page, "/community");
+    const title = page.locator(".inspector-title-section");
+    const signOut = title.getByRole("link", { name: "Sign out" });
+    await expect(signOut).toBeVisible();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as");
+    await page.screenshot({ path: "/tmp/panel-header-360-community.png" });
+    const out = await signOut.boundingBox();
+    for (const sel of ["#inspectorTitle", "#inspectorType"]) {
+      const lines = await page.locator(sel).evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+      });
+      const overlaps = lines.some((text) => text.right > out.x && text.left < out.x + out.width && text.bottom > out.y && text.top < out.y + out.height);
+      expect(overlaps, `${sel} does not run under Sign out`).toBe(false);
+    }
+  });
+
+  test("at 360px a place with a compass keeps the shared header", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await open(page, "/places/loughton/walks/");
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))));
+    await expect(page.locator(".inspector-screen:not(.inspector-screen-ghost) .place-detail")).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.screenshot({ path: "/tmp/panel-header-360-place.png" });
+  });
 });
