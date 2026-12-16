@@ -5648,7 +5648,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--space-3) var(--space-4); column-gap: var(--space-3); }
 /* The crest sits in a soft rounded 56px tile and fills it to within 2px, so the crest reads larger without the row growing; the 2-line summary and chevron make the row a card that reads as tappable. */
-.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { flex: none; width: 60px; height: 68px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
+.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { flex: none; width: var(--town-badge-w); height: 72px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
 .inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 64px; height: 64px; }
 .town-row .nearest-name { font-size: 1.05rem; font-weight: 800; }
 .town-row .nearest-meta { color: var(--muted); }
@@ -5691,7 +5691,9 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 }
 .free-text a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 
-/* Town badges are trimmed to their artwork: the box sets the height and the width follows, so there is no side padding. */
-img.app-icon[src$="-badge.png"] { width: auto !important; max-width: 100%; }
-.panel-header > .inspector-title-emoji:has(img.app-icon[src$="-badge.png"]) { width: auto; }
-.panel-header > .inspector-title-emoji img.app-icon[src$="-badge.png"] { width: auto !important; height: var(--panel-icon); max-width: none; aspect-ratio: auto; }
+/* Town badges are trimmed to their artwork and share one width per place (--town-badge-w); the height follows each badge, so there is no side padding. */
+:root { --town-badge-w: 48px; }
+img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height: auto !important; max-width: none; aspect-ratio: auto; }
+.panel-header { --town-badge-w: 56px; }
+.town-crumb-link, .town-link-icon { --town-badge-w: 18px; }
+.panel-header > .inspector-title-emoji:has(img.app-icon[src$="-badge.png"]) { width: auto; height: auto; }
