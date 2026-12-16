@@ -589,7 +589,12 @@ function generatedPageResponse(request, cachedShell) {
       if (shell) settle(shell);
     }, GENERATED_PAGE_TIMEOUT_MS);
     network.then(
-      (response) => { clearTimeout(timer); settle(response); },
+      async (response) => {
+        clearTimeout(timer);
+        // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
+        const shell = response.status >= 500 ? await cachedShell().catch(() => undefined) : undefined;
+        settle(shell || response);
+      },
       async () => {
         clearTimeout(timer);
         const shell = await cachedShell().catch(() => undefined);
@@ -1107,7 +1112,9 @@ self.addEventListener("fetch", (event) => {
         // path would leave the icon blank on every later visit.
         const type = response.headers.get("content-type") || "";
         const badIcon = /\/data\/icons\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
-        if (response.ok && !badIcon) {
+        // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
+        const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
+        if (response.ok && !badIcon && !badData) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
