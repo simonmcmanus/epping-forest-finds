@@ -1729,26 +1729,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   outline-offset: 2px;
 }
 
-/* The walking-radius pill is Nearby's header action (js/inspector.js syncHeaderRadiusPill). Where it sits is the shared
-   panel header's business: see "Panel header" below. */
+/* The panel header's optional action slot (Community uses it). Where it sits is the shared panel header's business: see
+   "Panel header" below. */
 .inspector-header-action {
   flex: none;
-}
-
-/* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
-.inspector-header-action .walk-chip {
-  position: relative;
-}
-
-.inspector-header-action .walk-chip::after {
-  content: "";
-  position: absolute;
-  /* Exactly 44px tall, extending upward from the pill's bottom edge, so it never overhangs the header onto the
-     rail's icons below, whatever height the pill itself renders at. */
-  top: calc(100% - 44px);
-  bottom: 0;
-  left: -4px;
-  right: -4px;
 }
 
 /* The title's own bottom rule would double the band's top rule where the two meet. */

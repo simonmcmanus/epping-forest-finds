@@ -511,7 +511,7 @@ test.describe("Location and GPS — happy path", () => {
       expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).not.toBe("declined");
     });
 
-    test("Nearby is centred on High Beach rather than on the visitor", async ({ page }) => {
+    test("Nearby is centred on High Beach rather than on the visitor, and shows the radius pill row instead of the summary sentence", async ({ page }) => {
       await backToNearby(page);
       const origin = await page.evaluate(() => ({ lat: nearbyOrigin().latitude, lon: nearbyOrigin().longitude, you: state.userLocation.latitude }));
       expect(origin.lat).toBeCloseTo(51.667591, 4);
@@ -976,9 +976,8 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
       await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
     });
 
-    test("the list says it is showing High Beach because no location was shared, for as long as the stand-in is active", async ({ page }) => {
-      // Folded into the Nearby heading's own type line (overviewHeadingText(), js/app.js) rather
-      // than a separate sentence at the top of the list body -- see spec.md "No real location fix".
+    test("while the High Beach stand-in is active the list shows the radius pill row, not the summary sentence", async ({ page }) => {
+      // The pill row replaces the "Nearest ... around X" summary sentence whenever the list has places to show.
       await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
     });
