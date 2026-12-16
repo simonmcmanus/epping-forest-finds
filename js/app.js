@@ -4256,7 +4256,7 @@ function townScopeEntries(context, latitude, longitude) {
     .filter((entry) => Number.isFinite(entry.metres));
   // The chips with no place behind them (Trees, Cows, Ponds & streams, Trails) match with the app's ordinary filter, kept to the town's area.
   // "Everything" (every chip on, the default) stays the places list: thousands of trees are not a town overview.
-  const everything = context.filterKeys.length >= ALL_OVERVIEW_FILTER_KEYS.size - WALK_FILTER_KEYS.size;
+  const everything = context.filterKeys.length >= everythingFilterKeys().length;
   const others = context.def === TOWN_PLACES_DEF && !everything && !townPlacesPending()
     ? context.filterKeys.filter((key) => key === "trees" || key === "cows" || key === "waymarked_trails" || key === "ponds_streams")
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))

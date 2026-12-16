@@ -582,6 +582,8 @@ globalThis.__forestFindsTest = {
   townCategoryPending,
   townCategoryLoadingText,
   townScopeEntries,
+  TOWN_PLACES_DEF,
+  setWalksFilterAvailable,
   townScopePlaces,
   townCategoryChipEntries,
   townsRegistry,
@@ -27748,6 +27750,24 @@ test("a town's page stays flat in 2D on every tab and while one of its places is
   app.state.tiltBetaSmoothed = 45;
   settle();
   assert.equal(Math.round(app.state.tiltBetaSmoothed), 60, "off a town page the phone's tilt still applies");
+});
+
+test("a town list with every chip but one on still includes the trees inside the town, whether or not the walks beta is on", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  for (const walksOn of [false, true]) {
+    app.setWalksFilterAvailable(walksOn);
+    try {
+      withTownCategory(app, () => {
+        app.state.trees = [{ id: "town-tree", commonName: "Town tree", ...makePoint(app, 0, 0), latitude: 51.52, longitude: 0.5 }];
+        const filterKeys = Array.from(app.everythingFilterKeys()).filter((key) => key !== "pubs");
+        const entries = app.townScopeEntries({ town: TOWN_FIXTURE_TOWNS()[0], def: app.TOWN_PLACES_DEF, filterKeys }, 51.5, 0.5);
+        assert.ok(entries.some((entry) => entry.type === "tree"), `trees are listed (walks beta ${walksOn ? "on" : "off"})`);
+      });
+    } finally {
+      app.setWalksFilterAvailable(false);
+    }
+  }
 });
 
 runRegisteredTests().catch((error) => {
