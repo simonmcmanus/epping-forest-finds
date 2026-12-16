@@ -520,8 +520,8 @@ test.describe("town sheet and walks", () => {
       for (const link of await links.all()) {
         await expect(link.locator("img").first()).toBeVisible();
         const box = await link.locator("img").first().boundingBox();
-        expect(box.width, "bigger than the old tile shield").toBeGreaterThanOrEqual(56);
-        expect(box.height).toBeGreaterThanOrEqual(56);
+        expect(box.width, "bigger than the old tile shield").toBeGreaterThanOrEqual(64);
+        expect(box.height).toBeGreaterThanOrEqual(64);
       }
       const bottom = await page.evaluate(() => {
         const row = document.querySelector(".walk-detail .walk-places").getBoundingClientRect();

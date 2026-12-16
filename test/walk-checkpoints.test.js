@@ -82,9 +82,12 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.match(html, /<a class="walk-place-item" href="\/places\/nowhere\/" aria-label="Nowhere town page"><span class="walk-place-name">Nowhere<\/span>/, "a town with no shield is a name-only link");
   assert.equal((html.match(/<ul class="walk-places-row">/g) || []).length, 1, "one row");
   assert.ok(html.indexOf('class="walk-places"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
-  assert.ok(html.lastIndexOf("</section></article>") === html.length - "</section></article>".length || html.endsWith("</article>"), "the row ends the page");
+  assert.ok(html.endsWith(partOfHtml + "</article>"), "the row ends the page");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
-  assert.match(html, /<section class="walk-places" aria-label="Places this walk goes through">/);
+  assert.match(html, /<section class="walk-places" aria-label="Places this walk goes through">/, "no heading: named by aria-label");
+  const withHeading = walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], escape, { heading: true });
+  assert.match(withHeading, /<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/, "heading shown: section named by it, heading not hidden");
+  assert.ok(!withHeading.includes("aria-label=\"Places this walk") && !withHeading.includes("aria-hidden=\"true\">Places"));
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });

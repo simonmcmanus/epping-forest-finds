@@ -379,7 +379,8 @@ function walkDifficultyIconSvg() {
  */
 function walkPlacesMarkup(towns, escape, { heading = false } = {}) {
   if (!Array.isArray(towns) || !towns.length) return "";
-  return `<section class="walk-places" aria-label="Places this walk goes through">${heading ? `<h3 class="detail-section-heading" aria-hidden="true">Places</h3>` : ""}<ul class="walk-places-row">` +
+  const labelAttr = heading ? ` aria-labelledby="walk-places-heading"` : ` aria-label="Places this walk goes through"`;
+  return `<section class="walk-places"${labelAttr}>${heading ? `<h3 class="detail-section-heading" id="walk-places-heading">Places</h3>` : ""}<ul class="walk-places-row">` +
     towns.map((town) => {
       const tag = town.href ? "a" : "div";
       return `<li><${tag} class="walk-place-item${town.href ? "" : " walk-place-static"}"${town.href ? ` href="${escape(town.href)}" aria-label="${escape(town.name)} town page"` : ""}>` +
@@ -536,7 +537,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", townLinkFor = () => "", nearbyHtml = "" }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "" }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -660,13 +661,13 @@ function walkFactMarkup(labelId, text, escape) {
 }
 
 // `back.inRow` puts the back button at the left of the progress row (a stop, which has step arrows); otherwise it sits at the end of the
-// title row, or on a line of its own with `back.ownLine`. `trailing` is the town shield at the right of the title row.
-function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", trailing = "", back, between = "", body = "" }, escape) {
+// title row, or on a line of its own with `back.ownLine`.
+function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", back, between = "", body = "" }, escape) {
   const backBtn = `<button class="walk-end${back.ownLine ? " walk-end-own-line" : ""}" type="button" ${back.attr}><span class="walk-end-back" aria-hidden="true">\u2039</span> ${escape(back.label)}</button>`;
   const inRow = !!back.inRow;
   return `<article class="walk-stop-panel${cls ? " " + cls : ""}">${walkSegmentsMarkup(inRow ? { ...segments, lead: backBtn } : segments, escape)}<div class="walk-stop-body">` +
     `<div class="walk-stop-head">${badge}<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(title)}</h2>` +
-    `<p class="walk-stop-sub">${escape(sub)}</p>${headExtra}</div>${trailing}${back.ownLine || inRow ? "" : backBtn}</div>${back.ownLine && !inRow ? backBtn : ""}${between}${body}</div></article>`;
+    `<p class="walk-stop-sub">${escape(sub)}</p>${headExtra}</div>${back.ownLine || inRow ? "" : backBtn}</div>${back.ownLine && !inRow ? backBtn : ""}${between}${body}</div></article>`;
 }
 
 /**
