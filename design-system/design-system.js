@@ -271,6 +271,7 @@
       title: "Places, Nearby, Walks",
       html: `<div class="ds-cols">${["places", "nearby", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(strip(current))}</div>`).join("")}</div>`,
       classes: [".town-tabs", ".town-tab", ".town-tab.is-on"], source: "js/section-tabs.js sectionTabsMarkup()", bare: true,
+      note: "Tab motion: switching tabs slides only the content under the strip (--motion-slow, --ease-out); the screen-level panel slide is skipped for a tab switch (isSectionTabSwitch), so the header and strip never move. Nothing moves under reduced motion.",
     });
     if (town) {
       demo("section-tabs", {
@@ -541,11 +542,12 @@
     const town = towns && towns.find((t) => t.story && t.story.text);
     const text = town ? townStoryHtml(town.story, esc) : "A short passage of prose sits here, set in the panel's reading type, with room at each side.";
     const figure = town ? townFigureMarkup(town, esc, icon) : "";
+    const withPicture = townFreeTextMarkup(text, figure);
     demo("free-text", {
       title: "With a picture set in, and without",
-      html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${figure}<p class="free-text">${text}</p></div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
+      html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${withPicture}</div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture sits at the bottom left with a <code>--space-2</code> gap so the words wrap close round it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 

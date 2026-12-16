@@ -210,7 +210,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
     ? `Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
     : "";
   const story = town.story && town.story.text
-    ? `<p class="free-text">${townStoryHtml(town.story, escape)}</p>`
+    ? townFreeTextMarkup(townStoryHtml(town.story, escape), townFigureMarkup(town, escape, iconHtml))
     : "";
   const stats = townStatsMarkup(town, explore, walks, area, escape, iconHtml);
   // The sources close the page, under the neighbouring places and the way on to the forest.
@@ -220,7 +220,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${story}${townRoyalMarkup(town, escape, iconHtml)}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
 }
 
 /**
@@ -346,7 +346,18 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
 function townFigureMarkup(town, escape, iconHtml) {
   if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
   const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
-  return image ? `<figure class="town-about-figure free-text-figure" data-town-figure>${image}</figure>` : "";
+  return image ? `<span class="town-about-figure free-text-figure" data-town-figure>${image}</span>` : "";
+}
+
+/**
+ * Free text (the story), with an optional picture set into it at the bottom left and the words wrapping round it. Without a picture it is just the
+ * paragraph. With one, the paragraph sits alone in a grid (.free-text-wrap, css/inspector.css) so its height is definite: the zero-width spacer
+ * floated first takes all but the picture's height, which drops the picture to the paragraph's last lines. Where that height cannot resolve the
+ * picture simply floats at the top left. `figureHtml` is townFigureMarkup(); the spacer and picture are decorative.
+ */
+function townFreeTextMarkup(textHtml, figureHtml) {
+  if (!figureHtml) return `<p class="free-text">${textHtml}</p>`;
+  return `<div class="free-text-wrap"><p class="free-text"><span class="free-text-spacer" aria-hidden="true"></span>${figureHtml}${textHtml}</p></div>`;
 }
 
 /**
@@ -605,6 +616,7 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryFilterKeys,
     townCategoryRoute,
     townPagePathFor,
+    townFreeTextMarkup,
     townCategoryPathFor,
     townCategoryCountLine,
     townCategoryHeading,

@@ -23,6 +23,29 @@ function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksA
   return `<nav class="town-tabs" aria-label="${escape(label)}">${tabs.join("")}</nav>`;
 }
 
+/** The tab a rendered strip marks as current (its `data-town-tab`), or null when the root holds no strip. */
+function sectionTabKeyIn(root) {
+  const on = root && root.querySelector && root.querySelector(".town-tabs [aria-current]");
+  return on ? on.getAttribute("data-town-tab") : null;
+}
+
+/**
+ * Whether replacing the screen `before` with `after` is a switch between two tabs of the shared strip. Such a switch (within the same place: the header title is the same) moves only the
+ * content below the strip (installSectionTabSlide); the screen-level slide (the whole panel, header and strip included) must not
+ * also run, so every tab set gets the content-only motion from here and none opts in.
+ */
+function isSectionTabSwitch(before, after) {
+  const from = sectionTabKeyIn(before);
+  const to = sectionTabKeyIn(after);
+  if (!(from && to && from !== to)) return false;
+  // Only within one place: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
+  const titleOf = (root) => {
+    const title = root.querySelector && root.querySelector(".inspector-title-section");
+    return title ? String(title.textContent || "").trim() : "";
+  };
+  return titleOf(before) === titleOf(after);
+}
+
 /**
  * The one tab-switch motion, for every panel that shows the strip: when the current tab changes, the strip (and the panel header
  * above it) stays put while the old content slides out and the new content slides in beside it, as if pushing it out. Watches the
@@ -76,4 +99,4 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
   return observer;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, sectionTabsMarkup, installSectionTabSlide };
+if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, sectionTabsMarkup, installSectionTabSlide, isSectionTabSwitch };
