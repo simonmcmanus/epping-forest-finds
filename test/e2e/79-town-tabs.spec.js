@@ -1290,7 +1290,7 @@ test.describe("the places page (/places/)", () => {
     await expect(icon).toBeVisible();
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
     expect((await page.locator(".town-row .nearest-icon").first().boundingBox()).width, "a 56px crest tile").toBeCloseTo(56, 0);
-    expect((await icon.boundingBox()).width, "the crest inside it is 44px").toBeCloseTo(44, 0);
+    expect((await icon.boundingBox()).width, "the crest inside it is 52px").toBeCloseTo(52, 0);
     await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
   });
 
