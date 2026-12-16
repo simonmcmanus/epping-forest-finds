@@ -47,7 +47,9 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
   assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
-  assert.match(inspector, /Our map shows \d+ pubs, \d+ cafés[^<]* in the parish\./);
+  assert.match(inspector, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.match(inspector, /<h2 class="detail-section-heading" id="townStatsHeading">In the parish<\/h2><ul class="town-stats-list">/);
+  assert.match(inspector, /<a class="town-stat" href="\/places\/loughton\/pubs\/">(?:<span class="town-stat-icon"[^>]*>.*?<\/span>)?<strong class="town-stat-count">\d+<\/strong> <span class="town-stat-label">pubs?<\/span><\/a>/);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring places");
   assert.match(inspector, /<h2 class="detail-section-heading" id="neighboursHeading">Neighbouring places<\/h2><ul class="nearest-list related-cards">(<li><a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
