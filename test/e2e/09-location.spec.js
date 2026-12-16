@@ -1601,13 +1601,13 @@ test.describe("Walking time chip on place and tree screens", () => {
     showTreeDetails(tree, distanceFromUser(tree), "Tree record");
   });
 
-  test("a visitor far from the forest still sees the walking time on a place and a tree", async ({ page }) => {
+  test("a visitor far from the forest says too far to walk on a place and a tree", async ({ page }) => {
     await open(page);
     await expect.poll(() => page.evaluate(() => hasRealLocation() && visitorOffMap())).toBe(true);
     await showPlace(page);
-    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toContainText(/\d+\s*(km|m)\s*·\s*(\d+h\s*)?\d+\s*min/);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
     await showTree(page);
-    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toContainText(/\d+\s*(km|m)\s*·\s*(\d+h\s*)?\d+\s*min/);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
   });
 
 });
