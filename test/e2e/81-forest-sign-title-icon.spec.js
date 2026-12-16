@@ -16,12 +16,20 @@ test.describe("forest-wide panel title icon", () => {
       await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)).toBeGreaterThan(0);
     });
 
-    test(`the ${label} panel's Epping Forest sign is the 84px header sign size`, async ({ page }) => {
+    test(`the ${label} panel's Epping Forest board is drawn at the old sign's board scale and is not stretched`, async ({ page }) => {
       await setup(page, path);
-      const img = page.locator("#inspectorTitleEmoji img.title-sign").first();
+      const img = page.locator("#inspectorTitleEmoji img.title-board").first();
       await expect(img).toBeVisible();
-      await expect.poll(async () => Math.round((await img.boundingBox())?.width || 0)).toBe(84);
-      expect(Math.round((await img.boundingBox())?.height || 0)).toBe(84);
+      await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)).toBeGreaterThan(0);
+      const m = await img.evaluate((el) => {
+        const i = /** @type {HTMLImageElement} */ (el);
+        const b = i.getBoundingClientRect();
+        return { w: b.width, h: b.height, nw: i.naturalWidth, nh: i.naturalHeight, fit: getComputedStyle(i).objectFit };
+      });
+      // 75px wide at the 84px header size: the board's artwork (154 of 256px) is 45px, as it was on the posted sign.
+      expect(Math.round(m.w), "the image is drawn at the old board's scale, not enlarged to the 84px box").toBe(75);
+      expect(Math.abs(m.w / m.h - m.nw / m.nh), "the rendered aspect ratio matches the file's").toBeLessThan(0.01);
+      expect(m.fit).toBe("contain");
     });
   }
 });

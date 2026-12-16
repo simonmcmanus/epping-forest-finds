@@ -42,7 +42,7 @@ function measureHeader() {
   const rail = document.querySelector(".inspector-screen:not(.inspector-screen-ghost) .filter-rail");
   return {
     townSheet: Boolean(header.querySelector(".town-sheet-icon")),
-    signSize: signBox ? Math.round(signBox.width) : null,
+    signSize: signBox && !header.querySelector(".title-board") ? Math.round(signBox.width) : null,
     subtitleText: type && type.getClientRects().length ? type.textContent.trim() : "",
     headerClipped: kids.some((k) => k.top < head.top - 1 || k.bottom > head.bottom + 1) || Boolean(rail && rail.getBoundingClientRect().top < head.bottom - 1),
     paddingLeft: parseFloat(css.paddingLeft),
@@ -52,7 +52,7 @@ function measureHeader() {
     textCentre: (title.top + (subtitle ? subtitle.bottom : title.bottom)) / 2,
     hasSignOut: Boolean(header.querySelector(".community-signout:not([hidden])")),
     subtitleBottom: subtitle ? subtitle.bottom : null,
-    pictureBottom: (() => { const pic = header.querySelector(".inspector-title-emoji:not([hidden]) .app-icon, .inspector-title-emoji:not([hidden]) img"); return pic ? pic.getBoundingClientRect().bottom : null; })(),
+    pictureBottom: (() => { const pic = header.querySelector(".inspector-title-emoji:not([hidden]) .app-icon, .inspector-title-emoji:not([hidden]) img"); if (!pic) return null; const r = pic.getBoundingClientRect(); return pic.classList.contains("title-board") ? r.bottom - r.height * 26 / 256 : r.bottom; })(),
     iconLeft: icon ? icon.left - head.left : null,
     titleLeftGap: icon ? title.left - icon.right : null,
   };
@@ -111,9 +111,15 @@ test.describe("panel header", () => {
       const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
       sizes.push({ label, icon: [Math.round(box.width), Math.round(box.height)], height: Math.round(head.height) });
     }
-    for (const s of sizes) {
+    // The forest's board (Nearby) has no posts, so its box and header are shorter by the height the posts took; every other header is the shared 84px.
+    const board = sizes.find((s) => s.label === "Nearby");
+    const others = sizes.filter((s) => s.label !== "Nearby");
+    expect(board.icon[0], "the board's box keeps the 84px width, so the title does not move").toBe(84);
+    expect(board.icon[1], "the board's box is shorter than the posted sign's").toBeLessThan(84);
+    expect(board.height, "the board's header is shorter than the others").toBeLessThan(others[0].height);
+    for (const s of others) {
       expect(s.icon, `${s.label} icon box`).toEqual([84, 84]);
-      expect(s.height, `${s.label} header height`).toBe(sizes[0].height);
+      expect(s.height, `${s.label} header height`).toBe(others[0].height);
     }
   });
   test("the header is only just taller than its picture on Search, Settings and a town", async ({ page }) => {
@@ -127,7 +133,7 @@ test.describe("panel header", () => {
   });
   test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
-    await open(page, "/nearby");
+    await open(page, "/settings");
     await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
     const nearby = Math.round((await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox()).height);
     await open(page, "/walks/save-the-forest");
@@ -135,7 +141,7 @@ test.describe("panel header", () => {
     await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
     await waitForUiToSettle(page);
     const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
-    expect(Math.round(head.height), "a stop's header is as tall as Nearby's").toBe(nearby);
+    expect(Math.round(head.height), "a stop's header is as tall as the shared 84px header (Settings')").toBe(nearby);
     const sheet = await page.locator("#inspector").boundingBox();
     const action = await page.locator("#inspector .walk-panel button, #inspector [data-walk-here], #inspector .walk-here, #inspector button:has-text('check in')").last().boundingBox();
     expect(action.y + action.height, "the check-in action fits inside the sheet at 360x640").toBeLessThanOrEqual(sheet.y + sheet.height + 1);
