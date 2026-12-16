@@ -5149,9 +5149,9 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-name { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; font-weight: 800; }
 .town-sheet-name::after { content: ""; position: absolute; inset: -7px 0; }
 .town-sheet-name svg { width: 12px; height: 12px; }
-/* The town sheet's line under the name is the tagline, on one line (an ellipsis only as a safety net). */
-.inspector.nearby-overview .type.town-sheet-line { display: block; max-height: none; overflow: hidden; padding: 0; }
-.type.town-sheet-line .town-sheet-tagline { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+/* The town sheet's line under the name is the tagline (the forest-wide header's line is the same, .forest-sheet-line, which leaves the sheet-height rules keyed on .town-sheet-line alone), on one line (an ellipsis only as a safety net). */
+.inspector.nearby-overview .type:is(.town-sheet-line, .forest-sheet-line) { display: block; max-height: none; overflow: hidden; padding: 0; }
+.type:is(.town-sheet-line, .forest-sheet-line) .town-sheet-tagline { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
 /* "Explore the forest" at the foot of the About tab is the list footer CTA below: a light tile row. The sign it carries sits on a light
    disc so it reads in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
 /* List footer CTA: a filled pill, set apart from the list above so it reads as a follow-on action, not another row (listCtaMarkup in js/towns.js). */

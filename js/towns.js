@@ -386,10 +386,22 @@ function townTagline(town) {
   return sentence ? sentence[0] : text;
 }
 
-/** The line under the town's name in the town sheet's header: the tagline on one line (never wraps; it links nowhere). */
+/** The one line under a sheet header's name (a town's tagline, the forest's): one line, never wraps, links nowhere. */
+function sheetTaglineMarkup(text, escape) {
+  return text ? `<span class="town-sheet-tagline">${escape(text)}</span>` : "";
+}
+
+/** The line under the town's name in the town sheet's header. */
 function townSheetLineMarkup(town, escape) {
-  const tagline = townTagline(town);
-  return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
+  return sheetTaglineMarkup(townTagline(town), escape);
+}
+
+/** What people can do in the forest: the line under "Epping Forest" in the forest-wide headers (Places, Nearby, Walks). 28 characters so it fits one line beside the sign on a 360px phone. */
+const FOREST_TAGLINE = "Explore the forest's history";
+
+/** The forest-wide header's line: the same markup as a town's tagline. */
+function forestSheetLineMarkup(escape) {
+  return sheetTaglineMarkup(FOREST_TAGLINE, escape);
 }
 
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
@@ -628,6 +640,9 @@ if (typeof module !== "undefined" && module.exports) {
     listCtaMarkup,
     townTagline,
     townSheetLineMarkup,
+    sheetTaglineMarkup,
+    forestSheetLineMarkup,
+    FOREST_TAGLINE,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,

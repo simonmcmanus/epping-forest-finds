@@ -153,6 +153,39 @@ test.describe("town sheet header", () => {
     await expect(page.locator("#inspectorType .town-sheet-tagline")).toHaveText(tagline);
   });
 
+  // The forest-wide header says what people can do here, under "Epping Forest", in the town tagline's own one-line style.
+  for (const [label, path] of [["Places", "/places/"], ["Nearby", "/nearby"]]) for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 800 }]) {
+    test(`the forest ${label} header has a one-line tagline under Epping Forest, unclipped, at ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await open(page, path);
+      await waitForSheetStill(page);
+      const measured = await page.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect();
+        const line = document.querySelector("#inspectorType .town-sheet-tagline");
+        if (!line) return null;
+        const type = document.querySelector("#inspectorType");
+        const header = rect(document.querySelector(".inspector-title-section"));
+        const sign = rect(document.querySelector("#inspectorTitleEmoji"));
+        const box = rect(line);
+        const lineHeight = parseFloat(getComputedStyle(line).lineHeight);
+        return {
+          text: line.textContent, title: document.querySelector("#inspectorTitle").textContent,
+          clippedX: line.scrollWidth > line.clientWidth, oneLine: box.height <= lineHeight * 1.5,
+          insideHeader: box.bottom <= header.bottom && box.left >= header.left && box.right <= header.right,
+          beside: box.left >= sign.right - 1, headerHeight: header.height, typeClass: type.className,
+        };
+      });
+      expect(measured, "the header has the tagline line").not.toBeNull();
+      expect(measured.title).toBe("Epping Forest");
+      expect(measured.text).toBe("Explore the forest's history");
+      expect(measured.clippedX, "no ellipsis: the whole line fits").toBe(false);
+      expect(measured.oneLine, "one line").toBe(true);
+      expect(measured.insideHeader, "inside the header").toBe(true);
+      expect(measured.beside, "beside the sign").toBe(true);
+      expect(measured.headerHeight, "the header stays the sign's height, not taller for the line").toBeLessThanOrEqual(HEADER_MAX);
+    });
+  }
+
   for (const [tab, path] of [["About", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {
     test(`snapshot: the header on the ${tab} tab shows no distance from the reader, even when they are elsewhere`, async ({ page, context }) => {
       await context.grantPermissions(["geolocation"]);
