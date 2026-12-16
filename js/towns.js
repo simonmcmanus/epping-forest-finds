@@ -18,6 +18,9 @@ const TOWN_CATEGORY_DEFS = [
   { kind: "group", key: "history", label: "History and plaques", noun: "historic places and plaques", singular: "historic place or plaque", titleNoun: "history sites", titleSingular: "history site" },
 ];
 
+/** A town's About tab shows a Trees tile only when this many veteran trees stand inside its border (data/towns.json `treeCount`, kept by scripts/sync-town-tree-counts.js). */
+const TOWN_TREE_TILE_MIN = 10;
+
 const TOWN_CATEGORY_PATH_PATTERN = /^\/places\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/;
 
 /** The URL slug of a category: its key with underscores as hyphens (the /nearby/<slug>/ scheme). */
@@ -231,10 +234,13 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   const stats = (explore && explore.stats) || null;
   if (!stats) return "";
   const entries = stats.filter((stat) => stat.count > 0);
+  // Trees are not a place category with a page of its own: the tile opens the town's Nearby list with the Trees chip on (data-town-chip).
+  const trees = Number(town.treeCount) || 0;
+  if (trees >= TOWN_TREE_TILE_MIN) entries.push({ href: townTabPathFor(town.slug, "nearby"), count: trees.toLocaleString("en-GB"), label: trees === 1 ? "tree" : "trees", chip: "trees", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
   if (walks > 0) entries.push({ href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-walking", "app-icon") : "" });
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
-  const tiles = entries.map((stat) => `<li><a class="town-stat" href="${escape(stat.href)}">${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(String(stat.count))}</strong> <span class="town-stat-label">${escape(stat.label)}</span></a></li>`).join("");
+  const tiles = entries.map((stat) => `<li><a class="town-stat" href="${escape(stat.href)}"${stat.chip ? ` data-town-chip="${escape(stat.chip)}"` : ""}>${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(String(stat.count))}</strong> <span class="town-stat-label">${escape(stat.label)}</span></a></li>`).join("");
   return `<section class="town-stats" aria-labelledby="townStatsHeading"><h${level} class="detail-section-heading" id="townStatsHeading">In the ${area}</h${level}><ul class="town-stats-list">${tiles}</ul></section>`;
 }
 
@@ -638,6 +644,7 @@ if (typeof module !== "undefined" && module.exports) {
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,
+    TOWN_TREE_TILE_MIN,
     townTabPathFor,
     townTabsMarkup,
     townAboutMarkup,

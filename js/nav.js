@@ -1809,6 +1809,14 @@ function setupSearchAndNavHandlers() {
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
+    // A town's Trees tile (About tab) opens that town's Nearby list with only the Trees chip on.
+    const chipLink = event.target.closest("a[data-town-chip]");
+    if (chipLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigateInApp(chipLink.getAttribute("href"));
+      setOverviewFilters([chipLink.dataset.townChip], { persist: false });
+      return;
+    }
     // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
     // group chips and nearest-tree/cow cards) -- an
     // external link (Open in Maps, a website row, OSM attribution) always opens target="_blank"
