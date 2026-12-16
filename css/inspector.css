@@ -5677,7 +5677,19 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 /* The town row (towns.js townRowMarkup) is the ordinary Nearby tile, so it needs no styling of its own beyond clamping the summary. */
 .town-row .nearest-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.town-row { cursor: pointer; text-align: left; }
+.town-row { cursor: pointer; text-align: left; grid-template-columns: auto 1fr auto; padding: var(--space-3) var(--space-4); }
+/* The crest sits in a soft rounded tile; the 2-line summary and chevron make the row a card that reads as tappable. */
+.town-row .nearest-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%), var(--place-control, transparent); }
+.town-row .nearest-icon .app-icon { width: 44px; height: 44px; }
+.town-row .nearest-name { font-size: 1.05rem; font-weight: 800; }
+.town-row .nearest-meta { color: var(--muted); }
+.town-row-chevron { align-self: center; justify-self: end; color: var(--muted); font-size: 1.25rem; line-height: 1; }
+.nearest-list:has(.town-row), .town-neighbours .nearest-list { gap: var(--space-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .town-row { transition: transform var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
+  .town-row:active { transform: scale(0.98); }
+}
+@media (hover: hover) { .town-row:hover { border-color: var(--border-accent); } }
 
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }

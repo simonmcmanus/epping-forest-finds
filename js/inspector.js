@@ -1212,7 +1212,13 @@ function selectOverview(animate = false) {
   // The forest-wide towns view is the Epping Forest panel, not a town sheet and not the places list.
   const forestView = Boolean(state.townChoosing);
   const townSheet = forestView ? null : townSheetContext();
-  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  // A town category page ("Pubs in Loughton") is headed by that town's own signpost, not the forest's noticeboard.
+  const headerScope = forestView || townSheet ? null : townCategoryScope();
+  const headerTown = headerScope && !headerScope.def.synthetic ? headerScope.town : null;
+  const headerIcon = headerTown
+    ? appIconHtml(townButtonIconName(headerTown.signpost) || headerTown.icon || "nearby", "app-icon title-icon title-sign")
+    : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;

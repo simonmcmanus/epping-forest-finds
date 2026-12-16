@@ -5797,6 +5797,9 @@ function allEntriesForActiveFilters() {
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
 function renderNearestItemsHtml(entries) {
+  // On a single town category page ("Pubs in Loughton") the heading already names the category, so rows do not repeat it.
+  const scope = townCategoryScope();
+  const hideTypeLabel = Boolean(scope && !scope.def.synthetic);
   return entries.map((entry, index) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
@@ -5829,7 +5832,7 @@ function renderNearestItemsHtml(entries) {
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
         </div>
         <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-meta">${[walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`].filter(Boolean).join(" · ")}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
         </div>${cue ? cue.html : ""}
       </div>

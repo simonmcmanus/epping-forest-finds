@@ -413,3 +413,11 @@ test("the About count tiles end with a walks tile only when walks start in the t
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-walking"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
   assert.match(townAboutMarkup(town, [], 1, escape, icon, { stats }), />walk<\/span>/);
 });
+
+test("a town row ends in a decorative chevron, as button and as link", () => {
+  const { townRowMarkup } = require("../js/towns.js");
+  const esc = (v) => String(v);
+  for (const row of [townRowMarkup({ slug: "x", name: "X", tagline: "t", iconHtml: "<i></i>" }, esc), townRowMarkup({ href: "/places/x/", slug: "x", name: "X", tagline: "t" }, esc)]) {
+    assert.match(row, /<span class="town-row-chevron" aria-hidden="true">›<\/span><\/(button|a)>$/);
+  }
+});

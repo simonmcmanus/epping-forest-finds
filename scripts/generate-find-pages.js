@@ -848,7 +848,7 @@ function renderTownCategoryPage(appHtml, context) {
       townPlaceName(place),
       metres,
       {
-        rules, typeLabel: subfilterByKey(rules, rules.placeLabelFilterKey(place))?.label || category.label,
+        rules, typeLabel: nearby ? (subfilterByKey(rules, rules.placeLabelFilterKey(place))?.label || category.label) : "",
         latitude: Number(place.latitude), longitude: Number(place.longitude), origin,
       }
     );
@@ -874,6 +874,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+  if (!nearby) html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
   // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
   html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION}${townCrumbHtml(town, rules)}`, "inspector title section");
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);

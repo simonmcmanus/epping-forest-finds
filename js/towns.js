@@ -299,7 +299,7 @@ function townExploreLinkMarkup(iconHtml) {
  *  Neighbouring places (a link) both draw it. */
 function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
   const crest = iconHtml ? `<span class="nearest-icon" aria-hidden="true">${iconHtml}</span>` : "";
-  const body = `${crest}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(name)}</span></div>${tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(tagline)}</span></div>` : ""}</div>`;
+  const body = `${crest}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(name)}</span></div>${tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(tagline)}</span></div>` : ""}</div><span class="town-row-chevron" aria-hidden="true">›</span>`;
   return href
     ? `<a class="nearest-item nearby-link town-row town-neighbour" href="${escape(href)}" data-forest-town="${escape(slug)}">${body}</a>`
     : `<button class="nearest-item nearby-link town-row" type="button" data-forest-town="${escape(slug)}">${body}</button>`;

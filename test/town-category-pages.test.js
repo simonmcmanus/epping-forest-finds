@@ -313,3 +313,20 @@ test("the beta walks pages are kept out of robots.txt reach and the sitemap, wit
   }
   assert.ok(!collectUrls(SITE).some((url) => /\/walks\/?$/.test(url.loc)));
 });
+
+test("a category page is headed by its town's own signpost, not the forest noticeboard", () => {
+  const { town, category } = WRITTEN[0];
+  const html = readPage(town, category);
+  const span = /<span id="inspectorTitleEmoji"[^>]*>([\s\S]*?)<\/span>/.exec(html);
+  assert.ok(span, "the header icon is drawn");
+  assert.ok(span[1].includes(`${town.signpost}-no-post.png`), `${town.slug}: header shows ${town.signpost} (the town page header image)`);
+  assert.ok(!span[1].includes("epping-forest-sign"), "no generic noticeboard in the header");
+});
+
+test("category page rows do not repeat the category label after the distance", () => {
+  const { town, category } = WRITTEN[0];
+  const html = readPage(town, category);
+  const metas = [...html.matchAll(/<span class="nearest-meta">([\s\S]*?)<\/span>(?=<span class="nearest-arrow"|<\/div>)/g)].map((m) => m[1]);
+  assert.ok(metas.length > 0);
+  for (const meta of metas) assert.ok(!/·[^<]*$/.test(meta.replace(/<span class="walk-chip">[\s\S]*?<\/span>/, "")), `meta has only the walk chip: ${meta}`);
+});
