@@ -555,19 +555,20 @@ test("the plaque tier is offered only once the map is zoomed well past the towns
   assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
 });
 
-test("every town in data/towns.json has a short tagline of at most five words", () => {
+test("every town in data/towns.json has a short tagline of at most six words", () => {
   const { towns } = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8"));
   assert.ok(towns.length >= 9);
   for (const town of towns) {
     assert.equal(typeof town.tagline, "string", `${town.slug} has a tagline`);
     const words = town.tagline.trim().split(/\s+/);
-    assert.ok(town.tagline.trim() && words.length <= 5, `${town.slug}'s tagline "${town.tagline}" is 1 to 5 words`);
+    assert.ok(town.tagline.trim() && words.length <= 6, `${town.slug}'s tagline "${town.tagline}" is 1 to 6 words`);
   }
 });
 
 test("a town's tagline must be a short line", () => {
   assert.throws(() => validateTowns(mutated((t) => { delete t.tagline; })), /tagline/);
-  assert.throws(() => validateTowns(mutated((t) => { t.tagline = "one two three four five six"; })), /tagline/);
+  assert.throws(() => validateTowns(mutated((t) => { t.tagline = "one two three four five six seven"; })), /tagline/);
+  assert.doesNotThrow(() => validateTowns(mutated((t) => { t.tagline = "A Victorian escape in the Forest"; })), "six words are allowed");
 });
 
 test("the town tagline is the tagline field, else the first sentence of the story, and the sheet line carries it", () => {

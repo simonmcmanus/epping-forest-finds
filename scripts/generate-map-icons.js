@@ -31,9 +31,8 @@ const SIZE = 256;
 // Illustrated masters are fitted consistently while preserving their proportions.
 const RASTER_RADIUS = 0.48;
 
-// Town badges fill this much of a 256 canvas on their longer side (uniform scale), then are trimmed to the artwork.
-const BADGE_BOX = 248;
-const BADGE_CANVAS = 320; // room for the badge plus its margin
+// Every town badge file is this many px wide (the masters are the same width); its height follows its artwork.
+const BADGE_WIDTH = 160;
 
 function isTownBadgeSource(file) {
   return /^town-(?!epping-forest)[a-z-]+-sign-no-post\.png$/.test(file);
@@ -81,7 +80,7 @@ async function main() {
     deviceScaleFactor: 1,
   });
 
-  // Each town's no-post sign also yields a "-badge": the same artwork filling a BADGE_BOX square (no pin
+  // Each town's no-post sign also yields a "-badge": the same artwork at a common width (no pin
   // padding), for lists, headers, buttons and tiles. It is UI-only (see UI_ONLY_ICONS), never drawn in a pin.
   const jobs = sources.flatMap((file) => {
     const list = [{ file, badge: false }];
@@ -94,7 +93,7 @@ async function main() {
     const source = fs.readFileSync(path.join(SRC_DIR, file));
     const raster = file.endsWith(".png");
     let artwork;
-    let clip = null;
+    let badgeSize = null;
     if (raster) {
       const sourceRadius = pngContentRadius(source);
       if (!sourceRadius) throw new Error(`${file} has no visible artwork`);
@@ -103,18 +102,13 @@ async function main() {
       let left = (SIZE - width) / 2;
       let top = (SIZE - width * srcHeight / srcWidth) / 2;
       if (badge) {
+        // Every town badge has the same pixel width (BADGE_WIDTH), trimmed tight to its artwork, height by aspect.
         const box = contentBox(data, srcWidth, srcHeight);
-        const artW = box.right - box.left + 1;
-        const artH = box.bottom - box.top + 1;
-        const scale = Math.min(BADGE_BOX / artW, BADGE_BOX / artH);
+        const scale = BADGE_WIDTH / (box.right - box.left + 1);
         width = srcWidth * scale;
-        left = BADGE_CANVAS / 2 - ((box.left + box.right + 1) / 2) * scale;
-        top = BADGE_CANVAS / 2 - ((box.top + box.bottom + 1) / 2) * scale;
-        // Trim tight to the artwork on the left and right (no side padding), with a 6% margin top and bottom
-        // (the badge's height in the UI is unchanged). The image is non-square.
-        const cw = Math.ceil(artW * scale) + 4;
-        const ch = Math.ceil(artH * scale * 1.12);
-        clip = { x: Math.round((BADGE_CANVAS - cw) / 2), y: Math.round((BADGE_CANVAS - ch) / 2), width: cw, height: ch };
+        left = -box.left * scale;
+        top = -box.top * scale;
+        badgeSize = { width: BADGE_WIDTH, height: Math.ceil((box.bottom - box.top + 1) * scale) };
       }
       const height = width * srcHeight / srcWidth;
       artwork = `<img src="data:image/png;base64,${source.toString("base64")}" ` +
@@ -122,13 +116,13 @@ async function main() {
     } else {
       artwork = source.toString("utf8");
     }
-    await page.setViewportSize({ width: badge ? BADGE_CANVAS : SIZE, height: badge ? BADGE_CANVAS : SIZE });
+    await page.setViewportSize(badgeSize || { width: SIZE, height: SIZE });
     await page.setContent(
       `<!DOCTYPE html><style>html,body{margin:0;padding:0;background:transparent}` +
       `svg{display:block;width:${SIZE}px;height:${SIZE}px}</style>${artwork}`
     );
     if (raster) await page.locator("img").evaluate((img) => img.decode());
-    const png = await page.screenshot(clip ? { omitBackground: true, clip } : { omitBackground: true });
+    const png = await page.screenshot({ omitBackground: true });
     const radius = pngContentRadius(png);
     const name = badge ? file.replace(/-sign-no-post\.png$/, "-badge") : file.replace(/\.(svg|png)$/, "");
     const spills = !badge && radius > FIT_LIMIT;
