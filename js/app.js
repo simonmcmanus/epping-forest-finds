@@ -5417,7 +5417,7 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   document.body.classList.add("town-choosing");
   // On a phone the sheet would cover most of the towns: it steps down while the map is the thing being chosen from.
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
-  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at its ordinary half height.
+  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the shorter first-run height (34%, or the height the reader dragged it to; css/map-ui.css, body.town-choosing) so the map gets about two-thirds of the screen.
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();

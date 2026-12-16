@@ -1347,13 +1347,21 @@ function drawTownLabelChip(ctx, box, spot, tier, dpr) {
 }
 // The label choice for this frame. It only depends on the view and each town's anchor, area and current flag, so an unchanged frame reuses it.
 // Towns whose anchor is off screen get no label (a clamped one would only stack against the edge and force a smaller tier); the town is not visible anyway.
+// Bumped when web fonts finish loading, so widths measured with the fallback face are not reused (the label key includes it).
+let townLabelFontEpoch = 0;
+if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener) {
+  document.fonts.addEventListener("loadingdone", () => {
+    townLabelFontEpoch += 1;
+    if (typeof requestDraw === "function") requestDraw();
+  });
+}
 function townLabelPlan(ctx, labels, view, dpr) {
   const items = labels.map((town) => {
     const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
     const ring = townBorderWorld(town.border);
     return { town, x: anchor.x, y: anchor.y, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug };
   }).filter((item) => townLabelAnchorInView(item, view));
-  const key = [view.x, view.y, view.width, view.height, dpr, ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
+  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
     const margin = 6 * dpr;
     for (const name of ["plaque", "chip"]) {
