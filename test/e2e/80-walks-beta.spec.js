@@ -4,6 +4,8 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const fs = require("node:fs");
+const path = require("node:path");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -501,6 +503,63 @@ test.describe("a walk's map once the reader has moved it", () => {
 });
 
 test.describe("the /walks page", () => {
+  test("the top-level Walks page zooms the map out to every walk's route and draws no walking radius", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await settleCamera(page);
+    const view = await page.evaluate(() => {
+      const box = els.canvas.getBoundingClientRect();
+      const f = box.width / state.canvasLogicalWidth;
+      const sheet = els.inspector.getBoundingClientRect();
+      const bottom = isBottomSheetLayout();
+      let outside = 0;
+      let total = 0;
+      for (const walk of loadedWalks()) {
+        for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
+          const at = worldToScreen(projectLonLat(lon, lat));
+          const x = box.left + at.x * f;
+          const y = box.top + at.y * f;
+          total += 1;
+          const covered = bottom ? y > sheet.top : x > sheet.left;
+          if (x < box.left || x > box.right || y < box.top || y > box.bottom || covered) outside += 1;
+        }
+      }
+      return { outside, total, ringOff: walkingRadiusOff() };
+    });
+    expect(view.total).toBeGreaterThan(0);
+    expect(view.outside, "every walk's route and stop is on the visible map").toBe(0);
+    expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
+  });
+
+  test("the Walks page frames the whole forest, not a walking-radius area, while the walks are still loading", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    const points = await page.evaluate(() => {
+      const real = walksRegistry.walks;
+      walksRegistry.walks = null;
+      try {
+        const box = (list) => ({ minX: Math.min(...list.map((p) => p.x)), maxX: Math.max(...list.map((p) => p.x)), minY: Math.min(...list.map((p) => p.y)), maxY: Math.max(...list.map((p) => p.y)) });
+        return { loading: box(nearbyCameraFitPoints()), towns: box(allTownsFitPoints()), ringOff: walkingRadiusOff() };
+      } finally { walksRegistry.walks = real; }
+    });
+    expect(points.ringOff).toBe(true);
+    for (const side of ["minX", "maxX", "minY", "maxY"]) {
+      expect(points.loading[side], `the forest's towns frame the map (${side}) until the walks arrive`).toBeCloseTo(points.towns[side], 6);
+    }
+  });
+
+  test("choosing another chip on the Walks page brings the walking radius back", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkingRadiusOff())).toBe(true);
+    await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => walkingRadiusOff()), "the ring applies to another filter").toBe(false);
+  });
+
   test("All walks from a walk opened on /walks does not stack a second /walks entry; Back goes to the walk's page before", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
@@ -530,33 +589,22 @@ test.describe("the /walks page", () => {
     expect(total).toBeGreaterThanOrEqual(45);
   });
 
-  test("the /walks page has no title, no walk total and no nearest-to-you line, and groups the walks in a box under a full-size place badge", async ({ page }) => {
+  test("the /walks page has no title, no walk total and no nearest-to-you line, and heads each place's walks with the shared section heading", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     const group = page.locator("#inspectorBody .walks-town-group").first();
     await expect(group).toBeVisible();
     const body = page.locator("#inspectorBody");
-    await expect(body.locator(".nearby-walks h3")).toHaveCount(1);
-    expect((await body.locator(".nearby-walks h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
+    await expect(body.locator(".nearby-walks > .nearby-walks-head h3")).toHaveCount(1);
+    expect((await body.locator(".nearby-walks > .nearby-walks-head h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(body.locator(".walks-count")).toHaveCount(0);
     await expect(page.locator("#inspectorType")).not.toContainText(/nearest|around/i);
-    const badge = await group.locator(".walks-town-icon .app-icon").boundingBox();
-    expect(badge.width, "the place image is small, about 48 pixels square").toBeGreaterThanOrEqual(44);
-    expect(badge.width).toBeLessThanOrEqual(52);
-    const box = await group.boundingBox();
+    const heading = group.locator(".detail-section-heading");
+    await expect(heading).toBeVisible();
+    await expect(heading).not.toBeEmpty();
+    const headBox = await heading.boundingBox();
     const card = await group.locator(".walk-card").first().boundingBox();
-    const heading = await group.locator(".walks-town-heading").boundingBox();
-    expect(card.x - heading.x, "the walks are indented under the heading").toBeGreaterThan(12);
-    const name = await group.locator(".walks-town-name").boundingBox();
-    const count = await group.locator(".walks-town-count").boundingBox();
-    expect(name.x, "the name sits beside the image").toBeGreaterThanOrEqual(badge.x + badge.width - 2);
-    expect(count.y, "the walk count sits under the place name").toBeGreaterThanOrEqual(name.y + name.height - 2);
-    expect(Math.abs(count.x - name.x), "and lines up with it").toBeLessThanOrEqual(2);
-    const bar = await group.locator(".walk-list").first().evaluate((el) => parseFloat(getComputedStyle(el).borderLeftWidth));
-    expect(bar, "a bar down the walks' left edge ties them to the place").toBeGreaterThanOrEqual(2);
-    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(heading.y + heading.height - 1);
-    expect(card.x + card.width, "and inside the group's box").toBeLessThanOrEqual(box.x + box.width);
-    expect(card.y + card.height).toBeLessThanOrEqual(box.y + box.height);
+    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);
   });
 
   test("on a place's Walks tab the slim category bar says what a tap does", async ({ page }) => {
@@ -736,11 +784,11 @@ test.describe("the /walks page", () => {
     expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
   });
 
-  test("the walk screen keeps every line inside its box and offers Navigate to the start", async ({ page }) => {
+  test("the walk screen keeps every line inside its box and offers a single Start the walk button", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page, "/walks/save-the-forest", { beta: true });
-    await expect(page.getByRole("button", { name: "Navigate to the start" })).toBeVisible();
-    await expect(page.locator(".walk-detail-actions .walk-btn-icon-slot")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Navigate to the start" })).toHaveCount(0);
     const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
     expect(overflow).toEqual([]);
     await page.locator("[data-walk-stop='1']").click();
@@ -765,6 +813,30 @@ test.describe("the /walks page", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-page.png");
   });
+
+  // Walks are picked by the state they are in, not by id, so regenerating the routes cannot leave a snapshot on the wrong walk.
+  const WALK_DOC = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "walks.json"), "utf8"));
+  const walkInState = (state, predicate) => {
+    const walk = WALK_DOC.walks.find(predicate);
+    if (!walk) throw new Error(`data/walks.json has no walk ${state}; this snapshot needs one`);
+    return walk;
+  };
+  const GAP_STATES = [
+    ["a walk with no walkable route shows its stops and no line", "with no route", (w) => !w.route && !w.routeKind, "walk-no-route.png"],
+    ["a walk with one leg undrawn shows the gap, not a straight line", "with a gap inside its route", (w) => w.route && (w.routeGaps || []).some((g) => g < w.route.length - 1), "walk-route-gap.png"],
+    ["a walk whose last leg is undrawn ends where the road does", "with a gap at the end of its route", (w) => w.route && (w.routeGaps || []).includes(w.route.length - 1), "walk-route-end-gap.png"],
+  ];
+  for (const [label, state, predicate, shot] of GAP_STATES) {
+    test(`snapshot: ${label}`, async ({ page }) => {
+      const { id } = walkInState(state, predicate);
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, `/walks/${id}`, { beta: true });
+      await page.waitForFunction(() => loadedWalks());
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(shot);
+    });
+  }
 
   test("snapshot: trail walk, start marker only", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);

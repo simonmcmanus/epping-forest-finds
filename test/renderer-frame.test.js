@@ -113,3 +113,39 @@ test("walk route line is a thick, high-contrast stroke on the light map and unch
   assert.equal(dark.routeLine, "rgba(242, 140, 108, 0.96)");
   assert.equal(dark.routeHalo, "rgba(9, 12, 16, 0.88)");
 });
+
+test("while the camera moves the map draws fewer, simpler roads, and the frame it settles on draws them all with their casing", () => {
+  const { context, ctx, state } = loadRenderer({ matchMedia: () => ({ matches: false }) });
+  let strokes = 0; let lineTos = 0;
+  const counting = new Proxy(ctx, { get: (t, key) => (key === "stroke" ? () => { strokes++; } : key === "lineTo" ? () => { lineTos++; } : t[key]) });
+  const dense = Array.from({ length: 200 }, (_, i) => ({ x: 20 + i * 0.1, y: 20 })); // 200 points in 20 px
+  const speck = [{ x: 100, y: 100 }, { x: 100.5, y: 100.5 }];
+  state.roads = [
+    { roadType: "residential", bbox: { minX: 20, maxX: 40, minY: 20, maxY: 20 }, segments: [dense] },
+    { roadType: "residential", bbox: { minX: 100, maxX: 100.5, minY: 100, maxY: 100.5 }, segments: [speck] },
+  ];
+  state.viewport.scale = 2; // past the fit scale, where roads are drawn
+  state.canvasMotion = { capped: false };
+  context.drawRoads(counting);
+  const resting = { strokes, lineTos };
+  strokes = 0; lineTos = 0;
+  state.canvasMotion = { capped: true };
+  context.drawRoads(counting);
+  assert.equal(resting.strokes, 4, "at rest both roads are drawn, casing and colour each");
+  assert.equal(strokes, 1, "in motion the speck is dropped and the long road has no casing");
+  assert.ok(lineTos < resting.lineTos / 4, `a moving frame traces far fewer points (${lineTos} against ${resting.lineTos})`);
+});
+
+test("script animations read the shared motion tokens, and fall back when the page defines none", () => {
+  const vm2 = require("node:vm");
+  const load = (tokens) => {
+    const context = { document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: (name) => tokens[name] || "" }), console };
+    vm2.createContext(context);
+    vm2.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "shared.js"), "utf8"), context, { filename: "js/shared.js" });
+    return context.motionToken;
+  };
+  const withTokens = load({ "--motion-slow": " 280ms", "--ease-out": " cubic-bezier(0.2, 0.7, 0.2, 1)" });
+  assert.equal(withTokens("--motion-slow", 1), 280);
+  assert.equal(withTokens("--ease-out", "ease"), "cubic-bezier(0.2, 0.7, 0.2, 1)");
+  assert.equal(load({})("--motion-slow", 280), 280);
+});

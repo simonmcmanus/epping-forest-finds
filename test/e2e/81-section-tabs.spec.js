@@ -21,7 +21,7 @@ async function open(page, urlPath) {
 
 const PAGES = [
   { name: "the forest Places page", path: "/places/", current: "Places", hrefs: ["/places/", "/nearby", "/walks"] },
-  { name: "a town's Places page", path: "/places/loughton/", current: "Places", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
+  { name: "a town's About page", path: "/places/loughton/", current: "About", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "a town's Nearby page", path: "/places/loughton/nearby/", current: "Nearby", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "a town's Walks page", path: "/places/loughton/walks/", current: "Walks", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "the forest Walks page", path: "/walks", current: "Walks", hrefs: ["/places/", "/nearby", "/walks"] },
@@ -31,7 +31,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
   for (const one of PAGES) {
     test(`${one.name} shows Places, Nearby, Walks in that order, with the current one marked`, async ({ page }) => {
       await open(page, one.path);
-      await expect(strip(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText([one.path === "/places/" || one.path === "/walks" ? "Places" : "About", "Nearby", "Walks"]);
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(one.current);
       await expect(strip(page).locator(".is-on")).toHaveText(one.current);
       expect(await strip(page).getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual(one.hrefs);
@@ -39,11 +39,11 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     });
   }
 
-  test("the Places tab on a town goes to the town's own page; on the forest page it goes to /places/", async ({ page }) => {
+  test("the About tab on a town goes to the town's own page; on the forest page it goes to /places/", async ({ page }) => {
     await open(page, "/places/loughton/nearby/");
-    await strip(page).getByRole("link", { name: "Places" }).click();
+    await strip(page).getByRole("link", { name: "About" }).click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("About");
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
@@ -67,7 +67,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
 test.describe("tab strip screen states", () => {
   for (const [label, path, current] of [
     ["forest Places", "/places/", "Places"],
-    ["town Places, Loughton", "/places/loughton/", "Places"],
+    ["town Places, Loughton", "/places/loughton/", "About"],
     ["town Nearby, Loughton", "/places/loughton/nearby/", "Nearby"],
     ["walk page, Loughton Walks", "/places/loughton/walks/", "Walks"],
     ["walk page, all forest walks", "/walks", "Walks"],

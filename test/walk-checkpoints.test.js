@@ -72,9 +72,12 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   const escape = (value) => String(value);
   const checkpointsHtml = walkCheckpointsMarkup(walk, list, [], escape);
   const { walkPlacesMarkup } = require("../js/walks.js");
-  const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], escape);
+  const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
   const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
   assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('id="walk-places-heading"'), "Places come under the checkpoints");
+  assert.match(html, /<a class="walk-place-shield" href="\/places\/chingford\/" aria-label="Chingford"><img><\/a>/, "a town with a shield is a shield link");
+  assert.match(html, /<a class="walk-card-towns" href="\/places\/nowhere\/">/, "a town with no shield falls back to its named link");
+  assert.ok(html.indexOf('id="walk-places-heading"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
   assert.match(html, /<h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/);
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
@@ -200,7 +203,7 @@ test("checkpoint panel: one progress bar per checkpoint, the open one marked, ea
   assert.match(html, new RegExp(`Checkpoint 1 of ${list.length}: [^"]+, reached`));
 });
 
-test("walk page: stops sit under a 'Stops along the way' heading, each linking to its town, with Nearby underneath", () => {
+test("walk page: stops sit under a 'Stops along the way' heading with no town badge on their rows, with Nearby underneath", () => {
   const { walkDetailMarkup, walkCheckpointsMarkup } = require("../js/walks.js");
   const walk = require("../data/walks.json").walks.find((w) => w.id === "save-the-forest");
   const escape = (value) => String(value);
@@ -209,7 +212,10 @@ test("walk page: stops sit under a 'Stops along the way' heading, each linking t
   const html = walkDetailMarkup({ walk, progress, summary: "", stats: [], townLinkFor, nearbyHtml: '<h3 class="detail-section-heading">Nearest</h3>' }, escape);
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Stops along the way<\/h3>/);
   assert.ok(!/aria-label="Stops along the way"/.test(html), "the section is named by its visible heading");
-  assert.equal((html.match(/class="walk-stop-town"/g) || []).length, walk.stops.length);
+  assert.equal((html.match(/class="walk-stop-town"/g) || []).length, 0, "the stops list rows carry no town badge");
+  assert.ok(!/data-walk-share|detail-top-row walk-detail-top/.test(html), "the walk page has no Share / Open in Maps bar");
+  const stepPanel = require("../js/walks.js").walkStopPanelMarkup({ walk, progress, stopIndex: 0, townLinkHtml: townLinkFor() }, escape);
+  assert.match(stepPanel, /class="walk-stop-town"[^>]*href="\/places\/loughton\/"/, "the town badge shows inside the step view");
   assert.ok(html.indexOf("Stops along the way") < html.indexOf(">Nearest<"), "Nearby comes after the stops");
   assert.ok(!/Checkpoints/.test(html));
 

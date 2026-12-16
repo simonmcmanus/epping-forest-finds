@@ -1019,7 +1019,14 @@ function paintNearbyHold(animate = false) {
     return;
   }
   // A category landing keeps its own type line: "Finding places near you…" would flash over it.
-  if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
+  // Nor does a town sheet: its header is the sign and the name alone, and the line would sit half under the rail's skeleton.
+  // (The towns may not have loaded yet, so the address names the town as well as the context.)
+  // A town category page (pubs in Loughton) is not the town sheet: its "N pubs in the parish" line stays.
+  const holdScope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  const onCategoryPage = Boolean(holdScope && !holdScope.def.synthetic);
+  const townSheetHeader = !onCategoryPage && els.inspectorType.classList.contains("town-sheet-line") || Boolean(state.townSlug) || /^\/places\/[^/]+\/(?:nearby\/|walks\/)?$/.test(location.pathname) || (typeof townSheetContext === "function" && Boolean(townSheetContext()));
+  if (townSheetHeader && !_landingBlurbSnapshot) { els.inspectorType.textContent = ""; els.inspectorType.classList.add("town-sheet-line"); }
+  else if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -1266,10 +1273,12 @@ function selectOverview(animate = false) {
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
+    armTownListMore();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
+      armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll });
   }
@@ -2007,6 +2016,8 @@ function morphChildren(node, next) {
   olds.slice(news.length).forEach((old) => old.remove());
 }
 
+// How far past the screen edge a list row still gets its move/enter/leave animation.
+const NEARBY_MOTION_MARGIN = 200;
 function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
   const rows = Array.from(list.children);
   const nextKeys = new Set(rows.map(keyOf));
@@ -2020,20 +2031,9 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
     return;
   }
   list.style.position = "relative";
-  const listTop = list.getBoundingClientRect().top;
 
-  // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
-  // into their final layout without waiting for the fade.
-  oldItems.forEach(({ el, top, width }, key) => {
-    if (nextKeys.has(key)) return;
-    const ghost = el.cloneNode(true);
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;left:0;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
-    list.appendChild(ghost);
-    ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
-      .then(() => ghost.remove(), () => ghost.remove());
-  });
-
+  // Swap the surviving nodes in first, then read every position in one go, and only then write animations: a read between
+  // two animate() calls forces a fresh layout each time, which cost ~900ms on a 380-row list at phone speed.
   let entered = 0;
   const settled = rows.map((li) => {
     const kept = oldItems.get(keyOf(li));
@@ -2042,12 +2042,32 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
       li.replaceWith(kept.el);
       return { el: kept.el, was: kept.top };
     }
-    return { el: li, was: null, order: entered++ };
+    return { el: li, was: null };
+  });
+  const listTop = list.getBoundingClientRect().top;
+  settled.forEach((row) => { row.top = row.el.getBoundingClientRect().top; });
+
+  // Only rows near the screen are animated. Rows far below the fold cannot be seen moving, and one animation per row
+  // (two for an entering one) on a list of hundreds is what made a filter tap slow.
+  const reach = (window.innerHeight || 800) + NEARBY_MOTION_MARGIN;
+  const nearScreen = (top) => top > -NEARBY_MOTION_MARGIN && top < reach;
+
+  // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
+  // into their final layout without waiting for the fade.
+  oldItems.forEach(({ el, top, width }, key) => {
+    if (nextKeys.has(key) || !nearScreen(top)) return;
+    const ghost = el.cloneNode(true);
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.cssText = `position:absolute;left:-4px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
+    list.appendChild(ghost);
+    ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
+      .then(() => ghost.remove(), () => ghost.remove());
   });
 
-  settled.forEach(({ el, was, order }) => {
+  settled.forEach(({ el, was, top }) => {
     if (was == null) {
-      const delay = Math.min(order, 9) * 32;
+      if (!nearScreen(top)) return;
+      const delay = Math.min(entered++, 9) * 32;
       el.animate([{ opacity: 0, transform: "translateY(18px) scale(0.97)" }, { opacity: 1, transform: "none" }], { duration: 360, delay, easing: "cubic-bezier(0.34, 1.3, 0.64, 1)", fill: "backwards" });
       // The list item is only the layout wrapper and has square corners. Put the fading ring on
       // the rounded card inside it so the new-entry highlight follows the card's shape.
@@ -2055,8 +2075,8 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
       card.animate([{ boxShadow: "0 0 0 3px rgba(47, 107, 60, 0.4)" }, { boxShadow: "0 0 0 0 rgba(47, 107, 60, 0)" }], { duration: 900, delay, easing: "ease-out" });
       return;
     }
-    const dy = was - el.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
+    const dy = was - top;
+    if (Math.abs(dy) > 0.5 && (nearScreen(top) || nearScreen(was))) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
   });
 }
 
@@ -2303,8 +2323,8 @@ function applyScreenTransition(direction, onDone) {
   scroll.style.overflow = "hidden";
   scroll.appendChild(ghost);
 
-  const dur    = 310;
-  const ease   = "cubic-bezier(0.4, 0, 0.2, 1)";
+  const dur    = motionToken("--motion-slow", 280);
+  const ease   = motionToken("--ease-in-out", "cubic-bezier(0.4, 0, 0.2, 1)");
   const outX   = direction === "forward" ? "-62%" : "62%";
   const inX    = direction === "forward" ?  "62%" : "-62%";
 

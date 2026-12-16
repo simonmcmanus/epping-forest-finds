@@ -61,3 +61,14 @@ function polygonRingsFromGeometry(geometry) {
   if (geometry.type === "MultiPolygon") return geometry.coordinates || [];
   return [];
 }
+
+/**
+ * One of the shared motion tokens in css/base.css (--motion-fast, --motion-base, --motion-slow in ms; --ease-out, --ease-in-out as curves),
+ * read for animations started from script so they match the CSS ones. `fallback` is used when the page does not define the token.
+ */
+function motionToken(name, fallback) {
+  if (typeof document === "undefined" || typeof getComputedStyle !== "function") return fallback;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!raw) return fallback;
+  return /ms$/.test(raw) ? parseFloat(raw) : raw;
+}

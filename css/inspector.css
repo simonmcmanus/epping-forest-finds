@@ -641,17 +641,6 @@
   line-height: 1.25;
 }
 
-.inspector.nearby-overview .type {
-  /* The two-line reserve lives on the header grid's second row (see .inspector-title-section below), so a
-     one-line subtitle can sit centred beside the radius pill instead of at the top of the reserve. */
-  max-height: 2.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .inspector .type:empty {
   display: none;
   min-height: 0;
@@ -1739,64 +1728,10 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   outline-offset: 2px;
 }
 
-/* The Nearby header is kept tight on mobile and desktop alike: less padding round the title, and a two-line subtitle
-   reserve, so the rail still does not move when the summary changes length. The copy wrapper dissolves so the title,
-   subtitle and radius pill are cells of one grid: emoji column spanning both rows, title on row 1, and the subtitle and
-   pill sharing row 2, each centred in it. A one-line subtitle therefore lines up with the pill, and a two-line one
-   fills the row with the pill centred beside it. */
-.inspector.nearby-overview .inspector-title-section {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  gap: 0;
-  align-items: start;
-  padding-top: 12px;
-  padding-right: 16px;
-  padding-bottom: 8px;
-}
-
-.inspector.nearby-overview .inspector-title-section:has(#inspectorType:not(:empty)) {
-  /* Two lines of the subtitle (0.88rem at 1.25 line height). */
-  grid-template-rows: auto minmax(2.2rem, auto);
-}
-
-.inspector.nearby-overview .inspector-title-copy {
-  display: contents;
-}
-
-.inspector.nearby-overview .inspector-title-emoji {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  margin-right: 10px;
-}
-
-.inspector.nearby-overview #inspectorTitle {
-  grid-column: 2 / span 2;
-  grid-row: 1;
-  margin-bottom: 3px;
-  min-width: 0;
-}
-
-.inspector.nearby-overview .type {
-  grid-column: 2;
-  grid-row: 2;
-  align-self: center;
-  margin: 0;
-  min-width: 0;
-}
-
-/* The walking-radius pill: Nearby's header, in the subtitle's row at the right padding edge, centred on it. It takes
-   the compass corner's room (Nearby has no compass arrow), and the subtitle wraps in the space left beside it. */
+/* The walking-radius pill is Nearby's header action (js/inspector.js syncHeaderRadiusPill). Where it sits is the shared
+   panel header's business: see "Panel header" below. */
 .inspector-header-action {
   flex: none;
-  align-self: flex-end;
-}
-
-.inspector.nearby-overview .inspector-header-action {
-  grid-column: 3;
-  grid-row: 2;
-  align-self: center;
-  margin-left: 10px;
 }
 
 /* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */
@@ -3763,6 +3698,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .inspector.nearby-overview .nearest-list {
   gap: var(--tile-gap);
 }
+/* Rows below the fold are not laid out or painted until they near the screen: a full Nearby list is hundreds of rows, and laying
+   them all out again on every filter tap was the cost of the tap. The size hint keeps the scrollbar steady until a row is seen. */
+/* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
+.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 70px; padding: 4px; margin: -4px; }
 /* One picture size, gap and padding for panel rows: the Nearby rows and the About tab's neighbouring-town rows share these. */
 :root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 7px 10px; }
 /* Tighter Nearby rows: a 38px icon (was 44px), 7px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
@@ -4038,8 +3977,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 /* Tree record: compact cards and clear text hierarchy. */
-.inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { padding-top: 16px; padding-bottom: 12px; background: transparent; align-items: center; gap: 12px; }
-.inspector-screen:has(.tree-detail:not(.town-royal)) .type { margin-top: 5px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.055em; }
+.inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { background: transparent; }
 .tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
@@ -4420,19 +4358,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .inspector-screen:has(.place-detail) .inspector-title-section {
-  padding-top: 16px;
-  padding-bottom: 12px;
   background: transparent;
-  align-items: center;
-  gap: 12px;
 }
 
-.inspector-screen:has(.place-detail) .type {
-  margin-top: 5px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.055em;
-}
 
 .place-detail > .detail-top-row {
   padding-bottom: 12px;
@@ -4451,7 +4379,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .place-detail .detail-map-link--icon,
 .place-detail .walk-chip {
   box-sizing: border-box;
-  border-radius: 8px;
+  border-radius: var(--stat-chip-radius);
   border-color: var(--border-accent);
 }
 
@@ -4463,7 +4391,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .place-detail .walk-chip {
   width: 100%;
-  height: 36px;
+  height: var(--stat-chip-h);
   padding: 0 8px;
   justify-content: center;
   gap: 5px;
@@ -5174,16 +5102,6 @@ body.nearby-missing-open { overflow: hidden; }
    first thing in the panel header, above the heading (design board 04-category-screen), so the header grid gains a
    row for it and the emoji, heading, subtitle and radius pill step down one row. */
 .town-crumb { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb):has(#inspectorType) {
-  grid-template-rows: auto auto minmax(2.2rem, auto);
-}
-.inspector.nearby-overview .inspector-title-section > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
-/* The tab strip's upward cover (its box-shadow) reaches the header here too: the header paints over it, so the count line is whole. */
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) { position: relative; z-index: 4; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-title-emoji { grid-row: 2 / span 2; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) #inspectorTitle { grid-row: 2; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .type { grid-row: 3; }
-.inspector.nearby-overview .inspector-title-section:has(> .town-crumb) .inspector-header-action { grid-row: 3; }
 .town-crumb-link {
   display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-4) var(--space-1) var(--space-2);
   border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
@@ -5195,21 +5113,54 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .town-sheet-icon { display: inline-block; }
 .town-sheet-icon .app-icon { width: 75px; height: 75px; }
-/* The signpost is 60px (the 40px title icon, 50% bigger) in a 48px box: the box is as tall as the picture and centred on the name and subtitle rows beside it. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: var(--space-2); }
-/* A compact header: the sign and the name on one row, the name centred on the sign. */
-/* The second :has carries the id the Nearby header's two-line reserve rule has, so this one (later in the file) wins the tie. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon):has(#inspectorType) { padding-top: 18px; padding-bottom: 0; grid-template-rows: auto; align-items: center; min-height: 0; overflow: visible; box-sizing: border-box; border-bottom: 0; }
-/* The signpost's box is reserved from the first paint (a fixed 75px square, never sized by the image), so the header does not grow when the story and picture arrive. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { flex: none; overflow: visible; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji .app-icon { width: 75px; height: 75px; aspect-ratio: 1; }
-/* The City of London sign (Nearby, Places and Walks) takes the same fixed 75px header sign box as the town sheet's sign. */
-.inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji { width: 75px; height: 75px; padding: 0; align-self: center; margin-right: 8px; flex: none; overflow: visible; }
-.inspector.nearby-overview .inspector-title-section:has(.title-sign) .inspector-title-emoji .title-sign { width: 75px; height: 75px; aspect-ratio: 1; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) #inspectorTitle { margin-bottom: 0; align-self: center; }
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) .inspector-title-emoji { grid-row: 1; }
-/* The tab strip's upward cover (its box-shadow) reaches the header now that the two touch: the header paints over it. */
-.inspector.nearby-overview .inspector-title-section:has(.town-sheet-icon) { position: relative; z-index: 4; }
+/* Panel header: the one header every inspector panel wears (Nearby, the Epping Forest places panel, the town sheet, Walks,
+   a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
+   one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
+   optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
+   (48px; the 75px sign for Nearby, Places, Walks and a town; the walk's own badge for a walk), so a panel with a sign is as
+   tall as the next one and the rail below does not move. The icon, title, subtitle and action are all centred on one line. */
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header,
+.panel-header:has(.walk-title-icon) {
+  --panel-icon: 48px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0;
+  row-gap: 0;
+  box-sizing: border-box;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  min-height: calc(var(--panel-icon) + var(--space-4) + var(--space-3));
+}
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header:has(.title-sign, .town-sheet-icon) { --panel-icon: 75px; }
+.panel-header:has(.walk-title-icon) { --panel-icon: 84px; }
+/* The compass corner (a selected place, tree or walk) keeps its room at the right. */
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header:has(.title-compass-arrow:not([hidden])),
+.panel-header:has(.walk-title-icon):has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header > .inspector-title-emoji,
+.panel-header:has(.walk-title-icon) > .inspector-title-emoji {
+  grid-column: 1; grid-row: 1; align-self: center;
+  width: var(--panel-icon); height: var(--panel-icon); padding: 2px; margin: 0 var(--space-3) 0 0;
+  flex: none; overflow: visible;
+}
+.panel-header > .inspector-title-emoji[hidden] { display: none; }
+.panel-header:has(.title-sign, .town-sheet-icon) > .inspector-title-emoji { padding: 0; }
+.panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; }
+:where(.inspector.nearby-overview, .inspector-screen:has(.place-detail), .inspector-screen:has(.tree-detail:not(.town-royal))) .panel-header > .inspector-title-copy,
+.panel-header:has(.walk-title-icon) > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
+.panel-header #inspectorTitle { margin: 0; min-width: 0; font-size: 1.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
+.panel-header .type {
+  margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
+  max-height: 2.5em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.panel-header .type:empty { display: none; }
+.panel-header > .inspector-header-action { grid-column: 3; grid-row: 1; align-self: center; margin-left: var(--space-3); }
+/* The category page's crumb is the first row of the header, above the icon, title and action. */
+.panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
+.panel-header:has(> .town-crumb) > :is(.inspector-title-emoji, .inspector-title-copy, .inspector-header-action) { grid-row: 2; }
+/* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
+.inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
+.inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom: 0; }
+
 /* The name keeps a 44px tap area (the pseudo-element) in a slimmer line box. */
 .town-sheet-name { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; font-weight: 800; }
 .town-sheet-name::after { content: ""; position: absolute; inset: -7px 0; }
@@ -5217,17 +5168,16 @@ body.nearby-missing-open { overflow: hidden; }
 /* Nothing sits under the town's name: the line stays in the markup only as the hook the sheet-height rules read (.town-sheet-line). */
 .inspector.nearby-overview .type.town-sheet-line { display: none; }
 /* Explore the forest closes the About tab (a pill link, 44px tall). */
-.town-about .town-about-explore { margin: 20px 0 12px; }
+.town-about .town-about-explore { margin: var(--space-5) 0 var(--space-3); }
 /* "Explore the forest": a full-width button at the foot of the About tab. The sign it carries is --town-explore-icon-size big and set on a
    light disc so the black sign reads on the dark button in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
-.town-explore-btn { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 6px 18px; border-radius: 14px; background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; font-size: 1.05rem; text-decoration: none; }
+.town-explore-btn { display: flex; align-items: center; justify-content: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 52px; padding: var(--space-3) var(--space-4); border-radius: var(--tile-radius); background: var(--accent, #24382f); color: var(--surface, #fff); font-weight: 800; font-size: 1rem; line-height: 1.2; text-decoration: none; box-shadow: var(--tile-shadow); }
 .town-explore-btn:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 3px; }
-.town-explore-btn-icon { flex: none; display: inline-flex; width: 36px; height: 36px; padding: 3px; box-sizing: border-box; border-radius: 50%; background: var(--explore-sign-disc); }
+.town-explore-btn-icon { flex: none; display: inline-flex; width: var(--panel-row-icon); height: var(--panel-row-icon); padding: var(--space-1); box-sizing: border-box; border-radius: 50%; background: var(--explore-sign-disc); }
 .town-explore-btn-icon .app-icon, .town-explore-btn-icon img { width: 100%; height: 100%; object-fit: contain; }
-.town-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 800; }
+.town-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
 .towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
-.town-away-chip { display: inline-block; margin: var(--space-1) 0 0 var(--space-2); padding: 2px var(--space-3); border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--surface-soft, #eef3ec); border: 1px solid var(--tile-border); color: inherit; }
 .nearby-walks h3 { margin: 12px 0 8px; }
 .nearby-walks .walks-search { margin-top: 16px; margin-bottom: 16px; }
 /* One corner radius for every walk surface, and one soft shadow like the place rows. */
@@ -5236,7 +5186,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .walk-card { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
   border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer;
-  box-shadow: var(--walk-card-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+  box-shadow: var(--walk-card-shadow); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
 .walk-card:active { transform: scale(0.985); }
 @media (hover: hover) { .walk-card:hover { box-shadow: 0 2px 4px rgba(20, 40, 30, 0.08), 0 10px 22px -10px rgba(20, 40, 30, 0.32); } }
 .walk-card:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
@@ -5283,19 +5233,19 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-towns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .walk-card-town-badge { flex: none; display: inline-flex; width: 28px; height: 28px; }
 .walk-card-town-badge .app-icon { width: 28px; height: 28px; display: block; }
-/* A walk's places are shown as shields only, bigger than the 28px badge slot; the chips beside them match their height so the row aligns. */
-.walk-card-shield { flex: none; display: inline-flex; width: 44px; height: 44px; }
-.walk-card-shield .app-icon { width: 44px; height: 44px; display: block; object-fit: contain; }
-.walk-card-chips .walk-card-towns { min-height: 44px; }
 .walks-see-all { margin: 18px 0 8px; text-align: center; font-weight: 800; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
-/* Every chip in the row (towns, difficulty, coins) shares one height, radius and type size, and a common minimum width so the row reads evenly. */
-.walk-card-towns { box-sizing: border-box; min-height: 36px; min-width: 104px; justify-content: center; padding: 2px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
-.walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 4px; }
+/* Every chip in the row (towns, difficulty, coins) is the place page's stat chip: its height, corner radius and type size. */
+.walk-card-towns { box-sizing: border-box; height: var(--stat-chip-h); justify-content: center; padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); font-size: 0.88rem; font-weight: 650; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
+.walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 2px; }
 /* The walk screen's Places list: the same chips, as links, wrapping in a row under a Nearest/Related-style heading. */
-.walk-places-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.walk-places-list > li { display: contents; }
+.walk-places-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.walk-places-list > li { display: flex; }
+/* A place's shield on the walk page: 72px, well above the old 44px tile shield, a link to the town page. */
+.walk-place-shield { display: inline-flex; flex: none; width: 72px; height: 72px; border-radius: var(--stat-chip-radius); color: inherit; }
+.walk-place-shield .app-icon { width: 72px; height: 72px; display: block; object-fit: contain; }
+.walk-place-shield:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
 a.walk-card-towns { color: inherit; text-decoration: none; }
 a.walk-card-towns:hover { border-color: var(--border-accent); }
 a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3px solid var(--nav); outline-offset: 2px; }
@@ -5315,9 +5265,9 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 .walk-list--enter > li:nth-child(2) { --walk-seq: 40ms; }
 .walk-list--enter > li:nth-child(3) { --walk-seq: 80ms; }
 .walk-list--enter > li:nth-child(n+4) { --walk-seq: 100ms; }
-.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in 280ms ease-out var(--walk-seq) both; }
-.walk-list--enter .walk-card-icon { animation: walk-icon-pop 260ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; }
-.walk-list--enter .walk-card-foot { animation: walk-text-in 300ms ease-out calc(var(--walk-seq) + 280ms) both; }
+.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
+.walk-list--enter .walk-card-icon { animation: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; }
+.walk-list--enter .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + 280ms) both; }
 @media (prefers-reduced-motion: reduce) {
   .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
 }
@@ -5361,7 +5311,7 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
-.walk-detail .walk-chip, .walk-stop-panel .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border-radius: 8px; border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
+.walk-detail .walk-chip, .walk-stop-panel .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--walk-colour, var(--forest-deep, var(--ink))); }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
@@ -5413,6 +5363,8 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
 .walk-stop-item.has-town .walk-stop-row { padding-right: calc(var(--tile-padding, 12px) + 44px); }
 .walk-stop-town { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
+/* In a step's own view the town badge sits in the heading, under the stop line, not at the end of a list row. */
+.walk-stop-heading .walk-stop-town { position: static; transform: none; width: 44px; height: 44px; margin-top: 2px; }
 .walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
 .walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
 .walk-stops-section, .walk-checkpoints { display: block; }
@@ -5501,12 +5453,15 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
   .walk-share-panel { flex: none; }
   .walk-share-sheet { max-width: 420px; border-radius: 24px; }
 }
-/* The compact panel at a stop: no title block, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
+/* The compact panel at a stop: the walk header (badge, title, kicker) stays above it as on every other walk stage, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
    area's padding), never a fixed figure: the check-in states (Navigate and Open in Maps row, the away line) and the reached state
    differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
    The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
    an id in both selectors, then the one with more ids wins, with no repeated classes. */
-.inspector.is-walk-stop .inspector-title-section { display: none; }
+/* At a stop the walk header keeps its badge and title but a tighter measure, so the sheet stays compact. */
+.inspector.is-walk-stop .inspector-title-section { min-height: 0; padding-top: 8px; padding-bottom: 8px; align-items: center; }
+.inspector.is-walk-stop .inspector-title-emoji:has(.walk-title-icon) { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
+.inspector.is-walk-stop .title-icon.walk-title-icon { width: calc(56px * var(--icon-scale)); height: calc(56px * var(--icon-scale)); }
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   #inspector.is-walk-stop:not(.minimized),
   body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }
@@ -5593,7 +5548,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 :root { --explore-sign-disc: #fff; /* white in both themes: the sign is black, so it needs a light disc on the dark button */ }
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
-  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 36px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 44px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
@@ -5606,53 +5561,58 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--space-3); }
 .town-tab {
-  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere;
-  font-size: 0.9rem; font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
+  flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-3); text-align: center; overflow-wrap: anywhere;
+  font-size: 0.95rem; font-weight: 650; letter-spacing: -0.005em; color: var(--muted); text-decoration: none; transition: color 140ms ease;
 }
-.town-tab::after { content: ""; position: absolute; inset: 0 0 -8px; } /* the 36px strip keeps a 44px tap area (it reaches down: the header sits flush above) */
-.town-tab.is-on { color: var(--ink); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
-:root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }
-.town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: 6px; }
+/* The strip is 44px tall (a full touch target). The active tab is the bolder, full-ink label over a 3px rounded accent bar sitting on the strip's hairline. */
+.town-tab::before { content: ""; position: absolute; left: var(--space-4); right: var(--space-4); bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; transition: background-color 140ms ease; }
+.town-tab:not(.is-on):hover { color: var(--ink); }
+.town-tab.is-on { color: var(--ink); font-weight: 850; }
+.town-tab.is-on::before { background: var(--tab-indicator, var(--nav, #24382f)); }
+:root[data-theme="dark"] .town-tab.is-on::before { background: var(--ink); }
+.town-tab:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: -3px; border-radius: var(--space-2); }
+.town-tab { transition: color var(--motion-base) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.town-tab::before { transition: background-color var(--motion-base) var(--ease-out); }
+.town-tab:active { transform: scale(var(--tile-press-scale)); }
+@media (prefers-reduced-motion: reduce) { .town-tab, .town-tab::before { transition: none; } .town-tab:active { transform: none; } .walk-card { transition: none; } .walk-card:active { transform: none; } }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.05rem; line-height: 1.2; }
 .town-about { padding-top: 0; }
-.town-about p { margin: 0 0 1em; line-height: 1.6; font-size: 1.05rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
-.town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: 6px; font-size: 1.12rem; line-height: 1.55; }
+.town-about p { margin: 0 0 var(--space-4); line-height: 1.6; font-size: 1.05rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
+.town-about > p:first-of-type, .town-about > .town-about-figure + p { padding-top: var(--space-2); font-size: 1.15rem; line-height: 1.5; font-weight: 450; letter-spacing: -0.005em; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 /* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
-.town-royal + p.town-about-facts { margin-top: 18px; }
-.town-about p.town-about-facts { margin-bottom: 16px; }
+.town-royal + p.town-about-facts { margin-top: 0; }
+.town-about p.town-about-facts { margin-bottom: var(--space-5); }
 /* The landmark picture floats right; its transparent edge is pulled into the text column so the story wraps close to the building. */
-.town-about-figure { float: right; width: min(34%, 124px); margin: 2px 0 2px -12px; padding: 0; display: grid; justify-items: center; gap: 2px; }
-.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; }
-.town-about-figure figcaption { color: var(--muted); font-size: 0.85rem; font-weight: 700; text-align: center; }
-@media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto 4px; } }
-/* The monarch's card: the year floats top left and the monarch's badge floats bottom right, and the sentence flows round both. The body is the
-   card's only flex item, so it stretches to the card's height and its percentage-height spacer (zero wide, floated right) can push the badge
-   down to the bottom edge while the text beside it wraps. */
-.town-royal { clear: both; margin: 8px 0 14px; --royal-pic: 60px; }
-.town-royal .tree-measurement-story { display: flex; margin: 0; padding: 12px 14px; }
-.town-royal-body { flex: 1 1 auto; min-width: 0; }
-.town-royal-body::before { content: ""; float: right; width: 0; height: calc(100% - var(--royal-pic)); }
-.town-royal-year { float: left; margin: 0 14px 2px 0; padding-right: 14px; border-right: 2px solid color-mix(in srgb, var(--nav, #24382f) 35%, transparent); }
+.town-about-figure { float: right; box-sizing: border-box; width: min(36%, 136px); margin: var(--space-2) 0 var(--space-3) var(--space-4); padding: var(--space-2); display: grid; justify-items: center; gap: var(--space-1); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); }
+.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; border-radius: calc(var(--tile-radius) - var(--space-2)); }
+.town-about-figure figcaption { color: var(--muted); font-size: 0.8rem; font-weight: 700; text-align: center; }
+@media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
+/* The monarch's card is a two-row grid: the year (left) and the monarch's badge (right) share the first row, and the sentence spans the second. */
+.town-royal { clear: both; margin: var(--space-5) 0;  --royal-pic: 60px; }
+.town-royal .tree-measurement-story { display: block; margin: 0; padding: var(--space-4); }
+.town-royal-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year pic" "fact fact"; align-items: center; column-gap: var(--space-3); row-gap: var(--space-3); min-width: 0; }
+.town-royal-year { grid-area: year; min-width: 0; }
 .town-royal-year .tree-measurements { margin: 0; }
 .town-royal-year .tree-measurements dl { display: block; margin: 0; }
 .town-royal-year .tree-measurements .row { display: block; }
 .town-royal-year .tree-measurements dd { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.04em; white-space: nowrap; }
 /* The badge centres the picture on its circle (object-fit contain, centred). */
-.town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 12px; }
+.town-royal-aside { grid-area: pic; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0; }
 .town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0 auto; }
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
-.town-royal .town-royal-fact { margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
-.town-neighbours { clear: both; margin: 16px 0 28px; padding: 20px 18px; border: 1px solid var(--tile-border); border-radius: 14px; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 80%, var(--nav, #24382f) 20%); border-color: color-mix(in srgb, var(--nav, #24382f) 28%, transparent); }
-:root[data-theme="dark"] .town-neighbours { background: color-mix(in srgb, var(--surface, #1c2025) 70%, #000 30%); border-color: rgba(255, 255, 255, 0.16); }
-.town-neighbours h2, .town-neighbours h3 { margin: 0 0 var(--space-4); font-size: 1.05rem; line-height: 1.3; }
+.town-royal .town-royal-fact { grid-area: fact; margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; hyphens: manual; }
+.town-neighbours { clear: both; margin: var(--space-5) 0; }
+.town-about .town-neighbours .detail-section-heading { margin: 0 0 var(--space-3); padding: 0; border: 0; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.2; }
+.town-neighbours .nearest-list { margin: 0; }
+/* A neighbour is the shared Nearby tile; its tagline wraps in the text column, two lines at most. */
+.town-neighbours .nearest-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .town-neighbours ul { list-style: none; margin: 0; padding: 0; }
-.town-neighbours .place-part-of { margin-top: var(--tile-gap); min-height: 0; padding: var(--panel-row-padding); gap: var(--panel-row-gap); background: var(--surface-soft, #f6f5f2); border: 1px solid var(--tile-border); box-shadow: 0 1px 3px rgba(20, 40, 30, 0.14); }
-.town-neighbours .place-part-of-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); border: 0; background: none; border-radius: 0; }
-.town-neighbours .place-part-of-icon .app-icon, .town-neighbours .place-part-of > .app-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); }
-.town-about p.town-about-sources { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0 0; padding: 12px 0 14px; border-top: 1px solid var(--border-soft); font-size: 0.9rem; line-height: 1.45; font-weight: 500; color: var(--muted); }
-.town-about-sources-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; }
-.town-about-sources-icon .app-icon { width: 20px; height: 20px; }
+.town-about p.town-about-sources { display: flex; align-items: flex-start; gap: var(--space-2); max-width: none; margin: var(--space-4) 0 0; padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--border-soft); font-size: 0.82rem; line-height: 1.4; font-weight: 500; color: var(--muted); }
+.town-about-sources-icon { flex: none; width: 16px; height: 16px; margin-top: 1px; opacity: 0.8; }
+.town-about-sources-icon .app-icon { width: 16px; height: 16px; }
+.town-about p.town-about-sources a { color: var(--nav); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.town-about p.town-about-sources a:hover { text-decoration-color: currentColor; }
 /* The About tab runs right down to the sheet's bottom edge: no reserved gap under its last block (only the device's safe area). */
 .inspector-body:has(> .town-about) { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .town-about > :last-child { margin-bottom: 0; }
@@ -5691,25 +5651,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .nearby-walks-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .nearby-walks-head h3 { margin: 0; }
 /* Counts are quiet pills (the /walks heading, each town group); All walks is a real link, with its chevron, at the row's right. */
-.walks-count, .walks-town-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.walks-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
 .walks-all-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; margin-left: auto; align-self: center; color: var(--nav, #24382f); font-weight: 800; font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .walks-all-chev { font-size: 1.3rem; line-height: 1; text-decoration: none; }
 .walks-all-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 6px; }
 :root[data-theme="dark"] .walks-all-link { color: var(--ink); }
-/* One boxed group per place on /walks: the place's heading (its signpost badge at the place page's size; a tap goes to the place) and its walk
-   count, with the walks indented beneath it inside the box. */
-/* A town's group runs the panel's full width, so its cards are as wide as the search field above and match the rail. */
-.walks-town-group { margin: 0 -16px var(--space-4); padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--tile-border); border-width: 1px 0; border-radius: 0; background: color-mix(in srgb, var(--surface-soft, #eef3ec) 70%, transparent); }
-.walks-town-group:first-child { margin-top: var(--space-2); }
-.walks-town-group > .walk-list { gap: var(--space-3); margin-left: var(--space-2); padding-left: var(--space-4); border-left: 3px solid var(--nav, #24382f); }
-.walks-town-heading { margin: 0 0 var(--space-3); font-size: 1.05rem; line-height: 1.2; }
-.walks-town-link { display: grid; grid-template-columns: 48px 1fr; grid-template-areas: "icon label" "icon count"; column-gap: var(--space-3); row-gap: 2px; align-items: center; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
-.walks-town-link:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; border-radius: 8px; }
-.walks-town-icon { grid-area: icon; }
-.walks-town-icon .app-icon { width: 48px; height: 48px; display: block; }
-.walks-town-label { grid-area: label; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: end; }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
-.walks-town-count { grid-area: count; justify-self: start; align-self: start; margin: 0; }
 /* Empty: the town's signpost over a friendly line. Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walks-empty { display: grid; justify-items: center; gap: 6px; padding: 18px 12px; text-align: center; }
 .walks-empty-icon .app-icon { width: 64px; height: 64px; display: block; }
@@ -5759,3 +5706,5 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
+/* The Explore button's label keeps its own ink on the accent fill in both themes (a link colour rule must not recolour it: blue on pale blue was unreadable in dark). */
+a.town-explore-btn, a.town-explore-btn:link, a.town-explore-btn:visited, .town-about a.town-explore-btn { color: var(--surface, #fff); }

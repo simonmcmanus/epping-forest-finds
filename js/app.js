@@ -324,7 +324,7 @@ const state = {
   // The town the reader is looking at from /places/<slug>/walks/ (the town sheet), or null. The slug is validated against the loaded
   // towns only when they arrive (settleTownArrival); townArrivalPending says that has not happened yet for this arrival.
   townSlug: null,
-  // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks" (js/towns.js TOWN_TABS).
+  // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks".
   // On the /walks page: every walk, listed under each town it passes through (a beta feature, like every walks surface).
   walksPage: false,
   // True while a touch long-press on a walk's map line is fading the other walks (js/nav.js); the tap that ends it opens nothing.
@@ -4415,7 +4415,37 @@ const _walkBackdropCache = new Map();
 // What the backdrop was built from: it changes only when more of that map data arrives.
 function walkBackdropKey() {
   const forestLayer = state.layers.find((layer) => layer.key === "forest");
-  return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? 1 : 0}`;
+  return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? ((forestLayer.data && forestLayer.data.features) || []).length + 1 : 0}`;
+}
+let _walkBackdropWorld = null;
+function walkBackdropWorld(forestLayer) {
+  const key = walkBackdropKey();
+  if (_walkBackdropWorld && _walkBackdropWorld.key === key) return _walkBackdropWorld;
+  const ringsOf = (geometry) => {
+    if (!geometry) return [];
+    if (geometry.type === "Polygon") return [geometry.coordinates[0]];
+    if (geometry.type === "MultiPolygon") return geometry.coordinates.map((poly) => poly[0]);
+    return [];
+  };
+  const measured = (coords) => {
+    const points = coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
+    let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+    for (const p of points) { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+    // The card preview's own overlap test (walkMapPreviewSvg) reads this instead of scanning every point again for every walk.
+    points.bbox = { minX, maxX, minY, maxY };
+    return { points, minX, maxX, minY, maxY };
+  };
+  const world = { key, forest: [], water: [], waterLines: [] };
+  for (const feature of (forestLayer && forestLayer.data && forestLayer.data.features) || []) {
+    for (const ring of ringsOf(feature.geometry)) world.forest.push(measured(ring));
+  }
+  for (const feature of state.environmentFeatures || []) {
+    const type = feature.properties.featureType;
+    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) world.water.push(measured(ring));
+    else if (type === "hydrology_line" && feature.geometry.type === "LineString") world.waterLines.push(measured(feature.geometry.coordinates));
+  }
+  _walkBackdropWorld = world;
+  return world;
 }
 function walkBackdropFor(walk) {
   const forestLayer = state.layers.find((layer) => layer.key === "forest");
@@ -4427,23 +4457,13 @@ function walkBackdropFor(walk) {
   const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
   const pad = Math.max(spanX, spanY, 200) * 0.9;
   const box = { minX: Math.min(...pts.map((p) => p.x)) - pad, maxX: Math.max(...pts.map((p) => p.x)) + pad, minY: Math.min(...pts.map((p) => p.y)) - pad, maxY: Math.max(...pts.map((p) => p.y)) + pad };
-  const near = (list) => list.some((p) => p[0] >= box.minX && p[0] <= box.maxX && p[1] >= box.minY && p[1] <= box.maxY);
-  const world = (coords) => coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
-  const ringsOf = (geometry) => {
-    if (!geometry) return [];
-    if (geometry.type === "Polygon") return [geometry.coordinates[0]];
-    if (geometry.type === "MultiPolygon") return geometry.coordinates.map((poly) => poly[0]);
-    return [];
-  };
+  const near = (item) => item.maxX >= box.minX && item.minX <= box.maxX && item.maxY >= box.minY && item.minY <= box.maxY;
   const backdrop = { forest: [], water: [], waterLines: [], roads: [], paths: [] };
-  for (const feature of (forestLayer && forestLayer.data && forestLayer.data.features) || []) {
-    for (const ring of ringsOf(feature.geometry)) { const w = world(ring); if (near(w)) backdrop.forest.push(w); }
-  }
-  for (const feature of state.environmentFeatures || []) {
-    const type = feature.properties.featureType;
-    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) { const w = world(ring); if (near(w)) backdrop.water.push(w); }
-    else if (type === "hydrology_line" && feature.geometry.type === "LineString") { const w = world(feature.geometry.coordinates); if (near(w)) backdrop.waterLines.push(w); }
-  }
+  // The projected forest and water outlines are the same for every walk: projected and measured once per data load, then each walk only compares boxes.
+  const world = walkBackdropWorld(forestLayer);
+  for (const item of world.forest) if (near(item)) backdrop.forest.push(item.points);
+  for (const item of world.water) if (near(item)) backdrop.water.push(item.points);
+  for (const item of world.waterLines) if (near(item)) backdrop.waterLines.push(item.points);
   const inBox = (item) => item.bbox ? item.bbox.maxX >= box.minX && item.bbox.minX <= box.maxX && item.bbox.maxY >= box.minY && item.bbox.minY <= box.maxY : true;
   for (const road of state.roads || []) {
     if (!inBox(road)) continue;
@@ -4460,7 +4480,6 @@ function walkBackdropFor(walk) {
 // One walk's standard tile (walkCardMarkupMemoised, js/walks.js) with the inputs the walks list gives it: the same tile
 // wherever a walk is listed (a town's Walks tab, /walks, Search).
 function walkCardTileHtml(walk) {
-  const slugs = walk.towns && walk.towns.length ? walk.towns : [walk.town];
   return walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
@@ -4469,8 +4488,6 @@ function walkCardTileHtml(walk) {
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
-      townNames: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
-      townIcons: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
       coinTotal: walkCheckpointCoinTotalFor(walk),
       coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
@@ -4583,8 +4600,7 @@ function walksPageGroupsHtml(walks) {
   const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
   return realGroups.map(({ town, walks: inTown }) =>
-    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}">` +
-    `<h4 class="walks-town-heading"><button class="walks-town-link" type="button" data-forest-town="${escapeHtml(town.slug)}"><span class="walks-town-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon")}</span><span class="walks-town-label"><span class="walks-town-name">${escapeHtml(town.name)}</span><span class="walks-town-chev" aria-hidden="true">\u203a</span></span><span class="walks-town-count">${walksCountText(inTown.length)}</span></button></h4>` +
+    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
     `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
 }
 
@@ -4718,13 +4734,13 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, townLinkHtml: walkStopTownLinkHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), townLinkHtml: walkStopTownLinkHtml(walk.stops[screen.stopIndex]), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, mapsLinkHtml: openInMapsHtml((walk.start || walk.stops[0]).lat, (walk.start || walk.stops[0]).lon, walk.title), checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), townLinkFor: walkStopTownLinkHtml, nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
 
 // The town shield at the end of a stop's row: a link to the town page the stop is in (nothing until towns have loaded, or for a
@@ -4748,7 +4764,7 @@ function walkNearbyHtml(walk) {
 function walkPartOfHtml(walk) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
   return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
+    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-place-shield-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
@@ -4869,7 +4885,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = walk.title;
   els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
-  // The compact panel at a stop is its own small card (css/inspector.css .is-walk-stop): ~190px on a phone, the title block hidden.
+  // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
   els.inspector.classList.toggle("is-walk-stop", (Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
@@ -4888,7 +4904,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
-  // At a stop out of range there is no primary button (I'm here waits for a fix), and the title block is hidden: use the stop's heading.
+  // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
   const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
   if (!target) return;
   if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
@@ -5082,11 +5098,12 @@ function walkReachCurrentStop() {
   showWalkBanner(walk);
 }
 
-function walkNextStop() {
+function walkNextStop({ startDirections = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
   const next = walkNextStopIndex(walk, walkProgressOf(walk), Number.isInteger(screen.stopIndex) ? screen.stopIndex : -1);
+  if (next != null && startDirections) { walkSelectStop(next, { askLocation: true }); return; }
   setWalkView(next == null ? { complete: walkProgressOf(walk).status === "complete" } : { stopIndex: next });
 }
 
@@ -5267,11 +5284,11 @@ function handleWalkScreenClick(event) {
   if (stepArrow) { if (!stepArrow.disabled) { const screen = walkScreen(); if (screen) walkSelectStop(screen.stopIndex + Number(stepArrow.dataset.walkStep)); } return true; }
   const stop = open("[data-walk-stop], [data-walk-segment]");
   if (stop) { walkSelectStop(Number(stop.dataset.walkStop ?? stop.dataset.walkSegment)); return true; }
-  if (open("[data-walk-nav-start]")) { walkSelectStop(0, { askLocation: true }); return true; }
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { highlightWalkCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
-  if (open("[data-walk-start]") || open("[data-walk-next]")) { walkNextStop(); return true; }
+  if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
+  if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-navigate]")) { walkNavigateToStop(); return true; }
   if (open("[data-walk-share-location]")) {
@@ -5593,7 +5610,27 @@ function computeCategoryLandingSurvey() {
 // (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
 // camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
 let _surveyFitCache = null;
+// The top-level Walks page (/walks, no town, no single walk) surveys every walk: the camera shows all their routes and stops with no walking ring.
+function walksPageSurvey() {
+  return Boolean(state.walksPage && state.overviewFilters.length === 1 && state.overviewFilters[0] === WALKS_FILTER_KEY && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
+}
+let _walksFitCache = null;
+function walksPageFitPoints() {
+  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+  // Until the walks arrive, frame the whole forest (the towns' bounds) rather than a walking-radius area with no ring.
+  if (!walks) return allTownsFitPoints();
+  if (_walksFitCache && _walksFitCache.walks === walks) return _walksFitCache.points;
+  const points = [];
+  for (const walk of walks) {
+    for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
+      if (Number.isFinite(lon) && Number.isFinite(lat)) points.push(projectLonLat(lon, lat));
+    }
+  }
+  _walksFitCache = { walks, points };
+  return points;
+}
 function categorySurveyFitPoints() {
+  if (walksPageSurvey()) return walksPageFitPoints();
   const filters = state.overviewFilters;
   const key = filters.join(",");
   const wantsTrees = filters.includes("trees");
@@ -5685,7 +5722,7 @@ function refitCategorySurveyAfterData() {
 // All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
 function radiusOffSurvey() {
   const filters = state.overviewFilters;
-  const on = categoryLandingSurvey()
+  const on = categoryLandingSurvey() || walksPageSurvey()
     || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
   // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
   if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
@@ -5694,8 +5731,8 @@ function radiusOffSurvey() {
 
 // No walking radius applies: the reader's own "All" choice, or the category survey above.
 function walkingRadiusOff() {
-  // A town category also lists the whole town, whatever the radius.
-  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope());
+  // A town category also lists the whole town, whatever the radius; so does the all-walks page, which frames every route.
+  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
 }
 
 function allEntriesForActiveFilters() {
@@ -6204,11 +6241,48 @@ function overviewNearestListHtml() {
   return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
 }
 
+// How many rows of a town's list are painted at a time, and how many the reader has reached for this scope and filter set.
+const TOWN_LIST_CHUNK = 60;
+let townListShown = TOWN_LIST_CHUNK;
+let townListSig = "";
+let townListMoreObserver = null;
+
+// Adds the next stretch of the town list, patched in place so the rows already there keep their nodes.
+function loadMoreTownListRows() {
+  const rows = () => els.inspectorBody.querySelectorAll(".nearest-list > li:not(.nearest-more):not([aria-hidden])");
+  const before = rows().length;
+  const hadFocus = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-nearby-more]"));
+  townListShown += TOWN_LIST_CHUNK;
+  railPatchPending = true;
+  selectOverview();
+  railPatchPending = false; // a render that bailed out must not leave the next, unrelated one patching
+  // The button was replaced by the new stretch's own: keep the keyboard reader's place at the first new row.
+  const first = hadFocus ? rows()[before] : null;
+  const target = first && first.querySelector("button, a");
+  // After the key's own events: focus moved during Enter's keydown would let its keypress activate the row.
+  if (target) setTimeout(() => target.focus(), 0);
+}
+
+// The "Show more" row loads itself as it nears the screen; the button stays for keyboard and screen reader use.
+function armTownListMore() {
+  if (townListMoreObserver) { townListMoreObserver.disconnect(); townListMoreObserver = null; }
+  const button = els.inspectorBody && els.inspectorBody.querySelector("[data-nearby-more]");
+  if (!button || typeof IntersectionObserver !== "function") return;
+  const root = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  townListMoreObserver = new IntersectionObserver((records) => {
+    if (records.some((record) => record.isIntersecting)) loadMoreTownListRows();
+  }, { root: root || null, rootMargin: "0px 0px 600px 0px" });
+  townListMoreObserver.observe(button);
+}
+
 function overviewPlacesListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
   lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
+  // A new town or filter set starts again at the first stretch, whatever the render goes on to show (an empty result included).
+  const listSig = townScope ? `${townScope.town.slug}|${state.overviewFilters.join(",")}` : "";
+  if (listSig !== townListSig) { townListSig = listSig; townListShown = TOWN_LIST_CHUNK; }
   // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
@@ -6281,7 +6355,14 @@ function overviewPlacesListHtml() {
   }
 
 
-  const itemsHtml = renderNearestItemsWithBeyondLabel(entries);
+  // A town can hold thousands of rows (Trees in Loughton is over 12,000): painting them all at once froze the tap. The list
+  // shows a first stretch and adds the next one as the reader reaches the foot (loadMoreTownListRows).
+  const shownEntries = townScope ? entries.slice(0, townListShown) : entries;
+  const moreLeft = entries.length - shownEntries.length;
+  const moreHtml = moreLeft > 0
+    ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
+    : "";
+  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml;
 
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`

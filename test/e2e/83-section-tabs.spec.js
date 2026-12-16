@@ -20,13 +20,13 @@ test.describe("the shared section tabs", () => {
     ["/places/", "Places", "/places/"],
     ["/nearby", "Nearby", "/places/"],
     ["/walks", "Walks", "/places/"],
-    ["/places/loughton/", "Places", "/places/loughton/"],
+    ["/places/loughton/", "About", "/places/loughton/"],
   ]) {
     test(`${path} shows Places | Nearby | Walks with ${current} current`, async ({ page }) => {
       await open(page, path);
-      await expect(strip(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText([path === "/places/loughton/" ? "About" : "Places", "Nearby", "Walks"]);
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(current);
-      await expect(strip(page).getByRole("link", { name: "Places" })).toHaveAttribute("href", places);
+      await expect(strip(page).getByRole("link").first()).toHaveAttribute("href", places);
     });
   }
 
@@ -49,6 +49,44 @@ test.describe("the shared section tabs", () => {
     await expect(page.locator("#inspectorBody .forest-place-btn").first()).toBeVisible();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearest-list.overview-list")).toHaveCount(0);
+  });
+
+  test("switching tabs keeps the strip in place while the new content slides in", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/places/loughton/");
+    const before = await strip(page).boundingBox();
+    // Freeze every slide part-way (a deterministic frame, no timing): the strip stays, the old content is a layer sliding out, the new slides in.
+    await page.evaluate(() => {
+      window.__slides = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        const animation = animate.call(this, keyframes, options);
+        animation.pause();
+        animation.currentTime = 100;
+        window.__slides.push(animation);
+        return animation;
+      };
+    });
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    const layer = page.locator("#inspectorBody > div[inert]");
+    await expect(layer).toHaveCount(1);
+    const bar = await strip(page).boundingBox();
+    expect(bar.x).toBe(before.x);
+    expect(bar.y).toBe(before.y);
+    const incoming = await page.locator("#inspectorBody > .filter-rail, #inspectorBody > .nearby-category-results").first().boundingBox();
+    expect(incoming.x, "the new content is still sliding in from the side").toBeGreaterThan(bar.x + 20);
+    await page.evaluate(() => window.__slides.forEach((animation) => animation.finish()));
+    await expect(layer).toHaveCount(0);
+    expect((await page.locator("#inspectorBody > .filter-rail").first().boundingBox()).x).toBe(before.x);
+  });
+
+  test("with reduced motion the tabs switch without sliding", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/loughton/");
+    await page.evaluate(() => { window.__layer = false; new MutationObserver(() => { if (document.querySelector("#inspectorBody > div[inert]")) window.__layer = true; }).observe(document.querySelector("#inspectorBody"), { childList: true }); });
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+    expect(await page.evaluate(() => window.__layer)).toBe(false);
   });
 
   test("the tab strip is short and scrolls away with the content", async ({ page }) => {

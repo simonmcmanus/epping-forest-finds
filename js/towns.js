@@ -174,23 +174,19 @@ function townWalksPathFor(townSlug) {
   return `/places/${townSlug}/walks/`;
 }
 
-/** The town page's tabs: Places is the town's own address, the others sit under it (labels live in js/section-tabs.js). */
-const TOWN_TABS = [
-  { key: "about", label: "Places" },
-  { key: "nearby", label: "Nearby" },
-  { key: "walks", label: "Walks" },
-];
 function townTabPathFor(townSlug, tab) {
   return tab === "nearby" ? `/places/${townSlug}/nearby/` : tab === "walks" ? townWalksPathFor(townSlug) : townPagePathFor(townSlug);
 }
 
-/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (Places), "nearby" or "walks". */
+/** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (the town's own page, whose tab reads About), "nearby" or "walks". */
 function townTabsMarkup(town, current, escape, { walks = true } = {}) {
   const build = typeof sectionTabsMarkup === "function" ? sectionTabsMarkup : require("./section-tabs.js").sectionTabsMarkup;
   return build({
     current: current === "about" ? "places" : current,
     hrefs: { places: townTabPathFor(town.slug, "about"), nearby: townTabPathFor(town.slug, "nearby"), walks: townTabPathFor(town.slug, "walks") },
     label: `${town.name} sections`,
+    // The town's own page is its About tab; the forest-wide strips call the same first tab Places.
+    placesLabel: "About",
     walks,
     escape,
   });
@@ -214,7 +210,6 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const sources = town.story && town.story.text && (town.story.sources || []).length
     ? `<p class="town-about-sources">${typeof iconHtml === "function" ? `<span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span>` : ""}<span>Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</span></p>`
     : "";
-  // No visible title (the tab strip and the header already say which town this is); the section keeps its name for assistive technology.
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
@@ -277,10 +272,11 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
   const neighbours = (explore && explore.neighbours) || [];
   if (!neighbours.length) return "";
   const rows = neighbours.map((other) => {
-    const icon = typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "";
-    return `<li><a class="forest-place-btn place-part-of" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon ? `<span class="forest-place-icon" aria-hidden="true">${icon}</span>` : ""}<span class="forest-place-text"><span class="forest-place-name place-part-of-name">${escape(other.name)}</span>${other.tagline ? `<span class="forest-place-snippet">${escape(other.tagline)}</span>` : ""}</span><span class="walks-town-chev" aria-hidden="true">›</span></a></li>`;
+    const icon = typeof iconHtml === "function" && other.signpost ? `<span class="nearest-icon" aria-hidden="true">${iconHtml(other.signpost, "app-icon")}</span>` : "";
+    return `<li><a class="nearest-item nearby-link town-neighbour" href="${escape(townPagePathFor(other.slug))}" data-forest-town="${escape(other.slug)}">${icon}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(other.name)}</span></div>${other.tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(other.tagline)}</span></div>` : ""}</div></a></li>`;
   }).join("");
-  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${headingLevelOf(explore)} id="neighboursHeading">Neighbouring places</h${headingLevelOf(explore)}><ul>${rows}</ul></nav>`;
+  const level = headingLevelOf(explore);
+  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${level} class="detail-section-heading" id="neighboursHeading">Neighbouring places</h${level}><ul class="nearest-list related-cards">${rows}</ul></nav>`;
 }
 
 /**
@@ -295,8 +291,8 @@ function townFigureMarkup(town, escape, iconHtml) {
 }
 
 /**
- * The town's royal fact, as a compact card in the tree detail's colours: the monarch's portrait on its badge (the crown where there is
- * no portrait) floated bottom right, the year floated top left, and the sentence (it names the monarch) wrapping round both.
+ * The town's royal fact, as a compact card in the tree detail's colours, laid out as a grid: the year top left, the monarch's portrait
+ * on its badge (the crown where there is no portrait) top right, and the sentence (it names the monarch) full width underneath.
  * `iconHtml(name, className)` draws a registry icon; the live app and the generated page pass their own, so the page and the booted app read the same.
  */
 function townRoyalMarkup(town, escape, iconHtml) {
@@ -307,32 +303,8 @@ function townRoyalMarkup(town, escape, iconHtml) {
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
   const year = royal.figure ? `<div class="town-royal-year"><div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div></div>` : "";
-  // The year floats top left and the monarch bottom right (css/inspector.css pushes it down to the box's bottom edge); the sentence wraps round both.
+  // .town-royal-body is a grid (css/inspector.css): year and picture share the first row, the sentence spans the second.
   return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-body">${year}<span class="town-royal-aside">${picture}</span><p class="town-royal-fact">${escape(royal.fact)}</p></div></div></div>`;
-}
-
-/** "3.2 km SW of you": the straight-line distance and the compass point from the reader to a place (the reader is `from`). */
-function compassPointBetween(from, to) {
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const y = Math.sin(toRad(to.lon - from.lon)) * Math.cos(toRad(to.lat));
-  const x = Math.cos(toRad(from.lat)) * Math.sin(toRad(to.lat)) - Math.sin(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.cos(toRad(to.lon - from.lon));
-  const bearing = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-  const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  return { bearing, name: names[Math.round(bearing / 45) % 8] };
-}
-
-/** "3.2 km SW of you" from the reader to a town's centre; "" when the reader is inside the town's area (or within 300 m of its centre): they are there. */
-function townAwayLabel(from, town, formatDistance) {
-  if (!from || !town || !town.centre || !Number.isFinite(from.latitude) || !Number.isFinite(from.longitude)) return "";
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(town.centre.lat - from.latitude);
-  const dLon = toRad(town.centre.lon - from.longitude);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(from.latitude)) * Math.cos(toRad(town.centre.lat)) * Math.sin(dLon / 2) ** 2;
-  const metres = 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
-  if (pointInTown(town, from.longitude, from.latitude)) return "";
-  if (!(metres >= 300)) return "";
-  const point = compassPointBetween({ lat: from.latitude, lon: from.longitude }, town.centre);
-  return `${formatDistance(metres).replace(/(\d)(km|m)$/, "$1 $2")} ${point.name} of you`;
 }
 
 /** "Part of <Town>": the place screen's card to the town page (the sign-post icon beside it). A full navigation, never an in-app one. */
@@ -477,15 +449,12 @@ if (typeof module !== "undefined" && module.exports) {
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,
-    TOWN_TABS,
     townTabPathFor,
     townTabsMarkup,
     townAboutMarkup,
     townExploreMarkup,
     townNeighbours,
     townRoyalMarkup,
-    compassPointBetween,
-    townAwayLabel,
     townPartOfMarkup,
     townTagline,
     setLoadedTowns,

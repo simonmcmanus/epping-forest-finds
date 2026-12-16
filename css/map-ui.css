@@ -218,6 +218,18 @@ a.nearest-item {
   letter-spacing: 0.02em;
 }
 
+/* The last row of a long town list: it adds the next stretch of places (loadMoreTownListRows, js/app.js). */
+.nearest-more-btn {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--tile-border);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+
 .nearest-kind {
   display: inline-flex;
   align-items: center;

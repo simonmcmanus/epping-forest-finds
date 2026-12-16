@@ -9,6 +9,7 @@ const {
   WALKS_FILE,
   TRADITION_LABEL,
   walkDistanceKm,
+  routePieces,
   walkMinutes,
   formatWalkSummary,
   validateWalks,
@@ -19,7 +20,7 @@ const {
 } = require("../scripts/lib/walks.js");
 const { loadTowns, townForPoint, pointInTown } = require("../scripts/lib/towns.js");
 const { loadAppRules, loadPlaces } = require("../scripts/report/map-inventory.js");
-const { loadNetwork, buildNetwork, routeWalk, computeWalkRoutes } = require("../scripts/compute-walk-routes.js");
+const { loadNetwork, buildNetwork, routeWalk, computeWalkRoutes, makeConnectorBlocked, toWorld } = require("../scripts/compute-walk-routes.js");
 
 const ROOT = path.join(__dirname, "..");
 const RULES = loadAppRules();
@@ -70,7 +71,8 @@ const GUARDS = [
   ["coins missing", "loughton-pub-crawl", (w) => { delete w.coins; }, /coins must be/],
   ["a route with a bad point", "loughton-pub-crawl", (w) => { w.route[3] = [0.05, "x"]; }, /route must be/],
   ["a route with no length", "loughton-pub-crawl", (w) => { delete w.km; }, /needs its km/],
-  ["an unknown route quality", "loughton-pub-crawl", (w) => { w.routeQuality = "great"; }, /routeQuality must be/],
+  ["a route gap that is not after the first point", "loughton-pub-crawl", (w) => { w.routeGaps = [0]; }, /routeGaps must be/],
+  ["route gaps out of order", "loughton-pub-crawl", (w) => { w.routeGaps = [5, 3]; }, /routeGaps must be/],
   ["a source link that is not https", "turpins-trail", (w) => { w.stops[0].sourceLinks = ["http://example.com"]; }, /https URLs/],
 ];
 
@@ -311,7 +313,7 @@ test("the public accessor strips coins wherever they sit", () => {
 // --- Routes ---------------------------------------------------------------------------------------------
 
 test("every route starts at the first stop, ends at the last and passes every stop", () => {
-  for (const walk of DOC.walks) {
+  for (const walk of DOC.walks.filter((entry) => entry.route)) {
     const route = walk.route.map(([lon, lat]) => ({ lat, lon }));
     assert.ok(metres(route[0], walk.stops[0]) <= STOP_TOLERANCE_METRES, `${walk.id} starts away from its first stop`);
     assert.ok(metres(route[route.length - 1], walk.stops[walk.stops.length - 1]) <= STOP_TOLERANCE_METRES, `${walk.id} ends away from its last stop`);
@@ -322,8 +324,10 @@ test("every route starts at the first stop, ends at the last and passes every st
 });
 
 test("a walk's km is its route's length, and a route is never shorter than the straight line", () => {
-  for (const walk of DOC.walks) {
-    assert.ok(Math.abs(walk.km - walkDistanceKm(walk.route)) <= 0.01, `${walk.id}: km ${walk.km} does not match its route`);
+  for (const walk of DOC.walks.filter((entry) => entry.route)) {
+    const drawnKm = routePieces(walk.route, walk.routeGaps).reduce((sum, piece) => sum + walkDistanceKm(piece), 0);
+    assert.ok(Math.abs(walk.km - drawnKm) <= 0.01, `${walk.id}: km ${walk.km} does not match its drawn route`);
+    if (walk.routeGaps) continue; // a gap is a leg left undrawn, so the length is no longer comparable with every leg
     const straight = walk.stops.slice(1).reduce((sum, stop, i) => sum + metres(walk.stops[i], stop), 0) / 1000;
     assert.ok(walk.km >= straight - 0.02, `${walk.id}: route shorter than the straight line`);
     assert.ok(walk.km <= straight * 2, `${walk.id}: route more than twice the straight line`);
@@ -331,7 +335,7 @@ test("a walk's km is its route's length, and a route is never shorter than the s
 });
 
 test("no walk is longer than a two-hour outing, and the Haunted forest stays on the High Beach side", () => {
-  for (const walk of DOC.walks) {
+  for (const walk of DOC.walks.filter((entry) => entry.route)) {
     assert.ok(walkMinutes(walk.km) <= 120, `${walk.id} is ${walk.km} km (${walkMinutes(walk.km)} min)`);
   }
   const names = (id) => walkById(DOC, id).stops.map((stop) => stop.name);
@@ -340,16 +344,77 @@ test("no walk is longer than a two-hour outing, and the Haunted forest stays on 
   assert.ok(names("royal-hunting-forest").includes("Connaught Water"), "the royal walk keeps Connaught Water");
 });
 
-test("the Loughton pub crawl comes out at about 1.14 km", () => {
+test("the Loughton pub crawl comes out at about 1.2 km, with no leg left undrawn", () => {
   const crawl = walkById(DOC, "loughton-pub-crawl");
-  assert.ok(Math.abs(crawl.km - 1.14) <= 0.05, `got ${crawl.km} km`);
-  assert.equal(crawl.routeQuality, undefined);
+  assert.ok(Math.abs(crawl.km - 1.2) <= 0.05, `got ${crawl.km} km`);
+  assert.equal(crawl.routeGaps, undefined);
 });
 
-test("a route that had to cut a corner says it is approximate", () => {
-  for (const walk of DOC.walks) {
-    assert.ok(walk.routeQuality === undefined || walk.routeQuality === "straight-leg");
+// The roads and paths the app routes on, as segments, and whether a drawn segment lies along one of them.
+let mappedWayCache = null;
+function onMappedWay(a, b) {
+  if (!mappedWayCache) {
+    mappedWayCache = [];
+    for (const file of ["data/local-roads.geojson", "data/local-paths.geojson"]) {
+      for (const feature of JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8")).features) {
+        const geometry = feature.geometry;
+        const lines = geometry.type === "LineString" ? [geometry.coordinates] : geometry.type === "MultiLineString" ? geometry.coordinates : [];
+        for (const line of lines) for (let i = 1; i < line.length; i += 1) mappedWayCache.push([line[i - 1], line[i]]);
+      }
+    }
   }
+  const distanceToEdge = ([lon, lat], [p, q]) => {
+    const k = 111320 * Math.cos((lat * Math.PI) / 180);
+    const [px, py, ax, ay, bx, by] = [lon * k, lat * 111320, p[0] * k, p[1] * 111320, q[0] * k, q[1] * 111320];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  };
+  return mappedWayCache.some((edge) => [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]].every((point) => distanceToEdge(point, edge) < 0.6));
+}
+
+test("a walk never draws a made-up line: every long drawn segment lies along a mapped road or path", () => {
+  for (const walk of DOC.walks.filter((entry) => entry.route)) {
+    for (const piece of routePieces(walk.route, walk.routeGaps)) {
+      for (let i = 1; i < piece.length; i += 1) {
+        const [a, b] = [{ lon: piece[i - 1][0], lat: piece[i - 1][1] }, { lon: piece[i][0], lat: piece[i][1] }];
+        if (metres(a, b) > 120) assert.ok(onMappedWay(piece[i - 1], piece[i]), `${walk.id}: a ${Math.round(metres(a, b))} m segment is not on any mapped road or path`);
+      }
+    }
+  }
+});
+
+test("no walk's drawn route crosses a building unless that stretch is a mapped path", () => {
+  const blocked = makeConnectorBlocked(JSON.parse(fs.readFileSync(path.join(ROOT, "data/local-environment-buildings.geojson"), "utf8")));
+  for (const walk of DOC.walks.filter((entry) => entry.route)) {
+    for (const piece of routePieces(walk.route, walk.routeGaps)) {
+      for (let i = 1; i < piece.length; i += 1) {
+        if (blocked(toWorld(piece[i - 1]), toWorld(piece[i]))) {
+          assert.ok(onMappedWay(piece[i - 1], piece[i]), `${walk.id}: segment ${i} at ${piece[i - 1]} -> ${piece[i]} cuts through a building and is not a mapped path`);
+        }
+      }
+    }
+  }
+});
+
+test("in the generated file a walk with no route has no length, and a walk with gaps lists them as route indexes inside the route", () => {
+  const unrouted = DOC.walks.filter((w) => !w.route && !w.routeKind);
+  for (const walk of unrouted) {
+    assert.equal(walk.km, undefined, `${walk.id}: no made-up length`);
+    assert.equal(walk.routeGaps, undefined, `${walk.id}: no gaps without a route`);
+  }
+  for (const walk of DOC.walks.filter((w) => w.routeGaps)) {
+    assert.ok(walk.route, `${walk.id}: gaps need a route`);
+    assert.equal(routePieces(walk.route, walk.routeGaps).length >= 1, true, `${walk.id}: something is still drawn`);
+  }
+});
+
+test("routePieces breaks the route at each gap, for a mid-route gap and an end gap alike", () => {
+  const route = [[0, 51], [0.001, 51], [0.002, 51], [0.003, 51], [0.004, 51]];
+  assert.deepEqual(routePieces(route, [2]), [route.slice(0, 2), route.slice(2)], "a leg left undrawn in the middle");
+  assert.deepEqual(routePieces(route, [4]), [route.slice(0, 4)], "an end gap leaves a lone point, which draws nothing");
+  assert.deepEqual(routePieces(route, undefined), [route]);
 });
 
 test("the file is the stable format and regenerating the routes leaves it unchanged", () => {
@@ -381,23 +446,73 @@ test("a route follows the roads between two stops", () => {
   assert.ok(km > straightKm + 0.05, "longer than the straight line, because it follows the road");
 });
 
-test("a leg with no walk on the network falls back to a straight line and says so", () => {
+test("a leg with no walk on the network is left undrawn, never a straight line, and is not counted in the km", () => {
   const network = buildNetwork(NETWORK_ROADS, NETWORK_PATHS);
   const walk = { stops: [stopAt("A", 0.05, 51.65), stopAt("B", 0.052, 51.652), stopAt("C", 0.09, 51.7)] };
-  const { route, km, routeQuality } = routeWalk(walk, network);
-  assert.equal(routeQuality, "straight-leg");
+  const { route, routeGaps, km } = routeWalk(walk, network);
   assert.deepEqual(route[route.length - 1], [0.09, 51.7]);
-  assert.deepEqual(route[route.length - 2], [0.052, 51.652], "the straight leg runs from B to C");
-  assert.ok(km > 0);
+  assert.deepEqual(route[route.length - 2], [0.052, 51.652], "the route jumps from B to C");
+  assert.deepEqual(routeGaps, [route.length - 1], "the jump to C is a gap");
+  assert.ok(routePieces(route, routeGaps).every((piece) => !piece.some(([lon]) => lon === 0.09)), "no drawn piece reaches C");
+  const roadOnlyKm = walkDistanceKm(route.slice(0, -1));
+  assert.equal(km, Number(roadOnlyKm.toFixed(2)), "km is the drawn road only");
 });
 
-test("recomputing routes drops a stale straight-leg flag and is repeatable", () => {
+test("a walk whose every leg has no walk has no route and no km", () => {
+  const network = buildNetwork(NETWORK_ROADS, NETWORK_PATHS);
+  const walk = { stops: [stopAt("C", 0.09, 51.7), stopAt("D", 0.1, 51.71)] };
+  const result = routeWalk(walk, network);
+  assert.equal(result.route, undefined);
+  assert.equal(result.km, undefined);
+  const doc = computeWalkRoutes({ version: 1, walks: [{ id: "w", route: [[0.09, 51.7], [0.1, 51.71]], km: 1, stops: walk.stops }] }, network);
+  assert.equal("route" in doc.walks[0], false, "a stale route is dropped too");
+  assert.equal("km" in doc.walks[0], false);
+});
+
+test("recomputing routes drops stale gaps and is repeatable", () => {
   const network = buildNetwork(NETWORK_ROADS, NETWORK_PATHS);
   const doc = {
     version: 1,
-    walks: [{ id: "w", routeQuality: "straight-leg", stops: [stopAt("A", 0.05, 51.65), stopAt("B", 0.052, 51.652)] }],
+    walks: [{ id: "w", routeGaps: [3], stops: [stopAt("A", 0.05, 51.65), stopAt("B", 0.052, 51.652)] }],
   };
   const once = computeWalkRoutes(doc, network);
-  assert.equal("routeQuality" in once.walks[0], false);
+  assert.equal("routeGaps" in once.walks[0], false);
   assert.deepEqual(computeWalkRoutes(once, network), once);
+});
+
+// A house sits between a stop and the road: its connector must not go through it. A second road runs past the far side.
+const HOUSE = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[0.0498, 51.6498], [0.0502, 51.6498], [0.0502, 51.6502], [0.0498, 51.6502], [0.0498, 51.6498]]] } }] };
+const NEARBY_ROADS = {
+  features: [
+    { type: "Feature", properties: { highway: "residential" }, geometry: { type: "LineString", coordinates: [[0.0505, 51.648], [0.0505, 51.652]] } },
+    { type: "Feature", properties: { highway: "residential" }, geometry: { type: "LineString", coordinates: [[0.0495, 51.646], [0.0495, 51.6498], [0.0485, 51.6498]] } },
+  ],
+};
+
+test("a connector across a house is refused and the route starts from the road that can be reached", () => {
+  const blocked = makeConnectorBlocked(HOUSE);
+  assert.equal(blocked(toWorld([0.0494, 51.65]), toWorld([0.0506, 51.65])), true, "straight through the house");
+  assert.equal(blocked(toWorld([0.0498, 51.65]), toWorld([0.0494, 51.65])), false, "a stop at its own wall is not held against it");
+  assert.equal(blocked(toWorld([0.0499, 51.65]), toWorld([0.0494, 51.65])), false, "a stop inside the house leaves it");
+  const walk = { stops: [stopAt("Door", 0.0499, 51.65), stopAt("Far", 0.0506, 51.6495)] };
+  const open = routeWalk(walk, { ...buildNetwork(NEARBY_ROADS, NETWORK_PATHS), connectorBlocked: null });
+  const guarded = routeWalk(walk, { ...buildNetwork(NEARBY_ROADS, NETWORK_PATHS), connectorBlocked: blocked });
+  assert.ok(open.route, "without the guard it walks across anyway");
+  assert.ok(guarded.route, "the walk still gets a route, starting from the road that can be reached");
+  assert.notDeepEqual(guarded.route, open.route, "the guard changes the route");
+  for (let i = 1; i < guarded.route.length; i += 1) {
+    const [a, b] = [guarded.route[i - 1], guarded.route[i]];
+    assert.equal(blocked(toWorld(a), toWorld(b)), false, `segment ${i} goes through the house`);
+  }
+  assert.ok(open.route.some((_, i) => i && blocked(toWorld(open.route[i - 1]), toWorld(open.route[i]))), "fixture: the unguarded route does cross the house");
+});
+
+test("a stop whose only nearby road is behind a house has no route to it, rather than a line through the house", () => {
+  const blocked = makeConnectorBlocked(HOUSE);
+  const walk = { stops: [stopAt("Garden", 0.0494, 51.6501), stopAt("Far road", 0.0508, 51.651)] };
+  const roads = { features: [NEARBY_ROADS.features[0]] };
+  const guarded = routeWalk(walk, { ...buildNetwork(roads, NETWORK_PATHS), connectorBlocked: blocked });
+  assert.equal(guarded.route, undefined);
+  const open = routeWalk(walk, { ...buildNetwork(roads, NETWORK_PATHS), connectorBlocked: null });
+  assert.ok(open.route, "without the guard the connector crosses the house");
 });

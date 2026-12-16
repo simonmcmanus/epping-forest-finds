@@ -180,6 +180,29 @@ test("setLoadedWalks drops malformed walks instead of letting the list throw", (
   assert.equal(walksLib.loadedWalks().length, WALKS.length, "every shipped walk is usable");
 });
 
+test("a walk's card and thumbnail never draw a line across a leg with no walkable route", () => {
+  const stops = [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.052, lat: 51.652 }, { name: "C", lon: 0.07, lat: 51.67 }];
+  const gapped = { id: "g", title: "G", town: "loughton", stops, route: [[0.05, 51.65], [0.051, 51.651], [0.052, 51.652], [0.07, 51.67]], routeGaps: [3], km: 0.3 };
+  const routeD = (svg, cls) => (svg.match(new RegExp(`<path d="([^"]*)" class="${cls}"`)) || [])[1];
+  const drawn = routeD(walksLib.walkMapPreviewSvg(gapped), "walk-map-route");
+  assert.equal((drawn.match(/M/g) || []).length, 1, "one drawn piece");
+  assert.equal((drawn.match(/L/g) || []).length, 2, "A to B only, the leg to C is not drawn");
+  assert.ok(routeD(walksLib.walkThumbnailSvg(gapped), "walk-thumb-route"), "the thumbnail draws the piece");
+  assert.deepEqual(walksLib.walkRoutePieces(gapped), [[[0.05, 51.65], [0.051, 51.651], [0.052, 51.652]]]);
+  assert.equal(walksLib.walkSummaryText(gapped, distanceMetres, 80), "3 stops \u00b7 0.3 km \u00b7 about 4 min", "the km is the drawn length");
+});
+
+test("a walk with no route at all shows its stops and start only, no line and no length", () => {
+  const plain = { id: "p", title: "P", town: "loughton", stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.07, lat: 51.67 }] };
+  const preview = walksLib.walkMapPreviewSvg(plain);
+  assert.ok(!preview.includes("walk-map-route"), "no route line in the map preview");
+  assert.ok(preview.includes("walk-map-start") && preview.includes("walk-map-end"), "start and end markers stay");
+  const thumb = walksLib.walkThumbnailSvg(plain);
+  assert.ok(!thumb.includes("walk-thumb-route") && thumb.includes("walk-thumb-start"));
+  assert.deepEqual(walksLib.walkRoutePieces(plain), []);
+  assert.equal(walksLib.walkSummaryText(plain, distanceMetres, 80), "2 stops", "no invented km");
+});
+
 test("category headings and walk captions say where the list is measured from", () => {
   const pubs = townsLib.TOWN_CATEGORY_DEFS.find((def) => def.key === "pubs");
   assert.equal(townsLib.townCategoryResultsHeading(pubs), "Pubs, nearest the centre first", "the static page's heading");
@@ -209,26 +232,6 @@ test("one category order everywhere, no 'Place page' caption, ", () => {
     assert.doesNotMatch(crumb, /Place page|town-crumb-note|data-full-nav/);
     assert.match(crumb, /href="\/places\/x\/"/);
   }
-});
-
-test("how far away you are: 'N km SW of you' to a town centre, nothing when you are there or have no fix", () => {
-  const epping = TOWNS.find((town) => town.slug === "epping");
-  const fmt = (metres) => (metres < 1000 ? `${Math.round(metres)}m` : `${(metres / 1000).toFixed(1)}km`);
-  const southWest = { latitude: epping.centre.lat - 0.02, longitude: epping.centre.lon - 0.03 };
-  assert.match(townsLib.townAwayLabel(southWest, epping, fmt), /^\d+\.\d km NE of you$/, "the town lies north-east of the reader");
-  assert.match(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon + 0.05 }, epping, fmt), /W of you$/);
-  assert.equal(townsLib.townAwayLabel({ latitude: epping.centre.lat, longitude: epping.centre.lon }, epping, fmt), "");
-  assert.equal(townsLib.townAwayLabel(null, epping, fmt), "");
-});
-
-test("the distance chip is hidden anywhere inside the town's area, not only within 300 m of its centre", () => {
-  const loughton = TOWNS.find((town) => town.slug === "loughton");
-  const fmt = (metres) => `${Math.round(metres)}m`;
-  const inside = { latitude: loughton.centre.lat + 0.009, longitude: loughton.centre.lon };
-  assert.ok(Math.abs(inside.latitude - loughton.centre.lat) * 111000 > 900, "about a kilometre from the centre");
-  assert.ok(townsLib.pointInTown(loughton, inside.longitude, inside.latitude), "still inside the border");
-  assert.equal(townsLib.townAwayLabel(inside, loughton, fmt), "");
-  assert.match(townsLib.townAwayLabel({ latitude: loughton.centre.lat + 0.03, longitude: loughton.centre.lon }, loughton, fmt), /S of you$/, "outside the area it shows");
 });
 
 test("trail walks summarise from the source's own figures, never 0.0 km", () => {
@@ -300,11 +303,12 @@ test("walk tile: the difficulty chip is the same chip as a town chip, and the co
   const walk = { ...WALKS.find((candidate) => candidate.id === "loughton-pub-crawl"), difficulty: "Challenging" };
   const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
   const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
-  const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { townNames: ["Loughton"], townIcons: ["<i></i>"], coinTotal: 3, coinIconHtml: coinHtml });
+  const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 3, coinIconHtml: coinHtml });
   const chips = card.match(/<span class="walk-card-towns[^"]*">.*?<\/span><\/span>/g) || [];
   assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a town-chip sized chip");
   assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 coins/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
-  const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { townNames: ["Loughton"], coinTotal: 0, coinIconHtml: coinHtml });
+  assert.doesNotMatch(card, /walk-card-shield|Loughton</, "a list tile shows no place shield or town name");
+  const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 0, coinIconHtml: coinHtml });
   assert.doesNotMatch(none, /coin/i, "no coins on offer, no coin chip");
 });
 
@@ -323,4 +327,20 @@ test("walk stage page shows the same coin total as the tile", () => {
   const withDifficulty = walksLib.walkDetailMarkup({ walk: { ...walk, difficulty: "Moderate" }, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
   assert.match(withDifficulty, /Moderate/, "the walk page shows its difficulty");
   assert.match(withDifficulty, /walk-chip[^>]*>[^]*Moderate/, "the difficulty is the place page's square stat chip");
+});
+
+test("a walk card's map preview stays small however detailed the map behind it, and keeps the route's ends", () => {
+  const walk = { id: "d", title: "D", town: "loughton", stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.06, lat: 51.66 }], route: [[0.05, 51.65], [0.06, 51.66]], km: 1 };
+  // A road 2,000 points long that runs along the whole card, plus a forest ring whose far side is a thousand points off to one side.
+  const project = ([lon, lat]) => [lon, lat];
+  const road = Array.from({ length: 2000 }, (_, i) => [0.045 + (i / 2000) * 0.02, 51.655 + Math.sin(i / 50) * 0.00001]);
+  const ring = [[0.045, 51.645], [0.065, 51.645], ...Array.from({ length: 1000 }, (_, i) => [0.5 + i * 0.001, 52 + i * 0.0001]), [0.045, 51.665]];
+  const backdrop = { forest: [ring], water: [], waterLines: [], roads: [{ type: "residential", line: road }, { type: "residential", line: road.map(([x, y]) => [x, y + 0.001]) }], paths: [] };
+  const svg = walksLib.walkMapPreviewSvg(walk, backdrop, project);
+  assert.ok(svg.length < 12000, `the preview is ${svg.length} characters for 4,000 road points`);
+  assert.equal((svg.match(/<path class="walk-map-road"/g) || []).length, 1, "roads of one width share one drawing");
+  assert.ok(svg.includes("walk-map-route") && svg.includes("walk-map-start") && svg.includes("walk-map-end"), "the route and both markers are drawn");
+  const forest = (svg.match(/class="walk-map-forest" d="([^"]*)"/) || [])[1];
+  assert.ok(forest && forest.endsWith("Z"), "the forest ring still closes");
+  assert.ok((forest.match(/L/g) || []).length < 20, "the thousand points far off the card are not drawn");
 });
