@@ -288,7 +288,7 @@ test.describe("Selection and Inspector", () => {
       // transitionInspectorBody() briefly creates two #inspectorTitle elements during the slide animation;
       // use waitForFunction with getElementById (returns first match) to avoid strict-mode violations
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
       );
     });
 

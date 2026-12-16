@@ -82,9 +82,9 @@
 
       <!-- Starts hidden so a no-JS visitor or a crawler sees the server-rendered content in
            #inspectorBody immediately, with nothing covering it (spec-marketing.md §6.6/6.7) --
-           boot() (js/app.js) un-hides this only once JS actually runs, and even then only as a
-           full-screen blocking modal in an installed/native app context; an ordinary browser tab
-           gets the same element styled as a non-blocking top progress bar instead. -->
+           boot() (js/app.js) un-hides this only once JS actually runs, and in every context
+           (browser tab, installed app, native) it is only a non-blocking top progress bar, never a
+           layer over the site. -->
       <div id="loadingOverlay" class="loading-overlay" role="group" aria-label="Loading map data" hidden>
         <div class="loading-card">
           <div class="loading-brand"><img class="loading-logo" src="data/icons/trees/logo.png" alt=""> Epping Forest Finds</div>

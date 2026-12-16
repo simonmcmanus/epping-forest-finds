@@ -113,12 +113,12 @@ test.describe("Nearby re-tap", () => {
 
     // Opening a place from the list moves the panel off the Nearby list.
     await listed(page).first().click();
-    await expect(title).not.toHaveText("Nearby");
+    await expect(title).not.toHaveText("Epping Forest");
 
     await nearbyButton(page).click();
 
     // One tap is enough: the panel is back on the Nearby list without a second press.
-    await expect(title).toHaveText("Nearby");
+    await expect(title).toHaveText("Epping Forest");
     await expect(listed(page).first()).toBeVisible();
   });
   test("tapping Nearby after moving the browse origin updates the panel on the first tap", async ({ page }) => {
@@ -135,7 +135,7 @@ test.describe("Nearby re-tap", () => {
     await nearbyButton(page).click();
 
     // One tap is enough: the panel shows the Nearby list for the moved origin.
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
     await expect(listed(page).first()).toBeVisible();
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
   });
@@ -331,7 +331,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
 // Plain Nearby: the title, the document title and the list heading name no category.
 async function expectPlainNearbyLabels(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
   await expect(page).toHaveTitle("Nearby | Epping Forest Finds");
   await expect(page.locator(".nearby-category-results")).toHaveCount(0);
 }

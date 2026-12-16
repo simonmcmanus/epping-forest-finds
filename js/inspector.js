@@ -1026,7 +1026,7 @@ function paintNearbyHold(animate = false) {
   const onCategoryPage = Boolean(holdScope && !holdScope.def.synthetic);
   const townSheetHeader = !onCategoryPage && els.inspectorType.classList.contains("town-sheet-line") || Boolean(state.townSlug) || /^\/places\/[^/]+\/(?:nearby\/|walks\/)?$/.test(location.pathname) || (typeof townSheetContext === "function" && Boolean(townSheetContext()));
   if (townSheetHeader && !_landingBlurbSnapshot) { els.inspectorType.textContent = ""; els.inspectorType.classList.add("town-sheet-line"); }
-  else if (!_landingBlurbSnapshot) els.inspectorType.textContent = "Finding places near you…";
+  else if (!_landingBlurbSnapshot) els.inspectorType.textContent = forestTopLevelHeader() ? "" : "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -1212,7 +1212,13 @@ function selectOverview(animate = false) {
   // The forest-wide towns view is the Epping Forest panel, not a town sheet and not the places list.
   const forestView = Boolean(state.townChoosing);
   const townSheet = forestView ? null : townSheetContext();
-  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  // A town category page ("Pubs in Loughton") is headed by that town's own signpost, not the forest's noticeboard.
+  const headerScope = forestView || townSheet ? null : townCategoryScope();
+  const headerTown = headerScope && !headerScope.def.synthetic ? headerScope.town : null;
+  const headerIcon = headerTown
+    ? appIconHtml(townButtonIconName(headerTown.signpost) || headerTown.icon || "nearby", "app-icon title-icon title-sign")
+    : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1225,8 +1231,11 @@ function selectOverview(animate = false) {
   const townPending = forestView ? false : townCategoryPending();
   // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
+  // Places, Nearby and Walks across the whole forest share one header: the title stays "Epping Forest" and nothing sits under it, so
+  // moving between the tabs changes only the content (the Nearby summary line moves into the content, js/app.js overviewSummaryHtml).
+  const forestWideTopLevel = !forestView && forestTopLevelHeader();
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
-  else if (forestView) els.inspectorTitle.textContent = "Epping Forest";
+  else if (forestView || forestWideTopLevel) els.inspectorTitle.textContent = "Epping Forest";
   else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || "Nearby";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
@@ -1254,7 +1263,7 @@ function selectOverview(animate = false) {
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   // The town sheet's header is the sign and the name alone: nothing under the name (the line stays as an empty layout hook).
   if (townSheet && !categoryScope) els.inspectorType.textContent = "";
-  else if (forestView) els.inspectorType.textContent = "";
+  else if (forestView || forestWideTopLevel) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 
@@ -2467,31 +2476,44 @@ function townBackLabel() {
   return canGoBackInApp() ? "Back" : "Back to Epping Forest";
 }
 
-function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
-  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
-  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
-  // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
+// Cancels any in-flight slide and clones the outgoing screen as the ghost for the next transition. Called before the DOM changes.
+function captureScreenSnapshot() {
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
     _transitionAnimation = null;
     _cleanupTransition();
   }
-  if (captureSnapshot) {
-    const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
-    const screen = scroll && scroll.querySelector(".inspector-screen");
-    // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
-    if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
-    _transitionSnapshot = screen ? screen.cloneNode(true) : null;
-    // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
-    // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
-    // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
-    // during a transition could answer with the frozen outgoing copy instead of the real
-    // element. The ghost is aria-hidden and pointer-events:none; nothing needs to address it.
-    if (_transitionSnapshot) {
-      _transitionSnapshot.removeAttribute("id");
-      _transitionSnapshot.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  const screen = scroll && scroll.querySelector(".inspector-screen");
+  // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
+  if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
+  _transitionSnapshot = screen ? screen.cloneNode(true) : null;
+  // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
+  // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
+  // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
+  // during a transition could answer with the frozen outgoing copy instead of the real
+  // element. The ghost is aria-hidden and pointer-events:none; nothing needs to address it.
+  if (_transitionSnapshot) {
+    _transitionSnapshot.removeAttribute("id");
+    _transitionSnapshot.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  }
+}
+
+// The walk whose header is on screen (js/app.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
+let walkChromeId = null;
+
+function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
+  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
+  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
+  walkChromeId = null;
+  // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
+  if (captureSnapshot) captureScreenSnapshot();
+  else {
+    if (_transitionAnimation) {
+      _transitionAnimation.cancel();
+      _transitionAnimation = null;
+      _cleanupTransition();
     }
-  } else {
     _transitionSnapshot = null;
   }
 

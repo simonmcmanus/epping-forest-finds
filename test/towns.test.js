@@ -472,3 +472,37 @@ test("a pin's name keeps clear of a ring larger than its icon", () => {
   const out = placeTownPinNames([{ slug: "a", x: 150, y: 100, nameWidth: 60, nameHeight: 15 }], labelView, { icon: 36, gap: 2 });
   assert.deepEqual(out.a, { x: 120, y: 120 });
 });
+test("townStatEntries drops empty categories, reads singular or plural, and the history tile uses its title noun", () => {
+  const { townStatEntries } = require("../js/towns.js");
+  const town = { slug: "loughton" };
+  const entries = townStatEntries(town, [
+    { def: { key: "pubs", singular: "pub", noun: "pubs" }, count: 0, iconHtml: "<i></i>" },
+    { def: { key: "cafes", singular: "cafe", noun: "cafes", titleSingular: "café", titleNoun: "cafés" }, count: 1 },
+    { def: { key: "history", singular: "history place", noun: "history places", titleNoun: "history sites" }, count: 3, iconHtml: "<i></i>" },
+  ]);
+  assert.equal(entries.length, 2, "a category with no places has no tile");
+  assert.deepEqual(entries.map((entry) => entry.label), ["café", "history sites"]);
+  assert.deepEqual(entries.map((entry) => entry.count), [1, 3]);
+  assert.equal(entries[1].iconHtml, "<i></i>");
+  assert.equal(entries[0].iconHtml, "");
+});
+
+test("the About count tiles end with a walks tile only when walks start in the town", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
+  const escape = (text) => String(text);
+  const icon = (name) => `<img data-icon="${name}">`;
+  const stats = [{ href: "/places/loughton/pubs/", count: 2, label: "pubs", iconHtml: "" }];
+  const town = { slug: "loughton", name: "Loughton" };
+  assert.doesNotMatch(townAboutMarkup(town, [], 0, escape, icon, { stats }), /walks/);
+  const html = townAboutMarkup(town, [], 3, escape, icon, { stats });
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-walking"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
+  assert.match(townAboutMarkup(town, [], 1, escape, icon, { stats }), />walk<\/span>/);
+});
+
+test("a town row ends in a decorative chevron, as button and as link", () => {
+  const { townRowMarkup } = require("../js/towns.js");
+  const esc = (v) => String(v);
+  for (const row of [townRowMarkup({ slug: "x", name: "X", tagline: "t", iconHtml: "<i></i>" }, esc), townRowMarkup({ href: "/places/x/", slug: "x", name: "X", tagline: "t" }, esc)]) {
+    assert.match(row, /<span class="town-row-chevron" aria-hidden="true">›<\/span><\/(button|a)>$/);
+  }
+});

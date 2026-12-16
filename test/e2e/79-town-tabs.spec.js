@@ -881,7 +881,7 @@ test.describe("the town About tab's layout and stability", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/places/loughton/");
         const gaps = await page.evaluate(() => {
-          const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-neighbours")]
+          const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-stats, .town-about > .town-neighbours")]
             .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).sort((a, b) => a.top - b.top);
           return blocks.slice(1).map((r, i) => Math.round(r.top - blocks[i].bottom));
         });
@@ -1025,7 +1025,7 @@ test.describe("the town About tab's content", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     await expect(page.getByRole("heading", { name: /Places in Loughton/ })).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .town-about a[href^='/places/loughton/']"), "no category links in the About text").toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-about :not(.town-stats) > a[href^='/places/loughton/']:not(.town-stat)"), "no category links in the About text (the count tiles link to the categories)").toHaveCount(0);
     const order = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const top = (selector) => box(selector).top;

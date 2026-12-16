@@ -204,9 +204,9 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
     ? `${name} sits at the edge of Epping Forest. Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
     : `${name} sits at the edge of Epping Forest.`;
   const story = town.story && town.story.text
-    ? `<p class="town-story">${townStoryHtml(town.story, escape)}</p>`
+    ? `<p>${townStoryHtml(town.story, escape)}</p>`
     : "";
-  const stats = townStatsMarkup(town, explore, walks, area, escape);
+  const stats = townStatsMarkup(town, explore, walks, area, escape, iconHtml);
   // The sources close the page, under the neighbouring places and the way on to the forest.
   const sources = town.story && town.story.text && (town.story.sources || []).length
     ? `<p class="town-about-sources">${typeof iconHtml === "function" ? `<span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span>` : ""}<span>Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</span></p>`
@@ -221,11 +221,11 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
  * The count tiles of the About tab: `explore.stats` is [{ href, count, label, iconHtml }] (see townStatEntries), one linked tile each,
  * then a walks tile when walks start here. "" when no stats are given (the sentence is used instead).
  */
-function townStatsMarkup(town, explore, walks, area, escape) {
+function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   const stats = (explore && explore.stats) || null;
   if (!stats) return "";
   const entries = stats.filter((stat) => stat.count > 0);
-  if (walks > 0) entries.push({ href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: "" });
+  if (walks > 0) entries.push({ href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-walking", "app-icon") : "" });
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
   const tiles = entries.map((stat) => `<li><a class="town-stat" href="${escape(stat.href)}">${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(String(stat.count))}</strong> <span class="town-stat-label">${escape(stat.label)}</span></a></li>`).join("");
@@ -299,7 +299,7 @@ function townExploreLinkMarkup(iconHtml) {
  *  Neighbouring places (a link) both draw it. */
 function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
   const crest = iconHtml ? `<span class="nearest-icon" aria-hidden="true">${iconHtml}</span>` : "";
-  const body = `${crest}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(name)}</span></div>${tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(tagline)}</span></div>` : ""}</div>`;
+  const body = `${crest}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(name)}</span></div>${tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(tagline)}</span></div>` : ""}</div><span class="town-row-chevron" aria-hidden="true">›</span>`;
   return href
     ? `<a class="nearest-item nearby-link town-row town-neighbour" href="${escape(href)}" data-forest-town="${escape(slug)}">${body}</a>`
     : `<button class="nearest-item nearby-link town-row" type="button" data-forest-town="${escape(slug)}">${body}</button>`;
