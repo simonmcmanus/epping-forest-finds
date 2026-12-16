@@ -742,6 +742,17 @@ function walkFixIssue(fix, now = Date.now()) {
   return null;
 }
 
+/** Whether a fix is good enough to tick a walk checkpoint (the same rule as checking in at a stop). */
+function walkCheckpointFixUsable(fix, now = Date.now()) {
+  return walkFixIssue(fix, now) === null;
+}
+
+/** Milliseconds to wait before refetching walk checkpoints after `failures` failures in a row: 10 s doubling to 5 min; 0 with none. */
+function walkCheckpointRetryDelay(failures) {
+  if (!(failures > 0)) return 0;
+  return Math.min(300000, 10000 * 2 ** (failures - 1));
+}
+
 /** Which check-in control a stop shows: "here" (I'm here), "waiting" (in range, fix not trusted), "away" or "nolocation". */
 function walkReachZoneState(metres, fixTrusted = true, wasInRange = false) {
   if (!Number.isFinite(metres)) return "nolocation";
@@ -950,6 +961,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkReachZoneMarkup,
     walkFixTrusted,
     walkFixIssue,
+    walkCheckpointFixUsable,
+    walkCheckpointRetryDelay,
     walkReachZoneState,
     walkReachZoneAnnouncement,
     walkDirectionsUrl,

@@ -4795,7 +4795,15 @@ function ensureWalkCheckpointsLoaded() {
   }).catch(() => {
     walkCheckpointsRequested = false;
     walkCheckpointsFailures += 1;
-    walkCheckpointsRetryAt = Date.now() + Math.min(300000, 10000 * 2 ** (walkCheckpointsFailures - 1));
+    walkCheckpointsRetryAt = Date.now() + walkCheckpointRetryDelay(walkCheckpointsFailures);
+  });
+}
+// Signal is back: forget the backoff and, if a walk screen is open, ask for the checkpoints again straight away.
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("online", () => {
+    walkCheckpointsRetryAt = 0;
+    walkCheckpointsFailures = 0;
+    if (!walkCheckpointsData && walkScreen()) ensureWalkCheckpointsLoaded();
   });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
@@ -4825,7 +4833,7 @@ function tickOpenWalkCheckpoints(latitude, longitude) {
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !walk.routeKind || !walkCheckpointsData) return;
   // A coarse or stale fix (a network fix several hundred metres off) must not earn a coin: the same fix rule as checking in at a stop.
-  if (walkFixIssue(state.rawUserLocation) !== null) return;
+  if (!walkCheckpointFixUsable(state.rawUserLocation)) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
   if (fresh.length) renderWalkScreen({ inPlace: true });
 }
@@ -5115,7 +5123,15 @@ function walkReachCurrentStop() {
     if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
     return;
   }
-  if (progress.count >= walk.stops.length && !progress.completedAt) progress = markWalkComplete(walk.id, walk.stops.length);
+  if (progress.count >= walk.stops.length && !progress.completedAt) {
+    progress = markWalkComplete(walk.id, walk.stops.length);
+    if (!progress.saved) {
+      // The finish could not be stored, so do not celebrate a completion that would vanish on reload.
+      const live = document.getElementById("walkLive");
+      if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
+      return;
+    }
+  }
   if (typeof appHaptic === "function") appHaptic("reward");
   const finished = progress.status === "complete" && !wasComplete;
   setWalkView({ stopIndex: finished ? null : screen.stopIndex, complete: finished });

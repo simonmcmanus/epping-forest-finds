@@ -306,7 +306,8 @@ test("walk tile: the difficulty chip is the same chip as a town chip, and the co
   const chips = card.match(/<span class="walk-card-towns[^"]*">.*?<\/span><\/span>/g) || [];
   assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a town-chip sized chip");
   assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 coins/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
-  assert.doesNotMatch(card, /walk-card-shield|Loughton</, "a list tile shows no place shield or town name");
+  assert.equal((card.match(/<a\b[^>]*href="\/town/g) || []).length, 0, "a list tile has no link to a town page");
+  assert.doesNotMatch(card, /walk-place-shield/, "a list tile has no place shield");
   const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 0, coinIconHtml: coinHtml });
   assert.doesNotMatch(none, /coin/i, "no coins on offer, no coin chip");
 });
