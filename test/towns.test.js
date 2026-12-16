@@ -371,6 +371,24 @@ test("town name placement is reused for an unchanged map and redone when the vie
   assert.notEqual(placeTownPlaques(wider, { ...view, width: 380 }, options), reopened, "a changed name width is placed again");
 });
 
+test("the About tab opens with the count tiles, above the royal card and the story", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
+  const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const stats = [{ href: "/places/waltham-abbey/pubs/", count: 4, label: "pubs", iconHtml: "" }];
+  const town = {
+    slug: "waltham-abbey", name: "Waltham Abbey",
+    story: { text: "A market town beside the abbey.", sources: [{ url: "https://example.org/a", label: "Example" }] },
+    royal: { fact: "In 1253, Henry III granted Waltham Abbey a market.", figure: "1253" },
+  };
+  const html = townAboutMarkup(town, [], 0, escape, null, { stats });
+  const tiles = html.indexOf('class="town-stats"');
+  const royal = html.indexOf("data-town-royal");
+  const story = html.indexOf("A market town beside the abbey");
+  assert.ok(tiles > -1 && royal > -1 && story > -1, "tiles, royal card and story are all shown");
+  assert.ok(tiles < royal, "the tiles come before the royal card");
+  assert.ok(tiles < story, "the tiles come before the story");
+});
+
 test("the About tab shows one count tile per category, each linking to its category page", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
