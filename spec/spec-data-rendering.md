@@ -1581,6 +1581,12 @@ Every write to `state.viewport` (scale, `tx`, `ty`), grouped by how it moves the
 
 ---
 
+## Panel scroll on arrival
+
+Following a link inside the app (`navigateInApp`: a town's About into one of its category pages, a tab, a neighbouring town) starts the
+panel at its top, whether the new view replaces the old one or is patched into it (`resetInspectorScrollPosition`, js/inspector.js).
+Live refreshes of the open view (GPS, radius, late data) keep the reader's place. Covered by `test/e2e/73-panel-scroll-to-top.spec.js`.
+
 ## Town category pages (live app)
 
 `/places/<town>/<category>/` boots the app into a **town category** (the generated page, `spec/spec-marketing.md` 6.8, is
@@ -2335,7 +2341,7 @@ On the Community screen the map draws only what the user has marked, grouped by 
 
 ## Town About tab: story, picture, tiles and rows
 
-- **Landmark picture.** `townFigureMarkup` (`js/towns.js`) draws the town's picture as an unframed illustration floated right of the story (about 120px wide, no border, background, shadow or padding; a soft ground shadow on the drawing only). The picture floats right and the text wraps beside its box (no silhouette wrap). Below 340px it stacks, centred, with no float.
+- **Landmark picture.** `townFigureMarkup` (`js/towns.js`) draws the town's picture as an unframed illustration floated left at the bottom of the story, the words wrapping round it (112px wide, no border, background, shadow or padding; a soft ground shadow on the drawing only). The picture floats right and the text wraps beside its box (no silhouette wrap). Below 340px it stacks, centred, with no float.
 - **Reading text.** About paragraphs use a 1.6 line height with kerning, common ligatures, optical sizing and `text-wrap: pretty`. Blocks (story, history card, facts and tiles, neighbouring places, button, sources) sit `--space-5` apart; a section heading sits `--space-2` above its content.
 - **In the parish tiles.** A wrapping flex row of three-per-row tiles; a short last row stretches evenly. Each tile has a 36px round disc holding a 24px icon, a tabular-nums count and a muted label; hover (pointer devices) tints the border, and press scales to 0.97 unless reduced motion is requested.
 - **Town rows** (Neighbouring places, the forest list) are Nearby tiles: a 56px crest tile on the left, name and tagline in the middle, a chevron right-aligned on the same row. Their layout rules are scoped to out-rank the later `map-ui.css` grid and the Nearby panel's compact-row sizing.

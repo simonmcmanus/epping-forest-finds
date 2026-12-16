@@ -575,6 +575,10 @@ function navigateInApp(href) {
   // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.
   _serverRenderedNearbyList = false;
   applyRouteFromUrl();
+  // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
+  // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
+  // Back/forward go through the popstate path instead, which restores where the reader was.
+  resetInspectorScrollPosition();
 }
 
 // Applies the route named in the URL at load time. Unlike applyRouteFromUrl this leaves an
