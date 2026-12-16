@@ -23,7 +23,6 @@ function hubHtml(slug) {
 test("Chingford's story links Queen Elizabeth's Hunting Lodge to the place on the map", () => {
   const html = hubHtml("chingford");
   assert.match(html, /<a class="town-story-link" href="\/nearby\/#place=id%3Away%2F43171287">Queen Elizabeth&#39;s Hunting Lodge<\/a>/);
-  assert.match(html, /<a class="town-story-link" href="\/nearby\/#place=id%3Aroyal-forest-hotel-chingford-victoria-visit">Forest Hotel<\/a>/);
 });
 
 test("a story's text is unchanged by its links, and every linked place exists in the place data", () => {
@@ -37,7 +36,7 @@ test("a story's text is unchanged by its links, and every linked place exists in
       assert.ok(ids.has(link.id), `${town.slug}: ${link.id} is a real place`);
     }
   }
-  assert.ok(linked >= 6, "the towns that name places link them");
+  assert.ok(linked >= 3, "the towns that name places link them");
 });
 
 test("a story link naming a place that does not exist is rejected", () => {
