@@ -5318,7 +5318,6 @@ body.nearby-missing-open { overflow: hidden; }
 /* The stop's action is one 48px button: the check-in, or Next / Finish once the stop is reached. */
 .walk-nav-row { display: grid; gap: var(--space-2); }
 .walk-travel { margin: 0; }
-.walk-external-icon { width: 16px; height: 16px; flex: none; }
 .walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }
 /* "Starts at" and "Difficulty" read as a label over its value. */

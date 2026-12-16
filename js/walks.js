@@ -816,9 +816,8 @@ function walkStopTravelMarkup(metres, escape) {
 /**
  * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
  * name, progress segments, the reach / next action, and its fact. The map navigates to the stop on its own.
- * `shareIconHtml` and `externalIconHtml` are the app's own glyphs (the share glyph the place screen uses).
  */
-function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true, townLinkHtml = "" }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, townLinkHtml = "" }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
@@ -826,7 +825,6 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
   if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape, fixTrusted);
   else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
   else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
-  const shareIcon = shareIconHtml || `<span aria-hidden="true">Share</span>`;
   // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
   // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
   return walkPanelMarkup({
@@ -847,8 +845,6 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     sub: `Stop ${stopIndex + 1} of ${walk.stops.length}`,
     trailing: townLinkHtml || "",
     back: { attr: "data-walk-end", label: "All stops", inRow: true },
-    // The actions are one column of 48px buttons: Navigate (the name ellipsised on one line), Open in Maps beside Share, then the
-    // check-in. A reached stop has no directions to give, so its row is Share beside the Next / Finish button.
     // The app navigates to the stop by itself (the route is drawn once the reader has a location), so the panel carries only the
     // check-in or the Next / Finish button.
     body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">${action}` +

@@ -4719,8 +4719,6 @@ function walkStartLineText(walk) {
   return `${walk.start.name} · ${formatDistance(metres)} · ${formatWalkTime(metres).replace(/^~/, "")}`;
 }
 
-// The small "opens elsewhere" glyph on "Open in Maps" (a currentColor UI glyph, like the share glyph).
-const WALK_EXTERNAL_ICON_SVG = `<img class="walk-external-icon" src="${iconPath("external-link")}" width="16" height="16" alt="" aria-hidden="true">`;
 
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
@@ -4745,7 +4743,7 @@ function walkScreenHtml(walk, screen) {
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, shareIconHtml: SHARE_ICON_SVG, externalIconHtml: WALK_EXTERNAL_ICON_SVG, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), townLinkHtml: walkStopTownLinkHtml(walk.stops[screen.stopIndex]), appleMaps: /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent || "") }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), townLinkHtml: walkStopTownLinkHtml(walk.stops[screen.stopIndex]) }, escapeHtml);
   }
   return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk) }, escapeHtml);
 }
@@ -5031,7 +5029,8 @@ function setWalkView({ stopIndex = null, complete = false }) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
-  screen.stopIndex = Number.isInteger(stopIndex) ? stopIndex : null;
+  // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
+  screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
   screen.complete = Boolean(complete);
   // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
   // (framed, held through fixes, with "Back to the walk" once the map is moved).
@@ -5039,6 +5038,7 @@ function setWalkView({ stopIndex = null, complete = false }) {
   clearWalkBanner();
   renderWalkScreen();
   syncHashFromSelection();
+  if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
   frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
@@ -5288,6 +5288,10 @@ function walkSelectStop(index, { askLocation = false } = {}) {
 
 // Navigates to the open stop: draws the walking route from the reader to the stop on the map and frames it, in the app (the same route a
 // selected place gets). With no real location it asks for it, as "Use my location to check in" does.
+function walkStopNavTarget(stop) {
+  return { type: "walkstop", name: stop.name, latitude: stop.lat, longitude: stop.lon, point: projectLonLat(stop.lon, stop.lat) };
+}
+
 function walkNavigateToStop() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
@@ -5298,7 +5302,7 @@ function walkNavigateToStop() {
     return;
   }
   const stop = walk.stops[screen.stopIndex];
-  state.selected.navTarget = { type: "walkstop", name: stop.name, latitude: stop.lat, longitude: stop.lon, point: projectLonLat(stop.lon, stop.lat) };
+  state.selected.navTarget = walkStopNavTarget(stop);
   updateCompassOverlay();
   ensureUserAndSelectionVisible({ force: true, animate: true, assumeInspectorOpen: true });
   requestDraw();
@@ -7435,7 +7439,7 @@ function ensureLocationWatch() {
 function selectedCompassTarget() {
   if (!state.selected) return null;
   if (state.selected.type === "tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
-  // A walk stop the reader chose to be navigated to ("Navigate to <stop>", data-walk-navigate): the in-app walking route from
+  // A walk stop the reader chose to be navigated to (opened on a stop): the in-app walking route from
   // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
   if (state.selected.type === "walk") {
     // A location that arrives while a stop is open starts the navigation then (setWalkView does it when one is already there).
@@ -7443,7 +7447,7 @@ function selectedCompassTarget() {
     if (!screen.navTarget && Number.isInteger(screen.stopIndex) && !screen.complete && hasRealLocation()) {
       const walk = loadedWalkById(screen.walkId);
       const stop = walk && walk.stops[screen.stopIndex];
-      if (stop && !walkProgressOf(walk).reached.includes(screen.stopIndex)) screen.navTarget = { type: "walkstop", name: stop.name, latitude: stop.lat, longitude: stop.lon, point: projectLonLat(stop.lon, stop.lat) };
+      if (stop && !walkProgressOf(walk).reached.includes(screen.stopIndex)) screen.navTarget = walkStopNavTarget(stop);
     }
     return screen.navTarget || null;
   }

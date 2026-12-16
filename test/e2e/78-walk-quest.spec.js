@@ -69,7 +69,7 @@ test.describe("walks as quests", () => {
     await expect(title).toHaveText(third);
     await page.reload();
     await page.waitForFunction(() => loadedWalks());
-    await expect(page).toHaveURL(new RegExp(`#stop-3$`));
+    await expect(page).toHaveURL(/#stop-3$/);
     await expect(page.locator(".walk-stop-panel .walk-stop-title")).toHaveText(third);
   });
 
@@ -896,3 +896,13 @@ test.describe("walk screens at phone widths", () => {
     await expect(page.locator(".place-walk-row"), "the row is named by its words, not only a chevron").toHaveAccessibleName(/See this walk/);
   });
 });
+
+  test("a #stop-N the walk does not have shows the walk itself and the address drops it", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.locator(".walk-stop-panel")).toBeVisible();
+    await page.evaluate(() => { location.hash = "#stop-99"; });
+    await expect(page.locator(".walk-stop-panel")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page).not.toHaveURL(/#stop-99/);
+  });
