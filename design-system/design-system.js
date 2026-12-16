@@ -603,8 +603,11 @@
       const btn = section.querySelector(".ds-toggle");
       if (btn) btn.setAttribute("aria-expanded", String(open));
       const more = section.querySelector(".ds-more");
-      if (more) more.textContent = open ? "Show less" : more.dataset.label;
-      if (!silent && open && section.id) history.replaceState(null, "", `#${section.id}`);
+      if (more) { more.textContent = open ? "Show fewer variants" : more.dataset.label; more.removeAttribute("aria-expanded"); }
+      if (!silent && section.id) {
+        if (open) history.replaceState(null, "", `#${section.id}`);
+        else if (location.hash === `#${section.id}`) history.replaceState(null, "", location.pathname + location.search);
+      }
     };
     sections.forEach((section) => {
       const host = section.querySelector(".ds-host");
@@ -623,11 +626,10 @@
       more.className = "ds-more";
       more.dataset.label = `Show all ${demos.length} variants`;
       more.setAttribute("aria-controls", host.id);
-      more.setAttribute("aria-expanded", "false");
       host.after(more);
       const flip = () => setOpen(section, !section.classList.contains("is-open"));
       heading.firstChild.addEventListener("click", flip);
-      more.addEventListener("click", () => { flip(); more.setAttribute("aria-expanded", String(section.classList.contains("is-open"))); });
+      more.addEventListener("click", flip);
       setOpen(section, false, { silent: true });
     });
 
@@ -649,7 +651,8 @@
     bar.querySelector('[data-ds-all="close"]').addEventListener("click", () => all(false));
 
     const reveal = () => {
-      const id = decodeURIComponent(location.hash.slice(1));
+      let id = location.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* keep the raw text */ }
       const target = id && document.getElementById(id);
       if (!target) return;
       const section = target.closest(".ds-main > section");
