@@ -263,3 +263,15 @@ test("a walk stop shows its walking time with its distance, beside Navigate and 
   const none = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: null }, esc);
   assert.doesNotMatch(none, /walk-travel/, "with no fix there is no time to show");
 });
+
+test("a stop is only reported as saved when the browser kept it; blocked storage reports not saved and nothing reached", () => {
+  const refusing = { getItem: () => null, setItem() { throw new Error("QuotaExceededError"); } };
+  const result = progressLib.markStopReached("w", 0, 3, refusing);
+  assert.equal(result.saved, false);
+  assert.equal(result.count, 0, "the stop does not show as reached when it cannot be remembered");
+  const map = new Map();
+  const working = { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)) };
+  const ok = progressLib.markStopReached("w", 0, 3, working);
+  assert.equal(ok.saved, true);
+  assert.equal(ok.count, 1);
+});

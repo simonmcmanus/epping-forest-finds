@@ -75,9 +75,13 @@ function progressFor(walkId, totalStops, storage) {
   return { walkId, reached, count: reached.length, total, startedAt: entry ? entry.startedAt : null, completedAt, status };
 }
 
-/** Records that a stop (zero-based) was reached. Returns the walk's progress afterwards. Reaching a stop twice changes nothing. */
+/**
+ * Records that a stop (zero-based) was reached. Returns the walk's progress afterwards, plus `saved`: false when the browser
+ * refused the write (blocked or full storage), so the stop is not remembered and the caller must not claim it. Reaching a
+ * stop twice changes nothing.
+ */
 function markStopReached(walkId, stopIndex, totalStops, storage, now = Date.now()) {
-  if (typeof walkId !== "string" || !walkId || !Number.isInteger(stopIndex) || stopIndex < 0) return progressFor(walkId, totalStops, storage);
+  if (typeof walkId !== "string" || !walkId || !Number.isInteger(stopIndex) || stopIndex < 0) return { ...progressFor(walkId, totalStops, storage), saved: false };
   const all = readWalkProgress(storage);
   const entry = all[walkId] || { reached: [], startedAt: now, completedAt: null };
   if (!entry.reached.includes(stopIndex)) {
@@ -85,8 +89,8 @@ function markStopReached(walkId, stopIndex, totalStops, storage, now = Date.now(
     entry.startedAt = entry.startedAt || now;
   }
   all[walkId] = entry;
-  writeWalkProgress(all, storage);
-  return progressFor(walkId, totalStops, storage);
+  const saved = writeWalkProgress(all, storage);
+  return { ...progressFor(walkId, totalStops, storage), saved };
 }
 
 /** Stamps a walk complete (the next stage calls this when the last stop is reached). Returns its progress afterwards. */
