@@ -287,6 +287,15 @@ test.describe("Overview / Nearby screen", () => {
       const chip = page.locator(".inspector-title-section [data-action='toggle-radius']");
       await expect(page.locator("#inspectorBody [data-action='toggle-radius']"), "the pill is not in the list area").toHaveCount(0);
       await expect(chip).toBeVisible();
+      // The pill sits in the header's top-right corner: nothing under it is squeezed, so the title block runs to the header's right edge.
+      const header = await page.locator(".inspector-title-section").boundingBox();
+      const pill = await chip.boundingBox();
+      const copy = await page.locator(".inspector-title-copy").boundingBox();
+      expect(header.x + header.width - (pill.x + pill.width), "the pill hugs the header's right edge").toBeLessThanOrEqual(24);
+      expect(pill.y - header.y, "the pill is at the top of the header").toBeLessThanOrEqual(32);
+      expect(copy.x + copy.width, "the title block runs the full width").toBeGreaterThanOrEqual(header.x + header.width - 24);
+      const titleText = await page.locator("#inspectorTitle").evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; });
+      expect(titleText, "the title text stays clear of the pill").toBeLessThanOrEqual(pill.x);
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       await expect(chip).not.toContainText("All");
       await chip.click();

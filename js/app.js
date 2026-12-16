@@ -411,6 +411,7 @@ const state = {
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
   townChoosing: false,
+  townHover: null,
   townNotFound: false,
   compassHeading: null,
   compassHeadingTarget: null,
@@ -4553,7 +4554,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", hint: "See every town on the map", iconHtml: appIconHtml("town-epping-forest-sign", "app-icon"), attrs: "data-explore-forest" })}`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
@@ -4561,7 +4562,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", hint: "Every route in the forest", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`, { link: true, search: true });
 }
 
 // The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.
@@ -5455,6 +5456,7 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
   townPickerState.onEscape = null;
   if (state.townChoosing) {
     state.townChoosing = false;
+    setTownHover(null);
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
@@ -5556,6 +5558,32 @@ function townAtScreenPoint(screen) {
   const world = screenToWorld(screen.x, screen.y);
   const at = unprojectPoint(world);
   return townForPoint(loadedTowns() || [], at.longitude, at.latitude);
+}
+
+// Hover on the places map (mouse-like pointers only): the town under the pointer, or whose list row is under it, is drawn highlighted
+// and its row takes the row's hover look (.is-map-hover). Redraws only when the town changes.
+function townHoverEnabled() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+function setTownHover(slug) {
+  const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
+  if (state.townHover === next) return;
+  state.townHover = next;
+  for (const row of document.querySelectorAll("[data-forest-town].town-row")) row.classList.toggle("is-map-hover", Boolean(next) && row.dataset.forestTown === next);
+  requestDraw();
+}
+function setupTownHoverRows() {
+  const rowOf = (event) => (event.target.closest ? event.target.closest(".forest-about [data-forest-town]") : null);
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row) setTownHover(row.dataset.forestTown);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row && !row.contains(event.relatedTarget)) setTownHover(null);
+  });
 }
 
 // The points that frame a town: its bounds, so the camera shows the whole town whoever is where.

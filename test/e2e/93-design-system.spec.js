@@ -46,15 +46,39 @@ test.describe("Design system page", () => {
     expect(await background()).not.toBe(lightBg);
   });
 
+  test("a section shows one example until it is opened, and a deep link opens it", async ({ page }) => {
+    await open(page, "light");
+    const toggle = page.getByRole("button", { name: "Section tabs", exact: true });
+    const demos = page.locator("#section-tabs .ds-demo");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(demos.first()).toBeVisible();
+    await expect(demos.nth(1)).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(demos.nth(1)).toBeVisible();
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    await expect(demos.nth(1)).toBeHidden();
+    await page.goto("/design-system/#nearby-tile");
+    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await expect(page.getByRole("button", { name: "Nearby tile", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#nearby-tile .ds-demo").nth(1)).toBeVisible();
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    await page.locator("#nearby-tile").getByRole("button", { name: "Show all 2 variants" }).click();
+    await expect(page.locator("#nearby-tile .ds-demo").nth(1)).toBeVisible();
+    await page.getByRole("button", { name: "Expand all" }).click();
+    await expect(demos.nth(1)).toBeVisible();
+  });
+
   const SNAPSHOT_SECTIONS = [
     "spacing", "colours", "typography", "radii-shadows", "motion", "panel-header", "section-tabs", "nearby-tile",
-    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "shields-badges", "states",
+    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "states",
   ];
   for (const scheme of ["light", "dark"]) {
     test(`snapshot: design system sections, ${scheme}`, async ({ page }) => {
       await open(page, scheme);
       await page.getByRole("button", { name: scheme === "dark" ? "Dark" : "Light", exact: true }).click();
       await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+      await page.getByRole("button", { name: "Expand all" }).click();
       for (const id of SNAPSHOT_SECTIONS) {
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();

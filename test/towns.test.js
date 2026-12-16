@@ -516,7 +516,8 @@ test("a pin's name is never placed over the reader's dot or its You chip", () =>
   assert.ok(free.loughton.y > 200, "with nothing there the name goes under the pin");
   const spot = placeTownPinNames([pin], view, { icon: 36, gap: 2, avoid: [dot] }).loughton;
   const name = spot && { x: spot.x, y: spot.y, w: 60, h: 15 };
-  assert.ok(!name || name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
+  assert.ok(name, "a clear spot exists, so the name is still placed");
+  assert.ok(name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
 });
 
 test("a pin that would cover the reader's dot is nudged just clear of it", () => {
@@ -550,4 +551,16 @@ test("the plaque tier is offered only once the map is zoomed well past the towns
   assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
   assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
   assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+});
+
+test("the list footer CTA is one link with its label, and a hint only when given", () => {
+  const { listCtaMarkup } = require("../js/towns.js");
+  const withHint = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });
+  assert.equal((withHint.match(/<a /g) || []).length, 1);
+  assert.match(withHint, /href="\/walks"[^>]*data-all-walks/);
+  assert.match(withHint, /See all &lt;walks&gt;/);
+  assert.match(withHint, /class="list-cta-hint">Every route</);
+  const bare = listCtaMarkup({ href: "/places/", label: "Explore" });
+  assert.doesNotMatch(bare, /list-cta-hint/);
+  assert.match(bare, />Explore</);
 });
