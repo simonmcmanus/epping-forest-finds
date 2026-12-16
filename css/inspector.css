@@ -1749,8 +1749,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   outline-offset: 2px;
 }
 
-/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges (the band is
-   stuck at top: 0): a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
+/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges: a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
 .filter-rail .rail-strip button:focus-visible,
 .filter-rail.nearby-category-nav .rail-strip a:focus-visible {
   outline-offset: -3px;

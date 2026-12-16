@@ -2076,7 +2076,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **Narrow and large text.** At 320px wide, or 390px with 200% text, the icon row stays one scrolling line and an open card still fits: the fold
     chevron stays inside the sheet and reachable, and the list below scrolls (`71-nearby-category-strip.spec.js`). The
     keyboard focus ring of an icon or the chevron is drawn inside the control (`outline-offset: -3px`, in the 48px box around
-    the 40px disc), because the band is stuck at the scroller's top edge and runs the full sheet width, and a ring
+    the 40px disc), because the scroller clips at the band's edges and the band runs the full sheet width, and a ring
     drawn outside would be clipped there.
   - **Map setup.** Reached from the Settings "Map setup" row (its description reads "Choose which categories show in Nearby and on the map.") (see "Filters is reached from
     Nearby, not a nav peer"). It opens exactly as the old toolbar button did (a modal over Nearby, starting from the

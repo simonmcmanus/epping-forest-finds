@@ -1429,8 +1429,7 @@ test.describe("Nearby category strip motion", () => {
 
   test("closing a card is smooth frame by frame: no squash, a gentle fade, edge and list as one, no acceleration spike", async ({ page }) => {
     await openCardSettled(page, "food");
-    // The tap is dispatched without Playwright's scroll-into-view: on Chromium 149 it scrolls the sheet 136px as it clicks the stuck rail icon, which moves the list but not the rail and is not part of the move under test.
-    const all = await sampleMove(page, () => icon(page, "food").evaluate((el) => el.click()));
+    const all = await sampleMove(page, () => icon(page, "food").click());
     if (process.env.MOVE_LOG) console.log("MOVE " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
     const frames = all.filter((sample) => sample.progress < 1);
     const distance = all[0].top - all[all.length - 1].top;
@@ -1839,7 +1838,6 @@ test.describe("Nearby category strip motion", () => {
   // The rail is not pinned. It scrolls away with the list, and nothing it paints (a shadow, a band) reaches up over the tab strip:
   // iOS Safari painted a sticky rail's upward shadow over the tab labels' lower part.
   test("scrolled, the rail moves up with the list and nothing covers the tab strip's full height while a card opens and closes", async ({ page }) => {
-    const tabTop = () => page.evaluate(() => document.querySelector("#inspectorBody .town-tabs, #inspectorBody .nearby-tabs, #inspectorBody .home-tabs")?.getBoundingClientRect().top ?? null);
     const probe = () => page.evaluate(() => {
       const strip = document.querySelector("#inspectorBody .town-tabs");
       if (!strip) return { missing: true };
@@ -1858,7 +1856,8 @@ test.describe("Nearby category strip motion", () => {
       return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top };
     });
     const rest = await probe();
-    test.skip(rest.missing, "this screen has no tab strip");
+    expect(rest.missing, "the tab strip exists on this screen").toBeUndefined();
+    // WebKit coverage rests on the computed box-shadow check below: its hit test cannot see a painted shadow.
     expect(rest.height, "the tab strip is whole").toBe(44);
     // WebKit paints a box-shadow reaching up from the rail over the strip's lower part (Chromium stacks the strip above it, so the
     // hit test alone cannot see it): the rail casts nothing and covers nothing outside its own box.
