@@ -148,7 +148,7 @@
   gap: 12px;
   box-sizing: border-box;
   padding: var(--tile-padding);
-  min-height: 5rem;
+  min-height: 82px;
   border: 1px solid var(--tile-border);
   border-radius: var(--tile-radius);
   background: var(--surface);
@@ -3697,9 +3697,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Rows below the fold are not laid out or painted until they near the screen: a full Nearby list is hundreds of rows, and laying
    them all out again on every filter tap was the cost of the tap. The size hint keeps the scrollbar steady until a row is seen. */
 /* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
-.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 70px; padding: 4px; margin: -4px; }
+.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 80px; padding: 4px; margin: -4px; }
 /* One picture size, gap and padding for panel rows: the Nearby rows and the About tab's neighbouring-town rows share these. */
-:root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 7px 10px; }
+:root { --panel-row-icon: 38px; --panel-row-gap: 12px; --panel-row-padding: 12px 16px; }
 /* Tighter Nearby rows: a 38px icon (was 44px), 7px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
 .inspector.nearby-overview .nearest-item { padding: var(--panel-row-padding); column-gap: var(--panel-row-gap); }
 .inspector.nearby-overview .nearest-item .nearest-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); }
@@ -5656,7 +5656,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; }
-.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--space-2) var(--space-4); column-gap: var(--space-3); }
+.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--space-3) var(--space-4); column-gap: var(--space-3); }
 /* The badge sits in a soft rounded tile exactly as wide as the badges (--town-badge-w) and as tall as its own badge, so the row has no spare space above or below it; the 2-line summary and chevron make the row a card that reads as tappable. */
 .inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { flex: none; width: var(--town-badge-w); height: auto; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
 .inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 64px; height: 64px; }
