@@ -295,6 +295,8 @@ async function expectHistoryStoryLayout(page) {
   expect(historyBox.x).toBeGreaterThanOrEqual(storyBox.x);
   expect(right(historyBox)).toBeLessThanOrEqual(right(storyBox) + 1);
   expect(bottom(historyBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
+  const monarchSize = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.width = "var(--monarch-pic)"; document.body.appendChild(probe); const w = probe.getBoundingClientRect().width; probe.remove(); return w; });
+  if (await history.locator(".tree-history-portrait").count()) expect(Math.round(iconBox.width), "a monarch portrait is the shared monarch size, the same as in a town's royal box").toBe(Math.round(monarchSize));
   // The portrait sits at the card's right edge, beside the sentence rather than over it.
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
@@ -321,7 +323,7 @@ async function expectHistoryIcon(page, name) {
   else await expect(icon).not.toHaveClass(/tree-history-portrait/);
   const iconBox = await icon.boundingBox();
   expect(iconBox.width).toBeGreaterThanOrEqual(56);
-  expect(iconBox.width).toBeLessThanOrEqual(72);
+  expect(iconBox.width).toBeLessThanOrEqual(88);
   expect(iconBox.height).toBeCloseTo(iconBox.width, 0);
   await expectHistoryStoryLayout(page);
 }

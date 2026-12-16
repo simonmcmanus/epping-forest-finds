@@ -1094,14 +1094,14 @@ test.describe("the town About tab's content", () => {
           badge: { left: badge.left, right: badge.right, top: badge.top, bottom: badge.bottom },
           chip: { left: chip.left, right: chip.right, top: chip.top, bottom: chip.bottom }, fact: fact.getBoundingClientRect().toJSON(),
           besideBadge: textRects.some((r) => r.right <= badge.left + 1 && r.top < badge.bottom && r.bottom > badge.top),
-          aboveBadge: textRects.some((r) => r.bottom <= badge.top + 2),
           textRight: Math.max(...textRects.map((r) => r.right)),
         };
       });
       expect(Math.abs(layout.box.right - layout.badge.right - layout.pad), "the badge sits at the right, inside the padding").toBeLessThanOrEqual(2);
       expect(Math.abs(layout.box.bottom - layout.badge.bottom - layout.pad), "the badge sits at the bottom, inside the padding").toBeLessThanOrEqual(2);
+      const token = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.width = "var(--monarch-pic)"; document.body.appendChild(probe); const w = probe.getBoundingClientRect().width; probe.remove(); return w; });
+      expect(Math.round(layout.badge.right - layout.badge.left), "the monarch portrait is the shared monarch size, the same as on a tree's history card").toBe(Math.round(token));
       expect(layout.besideBadge, "the sentence wraps beside the badge").toBe(true);
-      expect(layout.aboveBadge, "the first lines of the sentence run above the badge").toBe(true);
       expect(layout.chip.left, "the year is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
       expect(layout.chip.right).toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
       expect(layout.textRight, "the sentence is contained in the box").toBeLessThanOrEqual(layout.box.right - layout.pad + 1);

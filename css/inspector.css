@@ -4239,16 +4239,17 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
   margin: 14px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
 }
-.tree-measurement-story .tree-history-icon { width: 64px; height: 64px; margin: -2px 0; }
+.tree-measurement-story .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); margin: -2px 0; }
 /* There is no rule between the age/girth row and the sentence, only a gap. With a portrait the badge is lifted so its head rises into that gap;
    the row's height follows the text (or the badge's lower part), so a one-line sentence leaves no dead space. */
-.tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: 20px; }
+.tree-measurement-story .tree-history:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31); }
+:root { --monarch-pic: 80px; } /* the one size of a monarch's portrait: tree history card, town royal box and the design system */
 /* A monarch's portrait sits on a round badge: a disc and a ring drawn behind the head, with the artwork masked to the disc's inner edge plus a
    column above it, so the head and crown rise above the disc while the shoulders follow the circle. Light: a moonlit blue-grey disc; dark: a
    frosted green tint (tokens below). The disc is centred 62% down the box and 76% as wide, as the portrait's own framing expects. Paint order is the DOM order: disc, shine, ring, then
    the clip, so the ring and the shine are always behind the portrait and never cross a face or crown. */
 .tree-history-badge {
-  --portrait: 64px; --badge-disc: radial-gradient(circle at 50% 30%, #eef3f9 0, #9fb4c8 85%); --badge-ring: #8e9eaf;
+  --portrait: var(--monarch-pic); --badge-disc: radial-gradient(circle at 50% 30%, #eef3f9 0, #9fb4c8 85%); --badge-ring: #8e9eaf;
   position: relative; flex: none; display: block; width: var(--portrait); height: var(--portrait); margin: calc(var(--portrait) * -0.31) 0 0;
   transform-origin: 50% 80%;
 }
@@ -4295,8 +4296,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 @media (max-width: 340px) {
   .tree-detail { --tree-inset: 10px; }
-  .tree-measurement-story .tree-history-icon { width: 56px; height: 56px; }
-  .tree-history-badge { --portrait: 56px; }
+  :root { --monarch-pic: 64px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
 }
@@ -5543,7 +5543,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
-.town-royal { clear: both; margin: var(--space-3) 0 var(--space-2); --royal-pic: 72px; }
+.town-royal { clear: both; margin: var(--space-3) 0 var(--space-2); --royal-pic: var(--monarch-pic); }
 .town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: wrap; overflow-wrap: break-word; hyphens: manual; }
 .town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
