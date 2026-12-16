@@ -57,7 +57,14 @@ test.describe("town sheet and walks", () => {
 
   test("the places map frames the towns to fill the open map above the sheet on a phone", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    // A returning visitor who declined location and cookies: the first-run cards are still in the page when the map first frames.
+    await page.addInitScript(() => {
+      localStorage.setItem("forest-finds-onboarding-v1", "done");
+      localStorage.setItem("ff-location-v1", "declined");
+      localStorage.setItem("ff-cookie-consent", "denied");
+    });
     await open(page, "/places/");
+    await page.waitForTimeout(4000);
     const frame = await page.evaluate(() => {
       const dpr = pixelRatio();
       const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
