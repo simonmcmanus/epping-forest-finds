@@ -2822,7 +2822,15 @@ function arrivedPillHtml() {
 }
 
 function walkInfoExpandableHtml(distance) {
+  // A visitor with a real fix off the map is too far for any walking time to mean something.
+  if (typeof visitorOffMap === "function" && visitorOffMap()) return walkTooFarHtml();
   return walkInfoHtml(distance);
+}
+
+// Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
+// time (hours for a visitor in another town) would describe a walk nobody plans.
+function walkTooFarHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
 }
 
 // Shown in place of the walking figure once the routing graph is ready and no walkable route reaches

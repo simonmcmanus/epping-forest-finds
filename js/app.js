@@ -11770,7 +11770,7 @@ function updateSelectedDetailFields() {
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
   if (distancePill && !hasRealLocation()) distancePill.innerHTML = "";
-  // Off the map there is no route: the slot keeps the plain straight-line walking time.
+  // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
   if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
     distancePill.innerHTML = walkInfoExpandableHtml(metres);
   }
