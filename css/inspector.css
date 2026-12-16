@@ -5583,20 +5583,17 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.8rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
-/* The monarch's card is a two-row grid: the year (left) and the monarch's badge (right) share the first row, and the sentence spans the second. */
+/* The monarch's card is one sentence with the monarch's badge at its bottom left and the text wrapping beside it. The sentence is a grid item, so
+   its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
+   (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
 .town-royal { clear: both; margin: var(--space-5) 0; --royal-pic: 48px; }
-.town-royal .tree-measurement-story { display: block; margin: 0; padding: var(--space-4); }
-.town-royal-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year pic" "fact fact"; align-items: center; column-gap: var(--space-3); row-gap: var(--space-3); min-width: 0; }
-.town-royal-year { grid-area: year; min-width: 0; }
-.town-royal-year .tree-measurements { margin: 0; }
-.town-royal-year .tree-measurements dl { display: block; margin: 0; }
-.town-royal-year .tree-measurements .row { display: block; }
-.town-royal-year .tree-measurements dd { margin: 0; font-size: 2rem; font-weight: 800; line-height: 1; letter-spacing: -0.04em; white-space: nowrap; }
-/* The badge centres the picture on its circle (object-fit contain, centred). */
-.town-royal-aside { grid-area: pic; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0; }
-.town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0 auto; }
+.town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
+.town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; hyphens: manual; }
+.town-royal-spacer { float: left; width: 0; height: calc(100% - var(--royal-pic)); }
+.town-royal-aside { float: left; clear: left; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 var(--space-3) 0 0; }
+.town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0; }
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
-.town-royal .town-royal-fact { grid-area: fact; margin: 0; max-width: none; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: balance; overflow-wrap: break-word; hyphens: manual; }
+.town-royal-year { display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--border-soft); border-radius: var(--space-1); background: var(--surface-tint); font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
