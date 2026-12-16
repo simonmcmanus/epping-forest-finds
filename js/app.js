@@ -4600,7 +4600,14 @@ function openWalksPage({ keepUrl = false } = {}) {
   state.townArrivalPending = false;
   setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
   const lengthBefore = history.length;
-  if (!isOverviewScreenActive()) goToInitialView();
+  if (!isOverviewScreenActive()) {
+    goToInitialView(false);
+    // Going to Nearby leaves the walks page and restores the saved filters: this is the walks page, so put both back.
+    state.walksPage = true;
+    setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+    // The Nearby entry Nearby just wrote becomes /walks before the panel is drawn, so drawing it adds no entry of its own.
+    if (!keepUrl && history.length > lengthBefore) writeHistoryEntry("replaceState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  }
   selectOverview();
   // Leaving a walk screen already pushed the Nearby entry for the render: that entry becomes /walks (one entry for the page,
   // never /nearby and /walks stacked, nor a second /walks beside an existing one).
