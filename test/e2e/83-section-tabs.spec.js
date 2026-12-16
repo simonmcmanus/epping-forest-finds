@@ -46,7 +46,7 @@ test.describe("the shared section tabs", () => {
     await open(page, "/nearby");
     await strip(page).getByRole("link", { name: "Places" }).click();
     await expect(page).toHaveURL(/\/places\/?$/);
-    await expect(page.locator("#inspectorBody .forest-place-btn").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .town-row").first()).toBeVisible();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearest-list.overview-list")).toHaveCount(0);
   });

@@ -766,7 +766,7 @@ test.describe("town page tabs", () => {
     await page.locator('[data-all-walks][data-town-tab="walks"]').click();
     await expect(page).toHaveURL(/\/walks\/?$/);
     await expect.poll(() => page.evaluate(() => state.townChoosing), "the places page's choosing ends").toBe(false);
-    await expect(page.locator(".forest-place-list")).toHaveCount(0);
+    await expect(page.locator(".town-row-list")).toHaveCount(0);
     await expect(page.locator("#nearbyWalksHeading")).toBeAttached();
     await expect.poll(() => page.evaluate(() => walkMapLines().length), "the walking lines are on the map").toBeGreaterThan(0);
   });
@@ -1155,7 +1155,7 @@ test.describe("the town About tab's content", () => {
     expect(m.radius).toBe(m.refRadius);
     expect(m.iconW, "the same icon size as a Nearby tile").toBe(m.refIconW);
     expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
-    expect(m.leadSize, "the first paragraph leads").toBeGreaterThan(m.bodySize);
+    expect(m.leadSize, "the first paragraph reads at the body size").toBe(m.bodySize);
   });
 });
 
@@ -1266,7 +1266,7 @@ test.describe("the places page (/places/)", () => {
 
   test("button and list-row towns use the sign without its post, so they take less height", async ({ page }) => {
     await open(page, "/places/");
-    const row = page.locator(".forest-place-icon img").first();
+    const row = page.locator(".town-row .nearest-icon img").first();
     await expect(row).toBeVisible();
     expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-sign-no-post\.png/);
   });
@@ -1283,13 +1283,13 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("");
   });
 
-  test("a town's signpost in the places list is a compact 67px sign and its name uses the app's face", async ({ page }) => {
+  test("a town's crest in the places list is a 48px sign and its name uses the app's face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
-    const icon = page.locator(".forest-place-icon .app-icon").first();
+    const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
-    expect((await icon.boundingBox()).width).toBeCloseTo(67, 0);
-    await expect(page.locator(".forest-place-name").first()).toHaveCSS("font-family", /Inter/);
+    expect((await icon.boundingBox()).width).toBeCloseTo(48, 0);
+    await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
   });
 
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
@@ -1315,9 +1315,9 @@ test.describe("the places page (/places/)", () => {
   test("each place button shows a small snippet of its page's opening line under the name", async ({ page }) => {
     await open(page, "/places/");
     const button = page.locator('[data-forest-town="loughton"]');
-    await expect(button.locator(".forest-place-snippet")).toContainText("Epping Forest");
-    const size = await button.locator(".forest-place-snippet").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(size, "the snippet is small").toBeLessThanOrEqual(13.5);
+    await expect(button.locator(".nearest-meta")).toContainText("Epping Forest");
+    const size = await button.locator(".nearest-meta").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size, "the snippet is small").toBeLessThanOrEqual(13.6);
   });
 
   test("the Walks tab goes to /walks", async ({ page }) => {
