@@ -58,15 +58,15 @@ test.describe("places map town names", () => {
         // Records the largest zoom the camera ever reaches, frame by frame, from the first frame.
         window.__peakScale = 0;
         const tick = () => {
-          if (typeof state !== "undefined" && state.viewport && state.dataLoaded) window.__peakScale = Math.max(window.__peakScale, state.viewport.scale);
+          if (typeof state !== "undefined" && state.viewport) window.__peakScale = Math.max(window.__peakScale, state.viewport.scale);
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       });
       await openPlacesMap(page);
       await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      await page.waitForFunction(() => state.townChoosing && state.dataLoaded && !state.viewportAnimationFrame);
       await waitForUiToSettle(page);
-      await page.waitForTimeout(1500);
     }
 
     for (const project of ["mobile", "desktop"]) {
@@ -83,7 +83,7 @@ test.describe("places map town names", () => {
         });
         expect(result.choosing).toBe(true);
         expect(result.inside).toBe(true);
-        expect(result.peak).toBeLessThanOrEqual(result.settled * 1.5);
+        expect(result.peak).toBeLessThanOrEqual(result.settled * 1.2);
       });
 
       test(`a location update on the places map leaves the camera where it is (${project})`, async ({ page, context }, testInfo) => {
@@ -92,7 +92,9 @@ test.describe("places map town names", () => {
         const before = await page.evaluate(() => ({ ...state.viewport, point: { ...state.userLocation.point } }));
         await context.setGeolocation({ latitude: 51.63, longitude: 0.09, accuracy: 10 });
         await page.waitForFunction((p) => Math.hypot(state.userLocation.point.x - p.x, state.userLocation.point.y - p.y) > 1e-6, before.point, { timeout: 15000 });
-        await page.waitForTimeout(1500);
+        await waitForUiToSettle(page);
+        const moved = await page.evaluate(() => ({ ...state.userLocation.point }));
+        expect(Math.hypot(moved.x - before.point.x, moved.y - before.point.y)).toBeGreaterThan(1e-6);
         const after = await page.evaluate(() => ({ ...state.viewport }));
         expect(after.scale).toBeCloseTo(before.scale, 6);
         expect(after.tx).toBeCloseTo(before.tx, 3);
