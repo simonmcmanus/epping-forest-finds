@@ -16,9 +16,36 @@ const none = (target) => ({ walkId: target.id, reached: [], count: 0, total: tar
 const partway = (target, reached) => ({ walkId: target.id, reached, count: reached.length, total: target.stops.length, status: "in-progress", completedAt: null });
 const done = (target) => ({ walkId: target.id, reached: target.stops.map((_, i) => i), count: target.stops.length, total: target.stops.length, status: "complete", completedAt: 5 });
 
-test("walking a route earns no coins by itself, however far the walker gets", () => {
+test("reaching a stop shows a plain banner with no coin figure, and a finished walk's tile shows no coin chip without checkpoint coins", () => {
   const forest = walk("save-the-forest");
   assert.deepEqual(walksLib.walkReachedBannerText(forest), { text: "Stop reached", coins: "" });
+  const tile = walksLib.walkCardMarkup(forest, done(forest), "stops", esc, { coinTotal: 0 });
+  assert.doesNotMatch(tile, /coin/i);
+  assert.equal(progressLib.progressFor(forest.id, forest.stops.length, { getItem: () => null }).coins, undefined, "progress carries no coin figure");
+});
+
+test("walk checkpoint retries back off 10 s doubling to 5 min, and a fresh start has no wait", () => {
+  assert.equal(walksLib.walkCheckpointRetryDelay(0), 0);
+  assert.equal(walksLib.walkCheckpointRetryDelay(1), 10000);
+  assert.equal(walksLib.walkCheckpointRetryDelay(2), 20000);
+  assert.equal(walksLib.walkCheckpointRetryDelay(20), 300000);
+});
+
+test("a coarse or stale fix cannot tick a walk checkpoint, a good one can", () => {
+  const now = 1_000_000;
+  assert.equal(walksLib.walkCheckpointFixUsable({ accuracy: 200, receivedAt: now }, now), false);
+  assert.equal(walksLib.walkCheckpointFixUsable({ accuracy: 5, receivedAt: now - 10 * 60 * 1000 }, now), false);
+  assert.equal(walksLib.walkCheckpointFixUsable({ accuracy: 5, receivedAt: now }, now), true);
+  assert.equal(walksLib.walkCheckpointFixUsable(null, now), false);
+});
+
+test("finishing a walk reports when the browser refused to store it, so no celebration is shown", () => {
+  const refusing = { getItem: () => null, setItem: () => { throw new Error("full"); } };
+  const ok = { data: {}, getItem(k) { return k in this.data ? this.data[k] : null; }, setItem(k, v) { this.data[k] = String(v); } };
+  assert.equal(progressLib.markWalkComplete("w", 3, refusing).saved, false);
+  const stored = progressLib.markWalkComplete("w", 3, ok);
+  assert.equal(stored.saved, true);
+  assert.ok(stored.completedAt);
 });
 
 test("the next stop is the first one not yet reached after this one, wrapping round, and none when all are reached", () => {

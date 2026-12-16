@@ -93,14 +93,14 @@ function markStopReached(walkId, stopIndex, totalStops, storage, now = Date.now(
   return { ...progressFor(walkId, totalStops, storage), saved };
 }
 
-/** Stamps a walk complete (the next stage calls this when the last stop is reached). Returns its progress afterwards. */
+/** Stamps a walk complete (the next stage calls this when the last stop is reached). Returns its progress afterwards, plus `saved` (false when the browser refused the write). */
 function markWalkComplete(walkId, totalStops, storage, now = Date.now()) {
   const all = readWalkProgress(storage);
   const entry = all[walkId] || { reached: [], startedAt: now, completedAt: null };
   entry.completedAt = entry.completedAt || now;
   all[walkId] = entry;
-  writeWalkProgress(all, storage);
-  return progressFor(walkId, totalStops, storage);
+  const saved = writeWalkProgress(all, storage);
+  return { ...progressFor(walkId, totalStops, storage), saved };
 }
 
 /** Forgets a walk's progress ("Start again"). Other walks are untouched. */
