@@ -372,18 +372,19 @@ function walkDifficultyIconSvg() {
 }
 
 /**
- * The walk screen's "Places" section, last on the page: one Nearby-style tile per place the walk goes through, the town's big
- * shield beside its name, the whole tile a link to that town's page (named for the town). A town with no shield is the same tile
- * without the shield.
+ * The places a walk goes through: ONE tidy row of big town shields, each a link to that town's page (named "<Town> town page") with
+ * the town's name small beneath it. It ends the walk page (with a small "Places" heading, `heading: true`) and is pinned at the very
+ * bottom of every stop and checkpoint panel (no heading). A town with no shield is a name-only link; a place with no page is a plain,
+ * non-link item.
  */
-function walkPlacesMarkup(towns, escape) {
+function walkPlacesMarkup(towns, escape, { heading = false } = {}) {
   if (!Array.isArray(towns) || !towns.length) return "";
-  return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards walk-places-list">` +
+  return `<section class="walk-places" aria-label="Places this walk goes through">${heading ? `<h3 class="detail-section-heading" aria-hidden="true">Places</h3>` : ""}<ul class="walk-places-row">` +
     towns.map((town) => {
       const tag = town.href ? "a" : "div";
-      return `<li><${tag} class="nearest-item walk-place-tile${town.href ? " nearby-link" : " walk-place-static"}"${town.href ? ` href="${escape(town.href)}"` : ""}>` +
-        `${town.iconHtml ? `<span class="nearest-icon walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
-        `<span class="nearest-content"><span class="nearest-name">${escape(town.name)}</span></span></${tag}></li>`;
+      return `<li><${tag} class="walk-place-item${town.href ? "" : " walk-place-static"}"${town.href ? ` href="${escape(town.href)}" aria-label="${escape(town.name)} town page"` : ""}>` +
+        `${town.iconHtml ? `<span class="walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
+        `<span class="walk-place-name">${escape(town.name)}</span></${tag}></li>`;
     }).join("") + `</ul></section>`;
 }
 
@@ -618,7 +619,7 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
 // tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
-function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], townLinkHtml = "" } = {}) {
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], placesHtml = "" } = {}) {
   const list = checkpoints.length ? checkpoints : [cp];
   const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
   const reachedCount = list.filter(isReached).length;
@@ -637,10 +638,9 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
     title: checkpointTitleText(cp),
     sub: `Checkpoint ${cp.order}`,
-    trailing: townLinkHtml || "",
     headExtra: `${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
-    body: walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape),
+    body: `${walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
   }, escape);
 }
 
@@ -816,7 +816,7 @@ function walkStopTravelMarkup(metres, escape) {
  * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
  * name, progress segments, the reach / next action, and its fact. The map navigates to the stop on its own.
  */
-function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, townLinkHtml = "" }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, placesHtml = "" }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
@@ -842,13 +842,12 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
     badge: walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
     title: stop.name,
     sub: `Stop ${stopIndex + 1} of ${walk.stops.length}`,
-    trailing: townLinkHtml || "",
     back: { attr: "data-walk-end", label: "All stops", inRow: true },
     // The app navigates to the stop by itself (the route is drawn once the reader has a location), so the panel carries only the
     // check-in or the Next / Finish button.
     body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">${action}` +
       `</div>` +
-      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}`,
+      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}${placesHtml || ""}`,
   }, escape);
 }
 

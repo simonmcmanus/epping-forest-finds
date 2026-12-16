@@ -77,12 +77,14 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   const { walkPlacesMarkup } = require("../js/walks.js");
   const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
   const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
-  assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('id="walk-places-heading"'), "Places come under the checkpoints");
-  assert.match(html, /<a class="nearest-item[^"]*" href="\/places\/chingford\/"><span class="nearest-icon walk-place-shield" aria-hidden="true"><img><\/span><span class="nearest-content"><span class="nearest-name">Chingford<\/span>/, "a town with a shield is a tile link named for the town");
-  assert.match(html, /<a class="nearest-item[^"]*" href="\/places\/nowhere\/"><span class="nearest-content"><span class="nearest-name">Nowhere<\/span>/, "a town with no shield is the same tile without the shield");
-  assert.ok(html.indexOf('id="walk-places-heading"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
+  assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('class="walk-places"'), "Places come under the checkpoints");
+  assert.match(html, /<a class="walk-place-item" href="\/places\/chingford\/" aria-label="Chingford town page"><span class="walk-place-shield" aria-hidden="true"><img><\/span><span class="walk-place-name">Chingford<\/span>/, "a town with a shield is a link named for the town page");
+  assert.match(html, /<a class="walk-place-item" href="\/places\/nowhere\/" aria-label="Nowhere town page"><span class="walk-place-name">Nowhere<\/span>/, "a town with no shield is a name-only link");
+  assert.equal((html.match(/<ul class="walk-places-row">/g) || []).length, 1, "one row");
+  assert.ok(html.indexOf('class="walk-places"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
+  assert.ok(html.lastIndexOf("</section></article>") === html.length - "</section></article>".length || html.endsWith("</article>"), "the row ends the page");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
-  assert.match(html, /<h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/);
+  assert.match(html, /<section class="walk-places" aria-label="Places this walk goes through">/);
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });
@@ -211,14 +213,15 @@ test("walk page: stops sit under a 'Stops along the way' heading with no town ba
   const walk = require("../data/walks.json").walks.find((w) => w.id === "save-the-forest");
   const escape = (value) => String(value);
   const progress = { status: "not-started", reached: [], count: 0, total: walk.stops.length };
-  const townLinkFor = () => '<a class="walk-stop-town" href="/places/loughton/" aria-label="Loughton">shield</a>';
-  const html = walkDetailMarkup({ walk, progress, summary: "", stats: [], townLinkFor, nearbyHtml: '<h3 class="detail-section-heading">Nearest</h3>' }, escape);
+  const html = walkDetailMarkup({ walk, progress, summary: "", stats: [], nearbyHtml: '<h3 class="detail-section-heading">Nearest</h3>' }, escape);
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Stops along the way<\/h3>/);
   assert.ok(!/aria-label="Stops along the way"/.test(html), "the section is named by its visible heading");
   assert.equal((html.match(/class="walk-stop-town"/g) || []).length, 0, "the stops list rows carry no town badge");
   assert.ok(!/data-walk-share|detail-top-row walk-detail-top/.test(html), "the walk page has no Share / Open in Maps bar");
-  const stepPanel = require("../js/walks.js").walkStopPanelMarkup({ walk, progress, stopIndex: 0, townLinkHtml: townLinkFor() }, escape);
-  assert.match(stepPanel, /class="walk-stop-town"[^>]*href="\/places\/loughton\/"/, "the town badge shows inside the step view");
+  const placesHtml = require("../js/walks.js").walkPlacesMarkup([{ name: "Loughton", iconHtml: "<img>", href: "/places/loughton/" }], escape);
+  const stepPanel = require("../js/walks.js").walkStopPanelMarkup({ walk, progress, stopIndex: 0, placesHtml }, escape);
+  assert.doesNotMatch(stepPanel, /walk-stop-town/, "no shield in the stop's header");
+  assert.ok(stepPanel.endsWith(placesHtml + "</div></article>"), "the places row is the last thing in the stop panel");
   assert.ok(html.indexOf("Stops along the way") < html.indexOf(">Nearest<"), "Nearby comes after the stops");
   assert.ok(!/Checkpoints/.test(html));
 
@@ -253,20 +256,17 @@ test("walk page Places: a place with no page is a plain tile with its name and n
   const html = walkPlacesMarkup([{ name: "Nowhere", iconHtml: "", href: "" }], (v) => String(v));
   assert.doesNotMatch(html, /<a[\s>]/, "no link is rendered");
   assert.doesNotMatch(html, /href=/);
-  assert.match(html, /<span class="nearest-name">Nowhere<\/span>/, "the name is shown");
-  assert.match(html, /class="nearest-item[^"]*walk-place-static/, "it opts out of the hover and press styles");
+  assert.match(html, /<span class="walk-place-name">Nowhere<\/span>/, "the name is shown");
+  assert.match(html, /class="walk-place-item walk-place-static/, "it opts out of the link styles");
 });
 
-test("checkpoint panel: the town shield link follows the heading block, at the right of the title row", () => {
-  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+test("checkpoint panel: no header shield, the places row is the last thing in the panel", () => {
+  const { walkCheckpointPanelMarkup, walkPlacesMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = checkpointsFor(walk.id, data);
-  const townLinkHtml = '<a class="walk-stop-town" href="/places/loughton/" aria-label="Loughton">shield</a>';
-  const html = walkCheckpointPanelMarkup(walk, list[0], false, (v) => String(v), "", { checkpoints: list, reachedIds: [], townLinkHtml });
-  const head = html.slice(html.indexOf('<div class="walk-stop-head">'));
-  const order = ['<div class="walk-stop-heading">', "</h2>", 'class="walk-stop-town"'].map((marker) => head.indexOf(marker));
-  assert.ok(order.every((i) => i >= 0), "head, title and town link are all present");
-  assert.ok(order[0] < order[1] && order[1] < order[2], "the town link comes after the heading block");
-  const afterHeading = head.slice(head.indexOf("</p>", order[1]));
-  assert.match(afterHeading, /<\/div><a class="walk-stop-town"/, "the heading block closes, then the link follows it directly");
+  const placesHtml = walkPlacesMarkup([{ name: "Loughton", iconHtml: "<img>", href: "/places/loughton/" }], (v) => String(v));
+  const html = walkCheckpointPanelMarkup(walk, list[0], false, (v) => String(v), "", { checkpoints: list, reachedIds: [], placesHtml });
+  assert.doesNotMatch(html, /walk-stop-town/, "no shield in the header");
+  assert.ok(html.endsWith(placesHtml + "</div></article>"), "the row is pinned at the bottom of the panel body");
+  assert.match(html, /<a class="walk-place-item" href="\/places\/loughton\/" aria-label="Loughton town page">/);
 });
