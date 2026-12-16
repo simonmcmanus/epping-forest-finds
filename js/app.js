@@ -4343,7 +4343,6 @@ function syncTownTabsStrip() {
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn
 // from the map data and walks (never history we have not sourced).
-let townAboutEnteredSlug = "";
 function townAboutHtml() {
   const context = townCategoryContext();
   if (!context) return "";
@@ -4354,12 +4353,6 @@ function townAboutHtml() {
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
-  // The first render of a town plays the entrance motion; a later redraw of the same town (data arriving) must not replay it.
-  if (els.inspectorBody && typeof els.inspectorBody.hasAttribute === "function") {
-    if (townAboutEnteredSlug !== town.slug && !els.inspectorBody.hasAttribute("data-server-rendered-town")) els.inspectorBody.setAttribute("data-town-enter", "");
-    else els.inspectorBody.removeAttribute("data-town-enter");
-  }
-  townAboutEnteredSlug = town.slug;
   const stats = townStatEntries(town, townCategoryChipEntries(context));
   return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
 }
@@ -4912,10 +4905,17 @@ function renderWalkScreen({ inPlace = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
-  setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
+  // Moving between stages of the same walk keeps its header (the title, its icon and back control) as it is: only the outgoing
+  // screen is captured for the slide. Rebuilding it each stage made the title flash at its overview size before the compact one.
+  if (walkChromeId === walk.id) captureScreenSnapshot();
+  else {
+    setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
+    walkChromeId = walk.id;
+  }
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = walk.title;
-  els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
+  const kicker = walkKickerText(walk, walkTownName(walk));
+  if (els.inspectorTitle.textContent !== walk.title) els.inspectorTitle.textContent = walk.title;
+  if (els.inspectorType.textContent !== kicker) els.inspectorType.textContent = kicker;
   // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
