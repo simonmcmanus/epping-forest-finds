@@ -21,7 +21,7 @@ const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
 const HEADER_AND_TABS_MAX = 200; // spec: the strip's bottom edge is under 200px from the sheet top
-const HEADER_MAX = 110; // the 75px sign plus its 16px above and 12px below (103), with the one-line tagline beside it
+const HEADER_MAX = 105; // the 75px sign plus its 16px above and 12px below measures 103 (unchanged by the tagline, which sits beside the sign)
 const TAB_VISUAL_MIN = 36; // the strip is slim: a tab's drawn box is at least this, and its tap area reaches the touch target (hit slop)
 
 async function open(page, urlPath) {
@@ -115,12 +115,42 @@ test.describe("town sheet header", () => {
         signSize: sign.width,
       };
     });
-    expect(result.headerText, "the header says the town's name and its tagline").toBe("Buckhurst Hill Beech hill by the forest");
-    expect(result.typeText, "the line under the name is the tagline").toBe("Beech hill by the forest");
+    const tagline = require("../../data/towns.json").towns.find((town) => town.slug === "buckhurst-hill").tagline;
+    expect(tagline, "the town has a tagline in the data").toBeTruthy();
+    expect(result.headerText, "the header says the town's name and its tagline").toBe(`Buckhurst Hill ${tagline}`);
+    expect(result.typeText, "the line under the name is the tagline").toBe(tagline);
     expect(result.typeShown, "the tagline is shown under the name").toBe(true);
     expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
     expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
     expect(result.signSize, "the sign keeps its size").toBe(75);
+  });
+
+  for (const tabPath of ["/places/buckhurst-hill/", "/places/buckhurst-hill/nearby/"]) test(`the tagline and the name hold their place while the nearby list is held, with no flash of an empty line: ${tabPath}`, async ({ page }) => {
+    await open(page, tabPath);
+    const tagline = require("../../data/towns.json").towns.find((town) => town.slug === "buckhurst-hill").tagline;
+    await expect(page.locator("#inspectorType .town-sheet-tagline")).toHaveText(tagline);
+    // Sampled in the page on every mutation and frame (a poll would miss a write that is undone within the same frame).
+    await page.evaluate(() => {
+      const name = () => document.querySelector("#inspectorTitle .town-sheet-name");
+      const state = window.__holdWatch = { missing: 0, tops: new Set(), samples: 0 };
+      const sample = () => {
+        const type = document.querySelector("#inspectorType");
+        state.samples += 1;
+        if (!type.querySelector(".town-sheet-tagline")) state.missing += 1;
+        state.tops.add(Math.round(name().getBoundingClientRect().top));
+      };
+      new MutationObserver(sample).observe(document.querySelector("#inspectorType"), { subtree: true, childList: true, characterData: true });
+      const loop = () => { sample(); state.raf = requestAnimationFrame(loop); };
+      loop();
+      // The reader's own launch hold arriving on a town sheet (a stalled location answer re-paints it).
+      beginNearbySkeleton("skeleton");
+    });
+    await waitForUiToSettle(page);
+    const watched = await page.evaluate(() => { cancelAnimationFrame(window.__holdWatch.raf); return { missing: window.__holdWatch.missing, tops: [...window.__holdWatch.tops], samples: window.__holdWatch.samples }; });
+    expect(watched.samples, "the header was sampled during the hold").toBeGreaterThan(1);
+    expect(watched.missing, "the tagline is never missing during the hold").toBe(0);
+    expect(watched.tops.length, "the name never jumps during the hold").toBe(1);
+    await expect(page.locator("#inspectorType .town-sheet-tagline")).toHaveText(tagline);
   });
 
   for (const [tab, path] of [["About", "/places/epping/"], ["Nearby", "/places/epping/nearby/"]]) {

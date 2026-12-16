@@ -1019,13 +1019,21 @@ function paintNearbyHold(animate = false) {
     return;
   }
   // A category landing keeps its own type line: "Finding places near you…" would flash over it.
-  // Nor does a town sheet: its header is the sign and the name alone, and the line would sit half under the rail's skeleton.
+  // Nor does a town sheet: its header is the sign, the name and the town's tagline, and "Finding places near you…" would replace the tagline.
+  // The tagline stays put through the hold (clearing it makes the name jump), and is filled in when the hold arrives first.
   // (The towns may not have loaded yet, so the address names the town as well as the context.)
   // A town category page (pubs in Loughton) is not the town sheet: its "N pubs in the parish" line stays.
   const holdScope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
   const onCategoryPage = Boolean(holdScope && !holdScope.def.synthetic);
   const townSheetHeader = !onCategoryPage && els.inspectorType.classList.contains("town-sheet-line") || Boolean(state.townSlug) || /^\/places\/[^/]+\/(?:nearby\/|walks\/)?$/.test(location.pathname) || (typeof townSheetContext === "function" && Boolean(townSheetContext()));
-  if (townSheetHeader && !_landingBlurbSnapshot) { els.inspectorType.textContent = ""; els.inspectorType.classList.add("town-sheet-line"); }
+  if (townSheetHeader && !_landingBlurbSnapshot) {
+    els.inspectorType.classList.add("town-sheet-line");
+    if (!els.inspectorType.querySelector(".town-sheet-tagline")) {
+      const holdTown = typeof townSheetContext === "function" ? townSheetContext() : null;
+      if (holdTown) els.inspectorType.innerHTML = townSheetLineHtml(holdTown);
+      else els.inspectorType.textContent = "";
+    }
+  }
   else if (!_landingBlurbSnapshot) els.inspectorType.textContent = forestTopLevelHeader() ? "" : "Finding places near you…";
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
