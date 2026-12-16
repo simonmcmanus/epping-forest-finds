@@ -111,7 +111,7 @@
 }
 /* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
 .nearby-skel-rail {
-  margin: -14px -16px 6px;
+  margin: calc(-1 * var(--panel-pad-top)) -16px 6px;
   padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
@@ -1675,7 +1675,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   top: var(--grab-overhang);
   box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
   z-index: 2;
-  margin: -14px -16px 6px;
+  margin: calc(-1 * var(--panel-pad-top)) -16px 6px;
   padding: 0;
   border-top: 1px solid var(--border-soft);
   /* The bottom rule is ::after, not a border: a move clips the rail to the card's current extent and translates the
@@ -3735,8 +3735,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .inspector-body {
   background: var(--surface-panel-body);
-  padding-bottom: 18px;
-  padding-top: 14px;
+  padding-bottom: var(--panel-pad-bottom);
+  padding-top: var(--panel-pad-top);
   /* Grow to the sheet edge so a tall scroll area never shows the soft header tone below the body. */
   flex: 1 0 auto;
 }
@@ -5478,8 +5478,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The tab strip shared by every place, town and walk page: Places | Nearby | Walks along the top of the panel body, each its own address.
    It scrolls away with the list (never pinned); the filter rail below it is the one sticky band. */
 .town-tabs {
-  /* Flush: the strip runs edge to edge of the panel and meets the header (the body's 14px top and 16px side padding are cancelled). */
-  display: flex; gap: var(--space-1); margin: -14px -16px 0; min-height: 44px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
+  /* Flush: the strip runs edge to edge of the panel and meets the header (the body's top (--panel-pad-top) and 16px side padding are cancelled). */
+  display: flex; gap: var(--space-1); margin: calc(-1 * var(--panel-pad-top)) -16px 0; min-height: 44px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
   position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
@@ -5570,8 +5570,6 @@ a.sources-row:focus-visible { outline: 2px solid var(--nav); outline-offset: -2p
 .sources-row-arrow { flex: none; color: var(--muted); }
 a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .town-about .sources-block { margin-top: var(--space-5); }
-/* The About tab runs right down to the sheet's bottom edge: no reserved gap under its last block (only the device's safe area). */
-.inspector-body:has(> .town-about) { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .town-about > :last-child { margin-bottom: 0; }
 
 /* Place screen: the "On the <walk>" tiles sit under the location details; they press like a Nearby row and rise gently

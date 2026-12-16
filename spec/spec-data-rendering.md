@@ -564,6 +564,10 @@ invisible control.
 - Count controlled by `nearestItemsCount` dropdown (3/5/10/15/20/25)
 - Filter panel toggle visible in overview mode
 
+### Panel body spacing
+
+Every panel and tab body (`.inspector-body`) keeps `--panel-pad-top` (20px) between the header or tab strip and its first content, and `--panel-pad-bottom` (32px) between its last content and the sheet's bottom edge. The padding is set once on the shared container; a screen does not add its own top or bottom gap, so the About tab no longer runs to the edge.
+
 ### Panel header
 
 Nearby, the Epping Forest places panel, the town sheet, Walks, a walk (and its stages and stops), a place, a tree, Settings, Feedback, Community and Search share one header: the single
