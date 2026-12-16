@@ -494,9 +494,13 @@ test("a connector across a house is refused and the route starts from the road t
   assert.equal(blocked(toWorld([0.0494, 51.65]), toWorld([0.0506, 51.65])), true, "straight through the house");
   assert.equal(blocked(toWorld([0.0498, 51.65]), toWorld([0.0494, 51.65])), false, "a stop at its own wall is not held against it");
   assert.equal(blocked(toWorld([0.0499, 51.65]), toWorld([0.0494, 51.65])), false, "a stop inside the house leaves it");
-  const walk = { stops: [stopAt("Door", 0.0499, 51.65), stopAt("Far", 0.0506, 51.6495)] };
-  const open = routeWalk(walk, { ...buildNetwork(NEARBY_ROADS, NETWORK_PATHS), connectorBlocked: null });
-  const guarded = routeWalk(walk, { ...buildNetwork(NEARBY_ROADS, NETWORK_PATHS), connectorBlocked: blocked });
+  // A stop inside its own house is exempt, so the walk starts outside it: the nearest road (east) is across the house, a
+  // longer road (west, joined by a road along the south) is reachable. Only the guard sends the route the long way round.
+  const road = (coordinates) => ({ type: "Feature", properties: { highway: "residential" }, geometry: { type: "LineString", coordinates } });
+  const acrossRoads = { features: [road([[0.0504, 51.6485], [0.0504, 51.652]]), road([[0.0488, 51.6485], [0.0504, 51.6485]]), road([[0.0488, 51.6485], [0.0488, 51.652]])] };
+  const walk = { stops: [stopAt("West of house", 0.0497, 51.65), stopAt("East road", 0.0504, 51.649)] };
+  const open = routeWalk(walk, { ...buildNetwork(acrossRoads, NETWORK_PATHS), connectorBlocked: null });
+  const guarded = routeWalk(walk, { ...buildNetwork(acrossRoads, NETWORK_PATHS), connectorBlocked: blocked });
   assert.ok(open.route, "without the guard it walks across anyway");
   assert.ok(guarded.route, "the walk still gets a route, starting from the road that can be reached");
   assert.notDeepEqual(guarded.route, open.route, "the guard changes the route");
