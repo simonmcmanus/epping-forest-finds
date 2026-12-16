@@ -4756,11 +4756,11 @@ function walkNearbyHtml(walk) {
   return nearbySectionsHtml({ latitude: start.lat, longitude: start.lon, name: start.name });
 }
 
-// The row of town shields (walk page bottom, and the bottom of every stop and checkpoint panel): the towns the walk goes through, the starting town first, each linking to that town's place page.
+// The places the walk goes through: standard place tiles on the walk page (heading), a row of town shields at the bottom of every stop and checkpoint panel: the towns the walk goes through, the starting town first, each linking to that town's place page.
 function walkPartOfHtml(walk, heading = true) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
   return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-place-shield-icon"), href: townPagePathFor(town.slug) })), escapeHtml, { heading });
+    .map((town) => ({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", heading ? "app-icon" : "app-icon walk-place-shield-icon"), href: townPagePathFor(town.slug) })), escapeHtml, { heading, tile: (town) => townRowMarkup(town, escapeHtml) });
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
