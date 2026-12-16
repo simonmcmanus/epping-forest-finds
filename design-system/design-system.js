@@ -357,6 +357,16 @@
     });
   }
 
+  function listCta() {
+    const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
+    const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
+    const sign = icon("town-epping-forest-sign", "app-icon");
+    demo("list-cta", {
+      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
+      classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
+    });
+  }
+
   function buttons() {
     const items = [
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
@@ -365,7 +375,6 @@
       ["Settings action", ".settings-btn", `<button class="settings-btn" type="button">Map setup</button>`],
       ["Walk primary", ".walk-btn.walk-btn-primary", `<div class="walk-actions"><button class="walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
       ["Walk secondary", ".walk-btn", `<button class="walk-btn" type="button">Back to walks</button>`],
-      ["Explore the forest", ".town-explore-btn", `<p class="town-about-explore" style="margin:0"><a class="town-explore-btn" href="/places/">${icon("town-epping-forest-sign", "app-icon")}<span>Explore the forest</span></a></p>`],
       ["Retry (notice)", ".walks-retry", `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
@@ -413,7 +422,7 @@
       demo("shields-badges", {
         title: "Town signs (shields)",
         html: `<div class="ds-row" style="gap:var(--space-4)">${signs}</div>`,
-        classes: [".town-sheet-icon", ".title-sign", ".place-part-of-icon", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
+        classes: [".town-sheet-icon", ".title-sign", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
         note: "The sign with its post heads a panel; the <code>-no-post</code> variant sits in rows and buttons (<code>townButtonIconName()</code>).",
       });
       demo("shields-badges", {
@@ -487,6 +496,18 @@
     });
   }
 
+  function freeText(towns) {
+    const town = towns && towns.find((t) => t.story && t.story.text);
+    const text = town ? townStoryHtml(town.story, esc) : "A short passage of prose sits here, set in the panel's reading type, with room at each side.";
+    const figure = town ? townFigureMarkup(town, esc, icon) : "";
+    demo("free-text", {
+      title: "With a picture set in, and without",
+      html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${figure}<p class="free-text">${text}</p></div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
+      classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
+      note: "Padding is the panel's 16px plus <code>--space-2</code> each side; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+    });
+  }
+
   function monarch(towns) {
     const town = towns && towns.find((t) => t.royal);
     if (!town) { placeholder("monarch", "Monarch box", [".town-royal", ".tree-history-badge"], "js/towns.js townRoyalMarkup()", "data/towns.json could not be loaded."); return; }
@@ -532,9 +553,9 @@
       note: `Real neighbours of ${esc(town.name)} from data/towns.json.`,
     });
     demo("neighbours", {
-      title: "Part of (place to town)",
-      html: frame(townPartOfMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
-      classes: [".place-part-of", ".place-part-of-icon", ".place-part-of-name"], source: "js/towns.js townPartOfMarkup()",
+      title: "Located in (place to town)",
+      html: frame(townLocatedInMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
+      classes: [".detail-section-heading", ".nearest-list", ".nearest-item.town-row"], source: "js/towns.js townLocatedInMarkup(), townRowMarkup()",
     });
   }
 
@@ -689,10 +710,12 @@
     stats(towns, walks);
     filters();
     buttons();
+    listCta();
     sheetsModals(towns);
     headings();
     shieldsBadges(towns, walks);
     states();
+    freeText(towns);
     monarch(towns);
     sources(towns);
     neighbours(towns);

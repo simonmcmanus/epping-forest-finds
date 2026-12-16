@@ -129,7 +129,7 @@ test("a category page has the town tabs with Nearby on, the normal rail, and no 
 test("the page's count equals the town page's button and the heading says it", () => {
   for (const { town, category, count } of WRITTEN) {
     const townPage = fs.readFileSync(path.join(SITE, "places", town.slug, "index.html"), "utf8");
-    assert.match(townPage, /<p class="town-about-facts">[^<]*sits at the edge of Epping Forest\.<\/p>/, `${town.slug}: the town page has its intro line`);
+    assert.doesNotMatch(townPage, /sits at the edge of Epping Forest/, `${town.slug}: the town page has no opening line`);
     const tile = new RegExp(`<a class="town-stat" href="/places/${town.slug}/${category.slug}/">(?:<span class="town-stat-icon"[^>]*>.*?</span>)?<strong class="town-stat-count">(\\d+)</strong> <span class="town-stat-label">[^<]*</span></a>`).exec(townPage);
     assert.ok(tile, `${town.slug}/${category.slug}: the town page has a tile linking to the category`);
     assert.equal(Number(tile[1]), count, `${town.slug}/${category.slug}: the tile says ${count}`);

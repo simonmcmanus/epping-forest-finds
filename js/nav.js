@@ -3921,6 +3921,7 @@ function setupMapCanvasHandlers() {
   window.addEventListener("pagehide", () => endAllZoomGestures({ dropPointers: true }));
 
   setupMapHoverHandlers();
+  if (typeof setupTownHoverRows === "function") setupTownHoverRows();
 }
 
 // Desktop-only: a mouse can rest on a spot without pressing, which is a hover, not a drag --
@@ -3958,6 +3959,7 @@ function setupMapHoverHandlers() {
     if (event.pointerType !== "mouse") return;
     pendingScreen = null;
     els.canvas.style.cursor = "";
+    setTownHover(null);
     setWalkFocus(null);
   });
 
@@ -3999,6 +4001,13 @@ const WALK_LONG_PRESS_MS = 450;
 const WALK_LONG_PRESS_SLOP = 10;
 
 function updateMapHoverState(screen) {
+  // Choosing a place: the town under a mouse pointer is highlighted (fine pointers only; setTownHover ignores the rest).
+  if (state.townChoosing) {
+    const town = townAtScreenPoint(screen);
+    setTownHover(town ? town.slug : null);
+    els.canvas.style.cursor = town ? "pointer" : "";
+    return;
+  }
   const cluster = findClusterHit(screen);
   const world = screenToWorld(screen.x, screen.y);
   const hit = cluster ? { type: cluster.itemType } : findHit(screen, world);

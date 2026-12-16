@@ -657,7 +657,7 @@ function showLandmarkDetails(place, distance) {
   // the bottom of the location details.
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
-  // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
+  // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.
@@ -1283,8 +1283,10 @@ function selectOverview(animate = false) {
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
     armTownListMore();
+    if (forestView) syncTownHoverRows();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+      if (forestView) syncTownHoverRows();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       armTownListMore();
@@ -2888,7 +2890,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
 // same .nearest-item card the Nearby list itself uses, rather than mixing that card style with
 // the unrelated .detail-map-link pill the way an earlier version of this did: one visual
 // language, not two. Food/locations places only (findSlug) -- the same scope the static
-// /find/<slug>/ page's own "Nearby"/"Part of" content already covers before JS boots; this is
+// /find/<slug>/ page's own "Nearby" and town content already covers before JS boots; this is
 // that content's live continuation once the business is actually selected on screen, using the
 // app's own real nearest-neighbour distance (nearestTreeTo/nearestCowTo, js/app.js) rather than a
 // second approximation of "how far" the static page had no way to compute at build time -- no
