@@ -78,8 +78,8 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
   const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
   assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('id="walk-places-heading"'), "Places come under the checkpoints");
-  assert.match(html, /<a class="walk-place-shield" href="\/places\/chingford\/" aria-label="Chingford"><img><\/a>/, "a town with a shield is a shield link");
-  assert.match(html, /<a class="walk-card-towns" href="\/places\/nowhere\/">/, "a town with no shield falls back to its named link");
+  assert.match(html, /<a class="nearest-item[^"]*" href="\/places\/chingford\/"><span class="nearest-icon walk-place-shield" aria-hidden="true"><img><\/span><span class="nearest-content"><span class="nearest-name">Chingford<\/span>/, "a town with a shield is a tile link named for the town");
+  assert.match(html, /<a class="nearest-item[^"]*" href="\/places\/nowhere\/"><span class="nearest-content"><span class="nearest-name">Nowhere<\/span>/, "a town with no shield is the same tile without the shield");
   assert.ok(html.indexOf('id="walk-places-heading"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
   assert.match(html, /<h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/);

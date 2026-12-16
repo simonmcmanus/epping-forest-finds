@@ -368,34 +368,29 @@ function walkIconImg(name, className, size) {
 
 /** The registry mountain icon in front of a difficulty chip (class .walk-difficulty-icon). */
 function walkDifficultyIconSvg() {
-  return walkIconImg("difficulty-mountain", "walk-difficulty-icon", 14);
-}
-
-/** One town as a chip (the card's towns row, the walk screen's Places list): its badge image and name; a link when `href` is given. */
-function walkTownChipMarkup(name, iconHtml, escape, href = "") {
-  const inner = `${iconHtml ? `<span class="walk-card-town-badge" aria-hidden="true">${iconHtml}</span>` : ""}<span class="walk-card-town-name">${escape(name)}</span>`;
-  return href ? `<a class="walk-card-towns" href="${escape(href)}">${inner}</a>` : `<span class="walk-card-towns">${inner}</span>`;
+  return walkIconImg("difficulty-mountain", "walk-difficulty-icon", 20);
 }
 
 /**
- * The walk screen's "Places" section, last on the page: one big town shield per place the walk goes through, each a link to that
- * town's page and named for the town. A town with no shield falls back to its named chip link (walkTownChipMarkup).
+ * The walk screen's "Places" section, last on the page: one Nearby-style tile per place the walk goes through, the town's big
+ * shield beside its name, the whole tile a link to that town's page (named for the town). A town with no shield is the same tile
+ * without the shield.
  */
 function walkPlacesMarkup(towns, escape) {
   if (!Array.isArray(towns) || !towns.length) return "";
-  return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="walk-places-list">` +
-    towns.map((town) => `<li>${town.iconHtml && town.href
-      ? `<a class="walk-place-shield" href="${escape(town.href)}" aria-label="${escape(town.name)}">${town.iconHtml}</a>`
-      : walkTownChipMarkup(town.name, town.iconHtml, escape, town.href)}</li>`).join("") + `</ul></section>`;
+  return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards walk-places-list">` +
+    towns.map((town) => `<li><a class="nearest-item nearby-link walk-place-tile" href="${escape(town.href || "")}">` +
+      `${town.iconHtml ? `<span class="nearest-icon walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
+      `<span class="nearest-content"><span class="nearest-name">${escape(town.name)}</span></span></a></li>`).join("") + `</ul></section>`;
 }
 
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   // A list tile names no places: its chips are the difficulty and the coin total (the walk page shows the town shields).
-  // The difficulty and the coin total are the same chip as a town (.walk-card-towns: badge slot, then label), only tinted.
-  const chipBadge = (html) => `<span class="walk-card-town-badge" aria-hidden="true">${html}</span>`;
+  // The difficulty and the coin total are the walk page's chips (.walk-chip: icon, then label).
+  const chipBadge = (html) => `<span class="walk-chip-icon" aria-hidden="true">${html}</span>`;
   const coinTotal = Number(extra.coinTotal) || 0;
-  const chips = (walk.difficulty ? `<span class="walk-card-towns walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-card-town-name">${escape(walk.difficulty)}</span></span>` : "") +
-    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-card-towns walk-card-coin-total">${chipBadge(extra.coinIconHtml)}<span class="walk-card-town-name">${escape(walkCoinsPhrase(coinTotal))}</span></span>` : "");
+  const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
+    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total">${chipBadge(extra.coinIconHtml)}<span class="walk-chip-values">${escape(walkCoinsPhrase(coinTotal))}</span></span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -646,13 +641,13 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
 }
 
 // The shared shell of a stop panel and a checkpoint panel, so a trail walk and a story walk look and behave the same.
-function walkSegmentsMarkup({ items, current, currentReached, groupLabel, stepArrows }, escape) {
+function walkSegmentsMarkup({ items, current, currentReached, groupLabel, stepArrows, lead = "" }, escape) {
   const bars = items.map((item, index) => `<button class="walk-segment${item.reached ? " is-reached" : ""}${index === current ? " is-here" : ""}" type="button" ${item.attr} aria-label="${escape(item.label)}"${index === current ? ' aria-current="step"' : ""}><span class="walk-segment-bar" aria-hidden="true"></span></button>`).join("");
   const marker = `<span class="walk-segments-marker${currentReached ? " is-reached" : ""}" data-index="${current}" style="--n:${items.length};--i:${current}" aria-hidden="true"></span>`;
   const strip = `<div class="walk-segments" role="group" aria-label="${escape(groupLabel)}">${bars}${marker}</div>`;
   if (!stepArrows) return strip;
   const stepArrow = (direction, label, disabled) => `<button class="walk-step-arrow" type="button" data-walk-step="${direction}" aria-label="${escape(label)}"${disabled ? " disabled" : ""}><span aria-hidden="true">${direction < 0 ? "\u2039" : "\u203a"}</span></button>`;
-  return `<div class="walk-segments-row">${stepArrow(-1, "Previous stop", stepArrows.prevDisabled)}${strip}${stepArrow(1, "Next stop", stepArrows.nextDisabled)}</div>`;
+  return `<div class="walk-segments-row">${lead}${stepArrow(-1, "Previous stop", stepArrows.prevDisabled)}${strip}${stepArrow(1, "Next stop", stepArrows.nextDisabled)}</div>`;
 }
 
 function walkFactMarkup(labelId, text, escape) {
@@ -660,11 +655,14 @@ function walkFactMarkup(labelId, text, escape) {
   return `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="${labelId}"><span class="walk-fact-text"><span class="walk-fact-label" id="${labelId}">Did you know</span>${escape(text)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>`;
 }
 
-function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", back, between = "", body = "" }, escape) {
+// `back.inRow` puts the back button at the left of the progress row (a stop, which has step arrows); otherwise it sits at the end of the
+// title row, or on a line of its own with `back.ownLine`. `trailing` is the town shield at the right of the title row.
+function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", trailing = "", back, between = "", body = "" }, escape) {
   const backBtn = `<button class="walk-end${back.ownLine ? " walk-end-own-line" : ""}" type="button" ${back.attr}><span class="walk-end-back" aria-hidden="true">\u2039</span> ${escape(back.label)}</button>`;
-  return `<article class="walk-stop-panel${cls ? " " + cls : ""}">${walkSegmentsMarkup(segments, escape)}<div class="walk-stop-body">` +
+  const inRow = !!back.inRow;
+  return `<article class="walk-stop-panel${cls ? " " + cls : ""}">${walkSegmentsMarkup(inRow ? { ...segments, lead: backBtn } : segments, escape)}<div class="walk-stop-body">` +
     `<div class="walk-stop-head">${badge}<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(title)}</h2>` +
-    `<p class="walk-stop-sub">${escape(sub)}</p>${headExtra}</div>${back.ownLine ? "" : backBtn}</div>${back.ownLine ? backBtn : ""}${between}${body}</div></article>`;
+    `<p class="walk-stop-sub">${escape(sub)}</p>${headExtra}</div>${trailing}${back.ownLine || inRow ? "" : backBtn}</div>${back.ownLine && !inRow ? backBtn : ""}${between}${body}</div></article>`;
 }
 
 /**
@@ -843,11 +841,17 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     badge: walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
     title: stop.name,
     sub: `Stop ${stopIndex + 1} of ${walk.stops.length}`,
-    headExtra: townLinkHtml || "",
-    back: { attr: "data-walk-end", label: "All stops" },
-    body: `${reached ? "" : `${walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row"><button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate>Navigate to ${escape(stop.name)}</button>` +
-      `<a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a></div>`}` +
-      `<div class="walk-actions"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>` +
+    trailing: townLinkHtml || "",
+    back: { attr: "data-walk-end", label: "All stops", inRow: true },
+    // The actions are one column of 48px buttons: Navigate (the name ellipsised on one line), Open in Maps beside Share, then the
+    // check-in. A reached stop has no directions to give, so its row is Share beside the Next / Finish button.
+    body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">` +
+      (reached
+        ? `<div class="walk-nav-secondary"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>`
+        : `<button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate><span class="walk-navigate-label">Navigate to ${escape(stop.name)}</span></button>` +
+          `<div class="walk-nav-secondary"><a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a>` +
+          `<button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button></div>${action}`) +
+      `</div>` +
       `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}`,
   }, escape);
 }
@@ -938,7 +942,6 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
-    walkTownChipMarkup,
     walkPlacesMarkup,
     walkCardMarkupMemoised,
     walkColourFor,

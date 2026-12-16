@@ -298,13 +298,13 @@ test("a stop past the 20 plaques that exist shows the blank plaque with its numb
   assert.match(walksLib.walkStopBadgeMarkup(20, false, esc, "walk-stop-num"), /stop-20\.png/);
 });
 
-test("walk tile: the difficulty chip is the same chip as a town chip, and the coin total shows with the coin image", () => {
+test("walk tile: the difficulty chip is the walk page's chip, and the coin total shows with the coin image", () => {
   const walk = { ...WALKS.find((candidate) => candidate.id === "loughton-pub-crawl"), difficulty: "Challenging" };
   const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
   const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
   const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 3, coinIconHtml: coinHtml });
-  const chips = card.match(/<span class="walk-card-towns[^"]*">.*?<\/span><\/span>/g) || [];
-  assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a town-chip sized chip");
+  const chips = card.match(/<span class="walk-chip[^"]*">.*?<\/span><\/span>/g) || [];
+  assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a walk chip");
   assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 coins/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
   assert.equal((card.match(/<a\b[^>]*href="\/town/g) || []).length, 0, "a list tile has no link to a town page");
   assert.doesNotMatch(card, /walk-place-shield/, "a list tile has no place shield");
