@@ -2822,15 +2822,15 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
     // The pill carries the radius, so the subtitle does not repeat it and does not change when the pill toggles.
     const widthOn = (await pill(page).boundingBox()).width;
-    const subtitle = (await page.locator("#inspectorType").textContent()).trim();
+    const subtitle = (await page.locator("#inspectorBody .nearby-summary").textContent()).trim();
     expect(subtitle).not.toMatch(/walk|min/i);
     await expect(pill(page)).toContainText("min");
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("#inspectorType")).not.toContainText(/walk|min/i);
+    await expect(page.locator("#inspectorBody .nearby-summary")).not.toContainText(/walk|min/i);
     expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
-    const subtitleOff = (await page.locator("#inspectorType").textContent()).trim();
+    const subtitleOff = (await page.locator("#inspectorBody .nearby-summary").textContent()).trim();
     expect(subtitleOff.replace(/^Nearest /, "").replace(/^\d+ /, "")).toBe(subtitle.replace(/^Nearest /, "").replace(/^\d+ /, ""));
     // Focus order: the header pill comes before the rail's first icon.
     await pill(page).focus();

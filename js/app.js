@@ -6329,6 +6329,21 @@ function armTownListMore() {
   townListMoreObserver.observe(button);
 }
 
+// The forest-wide Nearby tab keeps its header fixed (title "Epping Forest", nothing under it), so what its header line used to say
+// ("Nearest pubs around you") is the first line of the content instead. Town and category pages keep it in their header.
+// True on the forest-wide Places, Nearby and Walks tabs. A category the reader chose on Nearby still heads the panel with its name
+// (the Walks tab never does), as does a town or a /nearby/<slug>/ page.
+function forestTopLevelHeader() {
+  if (state.townChoosing) return true;
+  if (townCategoryContext() || townCategoryScope() || townCategoryPending() || isNearbyCategoryLandingPath()) return false;
+  if (typeof townSheetContext === "function" && townSheetContext()) return false;
+  return walksPageShowing() || !railSelectionCategoryLabel();
+}
+function overviewSummaryHtml() {
+  if (!forestTopLevelHeader()) return "";
+  const text = overviewHeadingText();
+  return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
+}
 function overviewPlacesListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
@@ -6341,7 +6356,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
   if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;

@@ -21,9 +21,9 @@ test.describe("Nearby list icons", () => {
     expect(marked).toBeGreaterThan(0);
 
     await rows.first().click();
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await page.locator("#inspectorBack").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
     await expect(rows.first()).toBeVisible();
 
     const kept = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-list img")]
