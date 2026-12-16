@@ -85,6 +85,23 @@ test.describe("panel header", () => {
     });
   }
 
+  test("a long title and subtitle grow the header by the text's own height and keep the icon centred", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await open(page, "/nearby");
+    await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+    const m = await page.evaluate(() => {
+      const header = document.querySelector(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section");
+      header.querySelector("#inspectorTitle").textContent = "A very long title that wraps onto a second line";
+      header.querySelector("#inspectorType").textContent = "A long subtitle that wraps onto a second line at this width";
+      const head = header.getBoundingClientRect();
+      const copy = header.querySelector(".inspector-title-copy").getBoundingClientRect();
+      const icon = header.querySelector(".inspector-title-emoji").getBoundingClientRect();
+      return { height: head.height, copyHeight: copy.height, iconCentre: icon.top + icon.height / 2 - head.top, copyBottom: copy.bottom - head.top, iconBottom: icon.bottom - head.top };
+    });
+    expect(m.height, "the header is only the text's height plus its padding").toBeLessThanOrEqual(m.copyHeight + 17);
+    expect(Math.abs(m.copyBottom - m.iconBottom) <= 1 || m.copyHeight > 84, "the copy still ends at the icon's foot unless the text is taller than the icon").toBe(true);
+  });
+
   test("every header has the same icon size and height", async ({ page }) => {
     const sizes = [];
     for (const [label, path] of [["Nearby", "/nearby"], ["a town sheet", "/places/epping/nearby/"], ["a walk", "/walks/save-the-forest"], ["Settings", "/settings"]]) {

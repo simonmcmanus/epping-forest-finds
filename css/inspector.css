@@ -5068,9 +5068,10 @@ body.nearby-missing-open { overflow: hidden; }
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  /* Three rows: spare height, the icon's own height, spare height. The icon sits in the middle row, so it is centred whatever its height
-     (the sign, the small icon box, a town badge); the copy spans the top two rows and ends where the middle row ends, at the icon's foot. */
-  grid-template-rows: 1fr auto 1fr;
+  /* One row as tall as its tallest part, centred in the header's min-height. The icon is centred in it and the copy ends at its foot, so
+     whatever the icon's own height (the sign, the small icon box, a town badge) the copy ends where the icon does, and a long title only makes the row taller. */
+  grid-template-rows: auto;
+  align-content: center;
   align-items: center;
   column-gap: 0;
   row-gap: 0;
@@ -5081,7 +5082,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* The compass corner (a selected place, tree or walk) keeps its room at the right. */
 .panel-header:has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
 .panel-header > .inspector-title-emoji {
-  grid-column: 1; grid-row: 2; align-self: center;
+  grid-column: 1; grid-row: 1; align-self: center;
   width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0 calc(var(--space-3) / 2) 0 0;
   flex: none; overflow: visible;
 }
@@ -5093,18 +5094,18 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .panel-header .app-icon.title-sign { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 8px rgba(255, 255, 255, 0.12)); }
 /* The title and subtitle block sits at the foot of the picture: the subtitle's last line ends where the icon ends (the bottom of the subtitle's line box meets the icon's bottom edge, so the baseline sits a few pixels above it and descenders reach it).
    The small icon is centred in the icon box, so the block rises by the gap under it. With no subtitle the title stays centred on the icon. */
-.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1 / 3; align-self: end; min-width: 0; }
-.panel-header > .inspector-title-copy:has(.type:empty) { grid-row: 1 / -1; align-self: center; }
+.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: end; min-width: 0; }
+.panel-header > .inspector-title-copy:has(.type:empty) { align-self: center; }
 .panel-header:has(> .inspector-title-emoji .title-icon-sm) > .inspector-title-copy:not(:has(.type:empty)) { padding-bottom: calc((var(--panel-icon) - var(--panel-icon-sm)) / 2); }
 /* Exception: signed-in Community. Its subtitle ("Signed in as <name>") can wrap to two lines, and at the foot of the icon its first line would run under the Sign out tap box (44px, top right), so the block stays centred there. */
-.panel-header:has(> .inspector-title-emoji .title-icon-sm):has(> .community-signout:not([hidden])) > .inspector-title-copy:not(:has(.type:empty)), .panel-header:has(> .community-signout:not([hidden])) > .inspector-title-copy { grid-row: 1 / -1; align-self: center; padding-bottom: 0; }
+.panel-header:has(> .inspector-title-emoji .title-icon-sm):has(> .community-signout:not([hidden])) > .inspector-title-copy:not(:has(.type:empty)), .panel-header:has(> .community-signout:not([hidden])) > .inspector-title-copy { align-self: center; padding-bottom: 0; }
 .panel-header #inspectorTitle { margin: 0; min-width: 0; font-size: 1.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
   max-height: 2.5em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 }
 .panel-header .type:empty { display: none; }
-.panel-header > .inspector-header-action { grid-column: 3; grid-row: 1 / -1; align-self: center; margin-left: var(--space-3); }
+.panel-header > .inspector-header-action { grid-column: 3; grid-row: 1; align-self: center; margin-left: var(--space-3); }
 /* Nearby's radius pill sits in the header's top-right corner, out of the title row, so the title and the line under it
    ("Nearest pubs around you") run the full width of the header. The title alone keeps clear of the pill. */
 .panel-header:not(:has(> .town-crumb)) > :is(.inspector-header-action, .community-signout):not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
@@ -5114,12 +5115,9 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* The category page's crumb is the first row of the header, above the icon, title and action. */
-.panel-header:has(> .town-crumb) { grid-template-rows: auto 1fr auto 1fr; }
+.panel-header:has(> .town-crumb) { grid-template-rows: auto auto; align-content: start; }
 .panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
-.panel-header:has(> .town-crumb) > .inspector-title-emoji { grid-row: 3; }
-.panel-header:has(> .town-crumb) > .inspector-title-copy { grid-row: 2 / 4; }
-.panel-header:has(> .town-crumb) > .inspector-title-copy:has(.type:empty) { grid-row: 2 / -1; }
-.panel-header:has(> .town-crumb) > .inspector-header-action { grid-row: 2 / -1; }
+.panel-header:has(> .town-crumb) > :is(.inspector-title-emoji, .inspector-title-copy, .inspector-header-action) { grid-row: 2; }
 /* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom-color: transparent; }
@@ -5715,4 +5713,4 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .town-crumb-link, .town-link-icon { --town-badge-w: 18px; }
 .panel-header > .inspector-title-emoji:has(img.app-icon[src$="-badge.png"]) { width: auto; height: auto; }
 /* Every picture but the small icon (which keeps its 84px box) takes its own height, so the copy can end at the picture's foot: the sign is 84px tall anyway, a walk badge a little less. */
-.panel-header > .inspector-title-emoji:not(:has(.title-icon-sm)) { height: auto; display: flex; align-items: center; }
+.panel-header > .inspector-title-emoji:not([hidden]):not(:has(.title-icon-sm)) { height: auto; display: flex; align-items: center; }
