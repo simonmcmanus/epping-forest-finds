@@ -594,6 +594,17 @@ test.describe("the town About tab's royal box", () => {
   });
 
   for (const scheme of ["light", "dark"]) {
+    test(`snapshot: town About tab bottom with the Explore the forest row, Loughton, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/places/loughton/");
+      await page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]").scrollIntoViewIfNeeded();
+      await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`town-about-explore-row-loughton-${scheme}.png`);
+    });
+  }
+  for (const scheme of ["light", "dark"]) {
     test(`snapshot: town About tab with the royal box, Loughton, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
@@ -1061,7 +1072,7 @@ test.describe("the town About tab's content", () => {
     }
   });
 
-  test("Explore the forest is a full-width button with the Epping Forest sign", async ({ page }) => {
+  test("the About tab ends with a full-width Explore the forest row showing the Epping Forest sign", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const link = page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]");

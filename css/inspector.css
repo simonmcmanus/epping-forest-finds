@@ -5152,8 +5152,8 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-name svg { width: 12px; height: 12px; }
 /* Nothing sits under the town's name: the line stays in the markup only as the hook the sheet-height rules read (.town-sheet-line). */
 .inspector.nearby-overview .type.town-sheet-line { display: none; }
-/* "Explore the forest": a full-width button at the foot of the About tab. The sign it carries is --town-explore-icon-size big and set on a
-   light disc so the black sign reads on the dark button in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
+/* "Explore the forest" at the foot of the About tab is the list footer CTA below: a light tile row. The sign it carries sits on a light
+   disc so it reads in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
 /* List footer CTA: an optional follow-on row under any list (listCtaMarkup in js/towns.js). Looks like a Nearby tile row. */
 .list-cta { margin: var(--space-5) 0 var(--space-3); }
 .list-cta-link { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 52px; padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); color: var(--ink); text-decoration: none; box-shadow: var(--walk-card-shadow); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
@@ -5706,4 +5706,3 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
-/* The Explore button's label keeps its own ink on the accent fill in both themes (a link colour rule must not recolour it: blue on pale blue was unreadable in dark). */

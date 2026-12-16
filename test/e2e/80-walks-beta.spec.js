@@ -835,6 +835,21 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveScreenshot("walks-page.png");
   });
 
+  for (const scheme of ["light", "dark"]) {
+    test(`snapshot: walks page bottom with the Explore other places row, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/walks", { beta: true });
+      await page.waitForFunction(() => loadedWalks());
+      const link = page.locator("#inspectorBody .list-cta-link[data-explore-forest]");
+      await expect(link).toBeVisible();
+      await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
+      await link.scrollIntoViewIfNeeded();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`walks-page-explore-row-${scheme}.png`);
+    });
+  }
+
   // Walks are picked by the state they are in, not by id, so regenerating the routes cannot leave a snapshot on the wrong walk.
   const WALK_DOC = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "walks.json"), "utf8"));
   const walkInState = (state, predicate) => {
