@@ -5698,6 +5698,8 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
   .town-row:active { transform: scale(0.98); }
 }
 @media (hover: hover) { .town-row:hover { border-color: var(--border-accent); } }
+/* The same look while the pointer is over that town's area on the places map (js/app.js setTownHover). */
+.town-row.is-map-hover { border-color: var(--border-accent); }
 
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
