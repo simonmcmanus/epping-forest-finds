@@ -1593,7 +1593,6 @@ test.describe("Walking time chip on place and tree screens", () => {
     const place = state.landmarks.find((x) => x.latitude != null);
     state.selected = { type: "landmark", item: place };
     showLandmarkDetails(place, distanceFromUser(place));
-    return new Promise((r) => setTimeout(r, 900));
   });
   const showTree = (page) => page.evaluate(() => {
     const tree = state.trees[0];
@@ -1609,7 +1608,6 @@ test.describe("Walking time chip on place and tree screens", () => {
     await showTree(page);
     await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
   });
-
 });
 
 test.describe("Walking time chip with no location", () => {

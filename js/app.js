@@ -11152,7 +11152,8 @@ function expandBounds(bounds, point) {
   };
 }
 
-// null while far from the forest: no walking distance to a place the visitor cannot walk to.
+// Straight-line distance whenever there is a user location, null without one. Off the map the chip shows
+// "Too far to walk" instead of a time (see walkInfoExpandableHtml).
 function distanceFromUser(item) {
   if (!state.userLocation) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
