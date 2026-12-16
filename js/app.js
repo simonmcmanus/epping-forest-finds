@@ -5536,12 +5536,15 @@ function chooseTown(slug) {
   // The picker's own entry becomes the town's address before anything renders: the render syncs the address and would push
   // a second entry for it, leaving the picker's entry behind for Back to land on.
   if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
-  if (!isOverviewScreenActive()) goToInitialView();
-  selectOverview();
+  if (!isOverviewScreenActive()) goToInitialView(true, { render: false });
+  // Opening a town slides in like opening a place (Back from it slides the Places list in again).
+  selectOverview(next ? "forward" : true);
   // A different town starts at the top of its own panel, not part-way down the last one (a neighbouring place tapped at the foot of About).
   const scroller = document.querySelector(".inspector-scroll");
   if (scroller && next) scroller.scrollTop = 0;
-  if (!wasPicker) writeHistoryEntry("pushState", { ...(history.state || {}) }, url);
+  // The render above may already have pushed the town's address (a place's "Located in" row, a neighbouring town): a second push
+  // left two entries for it, and the first Back went nowhere. That entry is only given the town's own address.
+  if (!wasPicker) writeHistoryEntry(window.location.pathname === overviewPath ? "replaceState" : "pushState", { ...(history.state || {}) }, url);
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 

@@ -506,7 +506,18 @@ function syncLiveQueryStringForScreen() {
 // too, when the fragment differs), and a hand-edited fragment fires hashchange alone.
 // Re-applying a route the app is already on is the same as doing nothing, so the shared
 // entry point simply checks first.
-function applyRouteFromUrl() {
+// The way the reader is moving while a route is applied: "forward" into a page they opened (a link tapped), "back" along
+// history (the browser button, the device gesture, the header arrow). Screens that swap during the apply read it
+// (selectOverview) so a town, a place and a list all slide the one way. Null for a route nobody navigated to (boot).
+let routeNavDirection = null;
+
+function applyRouteFromUrl(direction = null) {
+  const outer = routeNavDirection;
+  routeNavDirection = direction;
+  try { return applyRouteFromUrlNow(); } finally { routeNavDirection = outer; }
+}
+
+function applyRouteFromUrlNow() {
   // A ?show= on whichever path was just navigated to (back/forward, or a hand-typed URL) is
   // applied before the route itself, the same way boot() applies it once up front -- so e.g.
   // routing to /nearby?show=pubs,cafes or /filter?show=pubs lands with the right filters on.
@@ -553,7 +564,7 @@ function applyRouteFromUrl() {
 // new history entry in the same shape, then run it through applyRouteFromUrl -- the same entry
 // point the back/forward buttons and a hand-edited hash already use -- so an intercepted link
 // behaves exactly like landing on that URL any other way.
-function navigateInApp(href) {
+function navigateInApp(href, direction = "forward") {
   // Every href this reaches is already a root-relative internal path (every generator above
   // builds one, never a full URL), so this is plain string splitting -- same approach
   // searchStringForPath/urlPartsForRouteValue already use -- rather than the URL class.
@@ -574,7 +585,7 @@ function navigateInApp(href) {
   );
   // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.
   _serverRenderedNearbyList = false;
-  applyRouteFromUrl();
+  applyRouteFromUrl(direction);
   // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
   // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
   // Back/forward go through the popstate path instead, which restores where the reader was.

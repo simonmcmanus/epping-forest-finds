@@ -34,11 +34,13 @@ function sectionTabKeyIn(root) {
  * Such a swap never moves the whole panel (header and strip included); the content slide (installSectionTabSlide) handles real tab
  * changes. The strip may already mark the new tab in `before` (the content slide fires on the body mutation first), so the keys are not compared.
  */
-function isSectionTabSwitch(before, after) {
+function isSectionTabSwitch(before, after, titles = null) {
   const from = sectionTabKeyIn(before);
   const to = sectionTabKeyIn(after);
   if (!(from && to)) return false;
   // Only within one place: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
+  // The live header sits outside the screen (js/inspector.js captureScreenSnapshot keeps the outgoing title), so the app passes both titles.
+  if (titles) return String(titles.before || "").trim() === String(titles.after || "").trim();
   const titleOf = (root) => {
     // The h2 alone: the header also holds chips and buttons (the Nearby "5 min" chip, Sign out) that differ per tab.
     const title = root.querySelector && root.querySelector(".inspector-title-section h2");

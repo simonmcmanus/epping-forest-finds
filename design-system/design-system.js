@@ -214,7 +214,7 @@
   function motion() {
     const root = getComputedStyle(document.documentElement);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance", "--ease-in-out"]];
+    const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"]];
     const rows = tokens.map(([name, use, ease]) => `<div class="ds-motion-row"><div><code>${name}</code> ${esc(root.getPropertyValue(name).trim())} · <code>${ease}</code> · ${esc(use)}</div>` +
       `<button class="ds-play" type="button" data-play="${name}" data-ease="${ease}">Play</button><div class="ds-track" data-track="${name}"><span class="ds-ball" style="transition:transform var(${name}) var(${ease})"></span></div></div>`).join("");
     const figure = demo("motion", { title: "Durations and easing", html: `<div class="ds-motion">${rows}<p class="ds-cap" data-motion-state style="margin:0"></p></div>`, classes: ["--motion-fast", "--motion-base", "--motion-slow", "--ease-out", "--ease-in-out"], source: "css/base.css :root" });

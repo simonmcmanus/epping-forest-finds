@@ -154,6 +154,9 @@ test("a switch between two tabs of the strip is told apart from any other screen
   extra = "";
   assert.equal(isSectionTabSwitch(forest, forestNearby), true, "extra chip text in the header does not make it another place");
   assert.equal(isSectionTabSwitch(forestNearby, forest), true, "and the other way round");
+  // The app's header sits outside the screen, so it passes both titles itself.
+  assert.equal(isSectionTabSwitch(screen(["places", true]), screen(["places", true]), { before: "Epping Forest", after: "Loughton" }), false, "the Places list to a town: a screen change");
+  assert.equal(isSectionTabSwitch(screen(["places", true]), screen(["nearby", true]), { before: "Loughton ", after: "Loughton" }), true, "a tab of the same place");
 });
 
 test("the selected-state bar slides from the old tab's box to the new tab's box, keeping its inset", () => {

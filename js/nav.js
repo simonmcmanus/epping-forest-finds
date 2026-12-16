@@ -1280,7 +1280,7 @@ function setupInspectorHandlers() {
     // A town's own tabs, its walks and their stops are history entries: the arrow pops them like the browser
     // button. Only with nothing of the app's own behind it does it leave the town for the whole forest.
     if (els.inspectorBack.dataset.leaveTown && !canGoBackInApp()) {
-      navigateInApp(NEARBY_PATH);
+      navigateInApp(NEARBY_PATH, "back");
       return;
     }
     navigateBack();
@@ -1672,7 +1672,7 @@ function setupSearchAndNavHandlers() {
   // screen the URL names, so being called twice for one change costs nothing.
   window.addEventListener("popstate", () => {
     restoreNearbyAnchorFromHistory();
-    applyRouteFromUrl();
+    applyRouteFromUrl("back");
   });
   window.addEventListener("hashchange", () => {
     applyRouteFromUrl();
@@ -4292,7 +4292,8 @@ function clearSelectionForNearby() {
   clearManualCameraOverride();
 }
 
-function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false } = {}) {
+// `render: false` leaves drawing the list to the caller (chooseTown draws the town itself, so the place it leaves slides out once).
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false, render = true } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
@@ -4340,11 +4341,11 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || (state.walksPage && window.location.pathname === WALKS_PAGE_PATH));
   // The Nearby button leaves the /walks page: the panel is Nearby again (a retraced entry on /walks keeps it).
   if (state.walksPage && !arrivingAtTownSheet) state.walksPage = false;
-  if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters());
+  if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters(), { render });
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
   _serverRenderedNearbyList = false;
-  selectOverview(enterAnimated);
+  if (render) selectOverview(enterAnimated);
   springInspectorBack();
   // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
   // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.

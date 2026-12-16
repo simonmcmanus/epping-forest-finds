@@ -666,8 +666,14 @@ function showLandmarkDetails(place, distance) {
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
   const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${townWalkRows}</article>`;
-  // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
-  transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
+  // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
+  // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
+  // A redraw of the place already on screen (fresh data arriving) is no navigation either.
+  const placeKey = placeHashKey(place);
+  const landingPlace = _openedOnFindLanding && Boolean(findLandingSlug()) && (!_placeScreenDrawn || _lastPlaceDrawnKey === placeKey);
+  _placeScreenDrawn = true;
+  _lastPlaceDrawnKey = placeKey;
+  transitionInspectorBody(landmarkHtml, landingPlace ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
   if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
     loadTransportDepartures(place);
@@ -1050,7 +1056,7 @@ function paintNearbyHold(animate = false) {
   }
   _overviewListKey = undefined;
   const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
-  if (animate) transitionInspectorBody(html, "back", null, {});
+  if (animate) transitionInspectorBody(html, animate === "forward" ? "forward" : "back", null, {});
   else body.innerHTML = html;
   // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
   setNearbyBusy(!locating);
@@ -1162,6 +1168,17 @@ function bootFailureStillShowing() {
   return false;
 }
 
+// Which list-like screen the body shows: the Places list, one town (or one of its category pages), or plain Nearby.
+let _overviewScreenKey = null;
+function overviewScreenKey() {
+  if (state.townChoosing) return "forest";
+  const context = typeof townCategoryContext === "function" ? townCategoryContext() : null;
+  if (!context) return "nearby";
+  return `${context.town.slug}:${typeof townSheetContext === "function" && townSheetContext() ? "town" : "category"}`;
+}
+
+// `animate` is false (a refresh in place), true (a screen entry that reads as going back: the list returns) or "forward"
+// (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
   if (bootFailureStillShowing()) return;
   // Keep live data/location/heading refreshes from replacing the held gesture's list
@@ -1175,6 +1192,12 @@ function selectOverview(animate = false) {
     if (_nearbySkeletonHold) railPatchPending = false;
     return;
   }
+  // Following a link or retracing history swaps the town, the Places list or Nearby for another screen without anyone
+  // asking selectOverview to animate: the way the reader is moving (router.js routeNavDirection) says how it slides.
+  const screenKey = overviewScreenKey();
+  const screenChanged = _overviewScreenKey !== null && screenKey !== _overviewScreenKey;
+  _overviewScreenKey = screenKey;
+  if (routeNavDirection && routeApplyDepth > 0 && (animate || screenChanged)) animate = routeNavDirection;
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1302,7 +1325,7 @@ function selectOverview(animate = false) {
     armTownListMore();
     if (forestView) syncTownHoverRows();
   } else {
-    transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+    transitionInspectorBody(nearestSummary, animate === "forward" ? "forward" : animate ? "back" : null, () => {
       if (forestView) syncTownHoverRows();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
@@ -2368,6 +2391,12 @@ function nearbyCueForRow(type, key, isTop) {
 // --- Screen transition ---
 
 let _transitionSnapshot = null;
+// The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
+// Whether the page itself was opened on a /find/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
+const _openedOnFindLanding = /^\/find\/(?!events\/?$)[a-z0-9-]+\/?$/.test(window.location.pathname);
+let _placeScreenDrawn = false;
+let _lastPlaceDrawnKey = null;
+let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
 
 function _cleanupTransition() {
@@ -2396,7 +2425,7 @@ function applyScreenTransition(direction, onDone) {
   // no-snapshot paths where there is no animation to perform.
   resetInspectorScrollPosition(scroll);
   // A switch between the shared tabs of one place moves only the content under the strip (js/section-tabs.js), never the whole panel.
-  const tabSwitch = Boolean(snapshot && screen && typeof isSectionTabSwitch === "function" && isSectionTabSwitch(snapshot, screen));
+  const tabSwitch = Boolean(snapshot && screen && typeof isSectionTabSwitch === "function" && isSectionTabSwitch(snapshot, screen, { before: _transitionSnapshotTitle, after: els.inspectorTitle ? els.inspectorTitle.textContent : "" }));
   if (!direction || !snapshot || !screen || !scroll || tabSwitch || prefersReducedMotion()) {
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
@@ -2435,9 +2464,12 @@ function applyScreenTransition(direction, onDone) {
     { transform: `translateX(${outX})`, opacity: 0 },
   ], { duration: dur, easing: ease });
 
+  // The new screen also rises a little as it fades in (the shared --space-2 step), so it settles into place rather than sliding flat.
+  // A walk stop's body keeps to the sideways move: its progress bars stay put and its content is already moving under them.
+  const rise = slideTarget ? "0px" : motionToken("--space-2", "8px");
   const inAnim = incoming.animate([
-    { transform: `translateX(${inX})`, opacity: 0 },
-    { transform: "translateX(0)",      opacity: 1 },
+    { transform: `translate(${inX}, ${rise})`, opacity: 0 },
+    { transform: "translate(0, 0)",            opacity: 1 },
   ], { duration: dur, easing: ease, fill: "backwards" });
 
   _transitionAnimation = inAnim;
@@ -2574,6 +2606,7 @@ function captureScreenSnapshot() {
   // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
   if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
   _transitionSnapshot = screen ? screen.cloneNode(true) : null;
+  _transitionSnapshotTitle = els.inspectorTitle ? els.inspectorTitle.textContent : "";
   // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
   // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
   // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running

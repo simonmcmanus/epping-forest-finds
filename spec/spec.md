@@ -165,6 +165,15 @@ calendar icon.
 - On mobile, the modal navigation controls sit below the fixed-height inspector panel with a clear gap so the two cards remain visually distinct and easy to use.
 - `/design-system/` is the living design system: every colour, type, spacing, radius, shadow and motion token and every shared component, drawn with the app's own stylesheets and render functions in light and dark. It is a developer reference, not a screen of the app: `noindex`, absent from the sitemap, not precached (like other app code it is cached at runtime once visited), and served without the alpha gate. New shared components get a section there in the same change that adds them. Sections are collapsible: each shows its first demo (the representative one) and, when it has more, a heading toggle (`aria-expanded`) and a "Show all N variants" button reveal the rest. An overview grid at the top links to every section with Expand all / Collapse all, and a `#section-id` deep link opens its section. This is built by `collapsible()` from the rendered demos, so a new component only needs a section, a contents link and its demos (first one first).
 
+## Screen transitions
+
+- Opening a page from a list slides it in from the side with a small rise (the `--space-2` step) while it fades in, over `--motion-slow`: a town from the Places list, a place from Nearby, a town's category page from the town. The same move applies whether the page was opened by a tap, a followed link or `navigateInApp` (`routeNavDirection` is `"forward"`).
+- **Back** (the header arrow, the browser button or the device gesture) slides the list the reader came from in again, from the opposite side. A place or town the reader is going back to is never re-pushed as a second history entry, so one Back always leaves it.
+- Changing tab (Places, Nearby, Walks; a town's About, Nearby, Walks) moves the content under the tab strip and the selected bar only. The header and strip stay still and there is no screen slide or rise (`isSectionTabSwitch`).
+- Boot, a `/find/` landing's first place, a redraw of the screen already shown and a refresh in place (GPS, data arriving) do not animate.
+- Under reduced motion nothing slides, rises or fades: the new screen is simply there.
+- A tap that interrupts a slide in flight cancels it and settles straight away: the screen being left is captured as it stands, and the newest screen always ends in its resting place, never part-way.
+
 ## Search Visibility
 
 The weekly reports are the main way someone who has never heard of the app
