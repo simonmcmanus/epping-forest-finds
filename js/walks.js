@@ -320,6 +320,8 @@ function walkMapPreviewSvg(walk, backdrop, project) {
   const scale = WALK_PREVIEW_W / width;
   const at = (p) => `${((p[0] - minX) * scale).toFixed(1)} ${((maxY - p[1]) * scale).toFixed(1)}`;
   const overlaps = (list) => {
+    const known = list.bbox;
+    if (known) return known.maxX >= minX && known.minX <= maxX && known.maxY >= minY && known.minY <= maxY;
     let lo = Infinity; let hi = -Infinity; let left = Infinity; let right = -Infinity;
     for (const p of list) { if (p[0] < left) left = p[0]; if (p[0] > right) right = p[0]; if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
     return right >= minX && left <= maxX && hi >= minY && lo <= maxY;
