@@ -241,7 +241,7 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
   const tiles = entries.map((stat) => `<li><a class="town-stat" href="${escape(stat.href)}"${stat.chip ? ` data-town-chip="${escape(stat.chip)}"` : ""}>${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(String(stat.count))}</strong> <span class="town-stat-label">${escape(stat.label)}</span></a></li>`).join("");
-  return `<section class="town-stats" aria-labelledby="townStatsHeading"><h${level} class="detail-section-heading" id="townStatsHeading">In the ${area}</h${level}><ul class="town-stats-list">${tiles}</ul></section>`;
+  return `<section class="town-stats" aria-labelledby="townStatsHeading"><h${level} class="detail-section-heading sr-only" id="townStatsHeading">In the ${area}</h${level}><ul class="town-stats-list">${tiles}</ul></section>`;
 }
 
 /** Stat entries for townAboutMarkup from [{ def, count, iconHtml }] (the category defs of js/towns.js): the tile links to the category page. */

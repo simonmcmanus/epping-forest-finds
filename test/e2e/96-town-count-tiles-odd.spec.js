@@ -54,5 +54,20 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       }
       expect(seen.odd, "the sample includes a town with an odd number of tiles").toBeGreaterThan(0);
     });
+
+    test("the count tiles open the About tab with no visible title, and the section keeps an accessible name", async ({ page }) => {
+      await tileBoxes(page, "loughton");
+      const about = page.locator("#inspectorBody .town-about");
+      await expect(about.getByText(/^In the (parish|area)$/)).toHaveCount(1);
+      const box = await about.getByText(/^In the (parish|area)$/).boundingBox();
+      expect(box === null || (box.width <= 1 && box.height <= 1), "the title takes no visible room (screen-reader-only)").toBe(true);
+      await expect(about.getByRole("region", { name: /^In the (parish|area)$/ }), "the tiles keep an accessible name").toHaveCount(1);
+      await expect(about.getByRole("heading", { name: /^In the (parish|area)$/ })).toHaveCount(1);
+      const gap = await page.evaluate(() => {
+        const about = document.querySelector("#inspectorBody .town-about");
+        return document.querySelector("#inspectorBody .town-stats-list").getBoundingClientRect().top - about.getBoundingClientRect().top;
+      });
+      expect(gap, "the tiles sit at the top of the tab, no gap where the title was").toBeLessThanOrEqual(1);
+    });
   });
 }

@@ -401,9 +401,9 @@ test("the About tab shows one count tile per category, each linking to its categ
   assert.equal((html.match(/<a class="town-stat"/g) || []).length, 2);
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
-  assert.match(html, />In the parish</);
+  assert.match(html, /<h\d class="detail-section-heading sr-only" id="townStatsHeading">In the parish</, "the title stays for assistive tech but is not shown");
   assert.doesNotMatch(html, /sits at the edge of Epping Forest/, "the opening line was dropped");
-  assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
+  assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), /class="detail-section-heading sr-only" id="townStatsHeading">In the area</);
   assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
 });
 
