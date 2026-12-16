@@ -93,7 +93,8 @@
     { group: "navigation", test: "^data/icons/(nearby|settings|feedback|home|filter|ui-search|ui-community|ui-settings-heritage)\\.png$" },
     { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|map-you-are-here\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|national-rail\\.png$|bus\\.png$)" },
     { group: "ui-glyphs", test: "^data/icons/external-link\\.png$" },
-    { group: "categories", test: "^data/icons/[A-Za-z0-9-]+\\.png$" },
+    // Explicit, not a catch-all: a new PNG that matches no rule fails test/icon-inventory.test.js until it is given a group here.
+    { group: "categories", test: "^data/icons/(art|beer|blue-plaques|cafe|campsite|celebreties|church|cow|crown|education|event|film|food|ghost|historic|history|legends|literature|medicine|nature|plaques|politics|ponds|restaurant|science|shop|social-history|stories|theatre|waymarked|wwII)\\.png$" },
   ];
 
   // Image files outside data/icons that the inventory also covers (marketing icons are an independent surface, listed for reference).
@@ -126,6 +127,7 @@
 
   // ---- Inline SVG icons ----------------------------------------------------------------------------------------------
   // `wide: true` renders the sample at card width (not icon size).
+  // `sample: true` marks a static sample of a drawing the app builds from data (exempt from the path drift check in the test).
   // `svgLiterals` (default 1) is how many `<svg` literals in `source` the entry accounts for; glyph sets that share one wrapper use 0.
   // `marker` is a string that must occur in `source`; `svg` is the markup rendered on the page (a static sample where the app builds it).
   const nav = "navigation";
@@ -143,7 +145,7 @@
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },
     { id: "nav-settings", name: "Settings (nav)", group: nav, size: "24 x 24", source: "app.html", marker: '<circle cx="12" cy="12" r="3"/><path class="nav-fill" d="M19.4 15a1.65',
       where: "The Settings tab in the bottom bar (#settingsToggle): the cog that opens Settings.",
-      svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>` },
+      svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>` },
     { id: "nav-community", name: "Community (nav)", group: nav, size: "24 x 24", source: "app.html", marker: 'd="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"',
       where: "The Community tab in the bottom bar (#reportToggle): two people, opens Community (checks, points, badges, sign in).",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.7a3.5 3.5 0 0 1 0 6.6"/></svg>` },
@@ -195,18 +197,21 @@
     { id: "tree-guide-chevron", name: "Tree guide chevron", group: glyph, size: "16 x 16", source: "js/tree-guide.js", marker: '<path d="M6 3l5 5-5 5"/>',
       where: "The right chevron on a tree-guide row that opens another guide page inside the app.",
       svg: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg>' },
-    { id: "walk-thumb", name: "Walk route thumbnail", group: "walks", size: "96 x 96", source: "js/walks.js", marker: 'class="walk-thumb-svg"',
+    { id: "walk-thumb", sample: true, name: "Walk route thumbnail", group: "walks", size: "96 x 96", source: "js/walks.js", marker: 'class="walk-thumb-svg"',
       where: "The square route drawing in a walk's thumbnail (walk tiles in lists); drawn from the walk's own route. Shown with a sample route.",
       svg: '<svg class="walk-thumb-svg" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="10" class="walk-thumb-bg"/><path d="M14 74L30 52L44 58L58 30L72 38L82 18" class="walk-thumb-route" fill="none"/><circle cx="14" cy="74" r="4.5" class="walk-thumb-start"/></svg>' },
     { id: "walk-ring", name: "Walk progress ring", group: "walks", size: "44 x 44", source: "js/walks.js", marker: 'class="walk-ring-track"',
       where: "The ring on a walk tile that fills as stops are reached and reads Done when complete. Shown half full.",
       svg: '<svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true"><circle class="walk-ring-track" cx="22" cy="22" r="18" fill="none"/><circle class="walk-ring-fill" cx="22" cy="22" r="18" fill="none" stroke-dasharray="56.55 113.1" transform="rotate(-90 22 22)"/></svg>' },
-    { id: "walk-map-preview", wide: true, name: "Walk map preview", group: "walks", size: "320 x 150", source: "js/walks.js", marker: 'class="walk-map-svg"',
+    { id: "walk-map-preview", sample: true, wide: true, name: "Walk map preview", group: "walks", size: "320 x 150", source: "js/walks.js", marker: 'class="walk-map-svg"',
       where: "The large offline map on a walk card: the route over forest, water and roads from our own data. Shown with a sample route.",
       svg: '<svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="320" height="150" class="walk-map-ground"/><path d="M40 120L110 80L170 96L230 50L290 34" class="walk-map-route-casing" fill="none"/><path d="M40 120L110 80L170 96L230 50L290 34" class="walk-map-route" fill="none"/><circle cx="290" cy="34" r="4" class="walk-map-end"/><circle cx="40" cy="120" r="4" class="walk-map-start"/></svg>' },
     { id: "moved-figure", wide: true, name: "Moved diagram", group: glyph, size: "variable", source: "js/community.js", marker: 'class="community-moved-fig"',
       where: "The small diagram in Community that shows where a tree was listed against where it was reported (a line between two dots). Shown with sample points.",
       svg: '<svg viewBox="0 0 120 60" width="120" height="60" aria-hidden="true"><line x1="24" y1="40" x2="92" y2="20" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/><circle cx="24" cy="40" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="92" cy="20" r="8" fill="currentColor"/></svg>' },
+    { id: "tree-guide-toggle-chevron", svgLiterals: 2, name: "Tree guide toggle chevron (CSS mask)", group: glyph, size: "12 x 12", source: "css/inspector.css", marker: "d='M2.5 4.5L6 8l3.5-3.5'",
+      where: "The chevron after Explore / Close on the tree-guide toggle pill, drawn as a CSS mask so it takes the text colour and turns half a turn when open.",
+      svg: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
   ];
 
   // The community glyph set (js/community.js COMMUNITY_ICONS): 24px grid, 2px round stroke, currentColor. One entry per key.

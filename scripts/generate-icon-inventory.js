@@ -9,6 +9,7 @@
  *   node scripts/generate-icon-inventory.js          rewrite design-system/icon-inventory.json
  *   node scripts/generate-icon-inventory.js --check  exit 1 if the committed file is stale
  *
+ * `usedIn` and `usedInBuilt` are hints refreshed whenever you regenerate; the test compares only the structural fields, so unrelated edits never fail it.
  * Big families (monarchs, walk badges, stop plaques, badge and coin sizes, source art) collapse into one row. `usedIn` is a
  * heuristic aid, not a proof: a file counts when a source file names it (path, file name, or its slug quoted on a line that
  * is about icons). Names built at run time are listed under `usedInBuilt` from the group's dynamicNeedles.
