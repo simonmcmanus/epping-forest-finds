@@ -382,7 +382,7 @@ test("the About tab shows one count tile per category, each linking to its categ
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
   assert.match(html, />In the parish</);
-  assert.match(html, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.doesNotMatch(html, /sits at the edge of Epping Forest/, "the opening line was dropped");
   assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
   assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
 });

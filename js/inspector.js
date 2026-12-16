@@ -646,7 +646,7 @@ function showLandmarkDetails(place, distance) {
   const communityPlaceMarker = isEvent ? "" : communityPlaceConfirmationHtml(place);
   const communityPlaceSection = isEvent ? "" : communityPlaceSectionHtml(place);
   const communityPlaceTopSlot = isEvent ? "" : communityPlaceTopSlotHtml(place);
-  const descriptionHtml = description ? `<p class="details-description">${escapeHtml(description)}</p>` : "";
+  const descriptionHtml = description ? `<p class="details-description free-text">${escapeHtml(description)}</p>` : "";
   const ledgerHtml = ledgerMentionHtml(place);
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
