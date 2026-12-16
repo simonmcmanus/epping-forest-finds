@@ -224,9 +224,9 @@ test("walk page: stops sit under a 'Stops along the way' heading with no town ba
 
   const trail = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = checkpointsFor(trail.id, data);
-  const cpHtml = walkCheckpointsMarkup(trail, list, [], escape, "", townLinkFor);
+  const cpHtml = walkCheckpointsMarkup(trail, list, [], escape, "");
   assert.match(cpHtml, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/);
-  assert.equal((cpHtml.match(/class="walk-stop-town"/g) || []).length, list.length);
+  assert.equal((cpHtml.match(/class="walk-stop-town"/g) || []).length, 0, "checkpoint rows carry no town badge");
 });
 
 test("Start again forgets that walk's ticked checkpoints and leaves other walks alone", () => {

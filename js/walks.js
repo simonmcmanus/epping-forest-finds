@@ -674,17 +674,16 @@ function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = ""
  * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
  * ids ("walk#order") already ticked. Empty when the walk has none.
  */
-function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "", townLinkFor = () => "") {
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "") {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
     const feature = checkpointTitleText(cp);
     // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
-    const townLink = townLinkFor(cp, feature);
-    return `<li class="walk-stop-item${townLink ? " has-town" : ""}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
+    return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy")}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
-      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button>${townLink}</li>`;
+      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Checkpoints</h3>` +
     `<ol class="nearest-list related-cards walk-stops">${items}</ol></section>`;
