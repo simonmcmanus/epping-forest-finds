@@ -72,6 +72,8 @@
      fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
   --tile-radius: 14px;
   --tile-padding: 12px 16px;
+  /* Your Finds tile keeps its exact 5.5rem height, so it uses a tighter padding than the shared --tile-padding. */
+  --finds-tile-padding: 9px 12px;
   /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is at least this tall (a
      min-height floor: a tile whose name wraps, or that renders under a larger text size, grows past it), and its
      loading skeleton rows keep the floor, so an ordinary tile does not shift when the list lands. Used only by the
