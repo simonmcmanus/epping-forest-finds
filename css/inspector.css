@@ -5569,7 +5569,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat-label { font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); }
 /* The landmark picture is an illustration set into the story: no frame, floated right, and the story wraps beside its box. */
 .town-about-figure { float: right; box-sizing: border-box; width: min(34%, 128px); margin: var(--space-1) 0 var(--space-2) var(--space-4); padding: 0; display: grid; justify-items: center; gap: var(--space-1); border: 0; background: none; box-shadow: none; }
-.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.12)); }
+.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.8rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
 /* The monarch's card is a two-row grid: the year (left) and the monarch's badge (right) share the first row, and the sentence spans the second. */
