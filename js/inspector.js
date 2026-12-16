@@ -1351,18 +1351,83 @@ function syncTownCrumb(html) {
 // The walking-radius pill sits in the panel header. The same pill again (a sub-category toggle, a radius
 // change that only moves its label, a GPS refresh) keeps its node and its icon <img>; only text, class,
 // aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
+// The pill fades in over --motion-base when the reader switched tabs (after a --motion-slow delay, so it follows the content slide;
+// any other arrival, a GPS fix, the list landing, a skeleton giving way, fades in at once) and fades out over --motion-fast before it
+// is hidden, so it never pops while the header stays still. A fade that is interrupted carries on from the opacity it had reached,
+// never from a full 1 or 0. Nothing animates on the first call, under reduced motion, or without Element.animate; the same pill
+// patched in place never animates and leaves a running fade-in alone.
+let headerPillSynced = false;
+let headerPillFade = null; // { anim, kind: "in" | "out", timer }
+function cancelHeaderPillFade() {
+  if (!headerPillFade) return;
+  const fade = headerPillFade;
+  headerPillFade = null;
+  if (fade.timer) clearTimeout(fade.timer);
+  fade.anim.onfinish = null;
+  try { fade.anim.cancel(); } catch (_) { /* already finished */ }
+}
+function headerPillOpacity(host) {
+  const value = parseFloat(getComputedStyle(host).opacity);
+  return Number.isFinite(value) ? value : 1;
+}
 function syncHeaderRadiusPill(chipHtml) {
   const host = document.getElementById("inspectorHeaderAction");
   if (!host || typeof host.replaceChildren !== "function") return;
+  const seen = headerPillSynced;
+  headerPillSynced = true;
+  const canFade = seen && typeof host.animate === "function" && !prefersReducedMotion();
+  const wasShown = !host.hidden && host.childNodes.length > 0;
+  const kind = headerPillFade ? headerPillFade.kind : null;
+  if (!chipHtml && kind === "out") return;
+  if (!canFade) cancelHeaderPillFade();
   if (!chipHtml) {
-    host.replaceChildren();
-    host.hidden = true;
+    const current = kind && canFade ? headerPillOpacity(host) : 1;
+    cancelHeaderPillFade();
+    if (!canFade || !wasShown || current <= 0) {
+      host.replaceChildren();
+      host.hidden = true;
+      return;
+    }
+    const anim = host.animate([{ opacity: current }, { opacity: 0 }], { duration: motionToken("--motion-fast", 120), easing: motionToken("--ease-out", "ease-out"), fill: "forwards" });
+    const fade = { anim, kind: "out", timer: 0 };
+    headerPillFade = fade;
+    anim.onfinish = () => {
+      if (headerPillFade !== fade) return;
+      headerPillFade = null;
+      host.replaceChildren();
+      host.hidden = true;
+      try { anim.cancel(); } catch (_) { /* already finished */ }
+    };
     return;
   }
+  // The same pill patched while its fade-in runs leaves that fade alone; a pill returning mid fade-out resumes from its opacity.
+  let from = 0;
+  if (kind === "out") {
+    from = headerPillOpacity(host);
+    cancelHeaderPillFade();
+  }
+  const appearing = canFade && !wasShown;
+  const returning = canFade && kind === "out";
   const next = document.createElement("div");
   next.innerHTML = chipHtml;
   morphChildren(host, next);
   host.hidden = false;
+  if (!appearing && !returning) return;
+  const slide = motionToken("--motion-slow", 280);
+  const anim = host.animate([{ opacity: from }, { opacity: 1 }], { duration: motionToken("--motion-base", 200), easing: motionToken("--ease-out", "ease-out"), delay: appearing ? slide : 0, fill: "backwards" });
+  const fade = { anim, kind: "in", timer: 0 };
+  headerPillFade = fade;
+  anim.onfinish = () => { if (headerPillFade === fade) headerPillFade = null; };
+  if (appearing) {
+    // The tab slide's layer is added once the new body lands, just after this sync: only wait for it when it is there.
+    fade.timer = setTimeout(() => {
+      fade.timer = 0;
+      const body = els.inspectorBody;
+      if (headerPillFade === fade && !(body && body.querySelector("[data-tab-slide-layer]"))) {
+        try { anim.effect.updateTiming({ delay: 0 }); } catch (_) { /* timing not editable */ }
+      }
+    }, 0);
+  }
 }
 
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel

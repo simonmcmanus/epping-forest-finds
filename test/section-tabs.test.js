@@ -57,6 +57,7 @@ function fakeDom() {
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
     querySelectorAll(sel) {
       if (sel === "[aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current"));
+      if (sel === ".inspector-title-section h2") return this.descendants().filter((n) => n.tag === "h2" && n.parent && n.parent.classList.contains("inspector-title-section"));
       if (sel === ".inspector-title-section") return this.descendants().filter((n) => n.classList.contains("inspector-title-section"));
       if (sel === "[id]") return this.descendants().filter((n) => n.attrs.has("id"));
       if (sel === ".town-tabs [aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current") && n.parent && n.parent.classList.contains("town-tabs"));
@@ -115,9 +116,14 @@ test("a switch between two tabs of the strip is told apart from any other screen
   const { El } = fakeDom();
   const { isSectionTabSwitch } = require("../js/section-tabs.js");
   let title = "";
+  let extra = "";
   const screen = (...tabs) => {
     const root = new El("div");
-    if (title) root.appendChild(new El("h2", { cls: ["inspector-title-section"], text: title }));
+    if (title) {
+      const header = root.appendChild(new El("div", { cls: ["inspector-title-section"], text: title + extra }));
+      header.appendChild(new El("h2", { text: title }));
+      if (extra) header.appendChild(new El("span", { text: extra }));
+    }
     if (!tabs.length) return root;
     const strip = root.appendChild(new El("nav", { cls: ["town-tabs"] }));
     for (const [key, current] of tabs) strip.appendChild(new El("a", { tab: key, current }));
@@ -126,7 +132,7 @@ test("a switch between two tabs of the strip is told apart from any other screen
   const places = () => screen(["places", true], ["nearby", false]);
   const nearby = () => screen(["places", false], ["nearby", true]);
   assert.equal(isSectionTabSwitch(places(), nearby()), true);
-  assert.equal(isSectionTabSwitch(places(), places()), false, "the same tab redrawn");
+  assert.equal(isSectionTabSwitch(places(), places()), true, "the strip already marks the new tab (the content slide ran first): still no whole-panel slide");
   assert.equal(isSectionTabSwitch(places(), screen()), false, "the new screen has no strip");
   assert.equal(isSectionTabSwitch(screen(), nearby()), false, "the old screen has no strip");
   assert.equal(isSectionTabSwitch(null, nearby()), false);
@@ -138,4 +144,14 @@ test("a switch between two tabs of the strip is told apart from any other screen
   const forest = places();
   title = "Loughton";
   assert.equal(isSectionTabSwitch(nearby(), forest), false, "different title, different tab: a screen change");
+  title = "Epping Forest";
+  const forest2 = places();
+  title = "Loughton";
+  assert.equal(isSectionTabSwitch(forest2, places()), false, "same tab, different place title: a screen change");
+  title = "Epping Forest";
+  extra = "5 min";
+  const forestNearby = nearby();
+  extra = "";
+  assert.equal(isSectionTabSwitch(forest, forestNearby), true, "extra chip text in the header does not make it another place");
+  assert.equal(isSectionTabSwitch(forestNearby, forest), true, "and the other way round");
 });

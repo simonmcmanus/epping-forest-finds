@@ -24,6 +24,7 @@ const PANELS = [
   ["a place", "/places/loughton/walks/", () => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))), ".place-detail"],
   ["a tree", "/nearby", () => { const tree = findTreeByHashKey("r17338"); state.selected = { type: "tree", item: tree }; showTreeDetails(tree, distanceFromUser(tree), "Tree record"); }, ".tree-detail"],
   ["a town's category page", "/places/loughton/pubs/", null, null],
+  ["Settings", "/settings", null],
 ];
 
 function measureHeader() {
@@ -65,15 +66,77 @@ test.describe("panel header", () => {
       }
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const m = await page.evaluate(measureHeader);
-      expect(m.paddingLeft, "side padding is the large spacing step").toBe(16);
+      expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
       expect(m.paddingTop, "top padding is the large spacing step").toBe(16);
       expect(m.paddingBottom, "bottom padding is the medium spacing step").toBe(12);
-      expect(m.iconLeft, "the icon sits at the side padding").toBe(16);
-      expect(m.titleLeftGap, "the title sits one medium step from the icon").toBe(12);
-      if (m.signSize != null) expect(m.signSize, "every header sign is the same fixed size").toBe(75);
-      if (m.townSheet) expect(m.subtitleText, "no description text sits under a town's name").toBe("");
+      expect(m.iconLeft, "the icon sits at the left padding").toBe(8);
+      expect(m.titleLeftGap, "the title sits half a medium step from the icon").toBe(6);
+      if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
+      if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
       expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
       expect(Math.abs(m.iconCentre - m.textCentre), "icon and text share a centre line").toBeLessThanOrEqual(1.5);
     });
   }
+
+  test("every header has the same icon size and height", async ({ page }) => {
+    const sizes = [];
+    for (const [label, path] of [["Nearby", "/nearby"], ["a town sheet", "/places/epping/nearby/"], ["a walk", "/walks/save-the-forest"], ["Settings", "/settings"]]) {
+      await open(page, path);
+      await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+      const box = await page.locator("#inspectorTitleEmoji").boundingBox();
+      const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
+      sizes.push({ label, icon: [Math.round(box.width), Math.round(box.height)], height: Math.round(head.height) });
+    }
+    for (const s of sizes) {
+      expect(s.icon, `${s.label} icon box`).toEqual([84, 84]);
+      expect(s.height, `${s.label} header height`).toBe(sizes[0].height);
+    }
+  });
+  test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await open(page, "/nearby");
+    await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+    const nearby = Math.round((await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox()).height);
+    await open(page, "/walks/save-the-forest");
+    await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
+    await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
+    await waitForUiToSettle(page);
+    const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
+    expect(Math.round(head.height), "a stop's header is as tall as Nearby's").toBe(nearby);
+    const sheet = await page.locator("#inspector").boundingBox();
+    const action = await page.locator("#inspector .walk-panel button, #inspector [data-walk-here], #inspector .walk-here, #inspector button:has-text('check in')").last().boundingBox();
+    expect(action.y + action.height, "the check-in action fits inside the sheet at 360x640").toBeLessThanOrEqual(sheet.y + sheet.height + 1);
+    await page.screenshot({ path: "/tmp/panel-header-360-walk-stop.png" });
+  });
+
+  test("at 360px the Community title and subtitle clear the Sign out box", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.route("**/api/auth/me", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Simon McManus-Wellington", account: "acct-aaaa" }) }));
+    await page.route("**/api/auth/link", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
+    await open(page, "/community");
+    const title = page.locator(".inspector-title-section");
+    const signOut = title.getByRole("link", { name: "Sign out" });
+    await expect(signOut).toBeVisible();
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as");
+    await page.screenshot({ path: "/tmp/panel-header-360-community.png" });
+    const out = await signOut.boundingBox();
+    for (const sel of ["#inspectorTitle", "#inspectorType"]) {
+      const lines = await page.locator(sel).evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }));
+      });
+      const overlaps = lines.some((text) => text.right > out.x && text.left < out.x + out.width && text.bottom > out.y && text.top < out.y + out.height);
+      expect(overlaps, `${sel} does not run under Sign out`).toBe(false);
+    }
+  });
+
+  test("at 360px a place with a compass keeps the shared header", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await open(page, "/places/loughton/walks/");
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))));
+    await expect(page.locator(".inspector-screen:not(.inspector-screen-ghost) .place-detail")).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.screenshot({ path: "/tmp/panel-header-360-place.png" });
+  });
 });

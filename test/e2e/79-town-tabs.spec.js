@@ -21,7 +21,7 @@ const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
 const HEADER_AND_TABS_MAX = 200; // spec: the strip's bottom edge is under 200px from the sheet top
-const HEADER_MAX = 105; // the 75px sign plus its 16px above and 12px below measures 103 (unchanged by the tagline, which sits beside the sign)
+const HEADER_MAX = 112; // the 84px sign plus its 16px above and 12px below measures 112 (unchanged by the tagline, which sits beside the sign)
 const TAB_VISUAL_MIN = 36; // the strip is slim: a tab's drawn box is at least this, and its tap area reaches the touch target (hit slop)
 
 async function open(page, urlPath) {
@@ -71,7 +71,7 @@ async function expectHeaderUnclipped(page, label) {
   expect(result.tabHeight, `${label}: tabs are slim but whole`).toBeGreaterThanOrEqual(TAB_VISUAL_MIN);
   expect(result.tabHeight + result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(HEADER_AND_TABS_MAX);
-  expect(result.headerHeight, `${label}: the header is the sign, the name, its one-line tagline and padding`).toBeLessThan(HEADER_MAX);
+  expect(result.headerHeight, `${label}: the header is the sign, the name, its one-line tagline and padding`).toBeLessThanOrEqual(HEADER_MAX);
   expect(Math.abs(result.headerToStrip), `${label}: no gap between the header and the tabs`).toBeLessThanOrEqual(1);
   expect(result.stripLeft, `${label}: the tabs run to the panel's left edge`).toBeLessThanOrEqual(2);
   expect(result.stripRight, `${label}: the tabs run to the panel's right edge`).toBeLessThanOrEqual(2);
@@ -122,7 +122,7 @@ test.describe("town sheet header", () => {
     expect(result.typeShown, "the tagline is shown under the name").toBe(true);
     expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
     expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
-    expect(result.signSize, "the sign keeps its size").toBe(75);
+    expect(result.signSize, "the sign keeps its size").toBe(84);
   });
 
   for (const tabPath of ["/places/buckhurst-hill/", "/places/buckhurst-hill/nearby/"]) test(`the tagline and the name hold their place while the nearby list is held, with no flash of an empty line: ${tabPath}`, async ({ page }) => {
