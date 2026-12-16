@@ -1,6 +1,7 @@
 .DS_Store
 test-results/
 node_modules/
+node_modules
 .env
 .netlify/
 npm-debug.log*

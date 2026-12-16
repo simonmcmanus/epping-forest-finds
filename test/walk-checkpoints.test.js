@@ -247,3 +247,26 @@ test("blocked browser storage reads as nothing ticked instead of throwing", () =
     if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor); else delete globalThis.localStorage;
   }
 });
+
+test("walk page Places: a place with no page is a plain tile with its name and no link", () => {
+  const { walkPlacesMarkup } = require("../js/walks.js");
+  const html = walkPlacesMarkup([{ name: "Nowhere", iconHtml: "", href: "" }], (v) => String(v));
+  assert.doesNotMatch(html, /<a[\s>]/, "no link is rendered");
+  assert.doesNotMatch(html, /href=/);
+  assert.match(html, /<span class="nearest-name">Nowhere<\/span>/, "the name is shown");
+  assert.match(html, /class="nearest-item[^"]*walk-place-static/, "it opts out of the hover and press styles");
+});
+
+test("checkpoint panel: the town shield link follows the heading block, at the right of the title row", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpointsFor(walk.id, data);
+  const townLinkHtml = '<a class="walk-stop-town" href="/places/loughton/" aria-label="Loughton">shield</a>';
+  const html = walkCheckpointPanelMarkup(walk, list[0], false, (v) => String(v), "", { checkpoints: list, reachedIds: [], townLinkHtml });
+  const head = html.slice(html.indexOf('<div class="walk-stop-head">'));
+  const order = ['<div class="walk-stop-heading">', "</h2>", 'class="walk-stop-town"'].map((marker) => head.indexOf(marker));
+  assert.ok(order.every((i) => i >= 0), "head, title and town link are all present");
+  assert.ok(order[0] < order[1] && order[1] < order[2], "the town link comes after the heading block");
+  const afterHeading = head.slice(head.indexOf("</p>", order[1]));
+  assert.match(afterHeading, /<\/div><a class="walk-stop-town"/, "the heading block closes, then the link follows it directly");
+});

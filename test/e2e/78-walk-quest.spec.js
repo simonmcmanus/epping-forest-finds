@@ -293,6 +293,8 @@ test.describe("walks as quests", () => {
     await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
     const panel = page.locator("#inspector");
     await standAtStop(page, { offsetMetres: 400 });
+    await expect(panel.getByRole("button", { name: "All stops" })).toBeVisible();
+    await waitForUiToSettle(page);
     const box = (locator) => locator.boundingBox();
     const allStops = await box(panel.getByRole("button", { name: "All stops" }));
     const previous = await box(panel.getByRole("button", { name: "Previous stop" }));
@@ -312,6 +314,8 @@ test.describe("walks as quests", () => {
     expect(checkIn.y).toBeGreaterThanOrEqual(maps.y + maps.height - 0.5);
     await standAtStop(page);
     await panel.getByRole("button", { name: /I'm here/ }).click();
+    await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
+    await waitForUiToSettle(page);
     const reachedShare = await box(panel.getByRole("button", { name: "Share" }));
     const reachedNext = await box(panel.getByRole("button", { name: /^Next: |Finish the walk/ }));
     expect(Math.abs(reachedShare.y - reachedNext.y)).toBeLessThan(4);

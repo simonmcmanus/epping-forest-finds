@@ -5223,6 +5223,10 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-places-list { margin: var(--space-2) 0 0; }
 .nearest-icon.walk-place-shield, .nearest-icon.walk-place-shield .app-icon { width: 56px; height: 56px; }
 .walk-place-tile { align-items: center; text-decoration: none; }
+/* A place with no page is a plain tile, not a control: no hover lift, fill or press sink. */
+.nearest-item.walk-place-static, .nearest-item.walk-place-static:hover, .nearest-item.walk-place-static:active {
+  background: var(--surface); border-color: var(--tile-border); box-shadow: var(--tile-shadow); transform: none; cursor: default;
+}
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
 .walk-difficulty-icon { flex: none; width: 20px; height: 20px; display: block; }
 /* A walk list's first render only (.walk-list--enter, added once per list by walkCardsHtml): the map fades in, then the badge pops out

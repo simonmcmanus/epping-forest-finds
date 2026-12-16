@@ -381,7 +381,7 @@ function walkPlacesMarkup(towns, escape) {
   return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards walk-places-list">` +
     towns.map((town) => {
       const tag = town.href ? "a" : "div";
-      return `<li><${tag} class="nearest-item walk-place-tile${town.href ? " nearby-link" : ""}"${town.href ? ` href="${escape(town.href)}"` : ""}>` +
+      return `<li><${tag} class="nearest-item walk-place-tile${town.href ? " nearby-link" : " walk-place-static"}"${town.href ? ` href="${escape(town.href)}"` : ""}>` +
         `${town.iconHtml ? `<span class="nearest-icon walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
         `<span class="nearest-content"><span class="nearest-name">${escape(town.name)}</span></span></${tag}></li>`;
     }).join("") + `</ul></section>`;

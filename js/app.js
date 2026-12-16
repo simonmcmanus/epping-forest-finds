@@ -4653,7 +4653,7 @@ function forestTabsHtml() {
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
   const items = towns.map((town) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
-  return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards town-row-list">${items}</ul></section>`;
+  return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards">${items}</ul></section>`;
 }
 
 // The town sheet's header: the town's icon and name start choosing another town; nothing sits under the name.
