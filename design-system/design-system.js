@@ -339,7 +339,7 @@
       demo("stats", {
         title: "Count tiles: even number",
         html: tiles(4, 0), classes, source,
-        note: "Two tiles to a row, each linking to that category's list. The count sits over its label at the left and the category's own art at the right, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
+        note: "Two tiles to a row, each linking to that category's list. The count sits over its label, both right-aligned so they sit against the category's own art at the right, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
       });
       demo("stats", {
         title: "Count tiles: with a walks tile",
