@@ -220,7 +220,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townRoyalMarkup(town, escape, iconHtml)}${story}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townRoyalMarkup(town, escape, iconHtml)}${story}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
 }
 
 /**
@@ -294,13 +294,11 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 }
 
 /** "Explore the forest": the way on to the towns map, at the foot of the About tab (it used to sit in the sheet's header). */
-const EXPLORE_BUTTON_ICON = "town-epping-forest-sign"; // the generic Epping Forest sign; swap the id here for a different icon
-function townExploreLinkMarkup(iconHtml) {
-  const icon = typeof iconHtml === "function" ? iconHtml(EXPLORE_BUTTON_ICON, "app-icon") : "";
-  return listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: icon, attrs: "data-explore-forest" });
+function townExploreLinkMarkup() {
+  return listCtaMarkup({ href: "/places/", label: "Explore the forest", attrs: "data-explore-forest" });
 }
 
-/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, bold label, arrow) drawn as a quiet boxless link.
+/** The shared "list footer CTA": an optional follow-on row at the foot of a list (optional icon, bold label, arrow) drawn as a quiet boxless link.
  *  label is static copy; iconHtml is trusted markup from appIconHtml. */
 function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

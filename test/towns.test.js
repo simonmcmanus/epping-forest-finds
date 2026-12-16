@@ -599,4 +599,6 @@ test("the list footer CTA is one link with its label and a trailing arrow, and n
   assert.match(cta, /See all &lt;walks&gt;<\/span><span class="list-cta-arrow" aria-hidden="true">\u2192</);
   assert.doesNotMatch(cta, /hint|Every route|chevron/);
   assert.match(listCtaMarkup({ href: "/places/", label: "Explore" }), />Explore</);
+  assert.doesNotMatch(listCtaMarkup({ href: "/places/", label: "Explore" }), /list-cta-icon|<img|<svg/, "no icon given, no icon slot");
+  assert.match(cta, /list-cta-icon/, "an icon given still draws its slot");
 });

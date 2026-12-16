@@ -363,7 +363,7 @@
       demo("stats", {
         title: "Count tiles: even number",
         html: tiles(4, 0), classes, source,
-        note: "Two tiles to a row, each linking to that category's list. The count sits over its label, both right-aligned so they sit against the category's own art at the right, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
+        note: "Two tiles to a row, each linking to that category's list. In the left column the count sits over its label, both right-aligned against the category's own art at the right; the right column mirrors it, art at the left and the text left-aligned beside it, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
       });
       demo("stats", {
         title: "Count tiles: with a walks tile",
@@ -401,10 +401,10 @@
   function listCta() {
     const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
     const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
-    const sign = icon("town-epping-forest-sign", "app-icon");
+    const walks = icon("walks-waymarked", "app-icon");
     demo("list-cta", {
-      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
-      note: "Token: <code>--list-cta-glow</code> (css/base.css), a soft, wide halo (80% white in dark theme) that keeps the black sign visible on dark surfaces. Spacing is --space-5 above and below.",
+      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest" })}</div><div class="ds-stretch">${listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: walks })}</div>`),
+      note: "Token: <code>--list-cta-glow</code> (css/base.css), a soft, wide halo (80% white in dark theme) for the optional icon, which keeps a dark icon visible on dark surfaces. Spacing is --space-5 above and below.",
       classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
     });
   }
