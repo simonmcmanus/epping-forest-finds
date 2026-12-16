@@ -378,7 +378,17 @@
       demo("stats", {
         title: "Count tiles: odd number, last tile full width",
         html: tiles(5, 0), classes, source,
-        note: "With an odd number the short last row stretches across the full width, so no cell is left empty.",
+        note: "With an odd number the short last row stretches across the full width, so no cell is left empty, but its content does not spread: the count, label and art sit exactly where the left-column tile above has them (same right edge for the text, same x for the art). The tile's right padding is half the list width plus half the gap plus the tile padding (<code>calc(50% + var(--space-1) + var(--space-3))</code>).",
+      });
+      demo("stats", {
+        title: "Count tiles: three, the last one alone",
+        html: tiles(3, 0), classes, source,
+        note: "Three tiles: the third spans the row and lines up under the first.",
+      });
+      demo("stats", {
+        title: "Count tiles: a single tile",
+        html: tiles(1, 0), classes, source,
+        note: "A lone tile spans the width with its content where a left-column tile has it.",
       });
     }
   }
