@@ -1070,7 +1070,7 @@ test.describe("the town About tab's content", () => {
     });
     expect(order.sourcesCount).toBe(1);
     expect(order.explore).toBeGreaterThan(order.neighbours);
-    expect(order.exploreGap, "the Explore the forest pill is clear of the neighbours box").toBeGreaterThanOrEqual(16);
+    expect(order.exploreGap, "the Explore the forest link is clear of the neighbours box").toBeGreaterThanOrEqual(16);
     expect(order.neighboursBox, "the neighbours are not boxed off").toBe(0);
     expect(Number(order.headingFont), "the heading is the section-title weight used by Places close by").toBeGreaterThanOrEqual(700);
     expect(order.rowIsNearbyTile, "each neighbour is the standard Nearby tile").toBe(3);
@@ -1097,7 +1097,7 @@ test.describe("the town About tab's content", () => {
     }
   });
 
-  test("the About tab ends with a full-width Explore the forest row showing the Epping Forest sign", async ({ page }) => {
+  test("the About tab ends with a quiet Explore the forest link showing the Epping Forest sign", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const link = page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
@@ -1106,14 +1106,14 @@ test.describe("the town About tab's content", () => {
       const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".list-cta-icon img");
       return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24 };
     });
-    expect(m.width, "full width").toBeGreaterThanOrEqual(m.parentWidth - 1);
-    expect(m.height).toBeGreaterThanOrEqual(48);
+    expect(m.width, "a link, not a full-width button").toBeLessThan(m.parentWidth - 40);
+    expect(m.height).toBeGreaterThanOrEqual(44);
     expect(m.hasIcon, "the sign shows").toBe(true);
     await expect(link).toHaveAccessibleName("Explore the forest");
   });
 
   for (const scheme of ["light", "dark"]) {
-    test(`Explore the forest label reads clearly on its pill button in ${scheme} mode and is not a tile`, async ({ page }) => {
+    test(`Explore the forest label reads clearly as a boxless link in ${scheme} mode and is not a tile`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ colorScheme: scheme });
       await open(page, "/places/loughton/");
@@ -1125,12 +1125,16 @@ test.describe("the town About tab's content", () => {
         const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
         const el = document.querySelector("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
         const cs = getComputedStyle(el), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
-        const a = lum(rgb(cs.color)), b = lum(rgb(cs.backgroundColor));
-        return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, height: el.getBoundingClientRect().height };
+        let bgEl = el, bg = "rgba(0, 0, 0, 0)";
+        while (bgEl && /rgba\(.*, 0\)|transparent/.test(bg)) { bg = getComputedStyle(bgEl).backgroundColor; bgEl = bgEl.parentElement; }
+        const a = lum(rgb(cs.color)), b = lum(rgb(bg));
+        return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, bgAlpha: cs.backgroundColor, border: cs.borderTopWidth, height: el.getBoundingClientRect().height };
       });
       expect(m.ratio, `label contrast in ${scheme}`).toBeGreaterThanOrEqual(4.5);
-      expect(m.radius, "a pill, deliberately not the Nearby tile radius").not.toBe(m.tileRadius);
-      expect(m.height).toBeGreaterThanOrEqual(48);
+      expect(m.radius, "not drawn like a tile").toBe("0px");
+      expect(m.bgAlpha, "no fill").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+      expect(m.border, "no border").toBe("0px");
+      expect(m.height).toBeGreaterThanOrEqual(44);
     });
   }
 
