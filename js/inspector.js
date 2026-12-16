@@ -1186,7 +1186,7 @@ function selectOverview(animate = false) {
     if (typeof townCategoryContext === "function" && townCategoryContext()) {
       syncHeaderRadiusPill(overviewRadiusChipHtml());
       els.inspectorBack.disabled = false;
-      els.inspectorBack.setAttribute("aria-label", "Back to Epping Forest");
+      els.inspectorBack.setAttribute("aria-label", townBackLabel());
       els.inspectorBack.dataset.leaveTown = "true";
     }
     railPatchPending = false;
@@ -1233,7 +1233,7 @@ function selectOverview(animate = false) {
   // On a town the back button leaves the town for the whole forest and says so.
   if (townSheet || townScope) {
     els.inspectorBack.disabled = false;
-    els.inspectorBack.setAttribute("aria-label", "Back to Epping Forest");
+    els.inspectorBack.setAttribute("aria-label", townBackLabel());
     els.inspectorBack.dataset.leaveTown = "true";
   }
   syncTownCrumb(categoryScope ? townCrumbHtml(categoryScope) : townPending ? null : "");
@@ -2459,6 +2459,12 @@ function drawInspectorIconMotion(motion) {
   image.style.display = "none";
   canvas.style.display = "";
   return true;
+}
+
+// The town arrow pops the app's own history when there is any behind it (its tabs, walks and stops), so it says plain
+// "Back"; only with nothing behind it does it leave the town for the whole forest, and then it says so.
+function townBackLabel() {
+  return canGoBackInApp() ? "Back" : "Back to Epping Forest";
 }
 
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {

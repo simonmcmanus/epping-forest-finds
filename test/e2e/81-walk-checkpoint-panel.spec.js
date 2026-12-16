@@ -26,6 +26,13 @@ async function openCheckpoint(page, walkId, order, { reached = null } = {}) {
 }
 
 test.describe("walk checkpoint panel", () => {
+  test("checkpoint rows on a trail walk carry no town badge", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3);
+    await page.locator(".walk-checkpoint-panel [data-walk-all-checkpoints], .walk-checkpoint-panel button", { hasText: "All checkpoints" }).first().click();
+    await expect(page.locator(".walk-checkpoints .walk-stop-row").first()).toBeVisible();
+    await expect(page.locator(".walk-checkpoints .walk-stop-town")).toHaveCount(0);
+  });
+
   test("a bend checkpoint shows no filler fact and no empty fact box", async ({ page }) => {
     await openCheckpoint(page, "london-loop-section-20", 1);
     await expect(page.getByText("The route turns here")).toHaveCount(0);

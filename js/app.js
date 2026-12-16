@@ -4833,7 +4833,7 @@ function walkCheckpointsScreenHtml(walk) {
   if (!walkCheckpointsData) return "";
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
-  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), walkStopTownLinkHtml);
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml());
 }
 // Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
 function tickOpenWalkCheckpoints(latitude, longitude) {

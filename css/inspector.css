@@ -5340,7 +5340,6 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stops { margin: var(--space-2) 0 0; }
 .walk-stop-item { position: relative; }
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
-.walk-stop-item.has-town .walk-stop-row { padding-right: calc(var(--tile-padding, 12px) + 44px); }
 .walk-stop-town { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
 .walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
 .walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
