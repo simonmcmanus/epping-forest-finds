@@ -268,14 +268,15 @@ function townExploreLinkMarkup(iconHtml) {
   return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>${icon}<span>Explore the forest</span></a></p>`;
 }
 
-/** One town row, the shared tile (.nearest-item) in its town form: a 48px crest, the name, a clamped summary and a chevron.
- *  The forest Places list (a button that opens the town in place) and a town's Neighbouring places (a link) both draw it. */
+/** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the first
+ *  sentence of its story, clamped to two lines. The forest Places list (a button that opens the town in place) and a town's
+ *  Neighbouring places (a link) both draw it. */
 function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
-  const crest = iconHtml ? `<span class="nearest-icon" aria-hidden="true">${iconHtml}</span>` : `<span class="nearest-icon" aria-hidden="true"></span>`;
-  const body = `${crest}<span class="nearest-content"><span class="nearest-name">${escape(name)}</span>${tagline ? `<span class="nearest-meta">${escape(tagline)}</span>` : ""}</span><span class="town-row-chev" aria-hidden="true">\u203a</span>`;
+  const crest = iconHtml ? `<span class="nearest-icon" aria-hidden="true">${iconHtml}</span>` : "";
+  const body = `${crest}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(name)}</span></div>${tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(tagline)}</span></div>` : ""}</div>`;
   return href
-    ? `<a class="nearest-item town-row" href="${escape(href)}" data-forest-town="${escape(slug)}">${body}</a>`
-    : `<button class="nearest-item town-row" type="button" data-forest-town="${escape(slug)}">${body}</button>`;
+    ? `<a class="nearest-item nearby-link town-row town-neighbour" href="${escape(href)}" data-forest-town="${escape(slug)}">${body}</a>`
+    : `<button class="nearest-item nearby-link town-row" type="button" data-forest-town="${escape(slug)}">${body}</button>`;
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
@@ -286,7 +287,7 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
     iconHtml: typeof iconHtml === "function" && other.signpost ? iconHtml(other.signpost, "app-icon") : "",
   }, escape)}</li>`).join("");
   const level = headingLevelOf(explore);
-  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${level} class="detail-section-heading" id="neighboursHeading">Neighbouring places</h${level}><ul class="town-row-list">${rows}</ul></nav>`;
+  return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${level} class="detail-section-heading" id="neighboursHeading">Neighbouring places</h${level}><ul class="nearest-list related-cards">${rows}</ul></nav>`;
 }
 
 /**

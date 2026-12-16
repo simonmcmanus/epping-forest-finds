@@ -1283,12 +1283,13 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("");
   });
 
-  test("a town's crest in the places list is a 48px sign and its name uses the app's face", async ({ page }) => {
+  test("a town's crest in the places list is the Nearby tile's icon size and its name uses the app's face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
-    expect((await icon.boundingBox()).width).toBeCloseTo(48, 0);
+    const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
+    expect((await icon.boundingBox()).width).toBeCloseTo(ref, 0);
     await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
   });
 
