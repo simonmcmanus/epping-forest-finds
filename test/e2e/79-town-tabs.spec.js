@@ -1156,7 +1156,7 @@ test.describe("the town About tab's content", () => {
     });
     expect(new Set(m.edges).size, `blocks share a left edge (${m.edges})`).toBe(1);
     expect(m.radius).toBe(m.refRadius);
-    expect(m.iconW, "the same icon size as a Nearby tile").toBe(m.refIconW);
+    expect(m.iconW, "the crest sits in a 56px tile, larger than a Nearby tile icon").toBe(56);
     expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
     expect(m.leadSize, "the first paragraph reads at the body size").toBe(m.bodySize);
   });
@@ -1286,13 +1286,14 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("");
   });
 
-  test("a town's crest in the places list is the Nearby tile's icon size and its name uses the app's face", async ({ page }) => {
+  test("a town's crest in the places list sits in a 56px tile and its name uses the app's face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
-    expect((await icon.boundingBox()).width).toBeCloseTo(ref, 0);
+    expect((await page.locator(".town-row .nearest-icon").first().boundingBox()).width, "a 56px crest tile").toBeCloseTo(56, 0);
+    expect((await icon.boundingBox()).width, "the crest inside it is 44px").toBeCloseTo(44, 0);
     await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
   });
 
