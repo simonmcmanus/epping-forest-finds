@@ -473,6 +473,22 @@ test.describe("serving requests", () => {
     }
   });
 
+  test("when the origin answers a walk or town page with a 5xx, the cached shell opens instead", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("bad gateway", { status: 502 }) });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks", "/places/loughton/", "/find/the-forresters/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", `${pathname} should show the shell on a 5xx`);
+    }
+  });
+
+  test("a 5xx on a generated page is shown as it is when no shell is cached", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("bad gateway", { status: 502 }) });
+    const { response } = await sw.request("/walks", { mode: "navigate" });
+    assert.equal(response.status, 502);
+  });
+
   test("a slow network is still waited for when there is no cached shell to show instead", async () => {
     const sw = loadServiceWorker({
       network: () => new Promise((resolve) => setTimeout(() => resolve(new Response("late network page")), 200)),
@@ -553,6 +569,22 @@ test.describe("serving requests", () => {
     await sw.request("/data/trees/index.json");
     await sw.settle();
     assert.equal(await body((await sw.request("/data/trees/index.json")).response), "data");
+  });
+
+  test("a captive portal's HTML page answering a data file request is shown but never cached under the data URL", async () => {
+    let portal = true;
+    const sw = loadServiceWorker({
+      network: () => (portal
+        ? new Response("<html>Sign in to wifi</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+        : new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } })),
+    });
+    for (const file of ["/data/trees/index.json", "/data/local-paths.geojson"]) {
+      portal = true;
+      await sw.request(file);
+      await sw.settle();
+      portal = false;
+      assert.equal(await body((await sw.request(file)).response), '{"ok":true}', `${file} is fetched again, not served the portal page`);
+    }
   });
 
   test("local dev prefers the network so edits show up, falling back to the cache offline", async () => {
