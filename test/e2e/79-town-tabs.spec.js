@@ -571,12 +571,12 @@ test.describe("the town About tab's royal box", () => {
       await open(page, `/places/${town.slug}/`);
       await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
       const royal = page.locator("#inspectorBody [data-town-royal]");
-      await expect(royal.locator(".town-royal-year"), "the year is a chip inside the sentence").toHaveText(town.royal.figure);
+      await expect(royal.locator(".town-royal-year"), "the year is inline in the sentence").toHaveText(town.royal.figure);
       await expect(royal.locator(".town-royal-fact .town-royal-year")).toHaveCount(1);
       await expect(royal).not.toContainText(/king from|queen from/i);
       await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveCount(0);
       const sizes = await page.evaluate(() => ({ year: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-year")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-fact")).fontSize) }));
-      expect(sizes.year, "the year chip is a little bigger than the sentence, not a big figure").toBeGreaterThan(sizes.sentence);
+      expect(sizes.year, "the year is a little bigger than the sentence, not a big figure").toBeGreaterThan(sizes.sentence);
       expect(sizes.year).toBeLessThan(sizes.sentence * 1.4);
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
@@ -1006,7 +1006,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as a chip inside the sentence, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom right with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
       await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
@@ -1026,16 +1026,16 @@ test.describe("the town About tab's content", () => {
           box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, pad,
           badge: { left: badge.left, right: badge.right, top: badge.top, bottom: badge.bottom },
           chip: { left: chip.left, right: chip.right, top: chip.top, bottom: chip.bottom }, fact: fact.getBoundingClientRect().toJSON(),
-          besideBadge: textRects.some((r) => r.left >= badge.right - 1 && r.top < badge.bottom && r.bottom > badge.top),
+          besideBadge: textRects.some((r) => r.right <= badge.left + 1 && r.top < badge.bottom && r.bottom > badge.top),
           aboveBadge: textRects.some((r) => r.bottom <= badge.top + 2),
           textRight: Math.max(...textRects.map((r) => r.right)),
         };
       });
-      expect(Math.abs(layout.badge.left - layout.box.left - layout.pad), "the badge sits at the left, inside the padding").toBeLessThanOrEqual(2);
+      expect(Math.abs(layout.box.right - layout.badge.right - layout.pad), "the badge sits at the right, inside the padding").toBeLessThanOrEqual(2);
       expect(Math.abs(layout.box.bottom - layout.badge.bottom - layout.pad), "the badge sits at the bottom, inside the padding").toBeLessThanOrEqual(2);
       expect(layout.besideBadge, "the sentence wraps beside the badge").toBe(true);
       expect(layout.aboveBadge, "the first lines of the sentence run above the badge").toBe(true);
-      expect(layout.chip.left, "the year chip is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(layout.chip.left, "the year is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
       expect(layout.chip.right).toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
       expect(layout.textRight, "the sentence is contained in the box").toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
     });

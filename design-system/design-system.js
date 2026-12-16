@@ -531,7 +531,7 @@
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
       classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: one sentence with the year as a small inline chip, and the monarch's portrait on its round badge at the bottom left, the text wrapping around it.`,
+      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom right, the text wrapping around it.`,
     });
   }
 
