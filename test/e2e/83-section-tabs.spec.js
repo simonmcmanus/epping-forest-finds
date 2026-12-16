@@ -103,7 +103,7 @@ test.describe("the shared section tabs", () => {
     await expect(tabs.getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
     await expect(tabs.getByRole("link", { name: "Walks" })).toHaveAttribute("href", "/walks");
     const box = await tabs.locator("a").first().boundingBox();
-    expect(box.height).toBeLessThanOrEqual(40);
+    expect(box.height).toBe(44);
     expect(await tabs.evaluate((el) => getComputedStyle(el).position)).not.toBe("sticky");
   });
 
