@@ -163,6 +163,7 @@ calendar icon.
 - Search is available from the inspector's main navigation (see "Search Screen").
 - Mobile layout keeps controls compact and avoids overflow.
 - On mobile, the modal navigation controls sit below the fixed-height inspector panel with a clear gap so the two cards remain visually distinct and easy to use.
+- `/design-system/` is the living design system: every colour, type, spacing, radius, shadow and motion token and every shared component, drawn with the app's own stylesheets and render functions in light and dark. It is a developer reference, not a screen of the app: `noindex`, absent from the sitemap, not precached (like other app code it is cached at runtime once visited), and served without the alpha gate. New shared components get a section there in the same change that adds them.
 
 ## Search Visibility
 

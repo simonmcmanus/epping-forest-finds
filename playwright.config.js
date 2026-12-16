@@ -129,6 +129,7 @@ module.exports = defineConfig({
       // One entry per line so concurrent PRs adding a spec do not conflict (#959).
       testMatch: [
         "**/0[12345]-*.spec.js",
+        "**/93-design-system.spec.js",
         "**/08-onboarding.spec.js",
         "**/09-*.spec.js",
         "**/10-secondary-screen-camera.spec.js",
@@ -198,6 +199,7 @@ module.exports = defineConfig({
         "**/81-walk-checkpoint-panel.spec.js",
         "**/81-section-tabs.spec.js",
         "**/83-panel-header.spec.js",
+        "**/84-places-map-labels.spec.js",
         "**/83-section-tabs.spec.js",
       ],
     },
