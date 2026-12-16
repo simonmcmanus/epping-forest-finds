@@ -492,7 +492,7 @@
     if (!town) { placeholder("monarch", "Monarch box", [".town-royal", ".tree-history-badge"], "js/towns.js townRoyalMarkup()", "data/towns.json could not be loaded."); return; }
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
-      classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
+      classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
       note: `Real data for ${esc(town.name)}: one sentence with the year as a small inline chip, and the monarch's portrait on its round badge at the bottom left, the text wrapping around it.`,
     });
   }
