@@ -39,8 +39,18 @@ function sanitizeReached(value) {
   return Array.isArray(value) ? Array.from(new Set(value.filter((id) => typeof id === "string" && id))) : [];
 }
 
+// Blocked storage can throw on the very access of `localStorage` (a SecurityError), so the lookup is guarded too.
+function walkCheckpointsStorage(storage) {
+  if (storage) return storage;
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 function readWalkCheckpoints(storage) {
-  const store = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+  const store = walkCheckpointsStorage(storage);
   if (!store) return {};
   let parsed = null;
   try {
@@ -58,7 +68,7 @@ function readWalkCheckpoints(storage) {
 }
 
 function writeWalkCheckpoints(all, storage) {
-  const store = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+  const store = walkCheckpointsStorage(storage);
   if (!store) return false;
   try {
     store.setItem(WALK_CHECKPOINTS_KEY, JSON.stringify(all));
@@ -66,6 +76,14 @@ function writeWalkCheckpoints(all, storage) {
   } catch {
     return false;
   }
+}
+
+/** Forgets one walk's reached checkpoints ("Start again"). Other walks are untouched. */
+function resetWalkCheckpoints(walkId, storage) {
+  const all = readWalkCheckpoints(storage);
+  if (!(walkId in all)) return false;
+  delete all[walkId];
+  return writeWalkCheckpoints(all, storage);
 }
 
 /** Ticks every checkpoint within reach of the position, stores them, and returns the ids newly ticked. */
@@ -92,5 +110,6 @@ if (typeof module !== "undefined" && module.exports) {
     readWalkCheckpoints,
     writeWalkCheckpoints,
     tickWalkCheckpoints,
+    resetWalkCheckpoints,
   };
 }
