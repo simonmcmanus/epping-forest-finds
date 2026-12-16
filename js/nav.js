@@ -1815,6 +1815,14 @@ function setupSearchAndNavHandlers() {
     // and is left to the browser untouched; so is a modified click (open in new tab/window),
     // same as any ordinary link.
     // API routes (sign-in, sign-out) are server redirects, not app screens: leave them to the browser.
+    // A town's Trees tile (About tab) opens that town's Nearby list with only the Trees chip on.
+    const chipLink = event.target.closest("a[data-town-chip]");
+    if (chipLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigateInApp(chipLink.getAttribute("href"));
+      setOverviewFilters([chipLink.dataset.townChip], { persist: false });
+      return;
+    }
     const internalLink = event.target.closest("a[href^='/']:not([href^='/api/']):not([data-full-nav]):not([data-forest-town]):not([data-forest-nearby]):not([data-explore-forest])");
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {

@@ -370,6 +370,12 @@
         html: tiles(5, 3), classes, source,
         note: "Five categories and a walks tile make six, three even rows. The walks tile appears only when walks start in the town.",
       });
+      const withTrees = townStatsMarkup({ ...towns[0], treeCount: 12506 }, { stats: townStatEntries(towns[0], TOWN_CATEGORY_DEFS.slice(0, 4).map((def, i) => ({ def, count: [14, 6, 9, 21][i], iconHtml: icon(art[def.key]) }))) }, 3, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
+      demo("stats", {
+        title: "Count tiles: with a Trees tile",
+        html: frame(`<div class="town-about" style="max-width:390px;margin:0 auto">${withTrees}</div>`), classes: classes.concat(["[data-town-chip]"]), source: source + "; scripts/sync-town-tree-counts.js",
+        note: "Trees are not a place category with a page of their own: the tile shows the town's tree count (<code>treeCount</code> in <code>data/towns.json</code>, kept by <code>npm run sync:tree-counts</code>) and opens the town's Nearby list with the Trees chip on. It is hidden under <code>TOWN_TREE_TILE_MIN</code> (10) trees. Here: four categories, trees and a walks tile.",
+      });
       demo("stats", {
         title: "Count tiles: odd number, last tile full width",
         html: tiles(5, 0), classes, source,
