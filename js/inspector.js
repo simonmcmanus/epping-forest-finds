@@ -663,9 +663,9 @@ function showLandmarkDetails(place, distance) {
   // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
-  // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.
+  // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${townWalkRows}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
