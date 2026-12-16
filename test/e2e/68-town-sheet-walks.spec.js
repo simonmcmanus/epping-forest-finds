@@ -92,7 +92,7 @@ test.describe("town sheet and walks", () => {
     for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/walks/");
-      // The first-run location card makes the sheet shorter by design (34%); this is the sheet once it is out of the way.
+      // The first-run location card is out of the way here (the sheet has the same height with or without it).
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       const sheet = page.locator("#inspector");
       await expect(sheet).toBeVisible();
@@ -346,7 +346,7 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
   });
 
-  test("with the location card showing, a place about to open inside a chosen town is fitted for the first-run 34% sheet, not the town sheet's half-screen one", async ({ page }) => {
+  test("with the location card showing, a place about to open inside a chosen town is fitted for the same half-screen sheet as everywhere else", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = false; });
@@ -358,7 +358,8 @@ test.describe("town sheet and walks", () => {
       document.querySelectorAll("#inspector .town-sheet-line").forEach((el) => el.remove());
       return settledExpandedInspectorRect().height / window.innerHeight;
     });
-    expect(fraction, "a third of the screen under the first-run card, not the town sheet's half").toBeLessThan(0.4);
+    expect(fraction, "about half the screen under the first-run card, the one shared height").toBeGreaterThan(0.4);
+    expect(fraction).toBeLessThan(0.6);
   });
 
   test("tapping a town on the towns map moves the camera once, straight to that town", async ({ page }) => {
