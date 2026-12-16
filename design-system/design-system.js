@@ -402,6 +402,7 @@
     const sign = icon("town-epping-forest-sign", "app-icon");
     demo("list-cta", {
       html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
+      note: "Token: <code>--list-cta-glow</code> (css/base.css), the halo that keeps the black sign visible on dark surfaces.",
       classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
     });
   }
