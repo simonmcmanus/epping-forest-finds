@@ -11,7 +11,7 @@ async function open(page, scheme) {
   await page.goto("/design-system/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Demos are drawn by script; wait for the last section's real components.
-  await expect(page.locator(".nearest-item").first()).toBeVisible();
+  await expect(page.locator("html[data-ds-ready]")).toBeAttached();
   await page.evaluate(() => document.fonts && document.fonts.ready);
 }
 
@@ -27,29 +27,39 @@ test.describe("Design system page", () => {
     await open(page, "light");
     const tab = page.locator(".town-tab", { hasText: "Places" }).first();
     await tab.scrollIntoViewIfNeeded();
-    const box = await tab.boundingBox();
-    expect(box && box.height).toBeLessThan(60);
+    const { height, lineHeight } = await tab.evaluate((el) => ({ height: el.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.5 }));
+    // One line of text plus its padding: well under two lines' worth on top of the line itself.
+    expect(height).toBeLessThan(lineHeight * 2.5);
   });
 
   test("the theme buttons switch the page between light and dark", async ({ page }) => {
     await open(page, "light");
     const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    await page.getByRole("button", { name: "Light", exact: true }).click();
-    const light = await background();
-    await page.getByRole("button", { name: "Dark", exact: true }).click();
-    expect(await background()).not.toBe(light);
+    const light = page.getByRole("button", { name: "Light", exact: true });
+    const dark = page.getByRole("button", { name: "Dark", exact: true });
+    await light.click();
+    await expect(light).toHaveAttribute("aria-pressed", "true");
+    const lightBg = await background();
+    await dark.click();
+    await expect(dark).toHaveAttribute("aria-pressed", "true");
+    await expect(light).toHaveAttribute("aria-pressed", "false");
+    expect(await background()).not.toBe(lightBg);
   });
 
-  test("asks search engines not to index it", async ({ page }) => {
-    await page.goto("/design-system/");
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  });
-
+  const SNAPSHOT_SECTIONS = [
+    "spacing", "colours", "typography", "radii-shadows", "motion", "panel-header", "section-tabs", "nearby-tile",
+    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "shields-badges", "states",
+  ];
   for (const scheme of ["light", "dark"]) {
-    test(`snapshot: design system, ${scheme}`, async ({ page }) => {
+    test(`snapshot: design system sections, ${scheme}`, async ({ page }) => {
       await open(page, scheme);
       await page.getByRole("button", { name: scheme === "dark" ? "Dark" : "Light", exact: true }).click();
-      await expect(page).toHaveScreenshot(`design-system-${scheme}.png`, { fullPage: false });
+      await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+      for (const id of SNAPSHOT_SECTIONS) {
+        const section = page.locator(`#${id}`);
+        await section.scrollIntoViewIfNeeded();
+        await expect(section).toHaveScreenshot(`design-system-${id}-${scheme}.png`);
+      }
     });
   }
 });

@@ -64,13 +64,21 @@
     sync();
   }
 
+  /** Publishes the sticky header's height so the contents list sticks just below it at any width or font size. */
+  function trackHeaderHeight() {
+    const top = document.querySelector(".ds-top");
+    if (!top) return;
+    const set = () => document.documentElement.style.setProperty("--ds-top-h", `${top.offsetHeight}px`);
+    set();
+    window.addEventListener("resize", set);
+    if (window.ResizeObserver) new ResizeObserver(set).observe(top);
+  }
+
   // ---- Foundations -------------------------------------------------------------------------------------------------
 
   function spacing() {
-    const rows = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><span class="ds-space-bar"><i style="width:var(--space-${n})"></i></span>`);
     const live = getComputedStyle(document.documentElement);
     const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
-    void rows;
     demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--tile-gap</code> (5px, the gap between tiles), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
   }
 
@@ -109,7 +117,7 @@
       const computed = getComputedStyle(root);
       for (const name of names) out[theme][name] = computed.getPropertyValue(name).trim();
     }
-    root.dataset.theme = previous;
+    if (previous === undefined) root.removeAttribute("data-theme"); else root.dataset.theme = previous;
     root.classList.remove("ds-measuring");
     style.remove();
     return out;
@@ -145,8 +153,6 @@
       }).join("");
       demo("colours", { title: `${label} (${list.length})`, html: `<div class="ds-swatches">${cards}</div>`, bare: true });
     }
-    const note = hosts.colours.querySelector(".ds-lead");
-    void note;
     demo("colours", { html: `<p class="ds-cap" style="margin:0">${total} colour tokens. Tokens ending <code>-rgb</code> are the channel lists behind the rgba() tints and are not shown. Dark values come from <code>:root[data-theme="dark"]</code> in css/base.css and the dark blocks at the end of each stylesheet.</p>`, bare: true, source: "css/base.css, css/inspector.css, css/map-ui.css" });
   }
 
@@ -165,8 +171,7 @@
       ["Primary button", ".button", `<button class="button" type="button">Keep exploring</button>`, ".button", ".button"],
       ["Empty state", ".empty", `<p class="empty">Nothing found nearby.</p>`, ".empty", ".empty"],
     ];
-    const html = frame(rows.map(([label, cls, sample, selector, caption]) => {
-      void cls; void selector; void caption;
+    const html = frame(rows.map(([label, , sample]) => {
       return `<div class="ds-type-row" data-ds-type="${esc(label)}"><div class="ds-sample">${sample}</div><span class="ds-readout"></span></div>`;
     }).join(""));
     const figure = demo("typography", { title: "Type scale in use", html, classes: rows.map((r) => r[4]), source: "css/inspector.css, css/base.css", bare: true });
@@ -287,8 +292,6 @@
         classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()",
       });
     }
-    const walk = null;
-    void walk;
   }
 
   function walkTiles(walks) {
@@ -362,10 +365,7 @@
     });
   }
 
-  function buttons(walks) {
-    const walk = walks && walks[0];
-    const startIcon = walk ? walkStatIconSvg("Stops") : "";
-    void startIcon;
+  function buttons() {
     const items = [
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
       ["Ghost", ".button-ghost", `<button class="button button-ghost" type="button">Not now</button>`],
@@ -597,6 +597,7 @@
 
   async function boot() {
     wireTheme();
+    trackHeaderHeight();
     spacing(); colours(); typography(); radiiShadows(); motion();
     const [townDoc, walkDoc] = await Promise.all([load("/data/towns.json"), load("/data/walks.json")]);
     if (townDoc) setLoadedTowns(townDoc);
@@ -608,7 +609,7 @@
     walkTiles(walks);
     stats(towns, walks);
     filters();
-    buttons(walks);
+    buttons();
     sheetsModals(towns);
     headings();
     shieldsBadges(towns, walks);
