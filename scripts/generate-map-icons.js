@@ -22,7 +22,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { FIT_LIMIT, pngContentRadius, chromiumExecutable } = require("./lib/icon-fit");
+const { FIT_LIMIT, pngContentRadius, pngPixels, chromiumExecutable } = require("./lib/icon-fit");
 
 const APP_ROOT = path.join(__dirname, "..");
 const SRC_DIR = path.join(APP_ROOT, "data/icons/src");
@@ -67,10 +67,12 @@ async function main() {
     if (raster) {
       const sourceRadius = pngContentRadius(source);
       if (!sourceRadius) throw new Error(`${file} has no visible artwork`);
-      const side = SIZE * RASTER_RADIUS / sourceRadius;
-      const offset = (SIZE - side) / 2;
+      // Scale uniformly: masters need not be square, so height follows the source aspect ratio.
+      const { width: srcWidth, height: srcHeight } = pngPixels(source);
+      const width = SIZE * RASTER_RADIUS / sourceRadius;
+      const height = width * srcHeight / srcWidth;
       artwork = `<img src="data:image/png;base64,${source.toString("base64")}" ` +
-        `style="position:absolute;left:${offset}px;top:${offset}px;width:${side}px;height:${side}px">`;
+        `style="position:absolute;left:${(SIZE - width) / 2}px;top:${(SIZE - height) / 2}px;width:${width}px;height:${height}px">`;
     } else {
       artwork = source.toString("utf8");
     }
