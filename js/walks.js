@@ -290,6 +290,8 @@ function walkProgressMarkup(progress, escape) {
 
 const WALK_PREVIEW_W = 320;
 const WALK_PREVIEW_H = 150;
+const WALK_PREVIEW_MIN_STEP = 0.8;
+const WALK_PREVIEW_MARGIN = 24;
 const WALK_ROAD_WIDTH = { motorway: 4, trunk: 4, primary: 3.4, secondary: 3, tertiary: 2.6, residential: 2, service: 1.4, alley: 1.1, unclassified: 1.8 };
 
 /**
@@ -322,20 +324,46 @@ function walkMapPreviewSvg(walk, backdrop, project) {
     for (const p of list) { if (p[0] < left) left = p[0]; if (p[0] > right) right = p[0]; if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
     return right >= minX && left <= maxX && hi >= minY && lo <= maxY;
   };
-  const pathOf = (list, close) => `${list.map((p, i) => `${i ? "L" : "M"}${at(p)}`).join("")}${close ? "Z" : ""}`;
+  // A preview is 320 px wide: a point less than WALK_PREVIEW_MIN_STEP px from the last one kept draws nothing a reader can see, so the
+  // backdrop's thousands of map points collapse to the few that shape each line (the last point is always kept, so a line still ends where it did).
+  const pathOf = (list, close, decimals = 0) => {
+    let d = ""; let kx = NaN; let ky = NaN; let heldSide = 0; let held = null;
+    for (let i = 0; i < list.length; i++) {
+      const x = (list[i][0] - minX) * scale; const y = (maxY - list[i][1]) * scale;
+      const last = i === list.length - 1;
+      // A run of points all well beyond the same edge of the card is outside the picture whatever it does: only the run's ends are kept.
+      const side = (x < -WALK_PREVIEW_MARGIN ? 1 : x > WALK_PREVIEW_W + WALK_PREVIEW_MARGIN ? 2 : 0) | (y < -WALK_PREVIEW_MARGIN ? 4 : y > WALK_PREVIEW_H + WALK_PREVIEW_MARGIN ? 8 : 0);
+      if (side && side === heldSide && !last) { held = [x, y]; continue; }
+      if (held && held !== null) { d += `L${held[0].toFixed(decimals)} ${held[1].toFixed(decimals)}`; kx = held[0]; ky = held[1]; held = null; }
+      heldSide = side;
+      if (i && !last && Math.abs(x - kx) < WALK_PREVIEW_MIN_STEP && Math.abs(y - ky) < WALK_PREVIEW_MIN_STEP) continue;
+      d += `${i ? "L" : "M"}${x.toFixed(decimals)} ${y.toFixed(decimals)}`; kx = x; ky = y;
+    }
+    return d + (close ? "Z" : "");
+  };
   const limit = (list, max) => (list.length > max ? list.slice(0, max) : list);
   const b = backdrop || {};
   let back = "";
-  for (const ring of limit((b.forest || []).filter(overlaps), 40)) back += `<path class="walk-map-forest" d="${pathOf(ring, true)}"/>`;
-  for (const ring of limit((b.water || []).filter(overlaps), 40)) back += `<path class="walk-map-water" d="${pathOf(ring, true)}"/>`;
-  for (const line of limit((b.waterLines || []).filter(overlaps), 40)) back += `<path class="walk-map-stream" d="${pathOf(line)}" fill="none"/>`;
-  for (const line of limit((b.paths || []).filter(overlaps), 120)) back += `<path class="walk-map-path" d="${pathOf(line)}" fill="none"/>`;
-  for (const road of limit((b.roads || []).filter((r) => overlaps(r.line)), 160)) back += `<path class="walk-map-road" stroke-width="${WALK_ROAD_WIDTH[road.type] || 1.8}" d="${pathOf(road.line)}" fill="none"/>`;
+  // One <path> per kind of backdrop (roads: per width), not one per feature: a walks list of 55 cards used to put ~20,000 path
+  // elements in the page, which is what made opening it slow. Same fills and strokes, so the card looks the same.
+  const merged = (cls, list, close, attrs = "") => (list.length ? `<path class="${cls}"${attrs} d="${list.map((line) => pathOf(line, close)).join("")}"${close ? "" : ' fill="none"'}/>` : "");
+  back += merged("walk-map-forest", limit((b.forest || []).filter(overlaps), 40), true);
+  back += merged("walk-map-water", limit((b.water || []).filter(overlaps), 40), true);
+  back += merged("walk-map-stream", limit((b.waterLines || []).filter(overlaps), 40), false);
+  back += merged("walk-map-path", limit((b.paths || []).filter(overlaps), 120), false);
+  const roadsByWidth = new Map();
+  for (const road of limit((b.roads || []).filter((r) => overlaps(r.line)), 160)) {
+    const width = WALK_ROAD_WIDTH[road.type] || 1.8;
+    if (!roadsByWidth.has(width)) roadsByWidth.set(width, []);
+    roadsByWidth.get(width).push(road.line);
+  }
+  for (const [width, lines] of roadsByWidth) back += merged("walk-map-road", lines, false, ` stroke-width="${width}"`);
+  const routeD = pieces.map((piece) => pathOf(piece, false, 1)).join("");
   const [startX, startY] = at(pts[0]).split(" ");
   const [endX, endY] = at(pts[pts.length - 1]).split(" ");
   return `<svg class="walk-map-svg" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">` +
     `<rect width="${WALK_PREVIEW_W}" height="${WALK_PREVIEW_H}" class="walk-map-ground"/><g class="walk-map-back">${back}</g>` +
-    `${pieces.length ? `<path d="${pieces.map((piece) => pathOf(piece)).join("")}" class="walk-map-route-casing" fill="none"/><path d="${pieces.map((piece) => pathOf(piece)).join("")}" class="walk-map-route" fill="none"/>` : ""}` +
+    `${pieces.length ? `<path d="${routeD}" class="walk-map-route-casing" fill="none"/><path d="${routeD}" class="walk-map-route" fill="none"/>` : ""}` +
     `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="4" class="walk-map-start"/></svg>`;
 }
 

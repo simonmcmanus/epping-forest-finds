@@ -4,6 +4,11 @@
   color-scheme: light;
   /* Shared spacing scale for padding, margin and gap (no dark override: spacing does not change by theme). */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  /* Shared motion scale: how long and how fast things move, so every screen feels like one app. Press feedback is --motion-fast, a
+     colour or shadow change --motion-base, a slide or entrance --motion-slow. --ease-out decelerates into rest (things arriving),
+     --ease-in-out is for things that travel and stop. Each is switched off under prefers-reduced-motion where it moves anything. */
+  --motion-fast: 120ms; --motion-base: 200ms; --motion-slow: 280ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));

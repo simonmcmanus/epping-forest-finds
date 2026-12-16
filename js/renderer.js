@@ -1372,6 +1372,17 @@ function drawTownBorder(ctx) {
 // without touching each item every frame: boxes live in one flat typed array built once per array
 // (rebuilt if its length changes). An item with no bbox is never culled. Order is preserved.
 const _bboxItemIndex = new WeakMap();
+// While the camera moves, a feature smaller than this many screen pixels in both directions is left out of the frame (the frame the
+// camera settles on draws everything): at the whole-forest zoom that is most of the ~26,000 building footprints, road stubs and path
+// pieces, none of them more than a speck, and they are what made a tab switch's camera move cost hundreds of milliseconds a frame.
+const MOTION_DETAIL_FLOOR_PX = 3;
+const MOTION_PATH_STEP_PX = 1.5;
+function motionDetailFloor(view, worldWidth) {
+  if (!(state.canvasMotion && state.canvasMotion.capped) || !(state.canvasLogicalWidth > 0)) return view;
+  view.minSize = (worldWidth / state.canvasLogicalWidth) * MOTION_DETAIL_FLOOR_PX;
+  return view;
+}
+
 function itemsOverlappingView(items, view) {
   if (!view) return items;
   let index = _bboxItemIndex.get(items);
@@ -1388,23 +1399,28 @@ function itemsOverlappingView(items, view) {
     _bboxItemIndex.set(items, index);
   }
   const { boxes } = index;
+  const floor = view.minSize || 0;
   const visible = [];
   for (let i = 0; i < items.length; i += 1) {
     const o = i * 4;
     if (boxes[o + 1] < view.minX || boxes[o] > view.maxX || boxes[o + 3] < view.minY || boxes[o + 2] > view.maxY) continue;
+    if (floor && boxes[o + 1] - boxes[o] < floor && boxes[o + 3] - boxes[o + 2] < floor) continue;
     visible.push(items[i]);
   }
   return visible;
 }
 
-function traceAllPath(ctx, worldPoints) {
+// `minStep` (screen px, 0 = every point): while the camera moves, a point closer than that to the last one drawn is skipped, so a long
+// road is a few hundred segments instead of thousands; its last point is always drawn.
+function traceAllPath(ctx, worldPoints, minStep = 0) {
   let any = false;
+  let lastX = 0; let lastY = 0;
   for (let i = 0; i < worldPoints.length; i += 1) {
-    const worldPoint = worldPoints[i];
-    const screenPoint = worldToScreen(worldPoint);
-    if (i === 0) ctx.moveTo(screenPoint.x, screenPoint.y);
-    else ctx.lineTo(screenPoint.x, screenPoint.y);
-    any = true;
+    const screenPoint = worldToScreen(worldPoints[i]);
+    if (i === 0) { ctx.moveTo(screenPoint.x, screenPoint.y); lastX = screenPoint.x; lastY = screenPoint.y; any = true; continue; }
+    if (minStep && i < worldPoints.length - 1 && Math.abs(screenPoint.x - lastX) < minStep && Math.abs(screenPoint.y - lastY) < minStep) continue;
+    ctx.lineTo(screenPoint.x, screenPoint.y);
+    lastX = screenPoint.x; lastY = screenPoint.y;
   }
   return any;
 }
@@ -1421,12 +1437,13 @@ function drawPaths(ctx) {
   const raw = viewWorldCorners(w, h);
   const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
+  const cameraInMotion = Boolean(state.canvasMotion && state.canvasMotion.capped);
 
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const view = { minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin };
+  const view = motionDetailFloor({ minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin }, maxWorldX - minWorldX);
   for (const path of itemsOverlappingView(state.paths, view)) {
 
     const pathColor = path.pathType === "bridleway"
@@ -1451,7 +1468,7 @@ function drawPaths(ctx) {
     for (const segment of path.segments) {
       if (!segment || segment.length < 2) continue;
       ctx.beginPath();
-      if (!traceAllPath(ctx, segment)) continue;
+      if (!traceAllPath(ctx, segment, cameraInMotion ? MOTION_PATH_STEP_PX : 0)) continue;
 
       ctx.setLineDash(dash);
       ctx.lineWidth = baseWidth + 1.9 * dpr;
@@ -1507,12 +1524,13 @@ function drawRoads(ctx) {
   const raw = viewWorldCorners(w, h);
   const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
+  const cameraInMotion = Boolean(state.canvasMotion && state.canvasMotion.capped);
 
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const view = { minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin };
+  const view = motionDetailFloor({ minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin }, maxWorldX - minWorldX);
   for (const road of itemsOverlappingView(state.roads, view)) {
 
     let roadColor, roadWidth;
@@ -1558,11 +1576,15 @@ function drawRoads(ctx) {
       if (segment.length < 2) continue;
 
       ctx.beginPath();
-      if (!traceAllPath(ctx, segment)) continue;
+      if (!traceAllPath(ctx, segment, cameraInMotion ? MOTION_PATH_STEP_PX : 0)) continue;
 
-      ctx.strokeStyle = MP.roadCasing;
-      ctx.lineWidth = roadWidth + (1.5 * dpr);
-      ctx.stroke();
+      // While the camera is moving the casing (a second stroke of every road) is skipped: it is the thin outline under a road, too fine to
+      // be missed in motion, and it is half the road strokes of every frame. The frame the camera settles on draws it again.
+      if (!cameraInMotion) {
+        ctx.strokeStyle = MP.roadCasing;
+        ctx.lineWidth = roadWidth + (1.5 * dpr);
+        ctx.stroke();
+      }
 
       ctx.strokeStyle = roadColor;
       ctx.lineWidth = roadWidth;
@@ -1671,7 +1693,7 @@ function drawEnvironment(ctx) {
     ctx.globalAlpha = fadeAlpha;
     // Whole-footprint bbox rather than the first vertex alone: never culls a building that
     // pokes into view, and reads a cached bbox instead of re-projecting ~20k vertices a frame.
-    for (const feature of environmentFeaturesInView(state.buildingFeatures, view)) {
+    for (const feature of environmentFeaturesInView(state.buildingFeatures, view ? motionDetailFloor({ ...view }, view.maxX - view.minX) : view)) {
       const geom = feature.geometry || {};
       drawEnvironmentPolygon(ctx, geom, {
         fill: MP.buildingFill,
@@ -1782,10 +1804,12 @@ function environmentFeaturesInView(features, view) {
     _environmentBoundsIndex.set(features, index);
   }
   const { boxes } = index;
+  const floor = view.minSize || 0;
   const visible = [];
   for (let i = 0; i < features.length; i += 1) {
     const o = i * 4;
     if (boxes[o + 1] < view.minX || boxes[o] > view.maxX || boxes[o + 3] < view.minY || boxes[o + 2] > view.maxY) continue;
+    if (floor && boxes[o + 1] - boxes[o] < floor && boxes[o + 3] - boxes[o + 2] < floor) continue;
     visible.push(features[i]);
   }
   return visible;

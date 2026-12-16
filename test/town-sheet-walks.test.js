@@ -327,3 +327,18 @@ test("walk stage page shows the same coin total as the tile", () => {
   assert.match(withDifficulty, /Moderate/, "the walk page shows its difficulty");
   assert.match(withDifficulty, /walk-chip[^>]*>[^]*Moderate/, "the difficulty is the place page's square stat chip");
 });
+
+test("a walk card's map preview stays small however detailed the map behind it, and keeps the route's ends", () => {
+  const walk = { id: "d", title: "D", town: "loughton", stops: [{ name: "A", lon: 0.05, lat: 51.65 }, { name: "B", lon: 0.06, lat: 51.66 }], route: [[0.05, 51.65], [0.06, 51.66]], km: 1 };
+  // A road 2,000 points long that runs along the whole card, plus a forest ring whose far side is a thousand points off to one side.
+  const project = ([lon, lat]) => [lon, lat];
+  const road = Array.from({ length: 2000 }, (_, i) => [0.045 + (i / 2000) * 0.02, 51.655 + Math.sin(i / 50) * 0.00001]);
+  const ring = [[0.045, 51.645], [0.065, 51.645], ...Array.from({ length: 1000 }, (_, i) => [0.5 + i * 0.001, 52 + i * 0.0001]), [0.045, 51.665]];
+  const backdrop = { forest: [ring], water: [], waterLines: [], roads: [{ type: "residential", line: road }, { type: "residential", line: road.map(([x, y]) => [x, y + 0.001]) }], paths: [] };
+  const svg = walksLib.walkMapPreviewSvg(walk, backdrop, project);
+  assert.ok(svg.length < 12000, `the preview is ${svg.length} characters for 4,000 road points`);
+  assert.equal((svg.match(/<path class="walk-map-road"/g) || []).length, 1, "roads of one width share one drawing");
+  assert.ok(svg.includes("walk-map-route") && svg.includes("walk-map-start") && svg.includes("walk-map-end"), "the route and both markers are drawn");
+  const forest = (svg.match(/class="walk-map-forest" d="([^"]*)"/) || [])[1];
+  assert.ok(forest && forest.endsWith("Z"), "the forest ring still closes");
+});

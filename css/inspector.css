@@ -5186,7 +5186,7 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .walk-card { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
   border: 1px solid var(--tile-border); border-radius: var(--walk-card-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer;
-  box-shadow: var(--walk-card-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+  box-shadow: var(--walk-card-shadow); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
 .walk-card:active { transform: scale(0.985); }
 @media (hover: hover) { .walk-card:hover { box-shadow: 0 2px 4px rgba(20, 40, 30, 0.08), 0 10px 22px -10px rgba(20, 40, 30, 0.32); } }
 .walk-card:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
@@ -5265,9 +5265,9 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 .walk-list--enter > li:nth-child(2) { --walk-seq: 40ms; }
 .walk-list--enter > li:nth-child(3) { --walk-seq: 80ms; }
 .walk-list--enter > li:nth-child(n+4) { --walk-seq: 100ms; }
-.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in 280ms ease-out var(--walk-seq) both; }
-.walk-list--enter .walk-card-icon { animation: walk-icon-pop 260ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; }
-.walk-list--enter .walk-card-foot { animation: walk-text-in 300ms ease-out calc(var(--walk-seq) + 280ms) both; }
+.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
+.walk-list--enter .walk-card-icon { animation: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; }
+.walk-list--enter .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + 280ms) both; }
 @media (prefers-reduced-motion: reduce) {
   .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
 }
@@ -5564,6 +5564,9 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 var(--space-2); text-align: center; overflow-wrap: anywhere;
   font-size: 0.9rem; font-weight: 800; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
 }
+.town-tab { transition: color var(--motion-base) var(--ease-out), background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.town-tab:active { transform: scale(var(--tile-press-scale)); }
+@media (prefers-reduced-motion: reduce) { .town-tab { transition: none; } .town-tab:active { transform: none; } .walk-card { transition: none; } .walk-card:active { transform: none; } }
 .town-tab::after { content: ""; position: absolute; inset: -4px 0 -8px; } /* the 36px strip keeps a 44px+ tap area (a little above and below the strip) */
 .town-tab.is-on { color: var(--ink); border-bottom-color: var(--nav, #24382f); background: var(--surface-soft, transparent); border-radius: 10px 10px 0 0; }
 :root[data-theme="dark"] .town-tab.is-on { border-bottom-color: var(--ink); }

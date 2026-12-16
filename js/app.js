@@ -4417,6 +4417,34 @@ function walkBackdropKey() {
   const forestLayer = state.layers.find((layer) => layer.key === "forest");
   return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? 1 : 0}`;
 }
+let _walkBackdropWorld = null;
+function walkBackdropWorld(forestLayer) {
+  const key = walkBackdropKey();
+  if (_walkBackdropWorld && _walkBackdropWorld.key === key) return _walkBackdropWorld;
+  const ringsOf = (geometry) => {
+    if (!geometry) return [];
+    if (geometry.type === "Polygon") return [geometry.coordinates[0]];
+    if (geometry.type === "MultiPolygon") return geometry.coordinates.map((poly) => poly[0]);
+    return [];
+  };
+  const measured = (coords) => {
+    const points = coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
+    let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+    for (const p of points) { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+    return { points, minX, maxX, minY, maxY };
+  };
+  const world = { key, forest: [], water: [], waterLines: [] };
+  for (const feature of (forestLayer && forestLayer.data && forestLayer.data.features) || []) {
+    for (const ring of ringsOf(feature.geometry)) world.forest.push(measured(ring));
+  }
+  for (const feature of state.environmentFeatures || []) {
+    const type = feature.properties.featureType;
+    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) world.water.push(measured(ring));
+    else if (type === "hydrology_line" && feature.geometry.type === "LineString") world.waterLines.push(measured(feature.geometry.coordinates));
+  }
+  _walkBackdropWorld = world;
+  return world;
+}
 function walkBackdropFor(walk) {
   const forestLayer = state.layers.find((layer) => layer.key === "forest");
   const key = walkBackdropKey();
@@ -4427,23 +4455,13 @@ function walkBackdropFor(walk) {
   const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
   const pad = Math.max(spanX, spanY, 200) * 0.9;
   const box = { minX: Math.min(...pts.map((p) => p.x)) - pad, maxX: Math.max(...pts.map((p) => p.x)) + pad, minY: Math.min(...pts.map((p) => p.y)) - pad, maxY: Math.max(...pts.map((p) => p.y)) + pad };
-  const near = (list) => list.some((p) => p[0] >= box.minX && p[0] <= box.maxX && p[1] >= box.minY && p[1] <= box.maxY);
-  const world = (coords) => coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
-  const ringsOf = (geometry) => {
-    if (!geometry) return [];
-    if (geometry.type === "Polygon") return [geometry.coordinates[0]];
-    if (geometry.type === "MultiPolygon") return geometry.coordinates.map((poly) => poly[0]);
-    return [];
-  };
+  const near = (item) => item.maxX >= box.minX && item.minX <= box.maxX && item.maxY >= box.minY && item.minY <= box.maxY;
   const backdrop = { forest: [], water: [], waterLines: [], roads: [], paths: [] };
-  for (const feature of (forestLayer && forestLayer.data && forestLayer.data.features) || []) {
-    for (const ring of ringsOf(feature.geometry)) { const w = world(ring); if (near(w)) backdrop.forest.push(w); }
-  }
-  for (const feature of state.environmentFeatures || []) {
-    const type = feature.properties.featureType;
-    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) { const w = world(ring); if (near(w)) backdrop.water.push(w); }
-    else if (type === "hydrology_line" && feature.geometry.type === "LineString") { const w = world(feature.geometry.coordinates); if (near(w)) backdrop.waterLines.push(w); }
-  }
+  // The projected forest and water outlines are the same for every walk: projected and measured once per data load, then each walk only compares boxes.
+  const world = walkBackdropWorld(forestLayer);
+  for (const item of world.forest) if (near(item)) backdrop.forest.push(item.points);
+  for (const item of world.water) if (near(item)) backdrop.water.push(item.points);
+  for (const item of world.waterLines) if (near(item)) backdrop.waterLines.push(item.points);
   const inBox = (item) => item.bbox ? item.bbox.maxX >= box.minX && item.bbox.minX <= box.maxX && item.bbox.maxY >= box.minY && item.bbox.minY <= box.maxY : true;
   for (const road of state.roads || []) {
     if (!inBox(road)) continue;

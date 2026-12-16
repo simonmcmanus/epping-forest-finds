@@ -51,7 +51,10 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     const incoming = Array.from(body.children).filter((child) => child !== strip && child.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_PRECEDING);
     if (!outgoing.length || !incoming.length || typeof strip.animate !== "function") return;
     const sign = order.indexOf(now) > order.indexOf(before) ? 1 : -1;
-    const timing = { duration: 260, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" };
+    // The shared motion tokens (css/base.css --motion-slow, --ease-out); the literals are the fallback when a page does not load that file.
+    const tokens = getComputedStyle(document.documentElement);
+    const slow = parseFloat(tokens.getPropertyValue("--motion-slow"));
+    const timing = { duration: slow > 0 ? slow : 280, easing: tokens.getPropertyValue("--ease-out").trim() || "cubic-bezier(0.2, 0.7, 0.2, 1)" };
     // The body is the layer's containing block; it is left positioned (never reset) so overlapping slides cannot lose it.
     if (getComputedStyle(body).position === "static") body.style.position = "relative";
     const layer = document.createElement("div");
