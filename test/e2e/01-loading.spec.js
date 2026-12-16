@@ -36,6 +36,34 @@ test.describe("Loading experience", () => {
     releasePlaces();
   });
 
+  test("while data loads the progress bar never covers the map or nav, and tapping still works", async ({ page }) => {
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    const overlay = page.locator("#loadingOverlay");
+    await expect(overlay).toBeVisible();
+    const box = await overlay.boundingBox();
+    expect(box.height).toBeLessThanOrEqual(4);
+    const covered = await page.evaluate(() => {
+      const overlayEl = document.getElementById("loadingOverlay");
+      const nav = document.getElementById("settingsToggle");
+      const navRect = nav.getBoundingClientRect();
+      const points = [
+        [innerWidth / 2, innerHeight / 2],
+        [navRect.left + navRect.width / 2, navRect.top + navRect.height / 2]
+      ];
+      return points.map(([x, y]) => overlayEl.contains(document.elementFromPoint(x, y)));
+    });
+    expect(covered).toEqual([false, false]);
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/settings/);
+    releasePlaces();
+  });
+
   test("allows browser zoom: the viewport does not disable pinch-zoom, and the map keeps its own touch gestures", async ({ page }) => {
     await page.goto("/nearby");
     const viewport = page.locator('meta[name="viewport"]');
