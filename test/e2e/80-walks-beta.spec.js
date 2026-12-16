@@ -1074,37 +1074,6 @@ test.describe("the walks lists keep their pictures while the reader's location u
   }
 });
 
-test.describe("the Walks tab list sits below the filter bar", () => {
-  test("a walk card's badge picture scrolls under the sticky filter bar, never over it", async ({ page }) => {
-    await open(page, "/places/loughton/walks/", { beta: true });
-    await page.waitForFunction(() => loadedWalks() && document.querySelectorAll("#inspectorBody .walk-card .walk-card-icon img").length > 1);
-    await waitForUiToSettle(page);
-    // Scroll the sheet until a badge crosses the bar, then ask what is on top where they overlap. The badge ignores
-    // the pointer, so let it be hit for this probe: the hit then follows the paint order.
-    await page.addStyleTag({ content: ".walk-card-icon, .walk-card-icon * { pointer-events: auto !important; }" });
-    const covered = await page.evaluate(() => {
-      const scroller = els.inspector.querySelector(".inspector-scroll");
-      const rail = els.inspectorBody.querySelector(".filter-rail");
-      const badges = [...els.inspectorBody.querySelectorAll(".walk-card .walk-card-icon")];
-      for (let top = 0; top <= scroller.scrollHeight; top += 6) {
-        scroller.scrollTop = top;
-        const bar = rail.getBoundingClientRect();
-        for (const badge of badges) {
-          const box = badge.getBoundingClientRect();
-          const x1 = Math.max(box.left, bar.left), x2 = Math.min(box.right, bar.right);
-          const y1 = Math.max(box.top, bar.top), y2 = Math.min(box.bottom, bar.bottom);
-          if (x2 - x1 < 20 || y2 - y1 < 12) continue;
-          const hit = document.elementFromPoint((x1 + x2) / 2, (y1 + y2) / 2);
-          return { overlapped: true, onTop: rail.contains(hit) ? "bar" : (hit && hit.className) || String(hit) };
-        }
-      }
-      return { overlapped: false };
-    });
-    expect(covered.overlapped, "a badge crosses the filter bar while scrolling").toBe(true);
-    expect(covered.onTop, "the filter bar is on top where they overlap").toBe("bar");
-  });
-});
-
 test.describe("the walks pages keep the map in 2D", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
   for (const urlPath of ["/walks", "/places/loughton/walks/"]) {

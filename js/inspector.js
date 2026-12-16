@@ -1472,8 +1472,8 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
 // after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
 // piece. Only transform, opacity and clip-path run per frame.
-// The clip reaches up past the rail by the grab overhang, so the rail's own shadow (which paints the gap above it while stuck) is not clipped away mid-move and no list row shows there.
-const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
+// The clip stops at the rail's own top edge: the rail is not sticky and paints nothing above itself.
+const RAIL_CLIP_TOP = "0px";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
 // Opening uses the same decelerating curve as a switch (the sheet, card and list never overshoot). The card, the list and the rule share one
@@ -1943,7 +1943,7 @@ function patchRail(nav, fresh, { animate = true } = {}) {
 // Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at
 // once and what the reader sees is clipped back to the animated extent (the rail's clip-path) while the
 // list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
-// and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
+// and the rail never jumps in height. The icon row is one row either way (the bar and the strip share
 // it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
 // icons fade out as a copy laid over the bar and, when unfolding, pop in (peak 1.1) as independent decorative animations
 // that the move never waits for. The bar's summary arrives after the space has mostly moved. Reduced motion swaps at once

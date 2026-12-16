@@ -99,9 +99,9 @@ test.describe("Nearby category strip", () => {
     });
   }
 
-  test("the focus ring of the first icon and the fold button is not clipped when the rail is stuck at the top of the scroller", async ({ page }) => {
+  test("the focus ring of the first icon and the fold button is not clipped when the list is scrolled", async ({ page }) => {
     await openCardSettled(page, "food");
-    // Scroll the list far enough that the rail is stuck at the scroller's top edge.
+    // Scroll the list well down (the focus moves the rail back into view).
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
     for (const target of [icon(page, "nature"), fold(page)]) {
@@ -115,7 +115,7 @@ test.describe("Nearby category strip", () => {
         const own = el.getBoundingClientRect();
         const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
         const railEdge = el.closest(".filter-rail").getBoundingClientRect();
-        // Whichever clips first: the scroller's top edge or the rail band's own top (the rail does not clip, but its sticky top is the scroller's).
+        // Whichever clips first: the scroller's top edge or the rail band's own top.
         return { outlineStyle: style.outlineStyle, above: own.top - Math.max(scroller.top, railEdge.top), ring };
       });
       expect(room.outlineStyle).not.toBe("none");
@@ -123,24 +123,13 @@ test.describe("Nearby category strip", () => {
     }
   });
 
-  test("with the list scrolled and no card open, the top of every rail icon takes taps instead of the sheet's drag handle", async ({ page }) => {
+  test("with the list scrolled the rail is not pinned: it has moved up with the content", async ({ page }) => {
+    const top = () => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top);
+    const rest = await top();
+    expect(await rail(page).evaluate((el) => getComputedStyle(el).position)).not.toBe("sticky");
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
-    await expect(card(page)).toHaveCount(0);
-    const hits = await page.evaluate(() => {
-      const out = [];
-      for (const el of document.querySelectorAll("#inspectorBody .rail-strip button, #inspectorBody .rail-strip a")) {
-        const box = el.getBoundingClientRect();
-        if (!box.width || !box.height) continue;
-        for (const dy of [1, 2, 3]) {
-          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + dy);
-          out.push({ key: el.dataset.railKey || el.className, dy, ok: !!hit && el.contains(hit) });
-        }
-      }
-      return out;
-    });
-    expect(hits.length).toBeGreaterThan(6);
-    expect(hits.filter((h) => !h.ok)).toEqual([]);
+    expect(await top(), "the rail scrolled up with the list, off the top of the sheet").toBeCloseTo(rest - 400, 0);
   });
 
   test("the count's live region is in the accessibility tree before any card opens and announces the first card's count", async ({ page }) => {
@@ -1847,44 +1836,47 @@ test.describe("Nearby category strip motion", () => {
     expect(await anchoring(page), "after a replaced move").toBe("auto");
   });
 
-  // Scrolled, the rail is stuck below the grab area and the gap above it is painted by the rail itself. A move clips
-  // the rail back to its extent, so that gap must stay painted: no list row may show above or through the band.
-  test("scrolled, no list content shows above the rail while it folds, unfolds or closes a card", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 600; });
-    await waitForUiToSettle(page);
-    const gap = await page.evaluate(() => {
-      const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
-      const top = box.top;
-      const railTop = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top;
-      // The top 4px are left out: the rail's own cover starts a little below the scroller's edge, and the list scrolling through that
-      // edge (a row's text, say) changes with the card's height, which is the list scrolling and not a gap in the rail.
-      return { x: box.left + 24, y: top + 4, width: box.width - 48, height: railTop - top - 5 };
-    });
-    expect(gap.height, "the rail is stuck below the scroller's top").toBeGreaterThan(8);
-    const atRest = await page.screenshot({ clip: gap });
-    const seek = (progress) => page.evaluate((p) => {
-      document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => {
-        a.pause();
-        a.currentTime = a.effect.getComputedTiming().endTime * p;
-      });
-    }, progress);
-    const probe = async (label, start) => {
-      await start();
-      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length > 0);
-      for (const progress of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-        await seek(progress);
-        const frame = await page.screenshot({ clip: gap });
-        expect(frame.equals(atRest), `${label}: the gap above the rail at ${progress * 100}% of the move shows list content`).toBe(true);
+  // The rail is not pinned. It scrolls away with the list, and nothing it paints (a shadow, a band) reaches up over the tab strip:
+  // iOS Safari painted a sticky rail's upward shadow over the tab labels' lower part.
+  test("scrolled, the rail moves up with the list and nothing covers the tab strip's full height while a card opens and closes", async ({ page }) => {
+    const tabTop = () => page.evaluate(() => document.querySelector("#inspectorBody .town-tabs, #inspectorBody .nearby-tabs, #inspectorBody .home-tabs")?.getBoundingClientRect().top ?? null);
+    const probe = () => page.evaluate(() => {
+      const strip = document.querySelector("#inspectorBody .town-tabs");
+      if (!strip) return { missing: true };
+      const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
+      const box = strip.getBoundingClientRect();
+      const hits = [];
+      for (const tab of strip.querySelectorAll(".town-tab")) {
+        const t = tab.getBoundingClientRect();
+        for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const y = t.top + t.height * f;
+          if (y < scroller.top + 2 || y > scroller.bottom - 2) continue;
+          const hit = document.elementFromPoint(t.left + t.width / 2, y);
+          hits.push({ f, ok: Boolean(hit && hit.closest(".town-tab") === tab), hit: hit ? hit.className : null });
+        }
       }
-      await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => a.finish()));
-      await noRailAnimation(page);
+      return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top };
+    });
+    const rest = await probe();
+    test.skip(rest.missing, "this screen has no tab strip");
+    expect(rest.height, "the tab strip is whole").toBe(44);
+    // WebKit paints a box-shadow reaching up from the rail over the strip's lower part (Chromium stacks the strip above it, so the
+    // hit test alone cannot see it): the rail casts nothing and covers nothing outside its own box.
+    expect(await rail(page).evaluate((el) => getComputedStyle(el).boxShadow), "the rail casts no shadow over the tab strip").toBe("none");
+    for (const scrolled of [0, 10, 24, 40]) {
+      await page.evaluate((y) => { document.querySelector(".inspector-scroll").scrollTop = y; }, scrolled);
       await waitForUiToSettle(page);
-    };
-    await probe("opening a card", () => icon(page, "food").click());
-    await probe("closing the card", () => icon(page, "food").click());
-    await probe("folding", () => fold(page).click());
-    await probe("unfolding", () => fold(page).click());
+      const now = await probe();
+      expect(now.height).toBe(44);
+      expect(now.hits.length, "part of the strip is in view").toBeGreaterThan(0);
+      expect(now.hits.filter((h) => !h.ok), `scrolled ${scrolled}px: only the tab is on top across the strip's height`).toEqual([]);
+      expect(now.railTop, `scrolled ${scrolled}px: the rail has moved up with the content`).toBeCloseTo(rest.railTop - scrolled, 0);
+    }
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 10; });
+    await waitForUiToSettle(page);
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    expect((await probe()).hits.filter((h) => !h.ok), "with a card open").toEqual([]);
   });
 
   test("a group tapped while the rail is folding settles on one coherent state with nothing left animating", async ({ page }) => {
@@ -2026,7 +2018,7 @@ test.describe("Nearby category strip motion", () => {
   }
 
   test("opening a card from a scrolled sheet leaves the list where the card made room for it, with no jump back once every animation has ended", async ({ page }) => {
-    const run = await realClickFromScrolledSheet(page, { scrollBy: 229, act: (p) => icon(p, "food").click() });
+    const run = await realClickFromScrolledSheet(page, { scrollBy: 90, act: (p) => icon(p, "food").click() });
     const cardHeight = await card(page).evaluate((el) => el.getBoundingClientRect().height);
     const { frames } = run;
     expect(frames.some((frame) => frame.running > 0), "the open ran").toBe(true);
@@ -2084,7 +2076,7 @@ test.describe("Nearby category strip motion", () => {
 
   test("an open interrupted by a second real tap from a scrolled sheet ends where it started, with no jump", async ({ page }) => {
     const run = await realClickFromScrolledSheet(page, {
-      scrollBy: 229,
+      scrollBy: 90,
       act: async (p) => { await icon(p, "food").click(); await icon(p, "food").click(); },
     });
     await expect(card(page)).toHaveCount(0);
