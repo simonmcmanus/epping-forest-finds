@@ -984,9 +984,9 @@ test.describe("the town About tab's content", () => {
     await expect(page.locator("#inspectorBody .town-about-figure figcaption")).toHaveCount(0);
     const order = await page.evaluate(() => {
       const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
-      return { royal: top("[data-town-royal]"), facts: top(".town-about-facts"), neighbours: top(".town-neighbours") };
+      return { royal: top("[data-town-royal]"), facts: top(".town-stats"), neighbours: top(".town-neighbours") };
     });
-    expect(order.facts, "a plain paragraph sits between the royal box and the neighbouring places").toBeGreaterThan(order.royal);
+    expect(order.facts, "the count tiles sit between the royal box and the neighbouring places").toBeGreaterThan(order.royal);
     expect(order.neighbours).toBeGreaterThan(order.facts);
   });
 

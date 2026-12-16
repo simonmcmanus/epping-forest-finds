@@ -494,8 +494,8 @@
     demo("free-text", {
       title: "With a picture set in, and without",
       html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${figure}<p class="free-text">${text}</p></div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
-      classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup(); js/inspector.js details-description",
-      note: "Padding is the panel's 16px plus <code>--space-2</code> each side; the picture floats right with an <code>--space-2</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
+      note: "Padding is the panel's 16px plus <code>--space-2</code> each side; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 
