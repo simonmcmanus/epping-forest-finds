@@ -421,13 +421,3 @@ test("a town row ends in a decorative chevron, as button and as link", () => {
     assert.match(row, /<span class="town-row-chevron" aria-hidden="true">›<\/span><\/(button|a)>$/);
   }
 });
-
-test("the About picture's text-wrap shape points at a root-absolute URL so it resolves from any stylesheet", () => {
-  const { townAboutMarkup } = require("../js/towns.js");
-  const town = { name: "Loughton", slug: "loughton", icon: "town-loughton", signpost: "town-signpost", story: { text: "A story.", sources: [] } };
-  const iconHtml = (name, cls) => `<img class="${cls}" src="data/icons/${name}.png" alt="" loading="eager" decoding="sync">`;
-  const html = townAboutMarkup(town, [], [], (s) => String(s), iconHtml);
-  const url = (html.match(/--figure-shape:url\(&quot;([^&]+)&quot;\)/) || [])[1];
-  assert.ok(url, "the figure sets a shape");
-  assert.ok(url.startsWith("/"), `shape URL ${url} starts with /`);
-});

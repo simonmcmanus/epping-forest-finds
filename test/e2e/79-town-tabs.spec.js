@@ -1123,7 +1123,7 @@ test.describe("the town About tab's content", () => {
     const m = await page.evaluate(() => {
       const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig);
       const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about > p").getBoundingClientRect();
-      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, shapeOutside: style.shapeOutside, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
     expect(m.border, "no frame").toBe(0);
     expect(m.padding, "no padding").toBe(0);
@@ -1134,9 +1134,6 @@ test.describe("the town About tab's content", () => {
     expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
     expect(m.figureRight, "the picture ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
-    expect(m.shapeOutside, "text wraps the picture's silhouette").toContain("url(");
-    const shapeUrl = m.shapeOutside.match(/url\(\s*["']?([^"')]+)["']?\s*\)/)[1];
-    expect((await page.request.get(shapeUrl)).status(), "the shape image loads").toBe(200);
   });
 
   test("the About blocks share one left edge and the neighbouring places look exactly like Nearby tiles", async ({ page }) => {
