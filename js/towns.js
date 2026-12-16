@@ -454,6 +454,46 @@ function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8
   return best.out;
 }
 
+// Whether one tier of plaques is good enough to draw: every label whose anchor is inside `view` ends within `tolerance` (plus half its
+// height) of that anchor, and no two overlap. `boxes` carry { slug, x, y, width, height } (wanted centre), `spots` is placeTownPlaques' result.
+// A label that sits far from its town reads as another town's, so the caller drops to a smaller tier instead.
+function townLabelsFit(boxes, spots, view, tolerance) {
+  for (const box of boxes) {
+    const spot = spots[box.slug];
+    const inView = box.x >= view.x && box.x <= view.x + view.width && box.y >= view.y && box.y <= view.y + view.height;
+    if (inView && Math.hypot(spot.x + box.width / 2 - box.x, spot.y + box.height / 2 - box.y) > tolerance + box.height / 2) return false;
+    for (const other of boxes) {
+      if (other === box) continue;
+      const o = spots[other.slug];
+      if (spot.x < o.x + other.width && o.x < spot.x + box.width && spot.y < o.y + other.height && o.y < spot.y + box.height) return false;
+    }
+  }
+  return true;
+}
+
+// Places each town's name beside its pin on the smallest towns-map form. `pins` come in priority order, each { slug, x, y, nameWidth,
+// nameHeight } (pin centre); `icon` is the pin's size and `gap` the space between pin and name. A name takes the first of below, right,
+// left, above that stays inside `view` and clears every pin and every name already placed; with no such spot it is dropped (null) and
+// the pin stays. Returns { slug: { x, y } | null } as top-left corners.
+function placeTownPinNames(pins, view, { icon = 0, gap = 0 } = {}) {
+  const taken = pins.map((pin) => ({ x: pin.x - icon / 2, y: pin.y - icon / 2, w: icon, h: icon }));
+  const clear = (r) => r.x >= view.x && r.x + r.w <= view.x + view.width && r.y >= view.y && r.y + r.h <= view.y + view.height
+    && !taken.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
+  const out = {};
+  for (const pin of pins) {
+    const w = pin.nameWidth, h = pin.nameHeight;
+    const spot = [
+      { x: pin.x - w / 2, y: pin.y + icon / 2 + gap },
+      { x: pin.x + icon / 2 + gap, y: pin.y - h / 2 },
+      { x: pin.x - icon / 2 - gap - w, y: pin.y - h / 2 },
+      { x: pin.x - w / 2, y: pin.y - icon / 2 - h - gap },
+    ].map((o) => ({ ...o, w, h })).find(clear);
+    if (spot) taken.push(spot);
+    out[pin.slug] = spot ? { x: spot.x, y: spot.y } : null;
+  }
+  return out;
+}
+
 function loadedTowns() {
   return townsRegistry.towns;
 }
@@ -476,6 +516,8 @@ if (typeof module !== "undefined" && module.exports) {
     pointInRing,
     pointInTown,
     placeTownPlaques,
+    townLabelsFit,
+    placeTownPinNames,
     townForPoint,
     townPlaceIndex,
     townIndexPlaces,
