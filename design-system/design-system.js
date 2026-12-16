@@ -315,24 +315,16 @@
       `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking", "app-icon walk-icon")}</span>`,
       `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking", "app-icon walk-icon")}</span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
+      walk ? walkStatTiles(walk, undefined, 80).map((tile) => `<span class="walk-chip walk-chip--ready walk-stat" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></span>`).join("") : "",
       walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIcon())}<span class="walk-chip-values"><strong>${esc(walkCoinsPhrase(3))} to earn</strong></span></span>` : "",
     ].join("");
     demo("stats", {
       title: "Chips",
       html: frame(`<div class="detail-top-row">${chips}</div>`, { cls: "" }),
-      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip--pending", ".walk-difficulty-chip", ".walk-coins-badge", "--stat-chip-h", "--stat-chip-radius"],
-      source: "js/inspector.js walkInfoHtml(), walkChipPendingHtml(); js/walks.js walkDetailMarkup()",
-      note: "Ready, pending (working out the walk), difficulty and coins. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
+      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip--pending", ".walk-difficulty-chip", ".walk-coins-badge", ".walk-stat", "--stat-chip-h", "--stat-chip-radius"],
+      source: "js/inspector.js walkInfoHtml(), walkChipPendingHtml(); js/walks.js walkDetailMarkup(), walkStatTiles()",
+      note: "Ready, pending (working out the walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
-    if (walk) {
-      const tiles = walkStatTiles(walk, undefined, 80);
-      const figures = `<ul class="walk-stats" aria-label="Walk figures">${tiles.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></li>`).join("")}</ul>`;
-      demo("stats", {
-        title: "Walk figures",
-        html: frame(`<article class="walk-detail">${figures}</article>`),
-        classes: [".walk-stats", ".walk-stat", ".walk-stat-text"], source: "js/walks.js walkStatTiles(), walkStatIconSvg() (the figures row of walkDetailMarkup())",
-      });
-    }
     if (towns && towns.length) {
       const defs = TOWN_CATEGORY_DEFS.slice(0, 4);
       const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21][i], iconHtml: "" })));

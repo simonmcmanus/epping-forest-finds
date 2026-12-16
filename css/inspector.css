@@ -1507,7 +1507,7 @@ textarea.report-textarea {
 .walk-chip {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px 4px;
+  padding: var(--space-1) var(--space-3);
   border-radius: 5px;
   background: rgba(var(--forest-rgb), 0.09);
   border: 1px solid rgba(var(--forest-rgb), 0.22);
@@ -4007,7 +4007,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-top-row > [data-live-field="distance"] { flex: 1 1 130px; }
 .tree-detail .detail-top-actions { gap: 8px; }
 .tree-detail .detail-map-link--icon { box-sizing: border-box; width: 36px; height: 36px; min-height: 36px; border-radius: 8px; border-color: var(--line); }
-.tree-detail .walk-chip { box-sizing: border-box; width: 100%; justify-content: center; gap: 5px; height: 36px; padding: 0 8px; border-radius: 8px; font-size: 0.88rem; font-weight: 650; }
+.tree-detail .walk-chip { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 36px; padding: 0 var(--space-3); border-radius: 8px; font-size: 0.88rem; font-weight: 650; }
 /* Extend the compact controls’ hit areas without adding visible padding. */
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip::after { content: ""; position: absolute; inset: -4px; }
@@ -4386,9 +4386,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .place-detail .walk-chip {
   width: 100%;
   height: var(--stat-chip-h);
-  padding: 0 8px;
+  padding: 0 var(--space-3);
   justify-content: center;
-  gap: 5px;
+  gap: var(--space-1);
   background: var(--place-control);
   color: var(--place-ink);
   font-size: 0.88rem;
@@ -5289,11 +5289,10 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
-.walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
+.walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
-.walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--walk-colour, var(--forest-deep, var(--ink))); }
+.walk-stat-icon { flex: none; width: 20px; height: 20px; }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
-.walk-stat strong { color: var(--ink); font-weight: 800; }
 /* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
 .walk-detail-chips { margin-bottom: 0; }
 .walk-coins-badge, .walk-difficulty-chip { gap: var(--space-2); }
@@ -5310,7 +5309,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-start-card { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-start-heading { margin: 0; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .walk-start-name { margin: 0; font-weight: 800; }
-:root[data-theme="dark"] .walk-stat-icon { color: var(--walk-colour-dark, var(--ink)); }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
 .walk-btn-icon-slot svg { width: 20px; height: 20px; }
 .walk-detail-actions { margin-block: 0; gap: var(--space-3); }
