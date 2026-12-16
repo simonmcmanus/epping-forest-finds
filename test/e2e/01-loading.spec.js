@@ -48,6 +48,7 @@ test.describe("Loading experience", () => {
     await expect(overlay).toBeVisible();
     const box = await overlay.boundingBox();
     expect(box.height).toBeLessThanOrEqual(4);
+    await expect(overlay).toHaveCSS("pointer-events", "none");
     const covered = await page.evaluate(() => {
       const overlayEl = document.getElementById("loadingOverlay");
       const nav = document.getElementById("settingsToggle");
@@ -59,6 +60,30 @@ test.describe("Loading experience", () => {
       return points.map(([x, y]) => overlayEl.contains(document.elementFromPoint(x, y)));
     });
     expect(covered).toEqual([false, false]);
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/settings/);
+    releasePlaces();
+  });
+
+  test("in an installed or native launch the progress bar still never covers the map or nav", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "android" };
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query) => (/display-mode:\s*standalone/.test(query)
+        ? { ...original("all"), matches: true, media: query }
+        : original(query));
+    });
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    const overlay = page.locator("#loadingOverlay");
+    await expect(overlay).toBeVisible();
+    expect((await overlay.boundingBox()).height).toBeLessThanOrEqual(4);
+    await expect(overlay).toHaveCSS("pointer-events", "none");
     await page.locator("#settingsToggle").click();
     await expect(page).toHaveURL(/settings/);
     releasePlaces();

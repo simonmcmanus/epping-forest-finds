@@ -1010,19 +1010,9 @@ function isLandingPageArrival() {
     || (findMatch != null && findMatch[1] !== "events");
 }
 
-// True once this load is a dedicated app launch rather than an ordinary browser tab -- an
-// installed home-screen PWA (display-mode: standalone, or iOS's older navigator.standalone) or
-// a Capacitor native wrapper (spec-native.md; js/native.js doesn't exist yet, so this checks
-// window.Capacitor directly rather than depending on it). Only this context gets the full-screen
-// #loadingOverlay boot() has always shown: a deliberate app open, usually served from the service
-// worker's own caches, where a branded step-by-step wait reads as a splash screen rather than
-// something hiding content the visitor already has. Every ordinary browser tab -- including
-// every /nearby/<slug> and /find/<slug> SEO landing page -- never shows it: #loadingOverlay
-// starts `hidden` in app.html, so a no-JS visitor or a crawler sees the server-rendered content
-// immediately (spec-marketing.md §6.6/6.7), and boot() below only ever shows a thin, non-blocking
-// top progress bar (the same element, styled via the "inline" class in css/loading.css) while
-// the same data loads behind the map and static content, which stay visible and interactive the
-// whole time.
+// Boot never blocks the page: every launch (browser tab, installed PWA, native wrapper, and every
+// /nearby/<slug> and /find/<slug> landing page) shows only the thin top progress bar from
+// css/loading.css while data loads behind the interactive map and static content.
 // The category filters a town tab opens with. The Walks and Nearby tabs share one filter set: categories picked on
 // Walks carry over to Nearby (where they list), and Walks keeps the categories on the map. A walks-only set (or
 // Everything) opens each tab as it always has: Walks lists walks alone, Nearby lists every place.
