@@ -1304,19 +1304,22 @@ const TOWN_LABEL_TIERS = {
   plaque: { icon: 52, font: 15, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
   chip: { icon: 26, font: 13, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
 };
-function townLabelBoxes(ctx, labels, tier, dpr) {
+function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
   const iconSize = tier.icon * dpr;
-  return labels.map((town) => {
-    const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
-    const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
-    const image = iconSrc ? getMapImage(iconSrc) : null;
-    const hasIcon = Boolean(image && image.complete && image.naturalWidth);
+  // The box is sized as if the signpost is there whenever the town has one, so the tier never changes when its image arrives.
+  return items.map(({ town, x, y, current }) => {
+    const hasIcon = Boolean(town.signpost && typeof iconPath === "function");
     const textWidth = townNameWidth(ctx, town.name);
     const width = tier.padX * dpr + (hasIcon ? tier.padIconX * dpr + iconSize + tier.gap * dpr : tier.padX * dpr) + textWidth;
     const height = Math.max(hasIcon ? iconSize : 0, tier.font * 1.15 * dpr) + tier.padY * 2 * dpr;
-    return { town, slug: town.slug, x: anchor.x, y: anchor.y, width, height, image, hasIcon, iconSize, current: town.slug === state.townSlug };
+    return { town, slug: town.slug, x, y, width, height, hasIcon, iconSize, current };
   });
+}
+function townLabelImage(town) {
+  const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
+  const image = iconSrc ? getMapImage(iconSrc) : null;
+  return image && image.complete && image.naturalWidth ? image : null;
 }
 function drawTownLabelChip(ctx, box, spot, tier, dpr) {
   const { x, y } = spot;
@@ -1334,62 +1337,86 @@ function drawTownLabelChip(ctx, box, spot, tier, dpr) {
   ctx.strokeStyle = MP.townBorder;
   ctx.stroke();
   let textX = x + (box.hasIcon ? tier.padIconX * dpr : tier.padX * dpr);
-  if (box.hasIcon) { ctx.drawImage(box.image, textX, y + (box.height - box.iconSize) / 2, box.iconSize, box.iconSize); textX += box.iconSize + tier.gap * dpr; }
+  if (box.hasIcon) {
+    const image = townLabelImage(box.town);
+    if (image) ctx.drawImage(image, textX, y + (box.height - box.iconSize) / 2, box.iconSize, box.iconSize);
+    textX += box.iconSize + tier.gap * dpr;
+  }
   ctx.fillStyle = MP.townLabelInk;
   ctx.fillText(box.town.name, textX, y + box.height / 2 + 0.5 * dpr);
 }
-function drawTownChoiceLabels(ctx, labels, view, dpr) {
-  const margin = 6 * dpr;
-  for (const name of ["plaque", "chip"]) {
-    const tier = TOWN_LABEL_TIERS[name];
-    const boxes = townLabelBoxes(ctx, labels, tier, dpr);
-    const spots = placeTownPlaques(boxes, view, { margin, gap: 3 * dpr, step: 4 * dpr, reach: (tier.tolerance + 8) * dpr });
-    if (townLabelsFit(boxes, spots, view, tier.tolerance * dpr)) {
-      boxes.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
-      for (const box of boxes) drawTownLabelChip(ctx, box, spots[box.slug], tier, dpr);
-      return;
+// The label choice for this frame. It only depends on the view and each town's anchor, area and current flag, so an unchanged frame reuses it.
+// Towns whose anchor is off screen get no label (a clamped one would only stack against the edge and force a smaller tier); the town is not visible anyway.
+function townLabelPlan(ctx, labels, view, dpr) {
+  const items = labels.map((town) => {
+    const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
+    const ring = townBorderWorld(town.border);
+    return { town, x: anchor.x, y: anchor.y, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug };
+  }).filter((item) => townLabelAnchorInView(item, view));
+  const key = [view.x, view.y, view.width, view.height, dpr, ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
+  return townLabelDecision(key, () => {
+    const margin = 6 * dpr;
+    for (const name of ["plaque", "chip"]) {
+      const tier = TOWN_LABEL_TIERS[name];
+      const boxes = townLabelBoxes(ctx, items, tier, dpr);
+      const spots = placeTownPlaques(boxes, view, { margin, gap: 3 * dpr, step: 4 * dpr, reach: (tier.tolerance + 8) * dpr });
+      if (townLabelsFit(boxes, spots, view, tier.tolerance * dpr)) {
+        boxes.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
+        return { tier, boxes, spots };
+      }
     }
+    return { tier: null, pins: townPinPlan(ctx, items, view, dpr) };
+  });
+}
+function drawTownChoiceLabels(ctx, labels, view, dpr) {
+  const plan = townLabelPlan(ctx, labels, view, dpr);
+  if (plan.tier) {
+    for (const box of plan.boxes) drawTownLabelChip(ctx, box, plan.spots[box.slug], plan.tier, dpr);
+    return;
   }
-  drawTownPins(ctx, labels, view, dpr);
+  drawTownPins(ctx, plan.pins, dpr);
 }
 // The smallest form: each town's signpost stands on the middle of its area, with its name under it when there is room.
-function drawTownPins(ctx, labels, view, dpr) {
-  const icon = 30 * dpr, font = 12 * dpr;
+const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 12, halo: 3.5 };
+function townPinPlan(ctx, items, view, dpr) {
+  const font = TOWN_PIN.font * dpr;
+  ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;
+  const pins = items.slice().sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size)
+    .map((item) => ({ ...item, nameWidth: townNameWidth(ctx, item.town.name) + 6 * dpr }));
+  // Names are kept clear of the ring and its stroke (not just the icon), and a gap wider than the halo's reach keeps text off the ring.
+  const ringBox = (TOWN_PIN.icon + 2 * (TOWN_PIN.ring + TOWN_PIN.stroke)) * dpr;
+  const spots = placeTownPinNames(pins.map((pin) => ({ slug: pin.town.slug, x: pin.x, y: pin.y, nameWidth: pin.nameWidth, nameHeight: font * 1.25 })),
+    view, { icon: ringBox, gap: (TOWN_PIN.halo / 2 + 0.5) * dpr });
+  return { pins, spots };
+}
+function drawTownPins(ctx, plan, dpr) {
+  const { pins, spots } = plan;
+  const icon = TOWN_PIN.icon * dpr, font = TOWN_PIN.font * dpr;
   ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const pins = labels.map((town) => {
-    const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
-    const iconSrc = town.signpost && typeof iconPath === "function" ? iconPath(town.signpost) : null;
-    const image = iconSrc ? getMapImage(iconSrc) : null;
-    const ring = townBorderWorld(town.border);
-    return { town, x: anchor.x, y: anchor.y, image, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug };
-  }).sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size);
-  const spots = placeTownPinNames(pins.map((pin) => ({ slug: pin.town.slug, x: pin.x, y: pin.y, nameWidth: townNameWidth(ctx, pin.town.name) + 6 * dpr, nameHeight: font * 1.25 })),
-    view, { icon, gap: 1 * dpr });
-  const names = pins.filter((pin) => spots[pin.town.slug]).map((pin) => {
-    const spot = spots[pin.town.slug];
-    return { pin, spot: { x: spot.x, y: spot.y, w: townNameWidth(ctx, pin.town.name) + 6 * dpr } };
-  });
   for (const pin of pins.slice().reverse()) {
     ctx.save();
     ctx.shadowColor = MP.townLabelShadow;
     ctx.shadowBlur = 6 * dpr;
     ctx.shadowOffsetY = 1 * dpr;
     ctx.beginPath();
-    ctx.arc(pin.x, pin.y, icon / 2 + 2 * dpr, 0, Math.PI * 2);
+    ctx.arc(pin.x, pin.y, icon / 2 + TOWN_PIN.ring * dpr, 0, Math.PI * 2);
     ctx.fillStyle = MP.townLabelChip;
     ctx.fill();
     ctx.restore();
     ctx.lineWidth = (pin.current ? 2 : 1) * dpr;
     ctx.strokeStyle = MP.townBorder;
     ctx.stroke();
-    if (pin.image && pin.image.complete && pin.image.naturalWidth) ctx.drawImage(pin.image, pin.x - icon / 2, pin.y - icon / 2, icon, icon);
+    const image = townLabelImage(pin.town);
+    if (image) ctx.drawImage(image, pin.x - icon / 2, pin.y - icon / 2, icon, icon);
   }
   ctx.lineJoin = "round";
-  for (const { pin, spot } of names) {
-    const tx = spot.x + spot.w / 2, ty = spot.y + 1 * dpr;
-    ctx.lineWidth = 3.5 * dpr;
+  for (const pin of pins) {
+    const spot = spots[pin.town.slug];
+    if (!spot) continue;
+    const tx = spot.x + pin.nameWidth / 2, ty = spot.y + 1 * dpr;
+    ctx.lineWidth = TOWN_PIN.halo * dpr;
     ctx.strokeStyle = MP.townLabelHalo;
     ctx.strokeText(pin.town.name, tx, ty);
     ctx.fillStyle = MP.townLabelInk;

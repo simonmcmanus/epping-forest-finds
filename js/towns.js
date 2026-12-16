@@ -457,12 +457,17 @@ function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8
 // Whether one tier of plaques is good enough to draw: every label whose anchor is inside `view` ends within `tolerance` (plus half its
 // height) of that anchor, and no two overlap. `boxes` carry { slug, x, y, width, height } (wanted centre), `spots` is placeTownPlaques' result.
 // A label that sits far from its town reads as another town's, so the caller drops to a smaller tier instead.
+function townLabelAnchorInView(box, view) {
+  return box.x >= view.x && box.x <= view.x + view.width && box.y >= view.y && box.y <= view.y + view.height;
+}
+// Labels whose anchor is outside the view are ignored: they are clamped to the view edge, where they would stack and fail a tier for towns the
+// user cannot see. An empty list fits.
 function townLabelsFit(boxes, spots, view, tolerance) {
-  for (const box of boxes) {
+  const shown = boxes.filter((box) => townLabelAnchorInView(box, view));
+  for (const box of shown) {
     const spot = spots[box.slug];
-    const inView = box.x >= view.x && box.x <= view.x + view.width && box.y >= view.y && box.y <= view.y + view.height;
-    if (inView && Math.hypot(spot.x + box.width / 2 - box.x, spot.y + box.height / 2 - box.y) > tolerance + box.height / 2) return false;
-    for (const other of boxes) {
+    if (Math.hypot(spot.x + box.width / 2 - box.x, spot.y + box.height / 2 - box.y) > tolerance + box.height / 2) return false;
+    for (const other of shown) {
       if (other === box) continue;
       const o = spots[other.slug];
       if (spot.x < o.x + other.width && o.x < spot.x + box.width && spot.y < o.y + other.height && o.y < spot.y + box.height) return false;
@@ -494,6 +499,16 @@ function placeTownPinNames(pins, view, { icon = 0, gap = 0 } = {}) {
   return out;
 }
 
+// The whole label decision (tier and spots) from the last frame, reused while its key (view, dpr, each town's anchor, size and current flag) is
+// unchanged, so a still map does no placement or text measuring. `compute` runs only on a miss; the result is shared and read-only.
+let _townLabelMemo = null;
+function townLabelDecision(key, compute) {
+  if (_townLabelMemo && _townLabelMemo.key === key) return _townLabelMemo.value;
+  const value = compute();
+  _townLabelMemo = { key, value };
+  return value;
+}
+
 function loadedTowns() {
   return townsRegistry.towns;
 }
@@ -517,6 +532,8 @@ if (typeof module !== "undefined" && module.exports) {
     pointInTown,
     placeTownPlaques,
     townLabelsFit,
+    townLabelAnchorInView,
+    townLabelDecision,
     placeTownPinNames,
     townForPoint,
     townPlaceIndex,
