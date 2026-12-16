@@ -119,6 +119,33 @@ test.describe("the shared section tabs", () => {
     await showsPlaces();
   });
 
+  for (const [label, start, steps] of [
+    ["from the walks page through Places", "/walks", ["Places", "Nearby"]],
+    ["from the town page through Explore the forest", "/places/loughton/", ["explore", "Nearby"]],
+    ["round the three tabs", "/places/", ["Walks", "Places", "Nearby", "Walks", "Nearby"]],
+  ]) {
+    test(`a plain tap on Nearby shows Nearby at its own address ${label}`, async ({ page }) => {
+      await open(page, start);
+      for (const step of steps) {
+        if (step === "explore") await page.locator(".town-explore-btn").click();
+        else await strip(page).getByRole("link", { name: step }).click();
+        if (step === "Nearby") {
+          await expect(page).toHaveURL(/\/nearby$/);
+          await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
+          await expect(page.locator("#inspectorBody [data-forest-panel]")).toHaveCount(0);
+          await expect(page.locator("body")).not.toHaveClass(/town-choosing/);
+          await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(1);
+        } else if (step === "Places" || step === "explore") {
+          await expect(page).toHaveURL(/\/places\/$/);
+          await expect(page.locator("#inspectorBody [data-forest-panel]")).toHaveCount(1);
+        } else {
+          await expect(page).toHaveURL(/\/walks$/);
+          await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
+        }
+      }
+    });
+  }
+
   test("with reduced motion the tabs switch without sliding", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/loughton/");
