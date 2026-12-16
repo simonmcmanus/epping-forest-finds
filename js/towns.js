@@ -300,7 +300,7 @@ function townExploreLinkMarkup(iconHtml) {
   return listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: icon, attrs: "data-explore-forest" });
 }
 
-/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, bold label, arrow) drawn as a filled pill.
+/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, bold label, arrow) drawn as a quiet boxless link.
  *  label is static copy; iconHtml is trusted markup from appIconHtml. */
 function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
