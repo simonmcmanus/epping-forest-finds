@@ -294,6 +294,8 @@ test.describe("Overview / Nearby screen", () => {
       expect(header.x + header.width - (pill.x + pill.width), "the pill hugs the header's right edge").toBeLessThanOrEqual(24);
       expect(pill.y - header.y, "the pill is at the top of the header").toBeLessThanOrEqual(32);
       expect(copy.x + copy.width, "the title block runs the full width").toBeGreaterThanOrEqual(header.x + header.width - 24);
+      const titleText = await page.locator("#inspectorTitle").evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; });
+      expect(titleText, "the title text stays clear of the pill").toBeLessThanOrEqual(pill.x);
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       await expect(chip).not.toContainText("All");
       await chip.click();

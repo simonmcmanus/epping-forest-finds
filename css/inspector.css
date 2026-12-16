@@ -5141,10 +5141,10 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header > .inspector-header-action { grid-column: 3; grid-row: 1; align-self: center; margin-left: var(--space-3); }
 /* Nearby's radius pill sits in the header's top-right corner, out of the title row, so the title and the line under it
    ("Nearest pubs around you") run the full width of the header. The title alone keeps clear of the pill. */
-.panel-header:has(> .inspector-header-action:not([hidden])) { position: relative; }
-.panel-header > .inspector-header-action:not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
-.panel-header:has(> .inspector-header-action:not([hidden])) > .inspector-title-copy { grid-column: 2 / -1; }
-.panel-header:has(> .inspector-header-action:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 4 + var(--space-4)); }
+.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) { position: relative; }
+.panel-header:not(:has(> .town-crumb)) > .inspector-header-action:not([hidden]) { position: absolute; top: var(--space-3); right: var(--space-4); margin: 0; z-index: 1; }
+.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) > .inspector-title-copy { grid-column: 2 / -1; }
+.panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* The category page's crumb is the first row of the header, above the icon, title and action. */
 .panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
 .panel-header:has(> .town-crumb) > :is(.inspector-title-emoji, .inspector-title-copy, .inspector-header-action) { grid-row: 2; }
