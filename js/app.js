@@ -4460,7 +4460,6 @@ function walkBackdropFor(walk) {
 // One walk's standard tile (walkCardMarkupMemoised, js/walks.js) with the inputs the walks list gives it: the same tile
 // wherever a walk is listed (a town's Walks tab, /walks, Search).
 function walkCardTileHtml(walk) {
-  const slugs = walk.towns && walk.towns.length ? walk.towns : [walk.town];
   return walkCardMarkupMemoised(
     walk,
     progressFor(walk.id, walk.stops.length),
@@ -4469,8 +4468,6 @@ function walkCardTileHtml(walk) {
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
-      townNames: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? town.name : ""; }),
-      townIcons: slugs.map((slug) => { const town = loadedTownBySlug(slug); return town ? appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon") : ""; }),
       coinTotal: walkCheckpointCoinTotalFor(walk),
       coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
@@ -4747,7 +4744,7 @@ function walkNearbyHtml(walk) {
 function walkPartOfHtml(walk) {
   const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
   return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
-    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-card-town-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
+    .map((town) => ({ name: town.name, iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon walk-place-shield-icon"), href: townPagePathFor(town.slug) })), escapeHtml);
 }
 
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.

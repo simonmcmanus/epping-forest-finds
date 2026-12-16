@@ -5233,9 +5233,6 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-towns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .walk-card-town-badge { flex: none; display: inline-flex; width: 28px; height: 28px; }
 .walk-card-town-badge .app-icon { width: 28px; height: 28px; display: block; }
-/* A walk's places are shown as shields only, bigger than the 28px badge slot; the chips beside them match their height so the row aligns. */
-.walk-card-shield { flex: none; display: inline-flex; width: 44px; height: 44px; }
-.walk-card-shield .app-icon { width: 44px; height: 44px; display: block; object-fit: contain; }
 .walks-see-all { margin: 18px 0 8px; text-align: center; font-weight: 800; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
@@ -5243,8 +5240,12 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-towns { box-sizing: border-box; height: var(--stat-chip-h); justify-content: center; padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); font-size: 0.88rem; font-weight: 650; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
 .walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 2px; }
 /* The walk screen's Places list: the same chips, as links, wrapping in a row under a Nearest/Related-style heading. */
-.walk-places-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.walk-places-list > li { display: contents; }
+.walk-places-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.walk-places-list > li { display: flex; }
+/* A place's shield on the walk page: 72px, well above the old 44px tile shield, a link to the town page. */
+.walk-place-shield { display: inline-flex; flex: none; width: 72px; height: 72px; border-radius: var(--stat-chip-radius); color: inherit; }
+.walk-place-shield .app-icon { width: 72px; height: 72px; display: block; object-fit: contain; }
+.walk-place-shield:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
 a.walk-card-towns { color: inherit; text-decoration: none; }
 a.walk-card-towns:hover { border-color: var(--border-accent); }
 a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3px solid var(--nav); outline-offset: 2px; }

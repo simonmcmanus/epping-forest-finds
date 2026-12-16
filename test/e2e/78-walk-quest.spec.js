@@ -181,13 +181,13 @@ test.describe("walks as quests", () => {
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
     await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
   });
-  test("a walk's page lists the checkpoints first, then Places as chips under the same small headings as Nearest and Related", async ({ page }) => {
+  test("a walk's page lists the checkpoints first, then Places as shield links at the bottom under the same small headings as Nearest and Related", async ({ page }) => {
     await openForestWalk(page);
     const places = page.locator(".walk-detail .walk-places");
     await expect(places.locator(".detail-section-heading")).toHaveText("Places");
-    const chip = places.locator("a.walk-card-towns").first();
-    await expect(chip).toContainText("Loughton");
-    await expect(chip).toHaveAttribute("href", "/places/loughton/");
+    const shield = places.getByRole("link", { name: "Loughton" });
+    await expect(shield.locator("img")).toBeVisible();
+    await expect(shield).toHaveAttribute("href", "/places/loughton/");
     const stopsList = page.locator(".walk-detail .walk-stops");
     const order = await page.evaluate(() => {
       const places = document.querySelector(".walk-detail .walk-places");

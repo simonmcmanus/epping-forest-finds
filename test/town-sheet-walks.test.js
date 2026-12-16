@@ -303,11 +303,12 @@ test("walk tile: the difficulty chip is the same chip as a town chip, and the co
   const walk = { ...WALKS.find((candidate) => candidate.id === "loughton-pub-crawl"), difficulty: "Challenging" };
   const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
   const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
-  const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { townNames: ["Loughton"], townIcons: ["<i></i>"], coinTotal: 3, coinIconHtml: coinHtml });
+  const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 3, coinIconHtml: coinHtml });
   const chips = card.match(/<span class="walk-card-towns[^"]*">.*?<\/span><\/span>/g) || [];
   assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a town-chip sized chip");
   assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 coins/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
-  const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { townNames: ["Loughton"], coinTotal: 0, coinIconHtml: coinHtml });
+  assert.doesNotMatch(card, /walk-card-shield|Loughton</, "a list tile shows no place shield or town name");
+  const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 0, coinIconHtml: coinHtml });
   assert.doesNotMatch(none, /coin/i, "no coins on offer, no coin chip");
 });
 

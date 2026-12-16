@@ -40,7 +40,8 @@ test.describe("Searching the map", () => {
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
       await expect(card.locator(".walk-card-map svg")).toBeVisible();
-      await expect(card.locator(".walk-card-chips .walk-card-shield").first()).toBeVisible();
+      await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+      await expect(card).not.toContainText("High Beach");
       const fit = await page.evaluate(() => {
         const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
         const body = document.querySelector(".inspector-body");
@@ -61,7 +62,8 @@ test.describe("Searching the map", () => {
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
-    await expect(card.locator(".walk-card-chips .walk-card-shield").first()).toBeVisible();
+    await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+    await expect(card).not.toContainText("High Beach");
     await expect(card.locator(".walk-card-map svg")).toHaveCount(1);
     const fit = await page.evaluate(() => {
       const box = document.getElementById("mapSearchResults");
