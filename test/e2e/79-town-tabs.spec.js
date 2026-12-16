@@ -1076,15 +1076,86 @@ test.describe("the town About tab's content", () => {
     await expect(link).toHaveAccessibleName("Explore the forest");
   });
 
-  test("the picture in the story text has little space round it", async ({ page }) => {
+  for (const scheme of ["light", "dark"]) {
+    test(`Explore the forest label reads clearly on its button in ${scheme} mode and matches the tile radius`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, "/places/loughton/");
+      const link = page.locator("#inspectorBody .town-about .town-explore-btn");
+      await link.scrollIntoViewIfNeeded();
+      const m = await page.evaluate(() => {
+        // Resolve any CSS colour to sRGB through a canvas pixel, so lab()/color-mix() values are measured as drawn.
+        const rgb = (css) => { const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); c.fillStyle = "#000"; c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const el = document.querySelector("#inspectorBody .town-about .town-explore-btn");
+        const cs = getComputedStyle(el), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
+        const a = lum(rgb(cs.color)), b = lum(rgb(cs.backgroundColor));
+        return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, height: el.getBoundingClientRect().height };
+      });
+      expect(m.ratio, `label contrast in ${scheme}`).toBeGreaterThanOrEqual(4.5);
+      expect(m.radius, "same corner radius as the Nearby tiles").toBe(m.tileRadius);
+      expect(m.height).toBeGreaterThanOrEqual(48);
+    });
+  }
+
+  test("the sources row is a small muted caption with a small icon and slim underlined links", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
-    const spacing = await page.evaluate(() => {
-      const style = getComputedStyle(document.querySelector("[data-town-figure]"));
-      return { bottom: parseFloat(style.marginBottom), left: parseFloat(style.marginLeft), top: parseFloat(style.marginTop) };
+    const row = page.locator("#inspectorBody .town-about-sources");
+    await row.scrollIntoViewIfNeeded();
+    const m = await row.evaluate((el) => {
+      const cs = getComputedStyle(el), link = getComputedStyle(el.querySelector("a")), icon = el.querySelector(".town-about-sources-icon").getBoundingClientRect();
+      const story = getComputedStyle(document.querySelector(".town-about > p"));
+      return { size: parseFloat(cs.fontSize), storySize: parseFloat(story.fontSize), icon: icon.width, thickness: parseFloat(link.textDecorationThickness), underlined: link.textDecorationLine.includes("underline"), linkColourDiffers: link.color !== cs.color, height: el.getBoundingClientRect().height };
     });
-    expect(spacing.left, "the gap to the text is slim").toBeLessThanOrEqual(8);
-    expect(spacing.bottom + spacing.top).toBeLessThanOrEqual(4);
+    expect(m.size, "a caption, clearly smaller than the story").toBeLessThanOrEqual(13.6);
+    expect(m.size).toBeGreaterThanOrEqual(12.8);
+    expect(m.icon, "a small info icon").toBeLessThanOrEqual(16.5);
+    expect(m.underlined).toBe(true);
+    expect(m.thickness, "a thin underline").toBeLessThanOrEqual(1.5);
+    expect(m.linkColourDiffers, "links in the link colour, the caption muted").toBe(true);
+    expect(m.height, "not oversized (two lines of caption and its padding)").toBeLessThanOrEqual(90);
+  });
+
+  test("the landmark picture is a framed figure in the Nearby tile radius, with a --space gap to the story", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/loughton/");
+    const m = await page.evaluate(() => {
+      const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
+      const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about > p").getBoundingClientRect();
+      return { left: parseFloat(style.marginLeft), radius: style.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+    });
+    expect(m.radius, "framed with the shared tile radius").toBe(m.tileRadius);
+    expect(m.border, "a soft outline").toBeGreaterThanOrEqual(1);
+    expect(m.padding, "picture sits inside its frame").toBeGreaterThanOrEqual(4);
+    expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
+    expect(m.figureRight, "the frame ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
+    expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
+  });
+
+  test("the About blocks share one left edge and the neighbouring places look exactly like Nearby tiles", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/loughton/");
+    const m = await page.evaluate(() => {
+      const left = (el) => Math.round(el.getBoundingClientRect().left);
+      const about = document.querySelector(".town-about");
+      const tile = document.querySelector(".town-neighbours .nearest-item"), tcs = getComputedStyle(tile);
+      const icon = tile.querySelector(".nearest-icon").getBoundingClientRect(), meta = tile.querySelector(".nearest-meta");
+      const refTile = document.createElement("a"); refTile.className = "nearest-item"; refTile.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(refTile);
+      const refRadius = getComputedStyle(refTile).borderTopLeftRadius; const refIcon = refTile.querySelector(".nearest-icon").getBoundingClientRect(); refTile.remove();
+      const lead = document.querySelector(".town-about > p"), body = getComputedStyle(document.querySelectorAll(".town-about > p")[1] || lead);
+      return {
+        edges: [lead, document.querySelector(".town-royal"), document.querySelector(".town-neighbours .detail-section-heading"), tile, document.querySelector(".town-explore-btn")].map(left),
+        radius: tcs.borderTopLeftRadius, refRadius, iconW: Math.round(icon.width), refIconW: Math.round(refIcon.width),
+        metaLines: Math.round(meta.getBoundingClientRect().height / parseFloat(getComputedStyle(meta).lineHeight)),
+        leadSize: parseFloat(getComputedStyle(lead).fontSize), bodySize: parseFloat(body.fontSize),
+      };
+    });
+    expect(new Set(m.edges).size, `blocks share a left edge (${m.edges})`).toBe(1);
+    expect(m.radius).toBe(m.refRadius);
+    expect(m.iconW, "the same icon size as a Nearby tile").toBe(m.refIconW);
+    expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
+    expect(m.leadSize, "the first paragraph leads").toBeGreaterThan(m.bodySize);
   });
 });
 
