@@ -351,10 +351,10 @@
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
       const art = { pubs: "beer", cafes: "cafe", restaurants: "restaurant", shops: "shop", history: "blue-plaques" };
-      const tiles = (count, walks) => {
+      const tiles = (count, walks, trees = 0) => {
         const defs = TOWN_CATEGORY_DEFS.slice(0, count);
         const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21, 76][i], iconHtml: icon(art[def.key] || "pin") })));
-        const frameHtml = townStatsMarkup(towns[0], { stats: entries }, walks, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
+        const frameHtml = townStatsMarkup({ ...towns[0], treeCount: trees }, { stats: entries }, walks, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
         return frame(`<div class="town-about" style="max-width:390px;margin:0 auto">${frameHtml}</div>`);
       };
       const classes = [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-icon", ".town-stat-count", ".town-stat-label"];
@@ -384,6 +384,11 @@
         title: "Count tiles: three, the last one alone",
         html: tiles(3, 0), classes, source,
         note: "Three tiles: the third spans the row and lines up under the first.",
+      });
+      demo("stats", {
+        title: "Count tiles: seven, with trees and walks",
+        html: tiles(5, 3, 12506), classes, source,
+        note: "Five categories, the Trees tile and a walks tile make seven: the last tile lines up under the one two rows above it.",
       });
       demo("stats", {
         title: "Count tiles: a single tile",
