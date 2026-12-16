@@ -47,7 +47,7 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
   assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
-  assert.match(inspector, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.doesNotMatch(inspector, /sits at the edge of Epping Forest/, "the opening line was dropped");
   assert.match(inspector, /<h2 class="detail-section-heading" id="townStatsHeading">In the parish<\/h2><ul class="town-stats-list">/);
   assert.match(inspector, /<a class="town-stat" href="\/places\/loughton\/pubs\/">(?:<span class="town-stat-icon"[^>]*>.*?<\/span>)?<strong class="town-stat-count">\d+<\/strong> <span class="town-stat-label">pubs?<\/span><\/a>/);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring places");
@@ -82,13 +82,13 @@ test("a town hub page has no Places-in list, keeps Explore the forest and the so
   const html = fs.readFileSync(path.join(root, "places", "loughton", "index.html"), "utf8");
   const header = html.slice(html.indexOf('id="inspectorTitle"'), html.indexOf('id="inspectorBody"'));
   const body = html.slice(html.indexOf('id="inspectorBody"'));
-  assert.doesNotMatch(header, /town-explore-btn|Explore/, "the header carries no Explore button");
+  assert.doesNotMatch(header, /list-cta|Explore/, "the header carries no Explore button");
   assert.doesNotMatch(body, /Places in Loughton|town-categories/, "no category links or counts on the town page");
   const at = (needle) => { const i = body.indexOf(needle); assert.ok(i >= 0, needle); return i; };
   assert.ok(at('class="town-neighbours"') < at('data-explore-forest'), "Explore the forest follows the neighbouring places");
   assert.ok(at('data-explore-forest') < at('class="sources-block"'), "the sources are last");
   assert.ok(body.indexOf('class="sources-block"') > body.indexOf("<p>"), "the sources are not under the story any more");
-  assert.match(body, /<a class="town-explore-btn" href="\/places\/" data-explore-forest><span class="town-explore-btn-icon" aria-hidden="true"><img[^>]*town-epping-forest-sign[^>]*><\/span><span>Explore the forest<\/span><\/a>/, "a full-width button with the Epping Forest sign and the label");
+  assert.match(body, /<a class="list-cta-link" href="\/places\/" data-explore-forest>.*?town-epping-forest-sign.*?Explore the forest<\/span>/, "a full-width follow-on row with the Epping Forest sign and the label");
 });
 
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {

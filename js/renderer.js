@@ -1282,14 +1282,15 @@ function drawTownChoiceAreas(ctx) {
       else ctx.lineTo(point.x, point.y);
     }
     ctx.closePath();
-    ctx.fillStyle = "rgba(226, 188, 84, 0.18)";
+    const hovered = town.slug === state.townHover;
+    ctx.fillStyle = hovered ? "rgba(226, 188, 84, 0.34)" : "rgba(226, 188, 84, 0.18)";
     ctx.fill();
     ctx.setLineDash(town.borderQuality === "approximate" ? [8 * dpr, 6 * dpr] : []);
     ctx.strokeStyle = MP.townBorderCasing;
     ctx.lineWidth = 6 * dpr;
     ctx.stroke();
     ctx.strokeStyle = MP.townBorder;
-    ctx.lineWidth = (town.slug === state.townSlug ? 4 : 2.5) * dpr;
+    ctx.lineWidth = (town.slug === state.townSlug || hovered ? 4 : 2.5) * dpr;
     ctx.stroke();
     ctx.setLineDash([]);
     labels.push(town);
@@ -1308,12 +1309,12 @@ function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
   const iconSize = tier.icon * dpr;
   // The box is sized as if the signpost is there whenever the town has one, so the tier never changes when its image arrives.
-  return items.map(({ town, x, y, current }) => {
+  return items.map(({ town, x, y, current, hover }) => {
     const hasIcon = Boolean(town.signpost && typeof iconPath === "function");
     const textWidth = townNameWidth(ctx, town.name);
     const width = tier.padX * dpr + (hasIcon ? tier.padIconX * dpr + iconSize + tier.gap * dpr : tier.padX * dpr) + textWidth;
     const height = Math.max(hasIcon ? iconSize : 0, tier.font * 1.15 * dpr) + tier.padY * 2 * dpr;
-    return { town, slug: town.slug, x, y, width, height, hasIcon, iconSize, current };
+    return { town, slug: town.slug, x, y, width, height, hasIcon, iconSize, current, hover };
   });
 }
 function townLabelImage(town) {
@@ -1333,7 +1334,7 @@ function drawTownLabelChip(ctx, box, spot, tier, dpr) {
   ctx.fillStyle = MP.townLabelChip;
   ctx.fill();
   ctx.restore();
-  ctx.lineWidth = (box.current ? 2 : 1) * dpr;
+  ctx.lineWidth = (box.current || box.hover ? 2 : 1) * dpr;
   ctx.strokeStyle = MP.townBorder;
   ctx.stroke();
   let textX = x + (box.hasIcon ? tier.padIconX * dpr : tier.padX * dpr);
@@ -1359,12 +1360,12 @@ function townLabelPlan(ctx, labels, view, dpr) {
   const items = labels.map((town) => {
     const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
     const ring = townBorderWorld(town.border);
-    return { town, x: anchor.x, y: anchor.y, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug };
+    return { town, x: anchor.x, y: anchor.y, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug, hover: town.slug === state.townHover };
   }).filter((item) => townLabelAnchorInView(item, view));
   const userLayout = townUserLayout(ctx, dpr);
   const avoid = userLayout ? userLayout.rects : [];
   const tierNames = townLabelTierNames(state.viewport.scale, state.fitScale);
-  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
+  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
     const margin = 6 * dpr;
     for (const name of tierNames) {
@@ -1372,7 +1373,7 @@ function townLabelPlan(ctx, labels, view, dpr) {
       const boxes = townLabelBoxes(ctx, items, tier, dpr);
       const spots = placeTownPlaques(boxes, view, { margin, gap: 3 * dpr, step: 4 * dpr, reach: (tier.tolerance + 8) * dpr, avoid });
       if (townLabelsFit(boxes, spots, view, tier.tolerance * dpr, avoid)) {
-        boxes.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
+        boxes.sort((a, b) => (a.current || a.hover ? 1 : 0) - (b.current || b.hover ? 1 : 0));
         return { tier, boxes, spots };
       }
     }
@@ -1417,7 +1418,7 @@ function drawTownPins(ctx, plan, dpr) {
     ctx.fillStyle = MP.townLabelChip;
     ctx.fill();
     ctx.restore();
-    ctx.lineWidth = (pin.current ? 2 : 1) * dpr;
+    ctx.lineWidth = (pin.current || pin.hover ? 2 : 1) * dpr;
     ctx.strokeStyle = MP.townBorder;
     ctx.stroke();
     const image = townLabelImage(pin.town);
@@ -6627,10 +6628,21 @@ function userDotSizing(dpr, pinScale = 1) {
 }
 // On the forest-wide towns map: where the reader's dot and its "You" chip sit, as { x, y, w, h } rectangles the town labels keep clear of
 // (the dot's whole halo, and the chip). Null when drawUser would draw no dot. drawUser draws the chip at exactly `label`.
+// Memoised on the dot's screen point, zoom, dpr, visible area and font epoch, so a still map measures no text.
+let townUserLayoutMemo = null;
 function townUserLayout(ctx, dpr) {
   if (!state.townChoosing || !state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return null;
   const point = worldToScreen(state.userLocation.point);
   if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const key = [point.x, point.y, state.viewport.scale, state.baseFitScale, state.fitScale, dpr, townLabelFontEpoch, view && view.x, view && view.y, view && view.width, view && view.height].join("|");
+  if (townUserLayoutMemo && townUserLayoutMemo.key === key) return townUserLayoutMemo.layout;
+  const layout = townUserLayoutCompute(ctx, dpr, point);
+  townUserLayoutMemo = { key, layout };
+  return layout;
+}
+function townUserLayoutCompute(ctx, dpr, point) {
+  // The towns map is flat (never tilted), so pinScale does not apply and the default of 1 is right.
   const { dotScale, radius } = userDotSizing(dpr);
   const fontSize = 11 * dpr * dotScale;
   ctx.save();

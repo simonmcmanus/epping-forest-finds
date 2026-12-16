@@ -162,7 +162,7 @@ test.describe("town category pages", () => {
     // The page is the public one: the beta's Walks tab and walk count are live-only, so this reader is not in the beta.
     await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
     await gotoAndWaitForMap(page, HUB);
-    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns() && document.querySelector("#inspectorBody .town-about .town-about-facts"));
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns() && document.querySelector("#inspectorBody .town-about .town-stats"));
     await waitForUiToSettle(page);
     const after = await read(page);
     expect(after.title).toBe(before.title);

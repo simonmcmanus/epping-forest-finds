@@ -383,7 +383,7 @@ test("the About tab shows one count tile per category, each linking to its categ
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
   assert.match(html, />In the parish</);
-  assert.match(html, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.doesNotMatch(html, /sits at the edge of Epping Forest/, "the opening line was dropped");
   assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
   assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
 });
@@ -517,7 +517,8 @@ test("a pin's name is never placed over the reader's dot or its You chip", () =>
   assert.ok(free.loughton.y > 200, "with nothing there the name goes under the pin");
   const spot = placeTownPinNames([pin], view, { icon: 36, gap: 2, avoid: [dot] }).loughton;
   const name = spot && { x: spot.x, y: spot.y, w: 60, h: 15 };
-  assert.ok(!name || name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
+  assert.ok(name, "a clear spot exists, so the name is still placed");
+  assert.ok(name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
 });
 
 test("a pin that would cover the reader's dot is nudged just clear of it", () => {
@@ -551,4 +552,14 @@ test("the plaque tier is offered only once the map is zoomed well past the towns
   assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
   assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
   assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+});
+
+test("the list footer CTA is one link with its label and a trailing arrow, and no hint line", () => {
+  const { listCtaMarkup } = require("../js/towns.js");
+  const cta = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });
+  assert.equal((cta.match(/<a /g) || []).length, 1);
+  assert.match(cta, /href="\/walks"[^>]*data-all-walks/);
+  assert.match(cta, /See all &lt;walks&gt;<\/span><span class="list-cta-arrow" aria-hidden="true">\u2192</);
+  assert.doesNotMatch(cta, /hint|Every route|chevron/);
+  assert.match(listCtaMarkup({ href: "/places/", label: "Explore" }), />Explore</);
 });
