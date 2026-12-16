@@ -382,30 +382,39 @@ const ICON_PATHS = {
   "town-loughton-sign": "data/icons/town-loughton-sign.png",
   "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
   "town-loughton-sign-no-post": "data/icons/town-loughton-sign-no-post.png",
+  "town-loughton-badge": "data/icons/town-loughton-badge.png",
   "town-epping": "data/icons/town-epping.png",
   "town-epping-sign": "data/icons/town-epping-sign.png",
   "town-epping-sign-no-post": "data/icons/town-epping-sign-no-post.png",
+  "town-epping-badge": "data/icons/town-epping-badge.png",
   "town-buckhurst-hill": "data/icons/town-buckhurst-hill.png",
   "town-buckhurst-hill-sign": "data/icons/town-buckhurst-hill-sign.png",
   "town-buckhurst-hill-sign-no-post": "data/icons/town-buckhurst-hill-sign-no-post.png",
+  "town-buckhurst-hill-badge": "data/icons/town-buckhurst-hill-badge.png",
   "town-theydon-bois": "data/icons/town-theydon-bois.png",
   "town-theydon-bois-sign": "data/icons/town-theydon-bois-sign.png",
   "town-theydon-bois-sign-no-post": "data/icons/town-theydon-bois-sign-no-post.png",
+  "town-theydon-bois-badge": "data/icons/town-theydon-bois-badge.png",
   "town-chingford": "data/icons/town-chingford.png",
   "town-chingford-sign": "data/icons/town-chingford-sign.png",
   "town-chingford-sign-no-post": "data/icons/town-chingford-sign-no-post.png",
+  "town-chingford-badge": "data/icons/town-chingford-badge.png",
   "town-woodford": "data/icons/town-woodford.png",
   "town-woodford-sign": "data/icons/town-woodford-sign.png",
   "town-woodford-sign-no-post": "data/icons/town-woodford-sign-no-post.png",
+  "town-woodford-badge": "data/icons/town-woodford-badge.png",
   "town-wanstead": "data/icons/town-wanstead.png",
   "town-wanstead-sign": "data/icons/town-wanstead-sign.png",
   "town-wanstead-sign-no-post": "data/icons/town-wanstead-sign-no-post.png",
+  "town-wanstead-badge": "data/icons/town-wanstead-badge.png",
   "town-leytonstone": "data/icons/town-leytonstone.png",
   "town-leytonstone-sign": "data/icons/town-leytonstone-sign.png",
   "town-leytonstone-sign-no-post": "data/icons/town-leytonstone-sign-no-post.png",
+  "town-leytonstone-badge": "data/icons/town-leytonstone-badge.png",
   "town-high-beach": "data/icons/town-high-beach.png",
   "town-high-beach-sign": "data/icons/town-high-beach-sign.png",
   "town-high-beach-sign-no-post": "data/icons/town-high-beach-sign-no-post.png",
+  "town-high-beach-badge": "data/icons/town-high-beach-badge.png",
 
   // Landmarks
   gate: "data/icons/gate.png",
@@ -714,8 +723,11 @@ function appIconHtml(name, className = "app-icon", options = {}) {
 
 // A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
 function townButtonIconName(signpost) {
-  const name = signpost ? `${signpost}-no-post` : "";
-  return name && iconPath(name) ? name : signpost || null;
+  // The UI badge (the no-post sign filling its square) first, then the no-post sign, then the sign itself.
+  const noPost = signpost ? `${signpost}-no-post` : "";
+  const badge = signpost ? signpost.replace(/-sign$/, "-badge") : "";
+  if (badge !== signpost && iconPath(badge)) return badge;
+  return noPost && iconPath(noPost) ? noPost : signpost || null;
 }
 
 function treeSpeciesIconPath(commonName, latinName) {

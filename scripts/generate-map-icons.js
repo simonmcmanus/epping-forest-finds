@@ -31,13 +31,11 @@ const SIZE = 256;
 // Illustrated masters are fitted consistently while preserving their proportions.
 const RASTER_RADIUS = 0.48;
 
-// Content width (px of the 256 canvas) shared by every town badge of one kind. Chosen so the
-// narrowest, tallest badge of each kind still sits inside the pin's circle (FIT_LIMIT).
-const TOWN_CONTENT_WIDTH = { "-sign-no-post": 136, "-sign": 118, "": 152 };
+// Town badges fill this much of the 256 canvas on their longer side (uniform scale, centred on the artwork).
+const BADGE_BOX = 248;
 
-function townContentWidth(file) {
-  const m = /^town-(?!epping-forest)[a-z-]+?(-sign-no-post|-sign)?\.png$/.exec(file);
-  return m ? TOWN_CONTENT_WIDTH[m[1] || ""] : 0;
+function isTownBadgeSource(file) {
+  return /^town-(?!epping-forest)[a-z-]+-sign-no-post\.png$/.test(file);
 }
 
 function contentBox(data, width, height) {
@@ -82,8 +80,16 @@ async function main() {
     deviceScaleFactor: 1,
   });
 
+  // Each town's no-post sign also yields a "-badge": the same artwork filling a BADGE_BOX square (no pin
+  // padding), for lists, headers, buttons and tiles. It is UI-only (see UI_ONLY_ICONS), never drawn in a pin.
+  const jobs = sources.flatMap((file) => {
+    const list = [{ file, badge: false }];
+    if (isTownBadgeSource(file)) list.push({ file, badge: true });
+    return list;
+  });
+
   const failures = [];
-  for (const file of sources) {
+  for (const { file, badge } of jobs) {
     const source = fs.readFileSync(path.join(SRC_DIR, file));
     const raster = file.endsWith(".png");
     let artwork;
@@ -91,15 +97,12 @@ async function main() {
       const sourceRadius = pngContentRadius(source);
       if (!sourceRadius) throw new Error(`${file} has no visible artwork`);
       const { width: srcWidth, height: srcHeight, data } = pngPixels(source);
-      const townWidth = townContentWidth(file);
       let width = SIZE * RASTER_RADIUS / sourceRadius;
       let left = (SIZE - width) / 2;
       let top = (SIZE - width * srcHeight / srcWidth) / 2;
-      if (townWidth) {
-        // Town badges: every badge of one kind has the same content width (uniform scale, centred
-        // on its artwork), so they sit identically in lists, headers, tiles and map signs.
+      if (badge) {
         const box = contentBox(data, srcWidth, srcHeight);
-        const scale = townWidth / (box.right - box.left + 1);
+        const scale = Math.min(BADGE_BOX / (box.right - box.left + 1), BADGE_BOX / (box.bottom - box.top + 1));
         width = srcWidth * scale;
         left = SIZE / 2 - ((box.left + box.right + 1) / 2) * scale;
         top = SIZE / 2 - ((box.top + box.bottom + 1) / 2) * scale;
@@ -117,8 +120,8 @@ async function main() {
     if (raster) await page.locator("img").evaluate((img) => img.decode());
     const png = await page.screenshot({ omitBackground: true });
     const radius = pngContentRadius(png);
-    const name = file.replace(/\.(svg|png)$/, "");
-    const spills = radius > FIT_LIMIT;
+    const name = badge ? file.replace(/-sign-no-post\.png$/, "-badge") : file.replace(/\.(svg|png)$/, "");
+    const spills = !badge && radius > FIT_LIMIT;
     if (spills) failures.push({ name, radius });
     else {
       const output = path.join(OUT_DIR, `${name}.png`);
