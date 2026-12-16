@@ -797,7 +797,9 @@ For the common species a bundled "How to identify" card (bark, leaf, buds and fr
 
 Show place name/category/address/contact/source and appropriate emoji by type.
 
-External links share one style (`externalLinkHtml` in `js/shared.js`, `.ext-link`): the place's website, its Sources and External links lists, and the community "View reports" and "Privacy & Terms" links. Each is underlined text in the place ink colour with a small decorative arrow, opens in a new tab and says so to screen readers. The icon-only Open in Maps button keeps its own markup and tokens. The links stay inline so they wrap inside a sentence; the community links (View reports, the moved-place Open in Maps) keep the community link colour. The moved-place Open in Maps link is one of these links too. Phone numbers stay `tel:` links.
+External links share one style (`externalLinkHtml` in `js/shared.js`, `.ext-link`): the place's website and the community "View reports" and "Privacy & Terms" links. Each is underlined text in the place ink colour with a small decorative arrow, opens in a new tab and says so to screen readers. The icon-only Open in Maps button keeps its own markup and tokens. The links stay inline so they wrap inside a sentence; the community links (View reports, the moved-place Open in Maps) keep the community link colour. The moved-place Open in Maps link is one of these links too. Phone numbers stay `tel:` links.
+
+**Sources block.** One component (`sourcesSectionHtml` in `js/shared.js`, shown in `/design-system/#sources`) draws every Sources list: a place's Sources and External links, a named tree's sources and a town's About sources (the static town pages use the same function). A section heading (the shared `.detail-section-heading`) with a small outline icon (book for Sources, chain for External links) sits over a card of rows. Each row is at least 44px tall: the title, the muted host under it when the title is not the host, and an arrow out. Links open in a new tab and say so to screen readers; a source with no URL is a plain row. Colours, radius and spacing come from tokens, so it follows light and dark.
 
 ### Cow details
 

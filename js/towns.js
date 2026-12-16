@@ -197,6 +197,12 @@ function townTabsMarkup(town, current, escape, { walks = true } = {}) {
  * the sourced story when the town has one, the facts line and the way on to Nearby. `counts` is ["10 pubs", ...] for the
  * categories with places; `walks` the number of walks starting here (the live beta only).
  */
+// The shared Sources block lives in js/shared.js (a browser global; the build requires the same file).
+function sourcesSectionFor(items, level) {
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+  return build(items, { heading: "Sources", level });
+}
+
 function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const name = escape(town.name);
   const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
@@ -209,7 +215,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const stats = townStatsMarkup(town, explore, walks, area, escape, iconHtml);
   // The sources close the page, under the neighbouring places and the way on to the forest.
   const sources = town.story && town.story.text && (town.story.sources || []).length
-    ? `<p class="town-about-sources">${typeof iconHtml === "function" ? `<span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span>` : ""}<span>Sources: ${town.story.sources.map((source) => `<a href="${escape(source.url)}" rel="noopener">${escape(source.label)}</a>`).join(", ")}</span></p>`
+    ? sourcesSectionFor(town.story.sources.map((source) => ({ url: source.url, title: source.label })), headingLevelOf(explore))
     : "";
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.

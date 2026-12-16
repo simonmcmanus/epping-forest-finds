@@ -499,16 +499,26 @@
 
   function sources(towns) {
     const town = towns && towns.find((t) => t.story && (t.story.sources || []).length);
-    const iconHtml = (name, cls) => icon(name, cls);
-    const sourcesRow = town
-      ? `<p class="town-about-sources"><span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span><span>Sources: ${town.story.sources.map((s) => `<a href="${esc(s.url)}" rel="noopener">${esc(s.label)}</a>`).join(", ")}</span></p>`
-      : "";
-    if (sourcesRow) demo("sources", { title: "Town sources", html: frame(`<section class="town-about">${sourcesRow}</section>`), classes: [".town-about-sources", ".town-about-sources-icon"], source: "js/towns.js townAboutMarkup()" });
+    const real = town ? town.story.sources.map((x) => ({ url: x.url, title: x.label })) : [];
+    const classes = [".sources-block", ".sources-heading", ".sources-list", ".sources-row", ".sources-row-title", ".sources-row-host"];
+    const source = "js/shared.js sourcesSectionHtml()";
     demo("sources", {
-      title: "Place sources and links",
-      html: frame(`<p class="source-note"><strong>Sources</strong></p><ul class="story-list"><li>${externalLinkHtml("https://example.org/", "A source page")}</li><li>${externalLinkHtml("https://example.org/two", "Another source")}</li></ul><p class="source-note"><strong>External links</strong></p><ul class="story-list"><li>${externalLinkHtml("https://example.org/web", "Official website")}</li></ul>`),
-      classes: [".source-note", ".story-list", ".ext-link", ".ext-link-icon"], source: "js/inspector.js (place sources); js/shared.js externalLinkHtml()",
-      note: "External links always open in a new tab and say so to a screen reader. The example.org links are sample targets.",
+      title: "One source",
+      html: frame(sourcesSectionHtml([{ url: "https://example.org/history", title: "A history of the parish" }])),
+      classes, source,
+      note: "One component for every Sources block: place pages, named trees and town About tabs. Each row is at least 44px tall and opens in a new tab.",
+    });
+    demo("sources", {
+      title: "Several sources",
+      html: frame(sourcesSectionHtml(real.length > 1 ? real : [{ url: "https://example.org/a", title: "A source page" }, { url: "https://www.example.org/two", title: "Another source" }, { url: "https://example.org/three" }])),
+      classes, source,
+      note: real.length > 1 ? `Real data for ${esc(town.name)}.` : "The example.org links are sample targets.",
+    });
+    demo("sources", {
+      title: "External links",
+      html: frame(sourcesSectionHtml([{ url: "https://example.org/web", title: "Official website" }], { heading: "External links", kind: "links" })),
+      classes, source,
+      note: "The same block with the link icon, for a place's own website and pages.",
     });
   }
 

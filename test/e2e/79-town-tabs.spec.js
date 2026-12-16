@@ -1029,8 +1029,8 @@ test.describe("the town About tab's content", () => {
     const order = await page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const top = (selector) => box(selector).top;
-      const sources = [...document.querySelectorAll(".town-about-sources")];
-      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".town-about-sources"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height, exploreGap: top(".town-about-explore .town-explore-btn") - box(".town-neighbours").bottom, neighboursBox: parseFloat(getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth), headingFont: getComputedStyle(document.querySelector(".town-neighbours h2, .town-neighbours h3")).fontWeight, rowIsNearbyTile: document.querySelectorAll(".town-neighbours .nearest-list > li > a.nearest-item").length };
+      const sources = [...document.querySelectorAll(".sources-block")];
+      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".sources-block"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height, exploreGap: top(".town-about-explore .town-explore-btn") - box(".town-neighbours").bottom, neighboursBox: parseFloat(getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth), headingFont: getComputedStyle(document.querySelector(".town-neighbours h2, .town-neighbours h3")).fontWeight, rowIsNearbyTile: document.querySelectorAll(".town-neighbours .nearest-list > li > a.nearest-item").length };
     });
     expect(order.sourcesCount).toBe(1);
     expect(order.explore).toBeGreaterThan(order.neighbours);
@@ -1098,23 +1098,20 @@ test.describe("the town About tab's content", () => {
     });
   }
 
-  test("the sources row is a small muted caption with a small icon and slim underlined links", async ({ page }) => {
+  test("the sources are one shared block: a Sources heading over roomy tappable rows with the host and an arrow out", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
-    const row = page.locator("#inspectorBody .town-about-sources");
-    await row.scrollIntoViewIfNeeded();
-    const m = await row.evaluate((el) => {
-      const cs = getComputedStyle(el), link = getComputedStyle(el.querySelector("a")), icon = el.querySelector(".town-about-sources-icon").getBoundingClientRect();
-      const story = getComputedStyle(document.querySelector(".town-about > p"));
-      return { size: parseFloat(cs.fontSize), storySize: parseFloat(story.fontSize), icon: icon.width, thickness: parseFloat(link.textDecorationThickness), underlined: link.textDecorationLine.includes("underline"), linkColourDiffers: link.color !== cs.color, height: el.getBoundingClientRect().height };
+    const block = page.locator("#inspectorBody .sources-block");
+    await block.scrollIntoViewIfNeeded();
+    await expect(block.locator(".sources-heading")).toHaveText("Sources");
+    const m = await block.evaluate((el) => {
+      const rows = [...el.querySelectorAll("a.sources-row")];
+      return { count: rows.length, minHeight: Math.min(...rows.map((r) => r.getBoundingClientRect().height)), external: rows.every((r) => r.target === "_blank" && r.querySelector(".sources-row-arrow")), titles: rows.every((r) => r.querySelector(".sources-row-title").textContent.trim()) };
     });
-    expect(m.size, "a caption, clearly smaller than the story").toBeLessThanOrEqual(13.6);
-    expect(m.size).toBeGreaterThanOrEqual(12.8);
-    expect(m.icon, "a small info icon").toBeLessThanOrEqual(16.5);
-    expect(m.underlined).toBe(true);
-    expect(m.thickness, "a thin underline").toBeLessThanOrEqual(1.5);
-    expect(m.linkColourDiffers, "links in the link colour, the caption muted").toBe(true);
-    expect(m.height, "not oversized (two lines of caption and its padding)").toBeLessThanOrEqual(90);
+    expect(m.count).toBeGreaterThan(0);
+    expect(m.minHeight, "a comfortable tap height").toBeGreaterThanOrEqual(44);
+    expect(m.external).toBe(true);
+    expect(m.titles).toBe(true);
   });
 
   test("the landmark picture is an unframed illustration set into the story, with a --space gap and text wrapping beside it", async ({ page }) => {
