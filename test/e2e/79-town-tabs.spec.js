@@ -1158,10 +1158,13 @@ test.describe("the town About tab's content", () => {
     await link.scrollIntoViewIfNeeded();
     const m = await link.evaluate((el) => {
       const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".list-cta-icon img");
-      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24 };
+      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24, centreOffset: Math.abs((b.left + b.width / 2) - (parent.left + parent.width / 2)), iconBg: getComputedStyle(el.querySelector(".list-cta-icon")).backgroundColor, iconRadius: getComputedStyle(el.querySelector(".list-cta-icon")).borderTopLeftRadius };
     });
     expect(m.width, "a link, not a full-width button").toBeLessThan(m.parentWidth - 40);
     expect(m.height).toBeGreaterThanOrEqual(44);
+    expect(m.centreOffset, "centred in its container").toBeLessThanOrEqual(2);
+    expect(m.iconBg, "no circle behind the sign").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(m.iconRadius, "no circle behind the sign").toBe("0px");
     expect(m.hasIcon, "the sign shows").toBe(true);
     await expect(link).toHaveAccessibleName("Explore the forest");
   });
@@ -1208,7 +1211,7 @@ test.describe("the town About tab's content", () => {
     expect(m.titles).toBe(true);
   });
 
-  test("the landmark picture is an unframed illustration set into the story, with a --space gap and text wrapping beside it", async ({ page }) => {
+  test("the landmark picture is an unframed illustration set into the story, with a small --space-2 gap and text wrapping beside it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const m = await page.evaluate(() => {
@@ -1222,7 +1225,7 @@ test.describe("the town About tab's content", () => {
     expect(m.shadow, "no card shadow").toBe("none");
     expect(m.float, "set into the text on the right").toBe("right");
     expect(m.width, "a third of the screen at most").toBeLessThanOrEqual(page.viewportSize().width / 3);
-    expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
+    expect(m.left, "a small gap (--space-2) to the text").toBeGreaterThanOrEqual(8);
     expect(m.figureRight, "the picture ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
   });
