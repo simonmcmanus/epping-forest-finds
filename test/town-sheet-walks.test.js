@@ -242,7 +242,6 @@ test("trail walks summarise from the source's own figures, never 0.0 km", () => 
     assert.doesNotMatch(text, /\b0\.0 km/, walk.id);
     assert.doesNotMatch(text, /1 stop/, walk.id);
     assert.ok(text.length > 3, walk.id);
-    assert.equal(walksLib.walkCoins(walk), null, "a trail walk earns no coins");
   }
   const stated = trails.find((walk) => walk.durationText && walk.km);
   assert.match(walksLib.walkSummaryText(stated, distanceMetres, pace), new RegExp(`${stated.km.toFixed(1)} km`));

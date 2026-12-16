@@ -2836,7 +2836,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   const nameAttr = name ? ` data-name="${escapeHtml(name)}"` : "";
   // The count covers every category, the same set the card browses -- "342 locations within 30 min
   // walk of The Foresters" -- so the number matches what the Nearby list shows once it is opened.
-  const { within } = countNearbyEntries(Array.from(ALL_OVERVIEW_FILTER_KEYS), Number(lat), Number(lon));
+  const { within } = countNearbyEntries(everythingFilterKeys(), Number(lat), Number(lon));
   if (within === 0) return "";
   // A view of every category: the reader's saved filters are not changed by it. With no location fix the
   // view is not shown (focusNearbyWithinWalkMinutes asks for a location), so the copy says so instead.

@@ -9,6 +9,9 @@ const {
   checkpointId,
   checkpointsToTick,
   tickWalkCheckpoints,
+  readWalkCheckpoints,
+  writeWalkCheckpoints,
+  resetWalkCheckpoints,
 } = require("../js/walk-checkpoints.js");
 
 function memoryStorage() {
@@ -224,4 +227,23 @@ test("walk page: stops sit under a 'Stops along the way' heading with no town ba
   const cpHtml = walkCheckpointsMarkup(trail, list, [], escape, "", townLinkFor);
   assert.match(cpHtml, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/);
   assert.equal((cpHtml.match(/class="walk-stop-town"/g) || []).length, list.length);
+});
+
+test("Start again forgets that walk's ticked checkpoints and leaves other walks alone", () => {
+  const storage = memoryStorage();
+  writeWalkCheckpoints({ a: ["a#1", "a#2"], b: ["b#1"] }, storage);
+  assert.equal(resetWalkCheckpoints("a", storage), true);
+  assert.deepEqual(readWalkCheckpoints(storage), { b: ["b#1"] });
+  assert.equal(resetWalkCheckpoints("a", storage), false, "nothing to forget the second time");
+});
+
+test("blocked browser storage reads as nothing ticked instead of throwing", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("SecurityError: storage is blocked"); } });
+  try {
+    assert.deepEqual(readWalkCheckpoints(), {});
+    assert.equal(writeWalkCheckpoints({ a: ["a#1"] }), false);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor); else delete globalThis.localStorage;
+  }
 });

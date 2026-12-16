@@ -4256,7 +4256,7 @@ function townScopeEntries(context, latitude, longitude) {
     .filter((entry) => Number.isFinite(entry.metres));
   // The chips with no place behind them (Trees, Cows, Ponds & streams, Trails) match with the app's ordinary filter, kept to the town's area.
   // "Everything" (every chip on, the default) stays the places list: thousands of trees are not a town overview.
-  const everything = context.filterKeys.length >= ALL_OVERVIEW_FILTER_KEYS.size - WALK_FILTER_KEYS.size;
+  const everything = context.filterKeys.length >= everythingFilterKeys().length;
   const others = context.def === TOWN_PLACES_DEF && !everything && !townPlacesPending()
     ? context.filterKeys.filter((key) => key === "trees" || key === "cows" || key === "waymarked_trails" || key === "ponds_streams")
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
@@ -4615,7 +4615,14 @@ function openWalksPage({ keepUrl = false } = {}) {
   state.townArrivalPending = false;
   setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
   const lengthBefore = history.length;
-  if (!isOverviewScreenActive()) goToInitialView();
+  if (!isOverviewScreenActive()) {
+    goToInitialView(false);
+    // Going to Nearby leaves the walks page and restores the saved filters: this is the walks page, so put both back.
+    state.walksPage = true;
+    setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+    // The Nearby entry Nearby just wrote becomes /walks before the panel is drawn, so drawing it adds no entry of its own.
+    if (!keepUrl && history.length > lengthBefore) writeHistoryEntry("replaceState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  }
   selectOverview();
   // Leaving a walk screen already pushed the Nearby entry for the render: that entry becomes /walks (one entry for the page,
   // never /nearby and /walks stacked, nor a second /walks beside an existing one).
@@ -4768,18 +4775,26 @@ function walkPartOfHtml(walk) {
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
 let walkCheckpointsData = null;
 let walkCheckpointsRequested = false;
+let walkCheckpointsRetryAt = 0;
+let walkCheckpointsFailures = 0;
 function ensureWalkCheckpointsLoaded() {
   if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
+  // After a failure wait before asking again (10 s, doubling to 5 min), so an offline walk screen does not refetch on every render.
+  if (Date.now() < walkCheckpointsRetryAt) return;
   walkCheckpointsRequested = true;
-  // A failed or non-ok fetch clears the flag so the next render that needs checkpoints tries again.
-  fetch(WALK_CHECKPOINTS_URL).then((response) => {
+  fetchMapData(WALK_CHECKPOINTS_URL, undefined, 15000).then((response) => {
     if (!response.ok) throw new Error("walk checkpoints unavailable");
     return response.json();
   }).then((data) => {
     walkCheckpointsData = data;
-    if (data && walkScreen()) renderWalkScreen();
+    walkCheckpointsFailures = 0;
+    if (data && walkScreen()) renderWalkScreen({ inPlace: true });
     else if (data) refreshAfterLateData();
-  }).catch(() => { walkCheckpointsRequested = false; });
+  }).catch(() => {
+    walkCheckpointsRequested = false;
+    walkCheckpointsFailures += 1;
+    walkCheckpointsRetryAt = Date.now() + Math.min(300000, 10000 * 2 ** (walkCheckpointsFailures - 1));
+  });
 }
 // Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -4807,8 +4822,10 @@ function tickOpenWalkCheckpoints(latitude, longitude) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !walk.routeKind || !walkCheckpointsData) return;
+  // A coarse or stale fix (a network fix several hundred metres off) must not earn a coin: the same fix rule as checking in at a stop.
+  if (walkFixIssue(state.rawUserLocation) !== null) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
-  if (fresh.length) renderWalkScreen();
+  if (fresh.length) renderWalkScreen({ inPlace: true });
 }
 
 // Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").
@@ -4896,7 +4913,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
   springInspectorBack();
-  focusWalkScreen();
+  // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it.
+  if (!inPlace) focusWalkScreen();
 }
 
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
@@ -5089,6 +5107,12 @@ function walkReachCurrentStop() {
   }
   const wasComplete = walkProgressOf(walk).status === "complete";
   let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
+  if (!progress.saved) {
+    // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
+    const live = document.getElementById("walkLive");
+    if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
+    return;
+  }
   if (progress.count >= walk.stops.length && !progress.completedAt) progress = markWalkComplete(walk.id, walk.stops.length);
   if (typeof appHaptic === "function") appHaptic("reward");
   const finished = progress.status === "complete" && !wasComplete;
@@ -5136,6 +5160,7 @@ function walkRestart() {
   const screen = walkScreen();
   if (!screen) return;
   resetWalk(screen.walkId);
+  resetWalkCheckpoints(screen.walkId);
   setWalkView({});
 }
 
@@ -5279,9 +5304,11 @@ function handleWalkScreenClick(event) {
   const target = event.target;
   const open = (selector) => target.closest(selector);
   const stepArrow = open("[data-walk-step]");
-  if (stepArrow) { if (!stepArrow.disabled) { const screen = walkScreen(); if (screen) walkSelectStop(screen.stopIndex + Number(stepArrow.dataset.walkStep)); } return true; }
+  // The body is rebuilt on a step, so put focus back on the same kind of control (the arrow just pressed, the segment picked).
+  const refocus = (selector) => { const again = els.inspectorBody && els.inspectorBody.querySelector(`${selector}:not([disabled])`); if (again) again.focus({ preventScroll: true }); };
+  if (stepArrow) { if (!stepArrow.disabled) { const screen = walkScreen(); if (screen) { walkSelectStop(screen.stopIndex + Number(stepArrow.dataset.walkStep)); refocus(`[data-walk-step="${stepArrow.dataset.walkStep}"]`); } } return true; }
   const stop = open("[data-walk-stop], [data-walk-segment]");
-  if (stop) { walkSelectStop(Number(stop.dataset.walkStop ?? stop.dataset.walkSegment)); return true; }
+  if (stop) { const index = Number(stop.dataset.walkStop ?? stop.dataset.walkSegment); walkSelectStop(index); if (stop.dataset.walkSegment !== undefined) refocus(`[data-walk-segment="${index}"]`); return true; }
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { highlightWalkCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
@@ -5364,15 +5391,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
     if (event.target.closest("[data-town-picker-close]")) closeTownPicker({ viaHistory: true });
   });
   overlay.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { event.preventDefault(); closeTownPicker({ viaHistory: true }); return; }
-    if (event.key !== "Tab") return;
-    // Only Cancel can take focus here: keep Tab on it.
-    const focusable = Array.from(overlay.querySelectorAll("button:not([disabled])"));
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    // No Tab trap: the town buttons in the places list stay reachable from Cancel.
+    if (event.key === "Escape") { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
   });
   // With no Cancel (the /places/ page) focus is not inside the bar, so Escape is heard on the document while choosing.
   townPickerState.onEscape = (event) => {

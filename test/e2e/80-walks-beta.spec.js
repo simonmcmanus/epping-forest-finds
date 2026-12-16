@@ -576,6 +576,17 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveURL(/\/walks$/);
   });
 
+  test("All walks from an open walk shows the grouped walks page, not the plain Nearby list", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await page.locator("#inspectorBody .walk-card").first().click();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await page.evaluate(() => openWalksPage());
+    await expect(page).toHaveURL(/\/walks$/);
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nearby", level: 2 })).toHaveCount(0);
+  });
+
   test("lists every walk under each town it passes through on the /walks page", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
