@@ -1363,7 +1363,7 @@ function townLabelPlan(ctx, labels, view, dpr) {
   }).filter((item) => townLabelAnchorInView(item, view));
   const userLayout = townUserLayout(ctx, dpr);
   const avoid = userLayout ? userLayout.rects : [];
-  const tierNames = ["plaque", "chip"];
+  const tierNames = townLabelTierNames(state.viewport.scale, state.fitScale);
   const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
     const margin = 6 * dpr;

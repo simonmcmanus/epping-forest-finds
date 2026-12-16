@@ -527,6 +527,13 @@ function nudgeTownPinsClear(pins, view, { icon = 0, pad = 0, avoid = [] } = {}) 
   });
 }
 
+// The plaque tier is offered only once the map is zoomed well past the towns overview (`overviewScale`, the scale that frames every town), so the
+// overview itself always shows compact chips (or pins) and never the large plaques, however much room a wide screen leaves.
+const TOWN_PLAQUE_ZOOM_FACTOR = 1.6;
+function townLabelTierNames(scale, overviewScale, factor = TOWN_PLAQUE_ZOOM_FACTOR) {
+  return overviewScale > 0 && scale >= overviewScale * factor ? ["plaque", "chip"] : ["chip"];
+}
+
 // The whole label decision (tier and spots) from the last frame, reused while its key (view, dpr, each town's anchor, size and current flag) is
 // unchanged, so a still map does no placement or text measuring. `compute` runs only on a miss; the result is shared and read-only.
 let _townLabelMemo = null;
@@ -564,6 +571,8 @@ if (typeof module !== "undefined" && module.exports) {
     townLabelDecision,
     placeTownPinNames,
     nudgeTownPinsClear,
+    townLabelTierNames,
+    TOWN_PLAQUE_ZOOM_FACTOR,
     townForPoint,
     townPlaceIndex,
     townIndexPlaces,

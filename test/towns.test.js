@@ -543,3 +543,11 @@ test("chips do not count as fitting when one covers the reader's dot, and plaque
   assert.ok(townLabelsFit(boxes, around, view, 80, dot), "moved clear of the dot it fits again");
   assert.notDeepEqual(around, clear);
 });
+
+test("the plaque tier is offered only once the map is zoomed well past the towns overview", () => {
+  const { townLabelTierNames } = require("../js/towns.js");
+  assert.deepEqual(townLabelTierNames(2, 2), ["chip"], "the overview uses chips");
+  assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
+  assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
+  assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+});
