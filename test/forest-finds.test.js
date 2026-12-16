@@ -596,6 +596,9 @@ globalThis.__forestFindsTest = {
   allEntriesForActiveFilters,
   activeFiltersShowFullListWithoutLocation,
   renderNearestItemsHtml,
+  nearestTileHtml,
+  nearestEntryTileHtml,
+  nearbyPlacesSectionHtml,
   fitMapToSingleFilterIfNoLocation,
   urlPartsForRouteValue,
   searchStringForPath,
@@ -19371,6 +19374,72 @@ test("blue plaque rows in Places close by show the plaque icon", () => {
   assert.ok(html.includes("Blue Plaque Row"), "the plaque is listed");
   const iconHtml = html.slice(html.indexOf('<span class="nearest-icon"'), html.indexOf("</span>", html.indexOf('<span class="nearest-icon"')));
   assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
+});
+
+test("Places close by draws each neighbour as the full Nearby tile: walk chip, category, arrow and the walker's verified ring", () => {
+  resetData(app);
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
+  const neighbour = { id: "node/21", name: "The Neighbour", findSlug: "the-neighbour", latitude: 51.652, longitude: 0.05, category: "shop", categoryTags: ["shop"] };
+  app.state.landmarks.push(neighbour);
+  const savedFar = app.isFarFromForest;
+  try {
+    setCommunityOverlay(0, {});
+    app.communityWriteLocal({ [`place:${app.placeHashKey(neighbour)}`]: { id: "mine", status: "VERIFIED", ts: 1 } });
+    const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+    const tile = 'a.nearest-item[href="/find/the-neighbour/"]';
+    assertHasElement(html, tile, "the neighbour is a Nearby tile that opens its own page");
+    assertHasElement(html, `${tile}.is-verified`, "a place the walker verified wears the green ring, as in Nearby");
+    assertHasElement(html, `${tile} .nearest-community-slot`, "the community clue slot is there");
+    assertHasElement(html, `${tile} .nearest-footer .walk-chip`, "the walk chip, measured from the selected place");
+    assert.match(htmlNodeText(queryHtmlAll(html, `${tile} .walk-chip`)[0]), /\d+ ?m.*min/, "it names a distance and a walking time, not 'away'");
+    assertHasElement(html, `${tile} .nearest-footer .nearest-arrow[data-item-lat="51.652"][data-item-lon="0.05"]`, "the direction arrow points at the neighbour");
+    assert.ok(/Shops?/.test(htmlNodeText(queryHtmlAll(html, `${tile} .nearest-meta`)[0])), "the category label is shown");
+    assertHasElement(html, `${tile}[data-overview-type="landmark"][data-overview-key="id:node/21"]`, "keyed like a Nearby row so the list code treats it alike");
+  } finally {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("a Nearby row and a Places close by tile for the same place share one markup", () => {
+  resetData(app);
+  const place = { id: "node/22", name: "Shared Cafe", findSlug: "shared-cafe", latitude: 51.652, longitude: 0.05, category: "cafe", categoryTags: ["cafe"] };
+  app.state.landmarks.push(place);
+  const entry = { type: "landmark", kind: app.placeLabelFilterKey(place), item: place, metres: 250 };
+  const nearby = app.renderNearestItemsHtml([entry]);
+  const close = app.nearbyPlacesSectionHtml(51.65, 0.05, "someone-else");
+  const inner = (html) => html.replace(/^.*?<span class="nearest-icon"/s, "").replace(/<\/(button|a)>.*$/s, "");
+  const nearbyInner = inner(nearby);
+  assert.ok(nearbyInner.includes('class="nearest-name">Shared Cafe'), "sanity: the Nearby row renders the place");
+  assert.ok(inner(close).includes('class="nearest-name">Shared Cafe'));
+  assert.deepEqual(
+    Array.from(queryHtmlAll(close, ".nearest-footer > *")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
+    Array.from(queryHtmlAll(nearby, ".nearest-footer > *")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
+    "same footer parts in the same order",
+  );
+});
+
+test("the shared place tile draws a Nearby row exactly as the list always has", () => {
+  const html = app.nearestTileHtml({
+    classes: " out-of-radius is-verified",
+    attrs: 'data-overview-type="landmark" data-overview-key="id:1"',
+    iconHtml: "<i></i>", name: "A & B", nameExtraHtml: "<span>clue</span>",
+    metaParts: ["<span>chip</span>", "", "Pub"], arrow: { lat: 51.6, lon: 0.1, hidden: true }, tailHtml: "<p>cue</p>",
+  });
+  assert.equal(html, `<button class="nearest-item out-of-radius is-verified" type="button" data-overview-type="landmark" data-overview-key="id:1">
+      <span class="nearest-icon" aria-hidden="true"><i></i></span>
+      <div class="nearest-content">
+        <div class="nearest-header">
+          <span class="nearest-name">A &amp; B</span><span>clue</span>
+        </div>
+        <div class="nearest-footer">
+          <span class="nearest-meta"><span>chip</span> \u00b7 Pub</span>
+          <span class="nearest-arrow" data-item-lat="51.6" data-item-lon="0.1" aria-hidden="true" hidden>\u2191</span>
+        </div><p>cue</p>
+      </div>
+    </button>`);
+  const town = app.nearestTileHtml({ tag: "a", href: "/places/x/", classes: "nearby-link town-row", name: "X", chevron: true });
+  assert.ok(town.endsWith('<span class="town-row-chevron" aria-hidden="true">\u203a</span></a>') && !town.includes("nearest-footer"), "a town row with no tagline has no footer and ends in its chevron");
 });
 
 test("nearbySectionsHtml gives a place with no /find/ page of its own the same Nearest section, so no location is a dead end", () => {

@@ -313,11 +313,18 @@ function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
  *  sentence of its story, clamped to two lines. The forest Places list (a button that opens the town in place) and a town's
  *  Neighbouring places (a link) both draw it. */
 function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
-  const crest = iconHtml ? `<span class="nearest-icon" aria-hidden="true">${iconHtml}</span>` : "";
-  const body = `${crest}<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escape(name)}</span></div>${tagline ? `<div class="nearest-footer"><span class="nearest-meta">${escape(tagline)}</span></div>` : ""}</div><span class="town-row-chevron" aria-hidden="true">›</span>`;
-  return href
-    ? `<a class="nearest-item nearby-link town-row town-neighbour" href="${escape(href)}" data-forest-town="${escape(slug)}">${body}</a>`
-    : `<button class="nearest-item nearby-link town-row" type="button" data-forest-town="${escape(slug)}">${body}</button>`;
+  const build = typeof nearestTileHtml === "function" ? nearestTileHtml : require("./shared.js").nearestTileHtml;
+  return build({
+    tag: href ? "a" : "button",
+    href,
+    classes: href ? "nearby-link town-row town-neighbour" : "nearby-link town-row",
+    attrs: `data-forest-town="${escape(slug)}"`,
+    iconHtml: iconHtml || undefined,
+    name,
+    metaParts: tagline ? [escape(tagline)] : [],
+    chevron: true,
+    escape,
+  });
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {

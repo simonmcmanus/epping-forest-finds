@@ -274,15 +274,30 @@
   }
 
   function nearbyTiles(towns) {
-    const walkChip = `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking", "app-icon walk-icon")}</span>`;
-    const tile = (cls, ico, name, meta, extra = "") => `<li><button class="nearest-item${cls}" type="button"><span class="nearest-icon" aria-hidden="true">${ico}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${esc(name)}</span></div><div class="nearest-footer"><span class="nearest-meta">${meta}</span><span class="nearest-arrow" aria-hidden="true">↑</span></div>${extra}</div></button></li>`;
-    const list = `<ul class="nearest-list overview-list">${tile("", icon("beer"), "The Crown", `${walkChip} · Pub`)}${tile("", fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), "English Oak", `${walkChip} · Tree · #4215`)}${tile(" out-of-radius", icon("cafe"), "Beyond the radius", "1.4 km · Café")}</ul>`;
+    const chip = (values) => `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${values}</span> ${icon("walking", "app-icon walk-icon")}</span>`;
+    const verifiedClue = `<span class="nearest-community-slot"><span class="nearest-community-clue" aria-hidden="true">\u2713</span></span>`;
+    // Every tile is the real shared builder (nearestTileHtml, js/shared.js), the one the Nearby list, Search and a place's Places close by draw with.
+    const tile = (opts) => `<li>${nearestTileHtml({ iconHtml: icon("beer"), name: "The Crown", arrow: { lat: 51.65, lon: 0.05 }, ...opts })}</li>`;
+    const states = [
+      ["Default: walk chip, category, arrow", tile({ metaParts: [chip("120 m · 2 min"), "Pub"] })],
+      ["Verified (is-verified)", tile({ classes: "is-verified", nameExtraHtml: verifiedClue, metaParts: [chip("120 m · 2 min"), "Pub"] })],
+      ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [chip("120 m · 2 min"), "Pub"] })],
+      ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [chip("1.4 km · 17 min"), "Café"] })],
+      ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [chip("120 m · 2 min"), "Tree · #4215"] })],
+    ];
     demo("nearby-tile", {
-      title: "Row tile",
-      html: frame(list),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.out-of-radius", ".walk-chip"],
-      source: "js/app.js renderNearestItemsHtml() (markup written here with the real classes; the function needs the live map state)",
-      note: "Hover, press and focus states are the real ones: try them. The third tile is a beyond-radius row.",
+      title: "Row tile: every state",
+      html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
+      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".walk-chip"],
+      source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
+      note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
+    });
+    demo("nearby-tile", {
+      title: "Places close by (a place's neighbour)",
+      html: frame(`<ul class="nearest-list related-cards">${tile({ tag: "a", href: "#nearby-tile", iconHtml: icon("cafe"), name: "The Neighbour", nameExtraHtml: verifiedClue, classes: "is-verified", metaParts: [chip("340 m · 5 min"), "Cafés"] })}</ul>`),
+      classes: [".nearest-item", ".nearest-arrow", ".walk-chip"], source: "js/inspector.js nearbyPlacesSectionHtml() through js/app.js nearestEntryTileHtml()",
+      note: "The same tile as a Nearby row, as a link, with the walk chip measured from the selected place.",
     });
     if (towns && towns.length) {
       const rows = towns.slice(0, 3).map((t) => `<li>${townRowMarkup({ slug: t.slug, name: t.name, tagline: townTagline(t), iconHtml: icon(townButtonIconName(t.signpost) || t.icon || "nearby") }, esc)}</li>`).join("");

@@ -100,4 +100,32 @@ function sourcesSectionHtml(items, { heading = "Sources", kind = "sources", leve
   return `<section class="sources-block"><h${level} class="detail-section-heading sources-heading">${icon}<span>${escapeHtml(heading)}</span></h${level}><ul class="sources-list">${rows.join("")}</ul></section>`;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { sourcesSectionHtml };
+// The one place tile: every reference to a place or thing (the Nearby list, Search results, a place's "Places close by", a town row,
+// the generated pages' cards) is drawn by this builder, so the markup, the CSS (.nearest-item, css/map-ui.css) and the
+// handlers that key on it (the direction arrows, the list diff and animation, the arrow-key walk) see one shape.
+// Pure string building, so the build can render the same tile into the static pages (see the design system's Nearby tile).
+//   tag        "button" (default, opens in place), "a" (needs href) or "div" (a plain, non-interactive card)
+//   attrs      trusted extra attributes ("data-overview-type=... data-overview-key=..."); classes adds to .nearest-item
+//   iconHtml   trusted icon markup (omit it for no icon slot at all); name is plain text, escaped here
+//   nameExtraHtml  trusted markup after the name (the community clue slot)
+//   metaParts  already-escaped html pieces (walk chip, category, tag...) joined with " · " in the footer
+//   arrow      { lat, lon, angle?, hidden? } for the direction arrow, or null; angle is a static page's bearing
+//   tailHtml   trusted markup after the footer (the cue); chevron adds the town row's trailing "›"
+function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", iconHtml, name = "", nameExtraHtml = "", metaParts = [], arrow = null, tailHtml = "", chevron = false, escape = escapeHtml } = {}) {
+  const cls = ["nearest-item", ...String(classes).split(/\s+/)].filter(Boolean).join(" ");
+  const extra = attrs ? ` ${String(attrs).trim()}` : "";
+  const head = tag === "a" ? `<a class="${cls}" href="${escape(href)}"${extra}>`
+    : tag === "div" ? `<div class="${cls}"${extra}>`
+      : `<button class="${cls}" type="button"${extra}>`;
+  const icon = iconHtml == null ? "" : `\n      <span class="nearest-icon" aria-hidden="true">${iconHtml}</span>`;
+  const parts = (metaParts || []).filter(Boolean);
+  const arrowHtml = arrow
+    ? `\n          <span class="nearest-arrow" data-item-lat="${escape(arrow.lat ?? "")}" data-item-lon="${escape(arrow.lon ?? "")}"${arrow.angle != null ? ` data-current-angle="${arrow.angle}" style="transform: rotate(${arrow.angle}deg)"` : ""} aria-hidden="true"${arrow.hidden ? " hidden" : ""}>\u2191</span>`
+    : "";
+  const footer = parts.length || arrow
+    ? `\n        <div class="nearest-footer">\n          <span class="nearest-meta">${parts.join(" \u00b7 ")}</span>${arrowHtml}\n        </div>`
+    : "";
+  return `${head}${icon}\n      <div class="nearest-content">\n        <div class="nearest-header">\n          <span class="nearest-name">${escape(name)}</span>${nameExtraHtml}\n        </div>${footer}${tailHtml}\n      </div>${chevron ? '<span class="town-row-chevron" aria-hidden="true">\u203a</span>' : "\n    "}</${tag === "a" ? "a" : tag === "div" ? "div" : "button"}>`;
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { sourcesSectionHtml, nearestTileHtml };

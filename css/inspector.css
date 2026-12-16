@@ -4007,11 +4007,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-top-row > [data-live-field="distance"] { flex: 1 1 130px; }
 .tree-detail .detail-top-actions { gap: 8px; }
 .tree-detail .detail-map-link--icon { box-sizing: border-box; width: 36px; height: 36px; min-height: 36px; border-radius: 8px; border-color: var(--line); }
-.tree-detail .walk-chip { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 36px; padding: 0 var(--space-3); border-radius: 8px; font-size: 0.88rem; font-weight: 650; }
+.tree-detail .walk-chip:not(.nearest-meta .walk-chip) { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 36px; padding: 0 var(--space-3); border-radius: 8px; font-size: 0.88rem; font-weight: 650; }
 /* Extend the compact controls’ hit areas without adding visible padding. */
-.tree-detail .detail-map-link--icon, .tree-detail .walk-chip { position: relative; }
-.tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip::after { content: ""; position: absolute; inset: -4px; }
-.tree-detail .walk-chip .walk-icon { width: calc(20px * var(--icon-scale)); height: calc(20px * var(--icon-scale)); }
+.tree-detail .detail-map-link--icon, .tree-detail .walk-chip:not(.nearest-meta .walk-chip) { position: relative; }
+.tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip:not(.nearest-meta .walk-chip)::after { content: ""; position: absolute; inset: -4px; }
+.tree-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon { width: calc(20px * var(--icon-scale)); height: calc(20px * var(--icon-scale)); }
 /* The arrival line ("You've arrived" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
 .arrival-line {
   display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 7px 10px;
@@ -4371,7 +4371,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .place-detail .detail-map-link--icon,
-.place-detail .walk-chip {
+.place-detail .walk-chip:not(.nearest-meta .walk-chip) {
   box-sizing: border-box;
   border-radius: var(--stat-chip-radius);
   border-color: var(--border-accent);
@@ -4383,7 +4383,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   min-height: 36px;
 }
 
-.place-detail .walk-chip {
+.place-detail .walk-chip:not(.nearest-meta .walk-chip) {
   width: 100%;
   height: var(--stat-chip-h);
   padding: 0 var(--space-3);
@@ -4396,18 +4396,18 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .place-detail .detail-map-link--icon,
-.place-detail .walk-chip {
+.place-detail .walk-chip:not(.nearest-meta .walk-chip) {
   position: relative;
 }
 
 .place-detail .detail-map-link--icon::after,
-.place-detail .walk-chip::after {
+.place-detail .walk-chip:not(.nearest-meta .walk-chip)::after {
   content: "";
   position: absolute;
   inset: -4px;
 }
 
-.place-detail .walk-chip .walk-icon {
+.place-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon {
   width: calc(20px * var(--icon-scale));
   height: calc(20px * var(--icon-scale));
 }

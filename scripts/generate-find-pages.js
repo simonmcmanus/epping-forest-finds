@@ -34,6 +34,7 @@ const path = require("node:path");
 
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
+const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
 const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
@@ -166,15 +167,6 @@ function loadTrees(siteRoot) {
   return trees;
 }
 
-function walkTimeLabel(metres) {
-  const minutes = metres / (5000 / 60);
-  if (minutes < 1) return "< 1 min";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const hours = Math.floor(minutes / 60);
-  const mins = Math.round(minutes % 60);
-  return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
-}
-
 // Every matching item, filtered to LANDING_PAGE_WALKING_RADIUS_METRES of DEFAULT_LOCATION and
 // sorted nearest-first -- the same set and order the live Nearby list shows a reader who hasn't
 // shared their own location (overviewItemsForActiveFilter, js/app.js). A category with nothing
@@ -203,26 +195,8 @@ function nearestWithinWalkingRadius(items, getLatLon) {
 // Footer matches renderNearestItemsHtml (js/app.js) part for part -- walk chip with its walking
 // icon, then the type and tree tag, then the direction arrow JS rotates once it knows the bearing
 // -- so the live list replaces these cards without any of them changing shape.
-function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null, origin = DEFAULT_LOCATION } = {}) {
-  const walkingIcon = rules ? rules.appIconHtml("walking", "app-icon walk-icon") : "";
-  const parts = [
-    Number.isFinite(metres) ? `<span class="walk-chip">${SHARED_RULES.formatDistance(metres)} · ${walkTimeLabel(metres)}${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
-    escapeHtml(typeLabel),
-    tag ? `#${escapeHtml(tag)}` : "",
-  ].filter(Boolean);
-  const hasPosition = Number.isFinite(latitude) && Number.isFinite(longitude);
-  const bearing = hasPosition
-    ? Math.round(SHARED_RULES.bearingDegrees(origin.latitude, origin.longitude, latitude, longitude) * 10) / 10
-    : null;
-  const arrow = hasPosition
-    ? `<span class="nearest-arrow" data-item-lat="${latitude}" data-item-lon="${longitude}" data-current-angle="${bearing}" style="transform: rotate(${bearing}deg)" aria-hidden="true">↑</span>`
-    : "";
-  const footer = parts.length || arrow
-    ? `<div class="nearest-footer"><span class="nearest-meta">${parts.join(" · ")}</span>${arrow}</div>`
-    : "";
-  const inner = `<span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${footer}</div>`;
-  // A place with no page of its own is a plain card, not a link to nowhere.
-  return href ? `<a class="nearest-item" href="${escapeHtml(href)}">${inner}</a>` : `<div class="nearest-item nearest-item--static">${inner}</div>`;
+function nearestItemCardHtml(href, iconHtml, name, metres, options = {}) {
+  return staticNearestTileHtml(SHARED_RULES, href, iconHtml, name, metres, { origin: DEFAULT_LOCATION, ...options });
 }
 
 function nearestListHtml(cards) {

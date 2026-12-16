@@ -326,7 +326,7 @@ test("a category page is headed by its town's own signpost, not the forest notic
 test("category page rows do not repeat the category label after the distance", () => {
   const { town, category } = WRITTEN[0];
   const html = readPage(town, category);
-  const metas = [...html.matchAll(/<span class="nearest-meta">([\s\S]*?)<\/span>(?=<span class="nearest-arrow"|<\/div>)/g)].map((m) => m[1]);
+  const metas = [...html.matchAll(/<span class="nearest-meta">([\s\S]*?)<\/span>(?=\s*<span class="nearest-arrow"|\s*<\/div>)/g)].map((m) => m[1]);
   assert.ok(metas.length > 0);
   for (const meta of metas) assert.ok(!/·[^<]*$/.test(meta.replace(/<span class="walk-chip">[\s\S]*?<\/span>/, "")), `meta has only the walk chip: ${meta}`);
 });
