@@ -246,6 +246,21 @@ test.describe("town category pages", () => {
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
   });
 
+  test("after the town's own tabs the back button says plain 'Back' and steps back inside the town", async ({ page }) => {
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await openLive(page, PUBS);
+    await page.locator("#inspectorBody .town-tab[data-town-tab='walks']").click();
+    await expect(page).toHaveURL(/\/walks\/(\?|$)/);
+    const back = page.getByRole("button", { name: "Back", exact: true });
+    await expect(back).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
+    // One tap on a tab is one history entry: the first Back press leaves the Walks tab for the tab before it.
+    await back.click();
+    await waitForUiToSettle(page);
+    expect(new URL(page.url()).pathname).toBe(PUBS);
+  });
+
   test("the Walks tab shows the town's walks panel and not the places list", async ({ page }) => {
     await setup(page);
     await gotoAndWaitForMap(page, "/places/loughton/walks/");
