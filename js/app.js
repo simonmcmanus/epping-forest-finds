@@ -5593,7 +5593,27 @@ function computeCategoryLandingSurvey() {
 // (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
 // camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
 let _surveyFitCache = null;
+// The top-level Walks page (/walks, no town, no single walk) surveys every walk: the camera shows all their routes and stops with no walking ring.
+function walksPageSurvey() {
+  return Boolean(state.walksPage && state.overviewFilters.length === 1 && state.overviewFilters[0] === WALKS_FILTER_KEY && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
+}
+let _walksFitCache = null;
+function walksPageFitPoints() {
+  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+  // Until the walks arrive, frame the whole forest (the towns' bounds) rather than a walking-radius area with no ring.
+  if (!walks) return allTownsFitPoints();
+  if (_walksFitCache && _walksFitCache.walks === walks) return _walksFitCache.points;
+  const points = [];
+  for (const walk of walks) {
+    for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
+      if (Number.isFinite(lon) && Number.isFinite(lat)) points.push(projectLonLat(lon, lat));
+    }
+  }
+  _walksFitCache = { walks, points };
+  return points;
+}
 function categorySurveyFitPoints() {
+  if (walksPageSurvey()) return walksPageFitPoints();
   const filters = state.overviewFilters;
   const key = filters.join(",");
   const wantsTrees = filters.includes("trees");
@@ -5685,7 +5705,7 @@ function refitCategorySurveyAfterData() {
 // All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
 function radiusOffSurvey() {
   const filters = state.overviewFilters;
-  const on = categoryLandingSurvey()
+  const on = categoryLandingSurvey() || walksPageSurvey()
     || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
   // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
   if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
@@ -5694,8 +5714,8 @@ function radiusOffSurvey() {
 
 // No walking radius applies: the reader's own "All" choice, or the category survey above.
 function walkingRadiusOff() {
-  // A town category also lists the whole town, whatever the radius.
-  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope());
+  // A town category also lists the whole town, whatever the radius; so does the all-walks page, which frames every route.
+  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
 }
 
 function allEntriesForActiveFilters() {

@@ -641,17 +641,6 @@
   line-height: 1.25;
 }
 
-.inspector.nearby-overview .type {
-  /* The two-line reserve lives on the header grid's second row (see .inspector-title-section below), so a
-     one-line subtitle can sit centred beside the radius pill instead of at the top of the reserve. */
-  max-height: 2.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
 .inspector .type:empty {
   display: none;
   min-height: 0;
@@ -1743,7 +1732,6 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
    panel header's business: see "Panel header" below. */
 .inspector-header-action {
   flex: none;
-  align-self: flex-end;
 }
 
 /* The pill is about 26px tall; this stretches its tap area to 44px without changing how it looks. */

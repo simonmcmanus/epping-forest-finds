@@ -21,7 +21,9 @@ const PANELS = [
   ["Walks in a town", "/places/loughton/walks/", null],
   ["All walks", "/walks", null],
   ["a walk", "/walks/save-the-forest", null],
-  ["a place", "/places/loughton/walks/", () => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms")))],
+  ["a place", "/places/loughton/walks/", () => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))), ".place-detail"],
+  ["a tree", "/nearby", () => { const tree = findTreeByHashKey("r17338"); state.selected = { type: "tree", item: tree }; showTreeDetails(tree, distanceFromUser(tree), "Tree record"); }, ".tree-detail"],
+  ["a town's category page", "/places/loughton/pubs/", null, null],
 ];
 
 function measureHeader() {
@@ -53,12 +55,12 @@ function measureHeader() {
 }
 
 test.describe("panel header", () => {
-  for (const [label, path, act] of PANELS) {
+  for (const [label, path, act, shown] of PANELS) {
     test(`${label} uses the shared header spacing and centres its icon on its text`, async ({ page }) => {
       await open(page, path);
       if (act) {
         await page.evaluate(act);
-        await expect(page.locator(".inspector-screen:not(.inspector-screen-ghost) .place-detail")).toBeVisible();
+        await expect(page.locator(`.inspector-screen:not(.inspector-screen-ghost) ${shown}`)).toBeVisible();
         await waitForUiToSettle(page);
       }
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
