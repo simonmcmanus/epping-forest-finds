@@ -3699,7 +3699,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
 .inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 80px; padding: 4px; margin: -4px; }
 /* One picture size, gap and padding for panel rows: the Nearby rows and the About tab's neighbouring-town rows share these. */
-:root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 12px; }
+:root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 12px 10px; }
 /* Tighter Nearby rows: a 38px icon (was 44px), 7px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
 .inspector.nearby-overview .nearest-item { padding: var(--panel-row-padding); column-gap: var(--panel-row-gap); }
 .inspector.nearby-overview .nearest-item .nearest-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); }
