@@ -5160,20 +5160,18 @@ body.nearby-missing-open { overflow: hidden; }
 .inspector.nearby-overview .type.town-sheet-line { display: none; }
 /* "Explore the forest" at the foot of the About tab is the list footer CTA below: a light tile row. The sign it carries sits on a light
    disc so it reads in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
-/* List footer CTA: an optional follow-on row under any list (listCtaMarkup in js/towns.js). Looks like a Nearby tile row. */
-.list-cta { margin: var(--space-5) 0 var(--space-3); }
-.list-cta-link { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 52px; padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); color: var(--ink); text-decoration: none; box-shadow: var(--walk-card-shadow); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
-a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--ink); }
+/* List footer CTA: a filled pill, set apart from the list above so it reads as a follow-on action, not another row (listCtaMarkup in js/towns.js). */
+.list-cta { margin: var(--space-5) 0 var(--space-3); padding-top: var(--space-5); border-top: 1px solid var(--tile-border); }
+.list-cta-link { display: flex; align-items: center; justify-content: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 52px; padding: var(--space-3) var(--space-5); border: 0; border-radius: 999px; background: var(--accent); color: var(--surface); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), filter var(--motion-base) var(--ease-out); }
+a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--surface); }
 .list-cta-link:active { transform: scale(0.985); }
-@media (hover: hover) { .list-cta-link:hover { box-shadow: 0 2px 4px rgba(20, 40, 30, 0.08), 0 10px 22px -10px rgba(20, 40, 30, 0.32); } }
-.list-cta-link:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
+@media (hover: hover) { .list-cta-link:hover { filter: brightness(1.08); } }
+.list-cta-link:focus-visible { outline: 3px solid var(--nav); outline-offset: 3px; }
 :root[data-theme="dark"] .list-cta-link:focus-visible { outline-color: var(--ink); }
 .list-cta-icon { flex: none; display: inline-flex; width: var(--panel-row-icon); height: var(--panel-row-icon); padding: var(--space-1); box-sizing: border-box; border-radius: 50%; background: var(--explore-sign-disc); }
 .list-cta-icon .app-icon, .list-cta-icon img { width: 100%; height: 100%; object-fit: contain; }
-.list-cta-text { flex: 1; min-width: 0; display: grid; gap: var(--space-1); }
 .list-cta-title { font-weight: 800; font-size: 1rem; line-height: 1.2; }
-.list-cta-hint { font-size: 0.85rem; line-height: 1.3; color: var(--muted); }
-.list-cta-chevron { flex: none; color: var(--muted); font-size: 1.25rem; line-height: 1; }
+.list-cta-arrow { flex: none; font-weight: 800; font-size: 1.25rem; line-height: 1; }
 @media (prefers-reduced-motion: reduce) { .list-cta-link { transition: none; } .list-cta-link:active { transform: none; } }
 .town-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }

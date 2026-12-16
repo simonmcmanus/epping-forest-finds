@@ -362,7 +362,7 @@
     const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
     const sign = icon("town-epping-forest-sign", "app-icon");
     demo("list-cta", {
-      html: frame(`<div class="ds-cols"><div class="ds-pair"><span class="ds-cap">With a hint</span>${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", hint: "See every town on the map", iconHtml: sign })}</div></div><div class="ds-pair"><span class="ds-cap">Without a hint</span>${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "See all places", iconHtml: sign })}</div></div></div>`),
+      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
       classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
     });
   }

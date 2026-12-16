@@ -297,17 +297,16 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 const EXPLORE_BUTTON_ICON = "town-epping-forest-sign"; // the generic Epping Forest sign; swap the id here for a different icon
 function townExploreLinkMarkup(iconHtml) {
   const icon = typeof iconHtml === "function" ? iconHtml(EXPLORE_BUTTON_ICON, "app-icon") : "";
-  return listCtaMarkup({ href: "/places/", label: "Explore the forest", hint: "See every town on the map", iconHtml: icon, attrs: "data-explore-forest" });
+  return listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: icon, attrs: "data-explore-forest" });
 }
 
-/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, title, optional hint, chevron).
- *  label/hint are static copy; iconHtml is trusted markup from appIconHtml. */
-function listCtaMarkup({ href, label, hint = "", iconHtml = "", icon = "", attrs = "" }) {
+/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, bold label, arrow) drawn as a filled pill.
+ *  label is static copy; iconHtml is trusted markup from appIconHtml. */
+function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const glyph = iconHtml || icon;
   const iconPart = glyph ? `<span class="list-cta-icon" aria-hidden="true">${glyph}</span>` : "";
-  const hintPart = hint ? `<span class="list-cta-hint">${esc(hint)}</span>` : "";
-  return `<p class="list-cta"><a class="list-cta-link" href="${esc(href)}"${attrs ? ` ${attrs}` : ""}>${iconPart}<span class="list-cta-text"><span class="list-cta-title">${esc(label)}</span>${hintPart}</span><span class="list-cta-chevron" aria-hidden="true">\u203A</span></a></p>`;
+  return `<p class="list-cta"><a class="list-cta-link" href="${esc(href)}"${attrs ? ` ${attrs}` : ""}>${iconPart}<span class="list-cta-title">${esc(label)}</span><span class="list-cta-arrow" aria-hidden="true">\u2192</span></a></p>`;
 }
 
 /** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the first

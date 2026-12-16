@@ -1088,7 +1088,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const scheme of ["light", "dark"]) {
-    test(`Explore the forest label reads clearly on its button in ${scheme} mode and matches the tile radius`, async ({ page }) => {
+    test(`Explore the forest label reads clearly on its pill button in ${scheme} mode and is not a tile`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ colorScheme: scheme });
       await open(page, "/places/loughton/");
@@ -1104,7 +1104,7 @@ test.describe("the town About tab's content", () => {
         return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, height: el.getBoundingClientRect().height };
       });
       expect(m.ratio, `label contrast in ${scheme}`).toBeGreaterThanOrEqual(4.5);
-      expect(m.radius, "same corner radius as the Nearby tiles").toBe(m.tileRadius);
+      expect(m.radius, "a pill, deliberately not the Nearby tile radius").not.toBe(m.tileRadius);
       expect(m.height).toBeGreaterThanOrEqual(48);
     });
   }
