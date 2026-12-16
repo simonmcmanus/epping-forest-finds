@@ -569,7 +569,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}</div>${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
-    `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
+    // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}</article>`;
 }
 
