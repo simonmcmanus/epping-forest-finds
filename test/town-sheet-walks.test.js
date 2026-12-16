@@ -293,13 +293,13 @@ test("a walk with no start name is not listed (no 'undefined · 0.6 km' line)", 
   walksLib.setLoadedWalks({ walks: WALKS });
 });
 
-test("a stop past the 20 plaques that exist shows the blank plaque with its number, never a missing stop-NN image", () => {
+test("a stop with a double-digit number uses the round waymark and live number", () => {
   const html = walksLib.walkStopBadgeMarkup(21, false, esc, "walk-stop-num");
-  assert.doesNotMatch(html, /stop-21\.png/);
-  assert.match(html, /blank\.png/);
-  assert.match(html, />21</);
+  assert.match(html, /round-waymark\.png/);
+  assert.match(html, /is-double-digit/);
+  assert.match(html, /class="walk-stop-number"[^>]*>21</);
   assert.match(html, /aria-label="Stop 21"/);
-  assert.match(walksLib.walkStopBadgeMarkup(20, false, esc, "walk-stop-num"), /stop-20\.png/);
+  assert.match(walksLib.walkStopBadgeMarkup(20, false, esc, "walk-stop-num"), /round-waymark\.png/);
 });
 
 test("walk tile: the difficulty chip is the walk page's chip, and the coin total shows with the coin image", () => {

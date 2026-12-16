@@ -1256,7 +1256,7 @@ function selectOverview(animate = false) {
   const headerTown = headerScope && !headerScope.def.synthetic ? headerScope.town : null;
   const headerIcon = headerTown
     ? appIconHtml(townButtonIconName(headerTown.signpost) || headerTown.icon || "nearby", "app-icon title-icon title-sign")
-    : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
+    : appIconHtml("epping-forest-sign-no-post", "app-icon title-icon title-sign");
   setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);

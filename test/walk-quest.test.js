@@ -86,20 +86,25 @@ test("the walk screen lists the town rows it is given", () => {
   assert.match(markup, /<a class="nearest-item town-row" href="\/places\/loughton\/" data-forest-town="loughton">Loughton<\/a>/);
 });
 
-test("walk stop plaques use compact image assets and keep completed stops accessible", () => {
+test("round waymarks keep live numbers and completed stops accessible", () => {
   const forest = walk("save-the-forest");
   const base = { walk: forest, kicker: "Walk · History · Loughton", summary: "3 stops · 3.1 km · about 1 hr", iconHtml: "<i></i>", startLine: "" };
   const detail = walksLib.walkDetailMarkup({ ...base, progress: none(forest) }, esc);
-  assert.match(detail, /data\/icons\/walk-stops\/stop-01\.png/);
+  assert.match(detail, /data\/icons\/walk-stops\/round-waymark\.png/);
+  assert.match(detail, /class="walk-stop-number"[^>]*>1</);
   assert.match(detail, /role="img" aria-label="Stop 1"/);
   assert.match(detail, /width="48" height="48" loading="lazy" decoding="async"/);
   const panel = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), distanceMetres: 12 }, esc);
-  assert.match(panel, /data\/icons\/walk-stops\/stop-02\.png/);
+  assert.match(panel, /data\/icons\/walk-stops\/round-waymark\.png/);
+  assert.match(panel, /class="walk-stop-number"[^>]*>2</);
   assert.match(panel, /loading="eager"/);
   const reached = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), distanceMetres: 12 }, esc);
-  assert.match(reached, /data\/icons\/walk-stops\/blank\.png/);
+  assert.match(reached, /data\/icons\/walk-stops\/round-waymark\.png/);
   assert.match(reached, /aria-label="Stop reached"/);
   assert.match(reached, /class="walk-stop-check"/);
+  const celebrating = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), distanceMetres: 12, justReached: true }, esc);
+  assert.match(celebrating, /is-just-reached/);
+  assert.match(celebrating, /walk-stop-reward-burst/);
 });
 test("a stop that is a tradition carries its label on the walk screen and the stop panel", () => {
   const turpin = walk("turpins-trail");

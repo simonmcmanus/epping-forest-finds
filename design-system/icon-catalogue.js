@@ -88,7 +88,7 @@
     { group: "trees", test: "^data/icons/(trees/|tree\\.png$|tree-dead\\.png$|oak\\.png$)" },
     { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
     { group: "status", test: "^data/icons/(badges/|coin/|tick\\.png$|loading\\.png$)" },
-    { group: "towns", test: "^data/icons/(town-|epping-forest-sign\\.png$)" },
+    { group: "towns", test: "^data/icons/(town-|epping-forest-sign(-no-post)?\\.png$)" },
     { group: "brand", test: "^data/icons/(favicon|apple-touch-icon|icon-\\d+|icon-maskable|admin-)|^assets/home/" },
     { group: "navigation", test: "^data/icons/(nearby|settings|feedback|home|filter|ui-search|ui-community|ui-settings-heritage)\\.png$" },
     { group: "landmarks", test: "^data/icons/(landmark-|pin\\.png$|map-you-are-here\\.png$|gate\\.png$|compass\\.png$|road\\.png$|railway\\.png$|signal\\.png$|underground\\.png$|national-rail\\.png$|bus\\.png$)" },

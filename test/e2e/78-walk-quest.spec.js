@@ -200,12 +200,13 @@ test.describe("walks as quests", () => {
     expect((await loughton.boundingBox()).y, "the town shield is last, under Nearby").toBeGreaterThan(nearest.y);
   });
 
-  test("walk stop plaques load at compact dimensions and announce the stop state", async ({ page }) => {
+  test("round waymarks load at compact dimensions and announce the stop state", async ({ page }) => {
     await openForestWalk(page);
     const badge = page.locator(".walk-stop-row").first().locator(".walk-stop-num");
     await expect(badge).toHaveAttribute("role", "img");
     await expect(badge).toHaveAttribute("aria-label", "Stop 1");
-    await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/stop-01.png");
+    await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/round-waymark.png");
+    await expect(badge.locator(".walk-stop-number")).toHaveText("1");
     await expect(badge.locator("img")).toHaveAttribute("loading", "lazy");
     await expect(badge.locator("img")).toHaveAttribute("width", "48");
     await expect(badge.locator("img")).toHaveAttribute("height", "48");
@@ -394,6 +395,40 @@ test.describe("walks as quests", () => {
     }
   });
   }
+
+  test("a stop panel gives the Stop N of M line and the check-in button room to breathe", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.locator('[data-walk-zone="nolocation"]')).toBeVisible();
+    const measure = () => page.evaluate(() => {
+      const rect = (el) => el.getBoundingClientRect();
+      const title = rect(document.querySelector(".walk-stop-title"));
+      const sub = rect(document.querySelector(".walk-stop-sub"));
+      const here = document.querySelector("[data-walk-here]");
+      const target = here.querySelector(".walk-btn") || here.querySelector(".walk-away") || here;
+      const box = rect(target);
+      const row = here.parentElement; // the action row the control sits in
+      const prev = row.previousElementSibling, next = row.nextElementSibling;
+      return { titleToSub: sub.top - title.bottom, hasPrev: !!prev, hasNext: !!next, above: prev ? box.top - rect(prev).bottom : 0, below: next ? rect(next).top - box.bottom : 0, panel: Math.round(rect(document.querySelector(".walk-stop-panel")).height) };
+    });
+    const states = {};
+    const check = async (label) => {
+      const g = await measure();
+      states[label] = g;
+      expect(g.hasPrev, `${label}: something sits above the row`).toBe(true);
+      expect(g.hasNext, `${label}: something sits below the row`).toBe(true);
+      expect(g.titleToSub, `${label}: gap between the stop title and Stop N of M`).toBeGreaterThanOrEqual(4);
+      expect(g.above, `${label}: gap above the check-in control`).toBeGreaterThanOrEqual(18);
+      expect(g.below, `${label}: gap below the check-in control`).toBeGreaterThanOrEqual(18);
+    };
+    await check("no location");
+    await standAtStop(page, { offsetMetres: 420 });
+    await expect(page.locator(".walk-away")).toBeVisible();
+    await check("out of range");
+    await standAtStop(page);
+    await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await check("in range");
+  });
 
   test("I'm here is offered only within range of the stop; further away it says how far", async ({ page }) => {
     await openForestWalk(page);

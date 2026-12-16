@@ -60,6 +60,21 @@ test.describe("walk checkpoint panel", () => {
     await expect(page.locator(".walk-checkpoint-panel").getByRole("group", { name: "Did you know" })).toContainText("girth of 2.04 m");
   });
 
+  test("a newly reached checkpoint keeps its live number and plays the Forest Reward marker treatment", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      const checkpoint = checkpointsFor("golden-hill-trail", walkCheckpointsData).find((item) => item.order === 3);
+      state.rawUserLocation = { accuracy: 5, receivedAt: Date.now(), latitude: checkpoint.lat, longitude: checkpoint.lon };
+      tickOpenWalkCheckpoints(checkpoint.lat, checkpoint.lon);
+    });
+    const marker = page.locator(".walk-checkpoint-panel .walk-stop-badge");
+    await expect(marker).toHaveClass(/is-just-reached/);
+    await expect(marker.locator(".walk-stop-number")).toHaveText("3");
+    await expect(marker.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/round-waymark.png");
+    await expect(marker.locator(".walk-stop-reward-burst")).toBeVisible();
+  });
+
   test("the title has the full panel width and All checkpoints sits on a line of its own", async ({ page }) => {
     await openCheckpoint(page, "london-loop-section-20", 1);
     const box = (selector) => page.locator(selector).first().boundingBox();
