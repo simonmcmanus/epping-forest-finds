@@ -932,28 +932,28 @@ test.describe("town page tabs", () => {
 test.describe("the town About tab's layout and stability", () => {
   const ABOUT_BLOCK_MAX_GAP = 28; // the largest empty band between two neighbouring About blocks (a heading, a paragraph, the royal box, a row)
 
-  test("Loughton's landmark picture sits at the bottom left of the About story and the text wraps around it", async ({ page }) => {
+  test("Loughton's landmark picture sits at the bottom right of the About story and the text wraps around it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const layout = await page.evaluate(() => {
       const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
       const para = document.querySelector(".town-about .free-text");
       const box = para.getBoundingClientRect();
-      const pad = { left: parseFloat(getComputedStyle(para).paddingLeft), bottom: parseFloat(getComputedStyle(para).paddingBottom) };
+      const pad = { right: parseFloat(getComputedStyle(para).paddingRight), bottom: parseFloat(getComputedStyle(para).paddingBottom) };
       const range = document.createRange(); range.selectNodeContents(para);
       const lines = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2 && r.width < box.width);
       return {
-        figure: { left: figure.left, right: figure.right, top: figure.top, bottom: figure.bottom, width: figure.width }, box: { left: box.left, bottom: box.bottom }, pad,
-        beside: lines.some((r) => r.left >= figure.right - 1 && r.top < figure.bottom - 4 && r.bottom > figure.top + 4),
+        figure: { left: figure.left, right: figure.right, top: figure.top, bottom: figure.bottom, width: figure.width }, box: { right: box.right, bottom: box.bottom }, pad,
+        beside: lines.some((r) => r.right <= figure.left + 1 && r.top < figure.bottom - 4 && r.bottom > figure.top + 4),
         above: lines.some((r) => r.bottom <= figure.top + 2),
       };
     });
-    expect(Math.abs(layout.figure.left - layout.box.left - layout.pad.left), "the picture starts at the text's left edge").toBeLessThanOrEqual(2);
+    expect(Math.abs(layout.box.right - layout.pad.right - layout.figure.right), "the picture ends at the text's right edge").toBeLessThanOrEqual(2);
     expect(Math.abs(layout.box.bottom - layout.pad.bottom - layout.figure.bottom), "the picture sits at the bottom of the story").toBeLessThanOrEqual(2);
     expect(layout.figure.width, "a modest share of the width").toBeLessThanOrEqual(170);
     expect(layout.above, "the first lines run above the picture").toBe(true);
-    expect(layout.beside, "text lines sit to the right of the picture").toBe(true);
-    expect(await page.evaluate(() => document.querySelector("[data-town-royal]").getBoundingClientRect().top >= document.querySelector("[data-town-figure]").getBoundingClientRect().bottom), "the royal box clears the picture").toBe(true);
+    expect(layout.beside, "text lines sit to the left of the picture").toBe(true);
+    expect(await page.evaluate(() => document.querySelector("[data-town-royal]").getBoundingClientRect().bottom <= document.querySelector(".town-about .free-text").getBoundingClientRect().top + 1), "the royal fact comes first, above the story").toBe(true);
   });
 
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
@@ -963,7 +963,7 @@ test.describe("the town About tab's layout and stability", () => {
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/places/loughton/");
         const gaps = await page.evaluate(() => {
-          const blocks = [...document.querySelectorAll(".town-about > p, .town-about > [data-town-royal], .town-about > .town-stats, .town-about > .town-neighbours")]
+          const blocks = [...document.querySelectorAll(".town-about .free-text, .town-about > [data-town-royal], .town-about > .town-stats, .town-about > .town-neighbours")]
             .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).sort((a, b) => a.top - b.top);
           return blocks.slice(1).map((r, i) => Math.round(r.top - blocks[i].bottom));
         });
@@ -1151,7 +1151,7 @@ test.describe("the town About tab's content", () => {
       await open(page, "/places/loughton/");
       const m = await page.evaluate(() => {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-        const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), name = box("#inspectorTitle .town-sheet-name"), tabs = box(".town-tabs"), story = box(".town-about .free-text");
+        const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), name = box("#inspectorTitle .town-sheet-name"), tabs = box(".town-tabs"), story = box(".town-about > [data-town-royal], .town-about .free-text");
         return { above: icon.top - header.top, below: header.bottom - Math.max(icon.bottom, name.bottom), headerHeight: header.height, tabsGap: tabs.top - header.bottom, storyGap: story.top - tabs.bottom, nameClip: name.bottom - header.bottom };
       });
       expect(m.headerHeight, `${width}: header is no taller than the signpost plus slim padding`).toBeLessThanOrEqual(HEADER_MAX);
@@ -1253,13 +1253,13 @@ test.describe("the town About tab's content", () => {
     const m = await page.evaluate(() => {
       const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig);
       const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about .free-text").getBoundingClientRect();
-      return { left: parseFloat(style.marginRight), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, transparent: (() => { const probe = document.createElement("span"); document.body.appendChild(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; })(), shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, transparent: (() => { const probe = document.createElement("span"); document.body.appendChild(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; })(), shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
     expect(m.border, "no frame").toBe(0);
     expect(m.padding, "no padding").toBe(0);
     expect(m.background, "no card background").toBe(m.transparent);
     expect(m.shadow, "no card shadow").toBe("none");
-    expect(m.float, "set into the text on the left").toBe("left");
+    expect(m.float, "set into the text on the right").toBe("right");
     expect(m.width, "a third of the screen at most").toBeLessThanOrEqual(page.viewportSize().width / 3);
     expect(m.left, "a small gap (--space-2) between the picture and the text").toBeGreaterThanOrEqual(8);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);

@@ -220,7 +220,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${story}${townRoyalMarkup(town, escape, iconHtml)}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townRoyalMarkup(town, escape, iconHtml)}${story}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
 }
 
 /**
@@ -350,10 +350,10 @@ function townFigureMarkup(town, escape, iconHtml) {
 }
 
 /**
- * Free text (the story), with an optional picture set into it at the bottom left and the words wrapping round it. Without a picture it is just the
+ * Free text (the story), with an optional picture set into it at the bottom right and the words wrapping round it. Without a picture it is just the
  * paragraph. With one, the paragraph sits alone in a grid (.free-text-wrap, css/inspector.css) so its height is definite: the zero-width spacer
  * floated first takes all but the picture's height, which drops the picture to the paragraph's last lines. Where that height cannot resolve the
- * picture simply floats at the top left. `figureHtml` is townFigureMarkup(); the spacer and picture are decorative.
+ * picture simply floats at the top right. `figureHtml` is townFigureMarkup(); the spacer and picture are decorative.
  */
 function townFreeTextMarkup(textHtml, figureHtml) {
   if (!figureHtml) return `<p class="free-text">${textHtml}</p>`;
