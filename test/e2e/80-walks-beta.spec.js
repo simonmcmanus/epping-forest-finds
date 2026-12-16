@@ -166,11 +166,14 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/[^/]+/);
     await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
   });
-  test("a town's Walks tab has the same walk search", async ({ page }) => {
+  test("a town's Walks tab lists walks without a walk search, which only /walks has", async ({ page }) => {
     await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    await page.getByRole("searchbox", { name: "Search walks" }).fill("Golden Hill");
-    await expect(page.locator("#inspectorBody .walk-card:visible").filter({ hasText: "Golden Hill" }).first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search walks" })).toHaveCount(0);
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.getByRole("searchbox", { name: "Search walks" })).toBeVisible();
   });
   test("a beta visitor whose feature answer is still unknown keeps /places/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
     await skipOnboarding(page);

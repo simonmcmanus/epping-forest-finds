@@ -252,13 +252,14 @@
     const variants = [
       { title: "Place", html: header({ emojiHtml: icon("beer", "app-icon title-icon"), title: "The Crown", sub: "Pub · 120 m away" }), note: "A place (or tree): the kind's icon, the place name and a line of facts. No action slot." },
       town ? { title: "Town", html: header({ emojiHtml: `<span class="town-sheet-icon" aria-hidden="true">${icon(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, titleHtml: `<button class="town-sheet-name" type="button">${esc(town.name)}</button>`, title: town.name, typeHtml: townSheetLineMarkup(town, esc), typeClass: "town-sheet-line" }), note: "A town sheet: the town's sign, its name (which opens the town picker) and its one-line tagline." } : null,
+      { title: "Forest (Places, Nearby, Walks)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", typeHtml: forestSheetLineMarkup(esc), typeClass: "forest-sheet-line" }), note: "The forest-wide header: the forest sign, the name and the one-line forest tagline (the same line as a town's tagline)." },
       walk ? { title: "Walk", html: header({ emojiHtml: icon(walk.icon, "app-icon title-icon walk-title-icon"), title: walk.title, sub: walkSummaryText(walk, undefined, 80) }), note: "A walk: its badge, title and a summary line." } : null,
       { title: "Nearby (with the radius pill)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Nearby", sub: "Nearest selected filters around High Beach", action: `<button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button>` }), note: "With the optional action slot: the walking-radius pill in the top-right corner. The icon is the same size as in every other header." },
       { title: "Community (with Sign out)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Community", sub: "Signed in", signOut: true }), note: "The same slot holds Sign out (44px tap target) on Community when signed in." },
     ].filter(Boolean);
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
-      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".town-sheet-icon", ".walk-title-icon", ".inspector-header-action", ".community-signout"],
+      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".town-sheet-icon", ".town-sheet-tagline", ".walk-title-icon", ".inspector-header-action", ".community-signout"],
       source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
@@ -272,6 +273,7 @@
       title: "Places, Nearby, Walks",
       html: `<div class="ds-cols">${["places", "nearby", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(strip(current))}</div>`).join("")}</div>`,
       classes: [".town-tabs", ".town-tab", ".town-tab.is-on"], source: "js/section-tabs.js sectionTabsMarkup()", bare: true,
+      note: "Tab motion: switching tabs slides only the content under the strip (--motion-slow, --ease-out); the screen-level panel slide is skipped for a tab switch (isSectionTabSwitch), so the header and strip never move. Nothing moves under reduced motion.",
     });
     if (town) {
       demo("section-tabs", {
@@ -404,6 +406,7 @@
     const sign = icon("town-epping-forest-sign", "app-icon");
     demo("list-cta", {
       html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
+      note: "Token: <code>--list-cta-glow</code> (css/base.css), a soft, wide halo (80% white in dark theme) that keeps the black sign visible on dark surfaces. Spacing is --space-5 above and below.",
       classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
     });
   }
@@ -541,11 +544,12 @@
     const town = towns && towns.find((t) => t.story && t.story.text);
     const text = town ? townStoryHtml(town.story, esc) : "A short passage of prose sits here, set in the panel's reading type, with room at each side.";
     const figure = town ? townFigureMarkup(town, esc, icon) : "";
+    const withPicture = townFreeTextMarkup(text, figure);
     demo("free-text", {
       title: "With a picture set in, and without",
-      html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${figure}<p class="free-text">${text}</p></div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
+      html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${withPicture}</div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture sits at the bottom left with a <code>--space-2</code> gap so the words wrap close round it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 

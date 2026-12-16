@@ -23,6 +23,30 @@ function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksA
   return `<nav class="town-tabs" aria-label="${escape(label)}">${tabs.join("")}</nav>`;
 }
 
+/** The tab a rendered strip marks as current (its `data-town-tab`), or null when the root holds no strip. */
+function sectionTabKeyIn(root) {
+  const on = root && root.querySelector && root.querySelector(".town-tabs [aria-current]");
+  return on ? on.getAttribute("data-town-tab") : null;
+}
+
+/**
+ * Whether replacing the screen `before` with `after` is a swap between two screens of the same place that both show the shared strip.
+ * Such a swap never moves the whole panel (header and strip included); the content slide (installSectionTabSlide) handles real tab
+ * changes. The strip may already mark the new tab in `before` (the content slide fires on the body mutation first), so the keys are not compared.
+ */
+function isSectionTabSwitch(before, after) {
+  const from = sectionTabKeyIn(before);
+  const to = sectionTabKeyIn(after);
+  if (!(from && to)) return false;
+  // Only within one place: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
+  const titleOf = (root) => {
+    // The h2 alone: the header also holds chips and buttons (the Nearby "5 min" chip, Sign out) that differ per tab.
+    const title = root.querySelector && root.querySelector(".inspector-title-section h2");
+    return title ? String(title.textContent || "").trim() : "";
+  };
+  return titleOf(before) === titleOf(after);
+}
+
 /**
  * The one tab-switch motion, for every panel that shows the strip: when the current tab changes, the strip (and the panel header
  * above it) stays put while the old content slides out and the new content slides in beside it, as if pushing it out. Watches the
@@ -76,4 +100,4 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
   return observer;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, sectionTabsMarkup, installSectionTabSlide };
+if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, sectionTabsMarkup, installSectionTabSlide, isSectionTabSwitch };

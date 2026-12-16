@@ -43,7 +43,7 @@ const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -120,6 +120,12 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, 
   html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? escapeHtml(heading) : "Nearby"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${typeHtml === null ? escapeHtml(typeLine) : typeHtml}</p>`, "inspector type placeholder");
   return html;
+}
+
+// The forest-wide header ("Epping Forest" and its tagline), as the live forest header draws it (selectOverview, js/inspector.js).
+function forestHeadingHtml(html, rules, heading) {
+  html = inspectorHeadingHtml(html, rules, heading, "", "Epping Forest", forestSheetLineMarkup(escapeHtml));
+  return replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type forest-sheet-line">', "forest sheet line class");
 }
 
 // Every named water feature (ponds, streams, lakes), alphabetical -- the same classification
@@ -742,7 +748,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, null, "", "Epping Forest");
+  html = forestHeadingHtml(html, rules, null);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
   // The consent card and the Map setup button are JS-only controls: they ship hidden (app.html's
   // own default) and boot reveals them, so a no-JS visitor never sees a button that does nothing.
@@ -1070,7 +1076,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Places", "", "Epping Forest");
+  html = forestHeadingHtml(html, rules, "Places");
   return titleAsH1(html);
 }
 
