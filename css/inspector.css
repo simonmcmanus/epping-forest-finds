@@ -5304,10 +5304,77 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-item { position: relative; }
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
 .walk-stops-section, .walk-checkpoints { display: block; }
-.walk-stop-num, .walk-stop-badge { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; }
+.walk-stop-num, .walk-stop-badge {
+  --walk-marker-rotation: 0deg;
+  --walk-number-x: 0px;
+  --walk-number-y: 0px;
+  position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px;
+  transform: rotate(var(--walk-marker-rotation)); transform-origin: center;
+}
 .walk-stop-num > img, .walk-stop-badge > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.walk-stop-number {
+  position: absolute; z-index: 1; left: 50%; top: 50%; display: block;
+  color: #2c6d3f; font-family: Rockwell, "Roboto Slab", "DejaVu Serif", Georgia, serif;
+  font-size: 1rem; font-weight: 900; line-height: .86; letter-spacing: -.08em; text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .52), 0 0 1px rgba(255, 255, 255, .28);
+  font-variant-numeric: lining-nums; white-space: nowrap; pointer-events: none;
+  transform: translate(calc(-50% + var(--walk-number-x)), calc(-50% + var(--walk-number-y)));
+}
+.walk-stop-num { --walk-number-x: -1px; --walk-number-y: 3px; }
+.walk-stop-num.is-double-digit { --walk-number-y: 2px; }
+.walk-stop-num.is-double-digit .walk-stop-number { font-size: .8rem; letter-spacing: -.12em; }
 .walk-stop-check { position: absolute; inset: 0; display: grid; place-items: center; color: #1f6b43; font-size: 1rem; font-weight: 900; line-height: 1; text-shadow: 0 0 2px rgba(255, 255, 255, 0.9); }
 :root[data-theme="dark"] .walk-stop-check { color: #7fd6a3; text-shadow: 0 0 2px rgba(17, 22, 27, 0.9); }
+.walk-stop-num.walk-stop-tilt-1, .walk-stop-badge.walk-stop-tilt-1 { --walk-marker-rotation: -1.4deg; }
+.walk-stop-num.walk-stop-tilt-2, .walk-stop-badge.walk-stop-tilt-2 { --walk-marker-rotation: .6deg; }
+.walk-stop-num.walk-stop-tilt-3, .walk-stop-badge.walk-stop-tilt-3 { --walk-marker-rotation: -.8deg; }
+.walk-stop-num.walk-stop-tilt-4, .walk-stop-badge.walk-stop-tilt-4 { --walk-marker-rotation: 1.2deg; }
+.walk-stop-num.walk-stop-tilt-5, .walk-stop-badge.walk-stop-tilt-5 { --walk-marker-rotation: 0deg; }
+.walk-stop-num.walk-stop-tilt-6, .walk-stop-badge.walk-stop-tilt-6 { --walk-marker-rotation: -1.7deg; }
+.walk-stop-num.walk-stop-tilt-7, .walk-stop-badge.walk-stop-tilt-7 { --walk-marker-rotation: .9deg; }
+.walk-stop-num.is-just-reached, .walk-stop-badge.is-just-reached { animation: walk-marker-reward 760ms cubic-bezier(.18, 1.25, .28, 1) both; }
+.walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before {
+  content: ""; position: absolute; z-index: 0; inset: 13%; border: 2px solid rgba(133, 188, 141, .8); border-radius: 50%; opacity: 0; pointer-events: none;
+  animation: walk-marker-halo 760ms ease-out both;
+}
+.walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check {
+  animation: walk-tick-pop 640ms cubic-bezier(.18, 1.25, .28, 1) both;
+}
+.walk-stop-reward-burst { position: absolute; z-index: 3; inset: -7px; pointer-events: none; }
+.walk-stop-reward-burst i {
+  position: absolute; left: 50%; top: 50%; width: 3px; height: 6px; border-radius: 2px;
+  background: #d8b44a; opacity: 0; animation: walk-reward-spark 720ms cubic-bezier(.2, .75, .25, 1) both;
+}
+.walk-stop-reward-burst i:nth-child(1) { --spark-x: -13px; --spark-y: -12px; --spark-rotate: -30deg; }
+.walk-stop-reward-burst i:nth-child(2) { --spark-x: 0px; --spark-y: -16px; --spark-rotate: 4deg; background: #6aa678; }
+.walk-stop-reward-burst i:nth-child(3) { --spark-x: 13px; --spark-y: -10px; --spark-rotate: 28deg; }
+.walk-stop-reward-burst i:nth-child(4) { --spark-x: 15px; --spark-y: 6px; --spark-rotate: 64deg; background: #6aa678; }
+.walk-stop-reward-burst i:nth-child(5) { --spark-x: -14px; --spark-y: 7px; --spark-rotate: -58deg; }
+.walk-stop-reward-burst i:nth-child(6) { --spark-x: 1px; --spark-y: 14px; --spark-rotate: 8deg; background: #6aa678; }
+@keyframes walk-marker-reward {
+  0% { opacity: .72; transform: rotate(var(--walk-marker-rotation)) scale(.84); }
+  42% { opacity: 1; transform: rotate(var(--walk-marker-rotation)) scale(1.08); }
+  100% { opacity: 1; transform: rotate(var(--walk-marker-rotation)) scale(1); }
+}
+@keyframes walk-marker-halo {
+  0% { opacity: 0; transform: scale(.55); }
+  24% { opacity: .9; }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes walk-tick-pop {
+  0% { opacity: 0; transform: scale(.45); }
+  58% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes walk-reward-spark {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(var(--spark-rotate)); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--spark-x)), calc(-50% + var(--spark-y))) scale(.8) rotate(var(--spark-rotate)); }
+}
+.walk-stop-badge { --walk-number-x: -2px; --walk-number-y: 5px; }
+.walk-stop-badge.is-double-digit { --walk-number-y: 4px; }
+.walk-stop-badge .walk-stop-number { font-size: 1.9rem; letter-spacing: -.1em; }
+.walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.45rem; letter-spacing: -.12em; }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-name { font-weight: 800; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
@@ -5412,6 +5479,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-stop-num.is-just-reached, .walk-stop-badge.is-just-reached { animation: none; transform: rotate(var(--walk-marker-rotation)); }
+  .walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before,
+  .walk-stop-reward-burst { display: none; }
+  .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
+}
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
 :root[data-theme="dark"] .walk-btn-primary { color: #11161b; background: var(--walk-colour-dark, var(--accent, #2e3a46)); border-color: var(--walk-colour-dark, var(--accent, #2e3a46)); }
