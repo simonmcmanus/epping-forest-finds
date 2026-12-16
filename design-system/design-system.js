@@ -166,7 +166,7 @@
 
   function typography() {
     const rows = [
-      ["Panel title", "h2 in .panel-header", header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "Panel subtitle (.type)" }), "#inspectorTitle", ".panel-header #inspectorTitle"],
+      ["Panel title", "h2 in .panel-header", header({ emojiHtml: icon("epping-forest-sign-no-post", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "Panel subtitle (.type)" }), "#inspectorTitle", ".panel-header #inspectorTitle"],
       ["Panel subtitle", ".inspector .type", "", "#inspectorType", ".type"],
       ["Section heading", ".detail-section-heading", `<h3 class="detail-section-heading">Places close by</h3>`, ".detail-section-heading", ".detail-section-heading"],
       ["Tile name", ".nearest-name", `<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">The Crown</span></span><span class="nearest-footer"><span class="nearest-meta">Pub · 120 m</span></span></span></span></li></ul>`, ".nearest-name", ".nearest-name"],
@@ -248,7 +248,7 @@
 
   function panelHeaders() {
     // ONE component. The icon (sign size or the small icon), a title and a subtitle; only the optional top-right slot differs.
-    const base = { emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "A line under the title" };
+    const base = { emojiHtml: icon("epping-forest-sign-no-post", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "A line under the title" };
     const variants = [
       { title: "No action", html: header(base), note: "The icon, a title and a subtitle. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
@@ -451,7 +451,7 @@
   function sheetsModals(towns) {
     demo("sheets-modals", {
       title: "Sheet (the inspector panel)",
-      html: frame(`<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-icon" aria-hidden="true">${icon("beer")}</span><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">Panel body</span></span><span class="nearest-footer"><span class="nearest-meta">on --surface-panel-body</span></span></span></span></li></ul>`, { header: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "A sheet", sub: "Header on --surface-soft" }) }),
+      html: frame(`<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-icon" aria-hidden="true">${icon("beer")}</span><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">Panel body</span></span><span class="nearest-footer"><span class="nearest-meta">on --surface-panel-body</span></span></span></span></li></ul>`, { header: header({ emojiHtml: icon("epping-forest-sign-no-post", "app-icon title-icon title-sign"), title: "A sheet", sub: "Header on --surface-soft" }) }),
       classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
       note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
     });
