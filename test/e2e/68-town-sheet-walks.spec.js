@@ -55,6 +55,25 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
 
+  test("the places map frames the towns to fill the open map above the sheet on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/");
+    const frame = await page.evaluate(() => {
+      const dpr = pixelRatio();
+      const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const points = allTownsFitPoints().map((point) => worldToScreen(point));
+      const xs = points.map((point) => point.x);
+      const ys = points.map((point) => point.y);
+      return {
+        width: (Math.max(...xs) - Math.min(...xs)) / dpr,
+        height: (Math.max(...ys) - Math.min(...ys)) / dpr,
+        openWidth: open.width / dpr,
+        openHeight: open.height / dpr,
+      };
+    });
+    expect(frame.height >= frame.openHeight * 0.75 || frame.width >= frame.openWidth * 0.75).toBe(true);
+  });
+
   test.describe("with a location", () => {
     test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
 
