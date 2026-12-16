@@ -200,12 +200,13 @@ test.describe("walks as quests", () => {
     expect((await loughton.boundingBox()).y, "the town shield is last, under Nearby").toBeGreaterThan(nearest.y);
   });
 
-  test("walk stop plaques load at compact dimensions and announce the stop state", async ({ page }) => {
+  test("round waymarks load at compact dimensions and announce the stop state", async ({ page }) => {
     await openForestWalk(page);
     const badge = page.locator(".walk-stop-row").first().locator(".walk-stop-num");
     await expect(badge).toHaveAttribute("role", "img");
     await expect(badge).toHaveAttribute("aria-label", "Stop 1");
-    await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/stop-01.png");
+    await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/round-waymark.png");
+    await expect(badge.locator(".walk-stop-number")).toHaveText("1");
     await expect(badge.locator("img")).toHaveAttribute("loading", "lazy");
     await expect(badge.locator("img")).toHaveAttribute("width", "48");
     await expect(badge.locator("img")).toHaveAttribute("height", "48");

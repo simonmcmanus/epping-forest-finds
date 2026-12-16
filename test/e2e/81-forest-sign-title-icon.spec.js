@@ -12,7 +12,7 @@ test.describe("forest-wide panel title icon", () => {
       await setup(page, path);
       const img = page.locator(TITLE_IMG).first();
       await expect(img).toBeVisible();
-      await expect(img).toHaveAttribute("src", /epping-forest-sign\.png/);
+      await expect(img).toHaveAttribute("src", /epping-forest-sign-no-post\.png/);
       await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)).toBeGreaterThan(0);
     });
 

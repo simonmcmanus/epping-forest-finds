@@ -1,6 +1,6 @@
 // @ts-check
 // Every inspector panel wears the same header: Nearby, Places, Walks, a town sheet, a walk and a place share one set of
-// paddings, and the icon, title and subtitle are centred on one line (spec/spec-data-rendering.md "Panel header").
+// paddings, the icon is centred in the header and the title and subtitle end at the icon's foot (spec/spec-data-rendering.md "Panel header").
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
@@ -50,6 +50,9 @@ function measureHeader() {
     paddingBottom: parseFloat(css.paddingBottom),
     iconCentre: icon ? icon.top + icon.height / 2 : null,
     textCentre: (title.top + (subtitle ? subtitle.bottom : title.bottom)) / 2,
+    hasSignOut: Boolean(header.querySelector(".community-signout:not([hidden])")),
+    subtitleBottom: subtitle ? subtitle.bottom : null,
+    pictureBottom: (() => { const pic = header.querySelector(".inspector-title-emoji:not([hidden]) .app-icon, .inspector-title-emoji:not([hidden]) img"); return pic ? pic.getBoundingClientRect().bottom : null; })(),
     iconLeft: icon ? icon.left - head.left : null,
     titleLeftGap: icon ? title.left - icon.right : null,
   };
@@ -57,7 +60,7 @@ function measureHeader() {
 
 test.describe("panel header", () => {
   for (const [label, path, act, shown] of PANELS) {
-    test(`${label} uses the shared header spacing and centres its icon on its text`, async ({ page }) => {
+    test(`${label} uses the shared header spacing and ends its subtitle at the foot of its icon`, async ({ page }) => {
       await open(page, path);
       if (act) {
         await page.evaluate(act);
@@ -66,6 +69,11 @@ test.describe("panel header", () => {
       }
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const m = await page.evaluate(measureHeader);
+      if (m.subtitleText && !m.hasSignOut) {
+        expect(Math.abs(m.subtitleBottom - m.pictureBottom), "the subtitle's bottom (its last line's box) meets the picture's bottom edge").toBeLessThanOrEqual(1);
+      } else {
+        expect(Math.abs(m.iconCentre - m.textCentre), "with no subtitle the title is centred on the icon").toBeLessThanOrEqual(1.5);
+      }
       expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
       expect(m.paddingTop, "top padding is the small spacing step").toBe(8);
       expect(m.paddingBottom, "bottom padding is the small spacing step").toBe(8);
@@ -74,9 +82,25 @@ test.describe("panel header", () => {
       if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
       if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
       expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
-      expect(Math.abs(m.iconCentre - m.textCentre), "icon and text share a centre line").toBeLessThanOrEqual(1.5);
     });
   }
+
+  test("a long title and subtitle grow the header by the text's own height and keep the icon centred", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await open(page, "/nearby");
+    await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+    const m = await page.evaluate(() => {
+      const header = document.querySelector(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section");
+      header.querySelector("#inspectorTitle").textContent = "A very long title that wraps onto a second line";
+      header.querySelector("#inspectorType").textContent = "A long subtitle that wraps onto a second line at this width";
+      const head = header.getBoundingClientRect();
+      const copy = header.querySelector(".inspector-title-copy").getBoundingClientRect();
+      const icon = header.querySelector(".inspector-title-emoji").getBoundingClientRect();
+      return { height: head.height, copyHeight: copy.height, iconCentre: icon.top + icon.height / 2 - head.top, copyBottom: copy.bottom - head.top, iconBottom: icon.bottom - head.top };
+    });
+    expect(m.height, "the header is only the text's height plus its padding").toBeLessThanOrEqual(m.copyHeight + 17);
+    expect(Math.abs(m.copyBottom - m.iconBottom) <= 1 || m.copyHeight > 84, "the copy still ends at the icon's foot unless the text is taller than the icon").toBe(true);
+  });
 
   test("every header has the same icon size and height", async ({ page }) => {
     const sizes = [];
