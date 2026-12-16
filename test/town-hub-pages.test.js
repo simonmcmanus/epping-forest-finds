@@ -71,7 +71,7 @@ test("every town hub page carries the town's royal fact in the tree history card
     const text = card.replace(/<[^>]*>/g, "").replace(/^[^>]*>/, "");
     assert.ok(text.endsWith(escaped(town.royal.fact)), `${town.slug}: the card reads as the sentence alone`);
     assert.doesNotMatch(text, /king from|queen from/i, `${town.slug}: no reign span`);
-    assert.equal((card.match(/class="town-royal-year">([^<]*)</) || [])[1], town.royal.figure ? escaped(town.royal.figure) : undefined, `${town.slug}: the year is a chip inside the sentence`);
+    assert.equal((card.match(/class="town-royal-year">([^<]*)</) || [])[1], town.royal.figure ? escaped(town.royal.figure) : undefined, `${town.slug}: the year is inline text inside the sentence`);
     assert.match(card, /<p class="town-royal-fact">[\s\S]*tree-history-icon/, "the badge sits inside the sentence block");
   }
 });

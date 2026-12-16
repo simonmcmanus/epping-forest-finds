@@ -5589,11 +5589,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal { clear: both; margin: var(--space-5) 0; --royal-pic: 48px; }
 .town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; hyphens: manual; }
-.town-royal-spacer { float: left; width: 0; height: calc(100% - var(--royal-pic)); }
-.town-royal-aside { float: left; clear: left; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 var(--space-3) 0 0; }
+.town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
+.town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 var(--space-3); }
 .town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0; }
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
-.town-royal-year { display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--border-soft); border-radius: var(--space-1); background: var(--surface-tint); font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
+.town-royal-year { font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
