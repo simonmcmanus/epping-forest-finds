@@ -31,6 +31,29 @@ const SIZE = 256;
 // Illustrated masters are fitted consistently while preserving their proportions.
 const RASTER_RADIUS = 0.48;
 
+// Content width (px of the 256 canvas) shared by every town badge of one kind. Chosen so the
+// narrowest, tallest badge of each kind still sits inside the pin's circle (FIT_LIMIT).
+const TOWN_CONTENT_WIDTH = { "-sign-no-post": 136, "-sign": 118, "": 152 };
+
+function townContentWidth(file) {
+  const m = /^town-(?!epping-forest)[a-z-]+?(-sign-no-post|-sign)?\.png$/.exec(file);
+  return m ? TOWN_CONTENT_WIDTH[m[1] || ""] : 0;
+}
+
+function contentBox(data, width, height) {
+  const box = { left: width, right: -1, top: height, bottom: -1 };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] < 32) continue;
+      if (x < box.left) box.left = x;
+      if (x > box.right) box.right = x;
+      if (y < box.top) box.top = y;
+      if (y > box.bottom) box.bottom = y;
+    }
+  }
+  return box;
+}
+
 async function main() {
   const filter = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const sources = fs.readdirSync(SRC_DIR, { recursive: true })
@@ -67,12 +90,23 @@ async function main() {
     if (raster) {
       const sourceRadius = pngContentRadius(source);
       if (!sourceRadius) throw new Error(`${file} has no visible artwork`);
-      // Scale uniformly: masters need not be square, so height follows the source aspect ratio.
-      const { width: srcWidth, height: srcHeight } = pngPixels(source);
-      const width = SIZE * RASTER_RADIUS / sourceRadius;
+      const { width: srcWidth, height: srcHeight, data } = pngPixels(source);
+      const townWidth = townContentWidth(file);
+      let width = SIZE * RASTER_RADIUS / sourceRadius;
+      let left = (SIZE - width) / 2;
+      let top = (SIZE - width * srcHeight / srcWidth) / 2;
+      if (townWidth) {
+        // Town badges: every badge of one kind has the same content width (uniform scale, centred
+        // on its artwork), so they sit identically in lists, headers, tiles and map signs.
+        const box = contentBox(data, srcWidth, srcHeight);
+        const scale = townWidth / (box.right - box.left + 1);
+        width = srcWidth * scale;
+        left = SIZE / 2 - ((box.left + box.right + 1) / 2) * scale;
+        top = SIZE / 2 - ((box.top + box.bottom + 1) / 2) * scale;
+      }
       const height = width * srcHeight / srcWidth;
       artwork = `<img src="data:image/png;base64,${source.toString("base64")}" ` +
-        `style="position:absolute;left:${(SIZE - width) / 2}px;top:${(SIZE - height) / 2}px;width:${width}px;height:${height}px">`;
+        `style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px">`;
     } else {
       artwork = source.toString("utf8");
     }
