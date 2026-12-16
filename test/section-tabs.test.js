@@ -58,6 +58,7 @@ function fakeDom() {
     querySelectorAll(sel) {
       if (sel === "[aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current"));
       if (sel === "[id]") return this.descendants().filter((n) => n.attrs.has("id"));
+      if (sel === ".town-tabs [aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current") && n.parent && n.parent.classList.contains("town-tabs"));
       return [];
     }
     getBoundingClientRect() { return { bottom: 40, top: 0 }; }
@@ -107,4 +108,23 @@ test("a quick second tab switch does not re-animate the previous slide's layer a
   } finally {
     delete global.MutationObserver; delete global.Node; delete global.getComputedStyle; delete global.document;
   }
+});
+
+test("a switch between two tabs of the strip is told apart from any other screen change", () => {
+  const { El } = fakeDom();
+  const { isSectionTabSwitch } = require("../js/section-tabs.js");
+  const screen = (...tabs) => {
+    const root = new El("div");
+    if (!tabs.length) return root;
+    const strip = root.appendChild(new El("nav", { cls: ["town-tabs"] }));
+    for (const [key, current] of tabs) strip.appendChild(new El("a", { tab: key, current }));
+    return root;
+  };
+  const places = () => screen(["places", true], ["nearby", false]);
+  const nearby = () => screen(["places", false], ["nearby", true]);
+  assert.equal(isSectionTabSwitch(places(), nearby()), true);
+  assert.equal(isSectionTabSwitch(places(), places()), false, "the same tab redrawn");
+  assert.equal(isSectionTabSwitch(places(), screen()), false, "the new screen has no strip");
+  assert.equal(isSectionTabSwitch(screen(), nearby()), false, "the old screen has no strip");
+  assert.equal(isSectionTabSwitch(null, nearby()), false);
 });

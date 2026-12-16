@@ -2324,7 +2324,9 @@ function applyScreenTransition(direction, onDone) {
   // Every newly-entered screen starts at its own top, including reduced-motion and
   // no-snapshot paths where there is no animation to perform.
   resetInspectorScrollPosition(scroll);
-  if (!direction || !snapshot || !screen || !scroll || prefersReducedMotion()) {
+  // A switch between the shared tabs moves only the content under the strip (js/section-tabs.js), never the whole panel.
+  const tabSwitch = Boolean(snapshot && screen && typeof isSectionTabSwitch === "function" && isSectionTabSwitch(snapshot, screen));
+  if (!direction || !snapshot || !screen || !scroll || tabSwitch || prefersReducedMotion()) {
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
     return;
