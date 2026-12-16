@@ -67,8 +67,8 @@ test.describe("panel header", () => {
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const m = await page.evaluate(measureHeader);
       expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
-      expect(m.paddingTop, "top padding is the large spacing step").toBe(16);
-      expect(m.paddingBottom, "bottom padding is the medium spacing step").toBe(12);
+      expect(m.paddingTop, "top padding is the small spacing step").toBe(8);
+      expect(m.paddingBottom, "bottom padding is the small spacing step").toBe(8);
       expect(m.iconLeft, "the icon sits at the left padding").toBe(8);
       expect(m.titleLeftGap, "the title sits half a medium step from the icon").toBe(6);
       if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
@@ -90,6 +90,15 @@ test.describe("panel header", () => {
     for (const s of sizes) {
       expect(s.icon, `${s.label} icon box`).toEqual([84, 84]);
       expect(s.height, `${s.label} header height`).toBe(sizes[0].height);
+    }
+  });
+  test("the header is only just taller than its picture on Search, Settings and a town", async ({ page }) => {
+    for (const [label, path] of [["Search", "/nearby/search"], ["Settings", "/settings"], ["a town sheet", "/places/epping/nearby/"], ["Nearby", "/nearby"]]) {
+      await open(page, path);
+      await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+      const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
+      expect(head.height, `${label} header is taller than the 84px picture`).toBeGreaterThan(84);
+      expect(head.height, `${label} header is less than 24px taller than the picture`).toBeLessThan(84 + 24);
     }
   });
   test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {

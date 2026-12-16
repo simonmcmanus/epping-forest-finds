@@ -5066,7 +5066,7 @@ body.nearby-missing-open { overflow: hidden; }
    a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
    one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
    optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
-   (84px, the walk badge size, for every panel), so every header is the same height and the rail below does not move. The icon, title, subtitle and action are all centred on one line. */
+   (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon, title, subtitle and action are all centred on one line. */
 .panel-header {
   --panel-icon: 84px;
   --panel-icon-sm: calc(var(--panel-icon) / 2);
@@ -5077,8 +5077,8 @@ body.nearby-missing-open { overflow: hidden; }
   column-gap: 0;
   row-gap: 0;
   box-sizing: border-box;
-  padding: var(--space-4) var(--space-4) var(--space-3) var(--space-2);
-  min-height: calc(var(--panel-icon) + var(--space-4) + var(--space-3));
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  min-height: calc(var(--panel-icon) + var(--space-2) * 2);
 }
 /* The compass corner (a selected place, tree or walk) keeps its room at the right. */
 .panel-header:has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
@@ -5107,7 +5107,7 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header:has(> :is(.inspector-header-action, .community-signout):not([hidden])):not(:has(> .town-crumb)) > .inspector-title-copy { grid-column: 2 / -1; }
 .panel-header:has(> .inspector-header-action:not([hidden])):not(:has(> .town-crumb)) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
-.panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 10px; }
+.panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* The category page's crumb is the first row of the header, above the icon, title and action. */
 .panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }

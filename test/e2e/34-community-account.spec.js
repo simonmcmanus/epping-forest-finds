@@ -665,6 +665,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const title = page.locator(".inspector-title-section");
     await expect(page.locator("#inspectorType")).toHaveText("Signed in as Simon <b>McManus</b>");
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    // The provider picture fills the 84px icon box, as the sign does (it is not the small 42px icon).
+    await expect.poll(async () => Math.round((await page.locator("#inspectorTitleEmoji img").boundingBox())?.width || 0)).toBe(84);
     const signOut = title.getByRole("link", { name: "Sign out" });
     await expect(signOut).toHaveAttribute("href", "/api/auth/logout?return=/community");
     const [box, panel] = [await signOut.boundingBox(), await title.boundingBox()];
@@ -728,6 +730,8 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ui-community\.png$/);
+    // The fallback is the small icon (42px), not the 48px picture or the 84px sign.
+    await expect.poll(async () => Math.round((await page.locator("#inspectorTitleEmoji img").boundingBox())?.width || 0)).toBe(42);
     await expect(page.locator("#inspectorTitleEmoji img")).not.toHaveAttribute("src", PICTURE);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
