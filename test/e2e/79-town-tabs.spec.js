@@ -1208,7 +1208,7 @@ test.describe("the town About tab's content", () => {
     expect(m.titles).toBe(true);
   });
 
-  test("the landmark picture is an unframed illustration set into the story, with a --space gap and text wrapping beside it", async ({ page }) => {
+  test("the landmark picture is an unframed illustration set into the story, with a small --space-2 gap and text wrapping beside it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const m = await page.evaluate(() => {
@@ -1222,7 +1222,7 @@ test.describe("the town About tab's content", () => {
     expect(m.shadow, "no card shadow").toBe("none");
     expect(m.float, "set into the text on the right").toBe("right");
     expect(m.width, "a third of the screen at most").toBeLessThanOrEqual(page.viewportSize().width / 3);
-    expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
+    expect(m.left, "a small gap (--space-2) to the text").toBeGreaterThanOrEqual(8);
     expect(m.figureRight, "the picture ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
   });
