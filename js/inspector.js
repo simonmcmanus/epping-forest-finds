@@ -3145,14 +3145,7 @@ function namedTreeDetailsHtml(tree) {
       ? `<p class="source-note"><strong>Folklore & history</strong></p><ul class="story-list">${folklore.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
       : "";
 
-    const sourcesHtml = sources.length
-      ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sources.map((source) => {
-        const title = source && source.title ? String(source.title) : "Source";
-        const url = source && source.url ? String(source.url) : "";
-        if (!url) return `<li>${escapeHtml(title)}</li>`;
-        return `<li>${externalLinkHtml(url, title)}</li>`;
-      }).join("")}</ul>`
-      : "";
+    const sourcesHtml = sourcesSectionHtml(sources.map((source) => ({ url: source && source.url, title: (source && source.title) || "Source" })));
 
     return `<section class="named-tree">${detailsHtml(detailRows)}${folkloreHtml}${sourcesHtml}</section>`;
   });
@@ -3233,16 +3226,12 @@ function placeTitle(place) {
 function folkloreNote(place, options = {}) {
   const includeSummary = options.includeSummary !== false;
   const summary = includeSummary && place.folkloreSummary ? `<p class="source-note">${escapeHtml(place.folkloreSummary)}</p>` : "";
-  const linkList = (heading, links) => {
-    const items = (Array.isArray(links) ? links : []).map((link) => {
-      const entry = typeof link === "string" ? { url: link, title: null } : link;
-      const url = entry && entry.url ? String(entry.url) : "";
-      return /^https?:\/\//i.test(url) ? `<li>${externalLinkHtml(url, linkLabel(url, entry.title))}</li>` : "";
-    }).filter(Boolean);
-    return items.length ? `<p class="source-note"><strong>${heading}</strong></p><ul class="story-list">${items.join("")}</ul>` : "";
-  };
-  const sourceList = linkList("Sources", place.sourceLinks);
-  const externalList = linkList("External links", place.externalLinks);
+  const linkList = (heading, links, kind) => sourcesSectionHtml((Array.isArray(links) ? links : []).map((link) => {
+    const entry = typeof link === "string" ? { url: link, title: null } : link || {};
+    return { url: entry.url, title: linkLabel(String(entry.url || ""), entry.title) };
+  }).filter((entry) => /^https?:\/\//i.test(String(entry.url || ""))), { heading, kind });
+  const sourceList = linkList("Sources", place.sourceLinks, "sources");
+  const externalList = linkList("External links", place.externalLinks, "links");
 
   return `${summary}${sourceList}${externalList}`;
 }

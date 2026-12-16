@@ -19401,11 +19401,11 @@ test("a place's sources and external links use the shared external link style", 
     sourceLinks: [{ url: "https://example.org/a", title: "The Oak Legend" }],
     externalLinks: [{ url: "https://example.org/b", title: "Epping Forest history" }],
   });
-  assertHasElement(html, 'li > a.ext-link[href="https://example.org/a"][target="_blank"][rel="noopener noreferrer"]', "source link");
-  assertElementText(html, 'a.ext-link[href="https://example.org/a"] > .ext-link-label', "The Oak Legend");
-  assertHasElement(html, 'a.ext-link[href="https://example.org/a"] > svg.ext-link-icon', "source link has the icon");
-  assertElementText(html, 'a.ext-link[href="https://example.org/b"] > .ext-link-label', "Epping Forest history");
-  assertHasElement(html, 'a.ext-link[href="https://example.org/b"] > svg.ext-link-icon', "external link has the icon");
+  assertHasElement(html, 'li > a.sources-row[href="https://example.org/a"][target="_blank"][rel="noopener noreferrer"]', "source link");
+  assertElementText(html, 'a.sources-row[href="https://example.org/a"] .sources-row-title', "The Oak Legend");
+  assertHasElement(html, 'a.sources-row[href="https://example.org/a"] > svg.sources-row-arrow', "source link has the arrow");
+  assertElementText(html, 'a.sources-row[href="https://example.org/b"] .sources-row-title', "Epping Forest history");
+  assertHasElement(html, 'a.sources-row[href="https://example.org/b"] > svg.sources-row-arrow', "external link has the arrow");
 });
 
 test("a source or external link that is not http(s) is not rendered as a link", () => {
@@ -19414,7 +19414,7 @@ test("a source or external link that is not http(s) is not rendered as a link", 
     externalLinks: [{ url: "data:text/html,x", title: "Worse" }],
   });
   assert.ok(!/javascript:/i.test(html) && !html.includes("data:text"), "unsafe schemes are dropped");
-  assert.equal((html.match(/class="ext-link"/g) || []).length, 1, "only the https link is rendered");
+  assert.equal((html.match(/class="sources-row"/g) || []).length, 1, "only the https link is rendered");
   assert.ok(!html.includes("External links"), "no empty External links heading");
 });
 
@@ -19423,9 +19423,9 @@ test("an untitled source or external link is labelled with its tidy hostname, no
     sourceLinks: [{ url: "https://www.example.org/a", title: null }, "https://www.plain.test/x"],
     externalLinks: [{ url: "https://www.other.test/y", title: null }],
   });
-  assertElementText(html, 'a.ext-link[href="https://www.example.org/a"] > .ext-link-label', "example.org");
-  assertElementText(html, 'a.ext-link[href="https://www.plain.test/x"] > .ext-link-label', "plain.test");
-  assertElementText(html, 'a.ext-link[href="https://www.other.test/y"] > .ext-link-label', "other.test");
+  assertElementText(html, 'a.sources-row[href="https://www.example.org/a"] .sources-row-title', "example.org");
+  assertElementText(html, 'a.sources-row[href="https://www.plain.test/x"] .sources-row-title', "plain.test");
+  assertElementText(html, 'a.sources-row[href="https://www.other.test/y"] .sources-row-title', "other.test");
 });
 
 test("a place with no external links after de-duplication shows no External links heading", () => {
@@ -19440,8 +19440,8 @@ test("a place with no external links after de-duplication shows no External link
   const html = app.folkloreNote(place);
   assert.ok(html.includes("Sources"), "sources heading shown");
   assert.ok(!html.includes("External links"), "no empty External links heading");
-  assert.equal((html.match(/class="ext-link"/g) || []).length, 1, "the page is listed once");
-  assertElementText(html, "a.ext-link > .ext-link-label", "The Oak Legend");
+  assert.equal((html.match(/class="sources-row"/g) || []).length, 1, "the page is listed once");
+  assertElementText(html, "a.sources-row .sources-row-title", "The Oak Legend");
   assert.ok(!html.includes("machine label"), "the machine-made label is not shown");
 });
 

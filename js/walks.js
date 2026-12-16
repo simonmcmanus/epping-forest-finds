@@ -372,13 +372,18 @@ function walkDifficultyIconSvg() {
 }
 
 /**
- * The places a walk goes through: ONE tidy row of big town shields, each a link to that town's page (named "<Town> town page") with
+ * The places a walk goes through. On the walk page (`heading: true` with a `tile` builder) a list of standard place tiles; in the stop and checkpoint panels ONE tidy row of big town shields, each a link to that town's page (named "<Town> town page") with
  * the town's name small beneath it. It ends the walk page (with a small "Places" heading, `heading: true`) and is pinned at the very
  * bottom of every stop and checkpoint panel (no heading). A town with no shield is a name-only link; a place with no page is a plain,
  * non-link item.
  */
-function walkPlacesMarkup(towns, escape, { heading = false } = {}) {
+function walkPlacesMarkup(towns, escape, { heading = false, tile = null } = {}) {
   if (!Array.isArray(towns) || !towns.length) return "";
+  if (heading && typeof tile === "function") {
+    // The walk page: the standard place tile (`tile(town)`, the shared town row) in the same list as Neighbouring places.
+    return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards">` +
+      towns.map((town) => `<li>${tile(town)}</li>`).join("") + `</ul></section>`;
+  }
   const labelAttr = heading ? ` aria-labelledby="walk-places-heading"` : ` aria-label="Places this walk goes through"`;
   return `<section class="walk-places"${labelAttr}>${heading ? `<h3 class="detail-section-heading" id="walk-places-heading">Places</h3>` : ""}<ul class="walk-places-row">` +
     towns.map((town) => {
@@ -569,7 +574,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `<div class="walk-actions walk-detail-actions">${primary}</div>${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
-    `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
+    // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}</article>`;
 }
 
