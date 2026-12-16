@@ -3397,7 +3397,7 @@ function openCommunity() {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   state.selected = { type: "community", item: null };
-  setInspectorSelectionChrome({ emoji: appIconHtml("ui-community", "app-icon title-icon"), showBack: true, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: appIconHtml("ui-community", "app-icon title-icon title-icon-sm"), showBack: true, preserveNavHighlight: true });
   setNavScreenActive(els.reportToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";

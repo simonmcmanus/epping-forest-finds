@@ -5030,7 +5030,7 @@ function communityApplyHeader(account) {
   const url = signedIn ? communityAvatarUrl(account) : "";
   const iconHtml = url
     ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
-    : appIconHtml("ui-community", "app-icon title-icon");
+    : appIconHtml("ui-community", "app-icon title-icon title-icon-sm");
   // Redrawn only when it differs: replacing an identical icon detaches the node the screen (and a tap on it) holds.
   if (!(communityHeaderIcon && communityHeaderIcon.html === iconHtml && communityHeaderIcon.node.parentNode === els.inspectorTitleEmoji)) {
     els.inspectorTitleEmoji.innerHTML = iconHtml;
@@ -5044,7 +5044,7 @@ function communityApplyHeader(account) {
 
 // A picture that cannot load gives the slot back to the community icon.
 function communityTitleAvatarFailed(image) {
-  if (image.parentNode) image.parentNode.innerHTML = appIconHtml("ui-community", "app-icon title-icon");
+  if (image.parentNode) image.parentNode.innerHTML = appIconHtml("ui-community", "app-icon title-icon title-icon-sm");
 }
 
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the

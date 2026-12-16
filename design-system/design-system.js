@@ -253,11 +253,12 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, a title and a subtitle. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
+      { title: "Small icon", html: header({ ...base, emojiHtml: icon("ui-search", "app-icon title-icon title-icon-sm"), title: "Search", sub: "Search, Community and Settings" }), note: "Half the sign size (--panel-icon-sm, 42px), centred in the same icon box. Add title-icon-sm to the icon; the title column and header height do not change." },
       { title: "With a toggle", html: header({ ...base, action: toggle }), note: "A toggle in the top-right slot: the walking-radius pill on Nearby. Same icon size as the other variants." },
     ];
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
-      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".inspector-header-action", ".walk-chip-toggle", ".community-signout"],
+      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".title-icon-sm", ".inspector-title-copy", ".type", ".inspector-header-action", ".walk-chip-toggle", ".community-signout"],
       source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,

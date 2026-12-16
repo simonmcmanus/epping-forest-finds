@@ -552,7 +552,7 @@ function searchMissingHtml(query) {
 }
 
 // The Search panel's title icon: the heritage magnifier from the icon registry (js/categories.js).
-function searchIconHtml(className = "app-icon title-icon") {
+function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
   return appIconHtml("ui-search", className);
 }
 

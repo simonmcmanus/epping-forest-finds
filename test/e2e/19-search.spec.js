@@ -146,7 +146,11 @@ test.describe("Searching the map", () => {
 
   test("the Search header shows the heritage magnifier icon", async ({ page }) => {
     await page.click("#searchToggle");
-    await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toHaveAttribute("src", /data\/icons\/ui-search\.png$/);
+    const icon = page.locator("#inspectorTitleEmoji img.title-icon");
+    await expect(icon).toHaveAttribute("src", /data\/icons\/ui-search\.png$/);
+    // Half the 84px sign size used by the town and forest panels.
+    await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
+    expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
   });
 
   test("the search icon in the main navigation opens the search screen", async ({ page }) => {

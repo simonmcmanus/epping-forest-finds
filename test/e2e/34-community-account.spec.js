@@ -682,7 +682,11 @@ test.describe("Community sign-in: history, account switching, storage", () => {
   test("the Community header shows the heritage community icon from the first paint", async ({ page }) => {
     await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
     await setup(page, "/community");
-    await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toHaveAttribute("src", /data\/icons\/ui-community\.png$/);
+    const icon = page.locator("#inspectorTitleEmoji img.title-icon");
+    await expect(icon).toHaveAttribute("src", /data\/icons\/ui-community\.png$/);
+    // Half the 84px sign size used by the town and forest panels.
+    await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
+    expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
   });
 
   test("signed out, the title panel keeps the community icon and the plain subtitle with no Sign out", async ({ page }) => {
