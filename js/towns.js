@@ -223,7 +223,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townRoyalMarkup(town, escape, iconHtml)}${story}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${story}${townRoyalMarkup(town, escape, iconHtml)}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup()}${sources}</section>`;
 }
 
 /**

@@ -5549,7 +5549,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
-.town-royal { clear: both; margin: var(--space-3) 0 var(--space-2); --royal-pic: var(--monarch-pic); }
+.town-royal { clear: both; margin: var(--space-3) 0 var(--space-5); --royal-pic: var(--monarch-pic); }
 .town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: wrap; overflow-wrap: break-word; hyphens: manual; }
 .town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
