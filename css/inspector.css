@@ -5219,14 +5219,14 @@ body.nearby-missing-open { overflow: hidden; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
 /* The difficulty and coin chips on a card are the walk page's chips (.walk-chip, sized by the shared rule under "Walks as quests"). */
-/* The walk screen's Places list: the Nearby tile (.nearest-item) for each place, its shield at 56px beside the name. */
-.walk-places-list { margin: var(--space-2) 0 0; }
-.nearest-icon.walk-place-shield, .nearest-icon.walk-place-shield .app-icon { width: 56px; height: 56px; }
-.walk-place-tile { align-items: center; text-decoration: none; }
-/* A place with no page is a plain tile, not a control: no hover lift, fill or press sink. */
-.nearest-item.walk-place-static, .nearest-item.walk-place-static:hover, .nearest-item.walk-place-static:active {
-  background: var(--surface); border-color: var(--tile-border); box-shadow: var(--tile-shadow); transform: none; cursor: default;
-}
+/* The places row: one row of 64px town shields (walk page end, bottom of every stop and checkpoint panel), name small beneath. */
+.walk-places { margin: var(--space-4) 0 0; }
+.walk-places-row { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3) var(--space-4); }
+.walk-place-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 44px; min-height: 44px; padding: var(--space-1); border-radius: var(--space-2); color: var(--ink, inherit); text-decoration: none; text-align: center; }
+a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
+.walk-place-shield, .walk-place-shield .app-icon { display: block; width: 64px; height: 64px; }
+.walk-place-name { font-size: 0.8rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; max-width: 96px; }
+.walk-place-static { cursor: default; }
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
 .walk-difficulty-icon { flex: none; width: 20px; height: 20px; display: block; }
 /* A walk list's first render only (.walk-list--enter, added once per list by walkCardsHtml): the map fades in, then the badge pops out
@@ -5333,9 +5333,6 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stops { margin: var(--space-2) 0 0; }
 .walk-stop-item { position: relative; }
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
-.walk-stop-town { position: absolute; top: 50%; right: var(--space-2); transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
-.walk-stop-town-icon .app-icon { display: block; width: 32px; height: 32px; }
-.walk-stop-town:focus-visible { outline: 2px solid var(--tree); }
 .walk-stops-section, .walk-checkpoints { display: block; }
 .walk-stop-num, .walk-stop-badge { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; }
 .walk-stop-num > img, .walk-stop-badge > img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -5352,8 +5349,6 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-stop-head { display: flex; align-items: center; gap: var(--space-3); }
 .walk-stop-head .app-icon { flex: none; }
 .walk-stop-head .walk-stop-badge { width: 48px; height: 48px; }
-.walk-stop-head .walk-stop-town { position: static; transform: none; width: 44px; height: 44px; margin: 0; flex: none; }
-.walk-stop-head .walk-stop-town-icon .app-icon { width: 44px; height: 44px; }
 .walk-stop-title:focus:not(:focus-visible) { outline: none; }
 .walk-btn-icon .detail-map-icon-glyph { width: 20px; height: 20px; }
 .walk-stop-heading { flex: 1; min-width: 0; }
@@ -5443,6 +5438,11 @@ body.nearby-missing-open { overflow: hidden; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
 .walk-stop-panel { gap: 10px; }
 .walk-stop-body { display: grid; gap: 10px; min-width: 0; }
+/* Stop/checkpoint panel: when shorter than the sheet, pin the places shield row to the bottom. */
+.inspector-body:has(> .walk-stop-panel) { flex: 1; display: flex; flex-direction: column; }
+.walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
