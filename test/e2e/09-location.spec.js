@@ -584,14 +584,14 @@ test.describe("Location and GPS — happy path", () => {
 expect(pin, "a tree is drawn where it can be tapped (the map is framed on High Beach, so one should be in view)").not.toBeNull();
       await page.mouse.click(pin.x, pin.y);
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
     });
 
     test("a selected place is shown without directions", async ({ page }) => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; });
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
       await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
     });
 
@@ -667,12 +667,13 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
       expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
     });
 
-    test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {
+    test("a place page says too far to walk and shows no compass arrow", async ({ page }) => {
       const key = await page.evaluate(() => placeHashKey(state.landmarks.find((p) => p.latitude != null && p.name)));
       const name = await page.evaluate(() => state.landmarks.find((p) => p.latitude != null && p.name).name);
       await page.goto(`/nearby#place=${key}`);
       await expect(page.locator("#inspectorBody")).toContainText(name);
-      await expect(page.locator("#inspectorBody .walk-chip, #inspectorBody .walk-chip-pending")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
+      await expect(page.locator("#inspectorBody .walk-chip-pending")).toHaveCount(0);
       await expect(page.locator("#compassArrow")).toBeHidden();
     });
 
@@ -733,7 +734,7 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
         expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest }))).toEqual({ onMap: false, far: false });
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-        await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+        await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
         await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
         expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "no route is drawn").toBeNull();
         expect(await page.evaluate(() => selectedNavigationTargetPoints().length), "the place alone is framed").toBe(1);
