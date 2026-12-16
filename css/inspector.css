@@ -5708,13 +5708,15 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
+/* One text inset for prose in a panel: a boxed block (the monarch card: 1px border + --space-4 padding) and unboxed free text start and end their words at the same distance from the panel's content edge. */
+:root { --panel-text-inset: calc(var(--space-4) + 1px); }
 /* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
-   every panel reads the same: the panel's own 16px edge plus --space-5 each side, --space-3 above and below, comfortable leading, and the type settings below
+   every panel reads the same: the panel's own 16px edge plus --panel-text-inset each side, --space-3 above and below, comfortable leading, and the type settings below
    pinned so desktop does not fall back to a different rendering from the phone. A picture set into it floats right (.free-text-figure)
    and the words run close to it. See /design-system/ "Free text". */
 .free-text {
   margin: 0 0 var(--space-2);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--panel-text-inset);
   max-width: 60ch;
   color: var(--ink);
   font-size: 1rem;
@@ -5732,5 +5734,5 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
   overflow-wrap: break-word;
 }
 .free-text a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.free-text-figure { margin-top: var(--space-3); margin-inline-end: var(--space-5); }
+.free-text-figure { margin-top: var(--space-3); margin-inline-end: var(--panel-text-inset); }
 @media (max-width: 339px) { .free-text-figure { margin-inline-end: auto; } }

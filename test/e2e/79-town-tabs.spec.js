@@ -1041,6 +1041,22 @@ test.describe("the town About tab's content", () => {
     });
   }
 
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    test(`the story text and the monarch box text share their left and right edges at ${viewport.width}px`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await open(page, "/places/loughton/");
+      const edges = await page.evaluate(() => {
+        const inner = (el) => {
+          const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+          return { left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft), right: r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) };
+        };
+        return { story: inner(document.querySelector(".town-about > p.free-text")), royal: inner(document.querySelector(".town-royal .tree-measurement-story")) };
+      });
+      expect(Math.abs(edges.story.left - edges.royal.left), "left text edges match").toBeLessThanOrEqual(0.5);
+      expect(Math.abs(edges.story.right - edges.royal.right), "right text edges match").toBeLessThanOrEqual(0.5);
+    });
+  }
+
   test("the About tab ends with the neighbouring places, then Explore the forest, then the sources; no Places-in list and no sources under the story", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
