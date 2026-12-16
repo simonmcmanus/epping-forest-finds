@@ -4343,7 +4343,6 @@ function syncTownTabsStrip() {
 
 // What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn
 // from the map data and walks (never history we have not sourced).
-let townAboutEnteredSlug = "";
 function townAboutHtml() {
   const context = townCategoryContext();
   if (!context) return "";
@@ -4354,12 +4353,6 @@ function townAboutHtml() {
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
-  // The first render of a town plays the entrance motion; a later redraw of the same town (data arriving) must not replay it.
-  if (els.inspectorBody && typeof els.inspectorBody.hasAttribute === "function") {
-    if (townAboutEnteredSlug !== town.slug && !els.inspectorBody.hasAttribute("data-server-rendered-town")) els.inspectorBody.setAttribute("data-town-enter", "");
-    else els.inspectorBody.removeAttribute("data-town-enter");
-  }
-  townAboutEnteredSlug = town.slug;
   const stats = townStatEntries(town, townCategoryChipEntries(context));
   return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
 }
@@ -5804,6 +5797,9 @@ function allEntriesForActiveFilters() {
 // chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
 // walkInfoHtml(undefined) already renders as "") paths below.
 function renderNearestItemsHtml(entries) {
+  // On a single town category page ("Pubs in Loughton") the heading already names the category, so rows do not repeat it.
+  const scope = townCategoryScope();
+  const hideTypeLabel = Boolean(scope && !scope.def.synthetic);
   return entries.map((entry, index) => {
     const name = entry.type === "tree"
       ? treeDisplayName(entry.item)
@@ -5836,7 +5832,7 @@ function renderNearestItemsHtml(entries) {
           <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
         </div>
         <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
+          <span class="nearest-meta">${[walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`].filter(Boolean).join(" · ")}</span>
           <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
         </div>${cue ? cue.html : ""}
       </div>
@@ -6336,6 +6332,21 @@ function armTownListMore() {
   townListMoreObserver.observe(button);
 }
 
+// The forest-wide Nearby tab keeps its header fixed (title "Epping Forest", nothing under it), so what its header line used to say
+// ("Nearest pubs around you") is the first line of the content instead. Town and category pages keep it in their header.
+// True on the forest-wide Places, Nearby and Walks tabs. A category the reader chose on Nearby still heads the panel with its name
+// (the Walks tab never does), as does a town or a /nearby/<slug>/ page.
+function forestTopLevelHeader() {
+  if (state.townChoosing) return true;
+  if (townCategoryContext() || townCategoryScope() || townCategoryPending() || isNearbyCategoryLandingPath()) return false;
+  if (typeof townSheetContext === "function" && townSheetContext()) return false;
+  return walksPageShowing() || !railSelectionCategoryLabel();
+}
+function overviewSummaryHtml() {
+  if (!forestTopLevelHeader()) return "";
+  const text = overviewHeadingText();
+  return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
+}
 function overviewPlacesListHtml() {
   lastOverviewRailHtml = filterRailHtml();
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
@@ -6348,7 +6359,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
   if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;

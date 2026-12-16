@@ -80,6 +80,22 @@ test.describe("the shared section tabs", () => {
     expect((await page.locator("#inspectorBody > .filter-rail").first().boundingBox()).x).toBe(before.x);
   });
 
+  test("moving between Places, Nearby and Walks keeps the title and the tab strip where they are", async ({ page }) => {
+    await open(page, "/places/");
+    const title = page.locator("#inspectorTitle");
+    const place = async () => ({ title: await title.boundingBox(), strip: await strip(page).boundingBox() });
+    const first = await place();
+    for (const tab of ["Nearby", "Walks", "Places", "Nearby"]) {
+      await strip(page).getByRole("link", { name: tab }).click();
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText(tab);
+      await waitForUiToSettle(page);
+      await expect(title).toHaveText("Epping Forest");
+      const now = await place();
+      expect(Math.abs(now.title.y - first.title.y), `${tab}: the title has not moved`).toBeLessThanOrEqual(1);
+      expect(Math.abs(now.strip.y - first.strip.y), `${tab}: the tab strip has not moved`).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("with reduced motion the tabs switch without sliding", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/loughton/");
