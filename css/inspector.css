@@ -5150,8 +5150,9 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-name { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; font-weight: 800; }
 .town-sheet-name::after { content: ""; position: absolute; inset: -7px 0; }
 .town-sheet-name svg { width: 12px; height: 12px; }
-/* Nothing sits under the town's name: the line stays in the markup only as the hook the sheet-height rules read (.town-sheet-line). */
-.inspector.nearby-overview .type.town-sheet-line { display: none; }
+/* The town sheet's line under the name is the tagline, on one line (an ellipsis only as a safety net). */
+.inspector.nearby-overview .type.town-sheet-line { display: block; max-height: none; overflow: hidden; padding: 0; }
+.type.town-sheet-line .town-sheet-tagline { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
 /* Explore the forest closes the About tab (a pill link, 44px tall). */
 .town-about .town-about-explore { margin: var(--space-5) 0 var(--space-3); }
 /* "Explore the forest": a full-width button at the foot of the About tab. The sign it carries is --town-explore-icon-size big and set on a
@@ -5681,8 +5682,8 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .walks-explore-towns { margin: 18px 0 8px; text-align: center; font-weight: 800; }
 .walks-explore-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
-/* The town row (towns.js townRowMarkup) is the ordinary Nearby tile, so it needs no styling of its own beyond clamping the summary. */
-.town-row .nearest-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* The town row (towns.js townRowMarkup) is the ordinary Nearby tile, so it needs no styling of its own beyond keeping the tagline to one line. */
+.town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--space-3) var(--space-4); column-gap: var(--space-3); }

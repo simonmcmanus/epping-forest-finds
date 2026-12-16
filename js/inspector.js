@@ -1261,8 +1261,8 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
-  // The town sheet's header is the sign and the name alone: nothing under the name (the line stays as an empty layout hook).
-  if (townSheet && !categoryScope) els.inspectorType.textContent = "";
+  // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
+  if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else if (forestView || forestWideTopLevel) els.inspectorType.textContent = "";
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);

@@ -35,6 +35,7 @@ function townFixture(slug, lon, lat, r = 0.01) {
   return {
     slug,
     name: slug,
+    tagline: "A short tagline",
     centre: { lat, lon },
     bounds: [lon - r, lat - r, lon + r, lat + r],
     border,
@@ -550,4 +551,31 @@ test("the plaque tier is offered only once the map is zoomed well past the towns
   assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
   assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
   assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+});
+
+test("every town in data/towns.json has a short tagline of at most five words", () => {
+  const { towns } = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8"));
+  assert.ok(towns.length >= 9);
+  for (const town of towns) {
+    assert.equal(typeof town.tagline, "string", `${town.slug} has a tagline`);
+    const words = town.tagline.trim().split(/\s+/);
+    assert.ok(town.tagline.trim() && words.length <= 5, `${town.slug}'s tagline "${town.tagline}" is 1 to 5 words`);
+  }
+});
+
+test("a town's tagline must be a short line", () => {
+  assert.throws(() => validateTowns(mutated((t) => { delete t.tagline; })), /tagline/);
+  assert.throws(() => validateTowns(mutated((t) => { t.tagline = "one two three four five six"; })), /tagline/);
+});
+
+test("the town tagline is the tagline field, else the first sentence of the story, and the sheet line carries it", () => {
+  const { townTagline, townSheetLineMarkup, townRowMarkup } = require("../js/towns.js");
+  const esc = (v) => String(v);
+  const story = { text: "First sentence here. Second one." };
+  assert.equal(townTagline({ tagline: "Forest-edge market town", story }), "Forest-edge market town");
+  assert.equal(townTagline({ story }), "First sentence here.");
+  assert.equal(townTagline({ story: null }), "");
+  assert.equal(townSheetLineMarkup({ tagline: "Forest-edge market town" }, esc), '<span class="town-sheet-tagline">Forest-edge market town</span>');
+  assert.equal(townSheetLineMarkup({ story: null }, esc), "");
+  assert.match(townRowMarkup({ slug: "x", name: "X", tagline: townTagline({ tagline: "Short line" }) }, esc), /<span class="nearest-meta">Short line<\/span>/);
 });

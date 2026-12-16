@@ -92,6 +92,9 @@ function validateTowns(doc, options = {}) {
       if (!iconExists(value)) fail(where, `${field} "${value}" has no icon file`);
     }
 
+    // The tagline: a short line (up to five words) under the town's name in its row and its panel header.
+    if (typeof town.tagline !== "string" || !town.tagline.trim() || town.tagline.trim().split(/\s+/).length > 5) fail(where, "tagline must be a short line of at most five words");
+
     // The royal fact on the About tab (optional): one sentence naming a reign, the monarch, and the icon for their portrait (or null for the crown).
     if (town.royal !== undefined && town.royal !== null) {
       const { royal } = town;

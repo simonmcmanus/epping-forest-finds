@@ -42,7 +42,7 @@ const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -1039,8 +1039,8 @@ function renderTownHubPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  // Nothing sits under the name, as in the live town sheet (the way out to the towns map is at the foot of the About tab).
-  html = inspectorHeadingHtml(html, rules, heading, "", heading, "");
+  // The line under the name is the live town sheet's: the town's one-line tagline (the way out to the towns map is at the foot of the About tab).
+  html = inspectorHeadingHtml(html, rules, heading, "", heading, townSheetLineMarkup(town, escapeHtml));
   // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
   // class, so the header is the same height before and after boot.

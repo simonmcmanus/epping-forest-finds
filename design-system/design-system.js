@@ -44,10 +44,10 @@
   }
 
   /** The panel header, as app.html writes it. The app's CSS keys the title on #inspectorTitle, so each demo repeats that id. */
-  function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "" }) {
+  function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "", typeHtml = "", typeClass = "" }) {
     return `<div class="inspector-title-section panel-header">` +
       `<span class="inspector-title-emoji" aria-hidden="true"${emojiHtml ? "" : " hidden"}>${emojiHtml}</span>` +
-      `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type">${esc(sub)}</p></div>` +
+      `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type${typeClass ? ` ${typeClass}` : ""}">${typeHtml || esc(sub)}</p></div>` +
       `<span class="inspector-header-action"${action ? "" : " hidden"}>${action}</span></div>`;
   }
 
@@ -243,7 +243,7 @@
     const walk = walks && walks[0];
     const variants = [
       { title: "Place", html: header({ emojiHtml: icon("beer", "app-icon title-icon"), title: "The Crown", sub: "Pub · 120 m away" }), note: "A place (or tree): the kind's icon, the place name and a line of facts." },
-      town ? { title: "Town", html: header({ emojiHtml: `<span class="town-sheet-icon" aria-hidden="true">${icon(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, titleHtml: `<button class="town-sheet-name" type="button">${esc(town.name)}</button>`, title: town.name }), note: "A town sheet: the town's sign and its name, which opens the town picker." } : null,
+      town ? { title: "Town", html: header({ emojiHtml: `<span class="town-sheet-icon" aria-hidden="true">${icon(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, titleHtml: `<button class="town-sheet-name" type="button">${esc(town.name)}</button>`, title: town.name, typeHtml: townSheetLineMarkup(town, esc), typeClass: "town-sheet-line" }), note: "A town sheet: the town's sign, its name (which opens the town picker) and its one-line tagline." } : null,
       walk ? { title: "Walk", html: header({ emojiHtml: icon(walk.icon, "app-icon title-icon walk-title-icon"), title: walk.title, sub: walkSummaryText(walk, undefined, 80) }), note: "A walk: its badge, title and a summary line." } : null,
       { title: "Nearby (with the radius pill)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Nearby", sub: "Nearest selected filters around High Beach", action: `<button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button>` }), note: "Nearby: the Epping Forest sign, and the walking-radius pill in the corner." },
     ].filter(Boolean);

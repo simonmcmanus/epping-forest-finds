@@ -21,7 +21,7 @@ const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
 const HEADER_AND_TABS_MAX = 200; // spec: the strip's bottom edge is under 200px from the sheet top
-const HEADER_MAX = 100; // the 75px sign plus 20px of padding above, measured about 95
+const HEADER_MAX = 110; // the 75px sign plus its 16px above and 12px below (103), with the one-line tagline beside it
 const TAB_VISUAL_MIN = 36; // the strip is slim: a tab's drawn box is at least this, and its tap area reaches the touch target (hit slop)
 
 async function open(page, urlPath) {
@@ -64,13 +64,14 @@ async function expectHeaderUnclipped(page, label) {
       stripLeft: strip.left - frame.left, stripRight: frame.right - strip.right,
       hasExplore: Boolean(document.querySelector("#inspectorType .town-explore-btn")),
       typeShown: getComputedStyle(typeLine).display !== "none" && typeLine.getBoundingClientRect().height > 0,
+      taglineInHeader: (() => { const t = document.querySelector("#inspectorType .town-sheet-tagline"); return Boolean(t) && within(rect(t), header); })(),
     };
   });
-  expect(result, `${label}: sign, name and tabs are whole and uncovered`).toMatchObject({ signInHeader: true, signInSheet: true, nameInHeader: true, nameInSheet: true, signUncovered: true, nameUncovered: true, tabInStrip: true, typeShown: false, hasExplore: false });
+  expect(result, `${label}: sign, name and tabs are whole and uncovered`).toMatchObject({ signInHeader: true, signInSheet: true, nameInHeader: true, nameInSheet: true, signUncovered: true, nameUncovered: true, tabInStrip: true, typeShown: true, taglineInHeader: true, hasExplore: false });
   expect(result.tabHeight, `${label}: tabs are slim but whole`).toBeGreaterThanOrEqual(TAB_VISUAL_MIN);
   expect(result.tabHeight + result.slop, `${label}: tabs meet the touch target through their hit slop`).toBeGreaterThanOrEqual(TOUCH_TARGET);
   expect(result.tabsBottomFromSheet, `${label}: header and tabs stay compact`).toBeLessThan(HEADER_AND_TABS_MAX);
-  expect(result.headerHeight, `${label}: the header is the sign and its padding`).toBeLessThan(HEADER_MAX);
+  expect(result.headerHeight, `${label}: the header is the sign, the name, its one-line tagline and padding`).toBeLessThan(HEADER_MAX);
   expect(Math.abs(result.headerToStrip), `${label}: no gap between the header and the tabs`).toBeLessThanOrEqual(1);
   expect(result.stripLeft, `${label}: the tabs run to the panel's left edge`).toBeLessThanOrEqual(2);
   expect(result.stripRight, `${label}: the tabs run to the panel's right edge`).toBeLessThanOrEqual(2);
@@ -93,7 +94,7 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
-  test("the header is the sign and the town name alone, lined up with the text below it", async ({ page }) => {
+  test("the header is the sign, the town name and its one-line tagline, lined up with the text below it", async ({ page }) => {
     await open(page, "/places/buckhurst-hill/");
     await page.locator("#consentBanner").evaluate((card) => { card.hidden = true; }).catch(() => {});
     await expect(page.locator(".town-tab.is-on")).toHaveText("About");
@@ -110,15 +111,15 @@ test.describe("town sheet header", () => {
         headerText: header.innerText.replace(/\s+/g, " ").trim(),
         signLeft: sign.left,
         bodyLeft: body.left,
-        centreGap: Math.abs((sign.top + sign.height / 2) - (name.top + name.height / 2)),
+        centreGap: (() => { const copy = box(".inspector-title-copy"); return Math.abs((sign.top + sign.height / 2) - (copy.top + copy.height / 2)); })(),
         signSize: sign.width,
       };
     });
-    expect(result.headerText, "the header says the town's name and nothing else").toBe("Buckhurst Hill");
-    expect(result.typeText, "no description line under the name").toBe("");
-    expect(result.typeShown, "no empty line is left under the name").toBe(false);
+    expect(result.headerText, "the header says the town's name and its tagline").toBe("Buckhurst Hill Beech hill by the forest");
+    expect(result.typeText, "the line under the name is the tagline").toBe("Beech hill by the forest");
+    expect(result.typeShown, "the tagline is shown under the name").toBe(true);
     expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
-    expect(result.centreGap, "the name is centred on the sign").toBeLessThanOrEqual(2);
+    expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
     expect(result.signSize, "the sign keeps its size").toBe(75);
   });
 
@@ -967,10 +968,10 @@ test.describe("the town sheet's height and header picture", () => {
       const gap = await page.evaluate(() => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
         const icon = rect(".town-sheet-icon .app-icon");
-        const title = rect("#inspectorTitle");
+        const title = rect(".inspector-title-copy");
         return Math.abs((icon.top + icon.bottom) / 2 - (title.top + title.bottom) / 2);
       });
-      expect(gap, "icon centre vs the name").toBeLessThanOrEqual(2);
+      expect(gap, "icon centre vs the name and tagline block").toBeLessThanOrEqual(2);
     });
   }
 });
@@ -1059,6 +1060,29 @@ test.describe("the town About tab's content", () => {
       expect(Math.abs(m.tabsGap), `${width}: tabs touch the header`).toBeLessThanOrEqual(1);
       expect(m.storyGap, `${width}: the story starts close under the tabs`).toBeLessThanOrEqual(14);
     }
+  });
+
+  test("every town's tagline sits on one line under its name, whole and unclipped, on a 360px phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const slugs = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
+    for (const slug of slugs) {
+      await open(page, `/places/${slug}/`);
+      const m = await page.evaluate(() => {
+        const tag = document.querySelector("#inspectorType .town-sheet-tagline"), name = document.querySelector("#inspectorTitle .town-sheet-name"), header = document.querySelector(".inspector-title-section");
+        const cs = getComputedStyle(tag), line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4, r = tag.getBoundingClientRect();
+        return { text: tag.textContent.trim(), lines: Math.round(r.height / line), clipped: tag.scrollWidth > tag.clientWidth, belowName: r.top >= name.getBoundingClientRect().bottom - 1, inHeader: r.bottom <= header.getBoundingClientRect().bottom + 0.5 };
+      });
+      expect(m.text, `${slug}: has a tagline`).not.toBe("");
+      expect(m, `${slug}: one whole line under the name`).toMatchObject({ lines: 1, clipped: false, belowName: true, inHeader: true });
+    }
+  });
+
+  test("a town row's tagline is one line, in the Places list and Neighbouring places", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await open(page, "/places/loughton/");
+    const lines = await page.evaluate(() => [...document.querySelectorAll(".town-neighbours .town-row .nearest-meta")].map((meta) => ({ lines: Math.round(meta.getBoundingClientRect().height / parseFloat(getComputedStyle(meta).lineHeight)), clipped: meta.scrollWidth > meta.clientWidth, text: meta.textContent.trim() })));
+    expect(lines.length, "Loughton lists its neighbours").toBeGreaterThan(0);
+    for (const row of lines) expect(row, "the tagline is one whole line").toMatchObject({ lines: 1, clipped: false });
   });
 
   test("Explore the forest is a full-width button with the Epping Forest sign", async ({ page }) => {
@@ -1154,7 +1178,7 @@ test.describe("the town About tab's content", () => {
     expect(new Set(m.edges).size, `blocks share a left edge (${m.edges})`).toBe(1);
     expect(m.radius).toBe(m.refRadius);
     expect(m.iconW, "the crest sits in a 56px tile, larger than a Nearby tile icon").toBe(56);
-    expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
+    expect(m.metaLines, "the tagline is one line").toBe(1);
     expect(m.leadSize, "the first paragraph reads at the body size").toBe(m.bodySize);
   });
 });

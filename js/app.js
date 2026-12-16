@@ -4663,6 +4663,9 @@ function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
   return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
+function townSheetLineHtml(context) {
+  return townSheetLineMarkup(context.town, escapeHtml);
+}
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }

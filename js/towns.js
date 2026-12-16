@@ -300,8 +300,8 @@ function townExploreLinkMarkup(iconHtml) {
   return `<p class="town-about-explore"><a class="town-explore-btn" href="/places/" data-explore-forest>${icon}<span>Explore the forest</span></a></p>`;
 }
 
-/** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the first
- *  sentence of its story, clamped to two lines. The forest Places list (a button that opens the town in place) and a town's
+/** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the tagline
+ *  on one line. The forest Places list (a button that opens the town in place) and a town's
  *  Neighbouring places (a link) both draw it. */
 function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
   const crest = iconHtml ? `<span class="nearest-icon" aria-hidden="true">${iconHtml}</span>` : "";
@@ -357,12 +357,20 @@ function townPartOfMarkup(town, iconHtml, escape) {
     `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
 }
 
-/** The first sentence of a town's sourced story, for the Places list and neighbour rows ("" when there is no story). */
+/** The town's short tagline (data/towns.json `tagline`), for the Places list, neighbour rows and the panel header. A town with no
+ *  tagline falls back to the first sentence of its sourced story ("" when there is no story either). */
 function townTagline(town) {
+  if (town && typeof town.tagline === "string" && town.tagline.trim()) return town.tagline.trim();
   const text = town && town.story && typeof town.story.text === "string" ? town.story.text.trim() : "";
   if (!text) return "";
   const sentence = /^.*?[.!?](?=\s|$)/.exec(text);
   return sentence ? sentence[0] : text;
+}
+
+/** The line under the town's name in the town sheet's header: the tagline on one line (never wraps; it links nowhere). */
+function townSheetLineMarkup(town, escape) {
+  const tagline = townTagline(town);
+  return tagline ? `<span class="town-sheet-tagline">${escape(tagline)}</span>` : "";
 }
 
 // --- The towns the app has loaded (data/towns.json) ---------------------------------------------------------
@@ -599,6 +607,7 @@ if (typeof module !== "undefined" && module.exports) {
     townPartOfMarkup,
     townRowMarkup,
     townTagline,
+    townSheetLineMarkup,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,
