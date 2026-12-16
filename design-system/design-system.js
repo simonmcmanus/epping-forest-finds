@@ -326,13 +326,30 @@
       note: "Ready, pending (working out the walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
     if (towns && towns.length) {
-      const defs = TOWN_CATEGORY_DEFS.slice(0, 4);
-      const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21][i], iconHtml: "" })));
+      // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
+      const art = { pubs: "beer", cafes: "cafe", restaurants: "restaurant", shops: "shop", history: "blue-plaques" };
+      const tiles = (count, walks) => {
+        const defs = TOWN_CATEGORY_DEFS.slice(0, count);
+        const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21, 76][i], iconHtml: icon(art[def.key] || "pin") })));
+        const frameHtml = townStatsMarkup(towns[0], { stats: entries }, walks, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
+        return frame(`<div class="town-about" style="max-width:390px;margin:0 auto">${frameHtml}</div>`);
+      };
+      const classes = [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-icon", ".town-stat-count", ".town-stat-label"];
+      const source = "js/towns.js townStatsMarkup(), townStatEntries()";
       demo("stats", {
-        title: "Town count boxes",
-        html: frame(`<div class="town-about">${townStatsMarkup(towns[0], { stats: entries }, 2, "parish", esc)}</div>`),
-        classes: [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-count", ".town-stat-label"], source: "js/towns.js townStatsMarkup(), townStatEntries()",
-        note: "Counts are sample numbers; each box links to a category page.",
+        title: "Count tiles: even number",
+        html: tiles(4, 0), classes, source,
+        note: "Two tiles to a row, each linking to that category's list. The count sits over its label at the left and the category's own art at the right, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
+      });
+      demo("stats", {
+        title: "Count tiles: with a walks tile",
+        html: tiles(5, 3), classes, source,
+        note: "Five categories and a walks tile make six, three even rows. The walks tile appears only when walks start in the town.",
+      });
+      demo("stats", {
+        title: "Count tiles: odd number, last tile full width",
+        html: tiles(5, 0), classes, source,
+        note: "With an odd number the short last row stretches across the full width, so no cell is left empty.",
       });
     }
   }
@@ -513,8 +530,8 @@
     if (!town) { placeholder("monarch", "Monarch box", [".town-royal", ".tree-history-badge"], "js/towns.js townRoyalMarkup()", "data/towns.json could not be loaded."); return; }
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
-      classes: [".town-royal", ".town-royal-year", ".town-royal-aside", ".tree-history-badge", ".town-royal-fact"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: the year, the monarch's portrait on its round badge, and the sentence.`,
+      classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
+      note: `Real data for ${esc(town.name)}: one sentence with the year as a small inline chip, and the monarch's portrait on its round badge at the bottom left, the text wrapping around it.`,
     });
   }
 
