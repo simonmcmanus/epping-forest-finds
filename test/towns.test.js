@@ -516,7 +516,8 @@ test("a pin's name is never placed over the reader's dot or its You chip", () =>
   assert.ok(free.loughton.y > 200, "with nothing there the name goes under the pin");
   const spot = placeTownPinNames([pin], view, { icon: 36, gap: 2, avoid: [dot] }).loughton;
   const name = spot && { x: spot.x, y: spot.y, w: 60, h: 15 };
-  assert.ok(!name || name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
+  assert.ok(name, "a clear spot exists, so the name is still placed");
+  assert.ok(name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
 });
 
 test("a pin that would cover the reader's dot is nudged just clear of it", () => {

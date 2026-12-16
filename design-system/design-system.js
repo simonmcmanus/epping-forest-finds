@@ -289,7 +289,7 @@
       demo("nearby-tile", {
         title: "Town row (Places list)",
         html: frame(`<ul class="nearest-list related-cards">${rows}</ul>`),
-        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()",
+        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()", note: "The crest sits in a 56px slot and fills it to within 2px (52px image); the slot and row height are unchanged.",
       });
     }
   }
@@ -599,6 +599,83 @@
     document.querySelectorAll(".ds-main > section").forEach((s) => observer.observe(s));
   }
 
+  // ---- Collapsible sections ---------------------------------------------------------------------------------------
+  // Pattern for a new component: add a <section id="x"> with a <div class="ds-host" data-ds="x"> to index.html, a contents
+  // link, and call demo("x", ...) once per variant. This pass runs after every demo is drawn: the FIRST demo is the
+  // representative one and stays visible; a section with more demos gets a toggle that reveals the rest. Nothing to wire.
+
+  function collapsible() {
+    const sections = [...document.querySelectorAll(".ds-main > section[id]")];
+    const items = [];
+    const setOpen = (section, open, { silent = false } = {}) => {
+      section.classList.toggle("is-open", open);
+      const btn = section.querySelector(".ds-toggle");
+      if (btn) btn.setAttribute("aria-expanded", String(open));
+      const more = section.querySelector(".ds-more");
+      if (more) { more.textContent = open ? "Show fewer variants" : more.dataset.label; more.removeAttribute("aria-expanded"); }
+      if (!silent && section.id) {
+        if (open) history.replaceState(null, "", `#${section.id}`);
+        else if (location.hash === `#${section.id}`) history.replaceState(null, "", location.pathname + location.search);
+      }
+    };
+    sections.forEach((section) => {
+      const host = section.querySelector(".ds-host");
+      const demos = host ? [...host.children].filter((el) => el.classList.contains("ds-demo")) : [];
+      const heading = section.querySelector("h2.ds-h2");
+      const extra = demos.length - 1;
+      items.push({ section, heading, extra });
+      if (extra < 1 || !heading) return;
+      host.id = host.id || `ds-host-${section.id}`;
+      section.classList.add("ds-collapsible");
+      const title = heading.textContent;
+      heading.innerHTML = `<button type="button" class="ds-toggle" aria-expanded="false" aria-controls="${host.id}"></button>`;
+      heading.firstChild.textContent = title;
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "ds-more";
+      more.dataset.label = `Show all ${demos.length} variants`;
+      more.setAttribute("aria-controls", host.id);
+      host.after(more);
+      const flip = () => setOpen(section, !section.classList.contains("is-open"));
+      heading.firstChild.addEventListener("click", flip);
+      more.addEventListener("click", flip);
+      setOpen(section, false, { silent: true });
+    });
+
+    const main = document.querySelector(".ds-main");
+    const bar = document.createElement("div");
+    bar.className = "ds-overview";
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "Overview");
+    bar.innerHTML = `<div class="ds-overview-head"><p class="ds-cap">Each section shows one representative example. Open it to see every variant.</p>` +
+      `<div class="ds-overview-actions"><button type="button" class="ds-play" data-ds-all="open">Expand all</button><button type="button" class="ds-play" data-ds-all="close">Collapse all</button></div></div>` +
+      `<ul class="ds-overview-grid">${items.map(({ section, heading, extra }) => {
+        const name = (heading && heading.textContent) || section.id;
+        return `<li><a href="#${esc(section.id)}"><strong>${esc(name)}</strong><span>${extra > 0 ? `${extra + 1} variants` : "1 example"}</span></a></li>`;
+      }).join("")}</ul>`;
+    const lead = main.querySelector("noscript");
+    if (lead) lead.after(bar); else main.prepend(bar);
+    const all = (open) => { sections.forEach((s) => s.classList.contains("ds-collapsible") && setOpen(s, open, { silent: true })); if (!open) history.replaceState(null, "", location.pathname + location.search); };
+    bar.querySelector('[data-ds-all="open"]').addEventListener("click", () => all(true));
+    bar.querySelector('[data-ds-all="close"]').addEventListener("click", () => all(false));
+
+    const reveal = () => {
+      let id = location.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* keep the raw text */ }
+      const target = id && document.getElementById(id);
+      if (!target) return;
+      const section = target.closest(".ds-main > section");
+      if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
+      requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+    };
+    window.addEventListener("hashchange", reveal);
+    document.querySelectorAll(".ds-toc a, .ds-overview-grid a").forEach((a) => a.addEventListener("click", () => {
+      const section = document.getElementById(a.getAttribute("href").slice(1));
+      if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
+    }));
+    reveal();
+  }
+
   async function load(url) {
     try {
       const response = await fetch(url);
@@ -632,6 +709,7 @@
     onboarding();
     structures();
     tocHighlight();
+    collapsible();
     document.documentElement.setAttribute("data-ds-ready", "true");
   }
 

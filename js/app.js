@@ -411,6 +411,7 @@ const state = {
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
   townChoosing: false,
+  townHover: null,
   townNotFound: false,
   compassHeading: null,
   compassHeadingTarget: null,
@@ -5455,6 +5456,7 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
   townPickerState.onEscape = null;
   if (state.townChoosing) {
     state.townChoosing = false;
+    setTownHover(null);
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
@@ -5556,6 +5558,32 @@ function townAtScreenPoint(screen) {
   const world = screenToWorld(screen.x, screen.y);
   const at = unprojectPoint(world);
   return townForPoint(loadedTowns() || [], at.longitude, at.latitude);
+}
+
+// Hover on the places map (mouse-like pointers only): the town under the pointer, or whose list row is under it, is drawn highlighted
+// and its row takes the row's hover look (.is-map-hover). Redraws only when the town changes.
+function townHoverEnabled() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+function setTownHover(slug) {
+  const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
+  if (state.townHover === next) return;
+  state.townHover = next;
+  for (const row of document.querySelectorAll("[data-forest-town].town-row")) row.classList.toggle("is-map-hover", Boolean(next) && row.dataset.forestTown === next);
+  requestDraw();
+}
+function setupTownHoverRows() {
+  const rowOf = (event) => (event.target.closest ? event.target.closest(".forest-about [data-forest-town]") : null);
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row) setTownHover(row.dataset.forestTown);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row && !row.contains(event.relatedTarget)) setTownHover(null);
+  });
 }
 
 // The points that frame a town: its bounds, so the camera shows the whole town whoever is where.

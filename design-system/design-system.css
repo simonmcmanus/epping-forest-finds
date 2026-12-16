@@ -102,3 +102,20 @@ code, .ds-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mon
 /* The demo overlay is always present on this page, so the app rule that hides the notice behind an open dialog must not apply. */
 body:has(.onboarding-overlay:not([hidden])) .ds-stage .consent-banner { visibility: visible; }
 .ds-pair > span > .app-icon, .ds-pair > span > img.app-icon { width: 100%; height: 100%; }
+
+/* Collapsible sections: the first demo is the representative one; the rest show when the section is open. */
+.ds-overview { padding-top: var(--space-4); }
+.ds-overview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.ds-overview-head .ds-cap { margin: 0; }
+.ds-overview-actions { display: flex; gap: var(--space-2); }
+.ds-overview-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.ds-overview-grid a { display: grid; gap: 2px; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--stat-chip-radius); background: var(--surface); color: var(--ink); text-decoration: none; }
+.ds-overview-grid strong { font-size: 0.82rem; }
+.ds-overview-grid span { font-size: 0.72rem; color: var(--muted); }
+.ds-overview-grid a:hover { background: var(--hover-surface); }
+.ds-main h2.ds-h2 .ds-toggle { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ds-main h2.ds-h2 .ds-toggle::after { content: ""; flex: none; width: 10px; height: 10px; margin-left: auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform var(--motion-fast, 150ms) ease; }
+.ds-main h2.ds-h2 .ds-toggle[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.ds-collapsible:not(.is-open) .ds-host > .ds-demo:nth-child(n+2) { display: none; }
+.ds-more { display: block; margin-top: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border-radius: 999px; border: 1px solid var(--chip-outline); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.85rem; }
+@media (prefers-reduced-motion: reduce) { .ds-main h2.ds-h2 .ds-toggle::after { transition: none; } }

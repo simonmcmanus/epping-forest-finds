@@ -30,4 +30,73 @@ test.describe("places map town names", () => {
     await openPlacesMap(page);
     await expect(page).toHaveScreenshot("places-map-labels-chips.png");
   });
+
+  test.describe("with the reader inside Loughton", () => {
+    test.use({ geolocation: { latitude: 51.6475, longitude: 0.056, accuracy: 10 }, permissions: ["geolocation"] });
+
+    for (const project of ["mobile", "desktop"]) {
+      test(`snapshot: places map with the reader inside Loughton, You label clear of town names (${project})`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== project, `${project} run`);
+        await page.addInitScript(() => {
+          localStorage.setItem("ff-location-v1", "granted");
+          localStorage.setItem("forest-finds-onboarding-v1", "done");
+          localStorage.setItem("ff-cookie-consent", "denied");
+        });
+        await openPlacesMap(page);
+        await page.waitForFunction(() => state.userInMapArea && state.userLocation && !state.userLocation.isDefault);
+        await waitForUiToSettle(page);
+        await settleMapIconsAndDraw(page);
+        await expect(page).toHaveScreenshot(`places-map-reader-in-loughton-${project}.png`);
+      });
+    }
+  });
+
+  test.describe("desktop hover", () => {
+    test.beforeEach(({}, testInfo) => {
+      test.skip(testInfo.project.name !== "desktop", "Hover needs a mouse");
+    });
+
+    async function townCentre(page, slug) {
+      return page.evaluate((wanted) => {
+        const rect = els.canvas.getBoundingClientRect();
+        const dpr = pixelRatio();
+        const town = loadedTowns().find((t) => t.slug === wanted);
+        const [w, s, e, n] = town.bounds;
+        // Search the town's bounds for a point that is inside its border and clear of the sheet.
+        const view = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        for (let i = 1; i < 20; i += 1) for (let j = 1; j < 20; j += 1) {
+          const lon = w + (e - w) * i / 20, lat = s + (n - s) * j / 20;
+          const p = worldToScreen(projectLonLat(lon, lat));
+          if (townForPoint(loadedTowns(), lon, lat)?.slug !== wanted) continue;
+          if (p.x < view.x + 20 || p.x > view.x + view.width - 20 || p.y < view.y + 20 || p.y > view.y + view.height - 20) continue;
+          return { x: rect.left + p.x / dpr, y: rect.top + p.y / dpr };
+        }
+        return null;
+      }, slug);
+    }
+
+    test("hovering a town's list row highlights it on the map, and hovering its area highlights its row", async ({ page }) => {
+      await openPlacesMap(page);
+      await page.locator('[data-forest-town="loughton"]').hover();
+      await expect.poll(() => page.evaluate(() => state.townHover)).toBe("loughton");
+      const spot = await townCentre(page, "chingford");
+      expect(spot).not.toBeNull();
+      await page.mouse.move(spot.x, spot.y);
+      await expect(page.locator('[data-forest-town="chingford"]')).toHaveClass(/is-map-hover/);
+      await expect(page.locator('[data-forest-town="loughton"]')).not.toHaveClass(/is-map-hover/);
+      await page.mouse.move(2, 2);
+      await expect.poll(() => page.evaluate(() => state.townHover)).toBe(null);
+    });
+
+    test("snapshot: places map, desktop hover on a town highlights it and its row", async ({ page }) => {
+      await openPlacesMap(page);
+      const spot = await townCentre(page, "loughton");
+      expect(spot).not.toBeNull();
+      await page.mouse.move(spot.x, spot.y);
+      await expect(page.locator('[data-forest-town="loughton"]')).toHaveClass(/is-map-hover/);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot("places-map-hover-desktop.png");
+    });
+  });
 });
