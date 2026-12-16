@@ -49,6 +49,56 @@ test.describe("places map town names", () => {
         await expect(page).toHaveScreenshot(`places-map-reader-in-loughton-${project}.png`);
       });
     }
+
+    async function openWithReader(page) {
+      await page.addInitScript(() => {
+        localStorage.setItem("ff-location-v1", "granted");
+        localStorage.setItem("forest-finds-onboarding-v1", "done");
+        localStorage.setItem("ff-cookie-consent", "denied");
+        // Records the largest zoom the camera ever reaches, frame by frame, from the first frame.
+        window.__peakScale = 0;
+        const tick = () => {
+          if (typeof state !== "undefined" && state.viewport && state.dataLoaded) window.__peakScale = Math.max(window.__peakScale, state.viewport.scale);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await openPlacesMap(page);
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      await waitForUiToSettle(page);
+      await page.waitForTimeout(1500);
+    }
+
+    for (const project of ["mobile", "desktop"]) {
+      test(`the places map opens on every town, not on the reader's location (${project})`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== project, `${project} run`);
+        await openWithReader(page);
+        const result = await page.evaluate(() => {
+          const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+          const inside = allTownsFitPoints().every((pt) => {
+            const s = worldToScreen(pt);
+            return s.x >= rect.x - 1 && s.x <= rect.x + rect.width + 1 && s.y >= rect.y - 1 && s.y <= rect.y + rect.height + 1;
+          });
+          return { peak: window.__peakScale, settled: state.viewport.scale, inside, choosing: state.townChoosing };
+        });
+        expect(result.choosing).toBe(true);
+        expect(result.inside).toBe(true);
+        expect(result.peak).toBeLessThanOrEqual(result.settled * 1.5);
+      });
+
+      test(`a location update on the places map leaves the camera where it is (${project})`, async ({ page, context }, testInfo) => {
+        test.skip(testInfo.project.name !== project, `${project} run`);
+        await openWithReader(page);
+        const before = await page.evaluate(() => ({ ...state.viewport, point: { ...state.userLocation.point } }));
+        await context.setGeolocation({ latitude: 51.63, longitude: 0.09, accuracy: 10 });
+        await page.waitForFunction((p) => Math.hypot(state.userLocation.point.x - p.x, state.userLocation.point.y - p.y) > 1e-6, before.point, { timeout: 15000 });
+        await page.waitForTimeout(1500);
+        const after = await page.evaluate(() => ({ ...state.viewport }));
+        expect(after.scale).toBeCloseTo(before.scale, 6);
+        expect(after.tx).toBeCloseTo(before.tx, 3);
+        expect(after.ty).toBeCloseTo(before.ty, 3);
+      });
+    }
   });
 
   test.describe("desktop hover", () => {

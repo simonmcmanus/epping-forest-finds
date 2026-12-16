@@ -741,7 +741,9 @@ async function revealMapCenteredOnUser() {
   // thing the Nearby view frames once it is live (see nearbyCameraFitPoints), so the reveal
   // eases from a slightly wider version of the final view rather than starting on a tight fit
   // of whichever items happened to be nearest and then pulling back out to the circle.
-  {
+  // The forest-wide places map (/places/) never starts on the reader: its first frame is every town, which the
+  // final fit below (or the loader, once the towns arrive) makes, so there is no snap here and no zoom-out after it.
+  if (!state.townChoosing && !onTownsPage()) {
     const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
     const startFrame = bottomEdgeRadiusFrame(focusRect, 0.82);
     const origin = nearbyOrigin();
