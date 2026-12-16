@@ -379,7 +379,7 @@
     const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
     const sign = icon("town-epping-forest-sign", "app-icon");
     demo("list-cta", {
-      html: frame(`<div class="ds-cols"><div class="ds-pair"><span class="ds-cap">With a hint</span>${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", hint: "See every town on the map", iconHtml: sign })}</div></div><div class="ds-pair"><span class="ds-cap">Without a hint</span>${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "See all places", iconHtml: sign })}</div></div></div>`),
+      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
       classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
     });
   }
@@ -439,7 +439,7 @@
       demo("shields-badges", {
         title: "Town signs (shields)",
         html: `<div class="ds-row" style="gap:var(--space-4)">${signs}</div>`,
-        classes: [".town-sheet-icon", ".title-sign", ".place-part-of-icon", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
+        classes: [".town-sheet-icon", ".title-sign", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
         note: "The sign with its post heads a panel; the <code>-no-post</code> variant sits in rows and buttons (<code>townButtonIconName()</code>).",
       });
       demo("shields-badges", {
@@ -570,9 +570,9 @@
       note: `Real neighbours of ${esc(town.name)} from data/towns.json.`,
     });
     demo("neighbours", {
-      title: "Part of (place to town)",
-      html: frame(townPartOfMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
-      classes: [".place-part-of", ".place-part-of-icon", ".place-part-of-name"], source: "js/towns.js townPartOfMarkup()",
+      title: "Located in (place to town)",
+      html: frame(townLocatedInMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
+      classes: [".detail-section-heading", ".nearest-list", ".nearest-item.town-row"], source: "js/towns.js townLocatedInMarkup(), townRowMarkup()",
     });
   }
 

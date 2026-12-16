@@ -4554,7 +4554,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", hint: "See every town on the map", iconHtml: appIconHtml("town-epping-forest-sign", "app-icon"), attrs: "data-explore-forest" })}`, { search: true });
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", iconHtml: appIconHtml("town-epping-forest-sign", "app-icon"), attrs: "data-explore-forest" })}`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
@@ -4562,7 +4562,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", hint: "Every route in the forest", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`, { link: true, search: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`, { link: true, search: true });
 }
 
 // The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.
@@ -4668,12 +4668,12 @@ function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 
-// "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
+// "Located in" (the town row) on a place that lies inside a town (the first town in file order whose border holds it).
 function placePartOfHtml(place) {
   const towns = loadedTowns();
   if (!towns || !place) return "";
   const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
-  return town ? townPartOfMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
+  return town ? townLocatedInMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
 }
 
 // "On the <walk>" rows for a place that is a stop of one or more walks.

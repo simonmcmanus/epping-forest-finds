@@ -553,14 +553,12 @@ test("the plaque tier is offered only once the map is zoomed well past the towns
   assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
 });
 
-test("the list footer CTA is one link with its label, and a hint only when given", () => {
+test("the list footer CTA is one link with its label and a trailing arrow, and no hint line", () => {
   const { listCtaMarkup } = require("../js/towns.js");
-  const withHint = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });
-  assert.equal((withHint.match(/<a /g) || []).length, 1);
-  assert.match(withHint, /href="\/walks"[^>]*data-all-walks/);
-  assert.match(withHint, /See all &lt;walks&gt;/);
-  assert.match(withHint, /class="list-cta-hint">Every route</);
-  const bare = listCtaMarkup({ href: "/places/", label: "Explore" });
-  assert.doesNotMatch(bare, /list-cta-hint/);
-  assert.match(bare, />Explore</);
+  const cta = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });
+  assert.equal((cta.match(/<a /g) || []).length, 1);
+  assert.match(cta, /href="\/walks"[^>]*data-all-walks/);
+  assert.match(cta, /See all &lt;walks&gt;<\/span><span class="list-cta-arrow" aria-hidden="true">\u2192</);
+  assert.doesNotMatch(cta, /hint|Every route|chevron/);
+  assert.match(listCtaMarkup({ href: "/places/", label: "Explore" }), />Explore</);
 });

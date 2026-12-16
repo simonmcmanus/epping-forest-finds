@@ -1,6 +1,6 @@
 /**
  * The in-app town context: /places/<slug>/walks/ (the town sheet with the Walks chip), the walk cards and their progress
- * ring, the "Part of <Town>" and "On the <walk>" rows on a place, and the town picker.
+ * ring, the "Located in" and "On the <walk>" rows on a place, and the town picker.
  * spec/spec-data-rendering.md "Town sheet and Walks", spec/spec-marketing.md section 6.8.
  */
 
@@ -249,15 +249,20 @@ test.describe("town sheet and walks", () => {
   test("a place inside a town links to the town page, and a walk stop links to its walk", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
-    await expect(page.locator(".place-part-of")).toContainText("Part of");
-    await expect(page.locator(".place-part-of")).toContainText("Loughton");
-    await expect(page.locator(".place-part-of")).toHaveAttribute("href", "/places/loughton/");
+    await expect(page.locator(".place-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
+    const locatedIn = page.locator(".place-detail").getByRole("link", { name: /Loughton/ });
+    await expect(locatedIn).toContainText("Loughton");
+    await expect(locatedIn).toHaveAttribute("href", "/places/loughton/");
     await expect(page.locator(".place-walk-row")).toContainText("On the Loughton pub crawl");
     await expect(page.locator(".place-walk-row")).toContainText(/Stop 4 of 5/);
     // Non-vacuous: the same scope does hold real controls (the walk row is one), and none of them is a save control.
     await expect(page.locator(".place-detail").getByRole("button", { name: /See this walk/ })).toHaveCount(1);
     await expect(page.locator(".place-detail").getByRole("button", { name: /^(save|bookmark|favourite)/i })).toHaveCount(0);
-    await Promise.all([page.waitForURL("**/places/loughton/"), page.locator(".place-part-of").click()]);
+    await Promise.all([page.waitForURL("**/places/loughton/"), page.locator(".place-detail").getByRole("link", { name: /Loughton/ }).click()]);
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    await expect(page.locator(SHEET_TITLE)).not.toContainText("Carpenters Arms");
+    await expect(page.locator(".place-detail")).toHaveCount(0);
   });
 
   const dialogName = { name: "Choose a place" };
@@ -346,7 +351,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/loughton/");
     await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = false; });
     await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
-    await expect(page.locator(".place-part-of")).toBeVisible();
+    await expect(page.locator(".place-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
     await waitForUiToSettle(page);
     // The place sheet is about to be drawn fresh (its town header not on it yet): the camera aims at the sheet it will have.
     const fraction = await page.evaluate(() => {
@@ -1042,7 +1047,7 @@ test.describe("town sheet and walks", () => {
     expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
   });
 
-  test("a place outside every town has no 'Part of' row", async ({ page }) => {
+  test("a place outside every town has no 'Located in' row", async ({ page }) => {
     await open(page, "/nearby");
     const found = await page.evaluate(() => {
       const outside = state.landmarks.find((place) => !townForPoint(loadedTowns(), Number(place.longitude), Number(place.latitude)));
@@ -1052,7 +1057,7 @@ test.describe("town sheet and walks", () => {
     });
     expect(found).toBe(true);
     await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator(".place-part-of")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Located in" })).toHaveCount(0);
   });
 
   test("the town is named by /places/<slug>/walks/ only: a category landing keeps its category and a place sets no town", async ({ page }) => {
@@ -1088,13 +1093,13 @@ test.describe("town sheet and walks", () => {
     expect(elsewhere, "a place in another town is not framed as Loughton").toBe(false);
   });
 
-  test("snapshot: place screen, part of town and on a walk", async ({ page }) => {
+  test("snapshot: place screen, located in town and on a walk", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
-    await expect(page.locator(".place-part-of")).toBeVisible();
+    await expect(page.locator(".place-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("place-screen-part-of-loughton.png");
+    await expect(page).toHaveScreenshot("place-screen-located-in-loughton.png");
   });
 });
 

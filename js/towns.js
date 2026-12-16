@@ -150,7 +150,7 @@ function townCrumbMarkup(town, iconHtml, escape) {
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
 const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "cafes", "restaurants", "shops"];
 
-// --- The in-app town context (/places/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
+// --- The in-app town context (/places/<slug>/walks/, the town sheet, the picker, "Located in") ----------------------
 
 const TOWN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const TOWN_WALKS_PATH_PATTERN = /^\/places\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/(nearby|walks))?\/?$/;
@@ -280,7 +280,7 @@ function townNeighbours(town, towns) {
 }
 
 /**
- * The About tab's crawl path out: "Neighbouring places", each a signpost row styled as the place screen's "Part of <Town>" card (the same
+ * The About tab's crawl path out: "Neighbouring places", each a signpost row styled as the place screen's "Located in" row (the same
  * classes). `explore.neighbours` is [{ slug, name, signpost }]; the live app and the generated page build it with townNeighbours, so
  * the handoff changes nothing on screen. The town's category pages are one tap away on the Nearby tab and in the sitemap.
  */
@@ -297,17 +297,16 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 const EXPLORE_BUTTON_ICON = "town-epping-forest-sign"; // the generic Epping Forest sign; swap the id here for a different icon
 function townExploreLinkMarkup(iconHtml) {
   const icon = typeof iconHtml === "function" ? iconHtml(EXPLORE_BUTTON_ICON, "app-icon") : "";
-  return listCtaMarkup({ href: "/places/", label: "Explore the forest", hint: "See every town on the map", iconHtml: icon, attrs: "data-explore-forest" });
+  return listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: icon, attrs: "data-explore-forest" });
 }
 
-/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, title, optional hint, chevron).
- *  label/hint are static copy; iconHtml is trusted markup from appIconHtml. */
-function listCtaMarkup({ href, label, hint = "", iconHtml = "", icon = "", attrs = "" }) {
+/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, bold label, arrow) drawn as a filled pill.
+ *  label is static copy; iconHtml is trusted markup from appIconHtml. */
+function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const glyph = iconHtml || icon;
   const iconPart = glyph ? `<span class="list-cta-icon" aria-hidden="true">${glyph}</span>` : "";
-  const hintPart = hint ? `<span class="list-cta-hint">${esc(hint)}</span>` : "";
-  return `<p class="list-cta"><a class="list-cta-link" href="${esc(href)}"${attrs ? ` ${attrs}` : ""}>${iconPart}<span class="list-cta-text"><span class="list-cta-title">${esc(label)}</span>${hintPart}</span><span class="list-cta-chevron" aria-hidden="true">\u203A</span></a></p>`;
+  return `<p class="list-cta"><a class="list-cta-link" href="${esc(href)}"${attrs ? ` ${attrs}` : ""}>${iconPart}<span class="list-cta-title">${esc(label)}</span><span class="list-cta-arrow" aria-hidden="true">\u2192</span></a></p>`;
 }
 
 /** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the first
@@ -360,11 +359,11 @@ function townRoyalMarkup(town, escape, iconHtml) {
   return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-body">${year}<span class="town-royal-aside">${picture}</span><p class="town-royal-fact">${escape(royal.fact)}</p></div></div></div>`;
 }
 
-/** "Part of <Town>": the place screen's card to the town page (the sign-post icon beside it). A full navigation, never an in-app one. */
-function townPartOfMarkup(town, iconHtml, escape) {
-  return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}">${iconHtml ? `<span class="place-part-of-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
-    `<span class="place-part-of-text"><span class="place-part-of-label">Part of</span><span class="place-part-of-name">${escape(town.name)}</span></span>` +
-    `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
+/** "Located in": the place and tree screens' link to the town page. A standard section heading over one shared Places row (the town's
+ *  crest, name and first sentence); the heading and list are siblings so the panel's own section spacing applies. */
+function townLocatedInMarkup(town, iconHtml, escape) {
+  const row = townRowMarkup({ href: townPagePathFor(town.slug), slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml }, escape);
+  return `<h3 class="detail-section-heading">Located in</h3><ul class="nearest-list related-cards" aria-label="Located in"><li>${row}</li></ul>`;
 }
 
 /** The first sentence of a town's sourced story, for the Places list and neighbour rows ("" when there is no story). */
@@ -606,7 +605,7 @@ if (typeof module !== "undefined" && module.exports) {
     townExploreMarkup,
     townNeighbours,
     townRoyalMarkup,
-    townPartOfMarkup,
+    townLocatedInMarkup,
     townRowMarkup,
     listCtaMarkup,
     townTagline,
