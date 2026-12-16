@@ -289,7 +289,7 @@
       demo("nearby-tile", {
         title: "Town row (Places list)",
         html: frame(`<ul class="nearest-list related-cards">${rows}</ul>`),
-        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()",
+        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()", note: "The crest sits in a 56px slot and fills it to within 2px (52px image); the slot and row height are unchanged.",
       });
     }
   }
