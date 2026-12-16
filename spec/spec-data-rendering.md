@@ -571,7 +571,7 @@ Nearby, the Epping Forest places panel, the town sheet, Walks, a walk (and its s
 parts are the icon box (`.inspector-title-emoji`), the copy block (`.inspector-title-copy`: the `h2` title, then the `.type`
 subtitle) and the optional top-right action slot (`.inspector-header-action`, Nearby's radius pill; Community's `.community-signout` Sign out takes the same corner, 44px tap target, and the title reserves room for it the same way); a town category page adds its crumb as the
 first row. The rules live in one block of `css/inspector.css` ("Panel header") and use the spacing scale `--space-1` to `--space-4`
-(4, 8, 12, 16px; `css/base.css`): 16px above and at the sides, 12px below, 12px between icon and text, 4px between title and
+(4, 8, 12, 16px; `css/base.css`): 16px above and at the right, 8px at the left (half the old side padding, so the icon sits close to the edge), 12px below, 6px between icon and text, 4px between title and
 subtitle. The icon box is one size everywhere, `--panel-icon` = 84px (the walk badge size; the sign, generic icons and a walk stop all use it), so every header is the same height (84px plus padding) and the rail below does not move between panels. Icon, title, subtitle and action
 are centred on one line, so a panel without a subtitle (Walks) has its title centred on the icon. The subtitle is the same size
 and weight everywhere (0.88rem, two lines at most; the town sheet's tagline is one line). Test: `test/e2e/83-panel-header.spec.js`

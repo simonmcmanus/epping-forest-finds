@@ -66,11 +66,11 @@ test.describe("panel header", () => {
       }
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const m = await page.evaluate(measureHeader);
-      expect(m.paddingLeft, "side padding is the large spacing step").toBe(16);
+      expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
       expect(m.paddingTop, "top padding is the large spacing step").toBe(16);
       expect(m.paddingBottom, "bottom padding is the medium spacing step").toBe(12);
-      expect(m.iconLeft, "the icon sits at the side padding").toBe(16);
-      expect(m.titleLeftGap, "the title sits one medium step from the icon").toBe(12);
+      expect(m.iconLeft, "the icon sits at the left padding").toBe(8);
+      expect(m.titleLeftGap, "the title sits half a medium step from the icon").toBe(6);
       if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
       if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
       expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
