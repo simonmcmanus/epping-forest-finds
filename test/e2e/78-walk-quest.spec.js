@@ -103,16 +103,24 @@ test.describe("walks as quests", () => {
     await expect(live).toContainText("Waiting for a clearer location fix");
   });
 
-  test("with no location the stop offers a Use my location button that opens the location ask", async ({ page }) => {
+  test("Start the walk asks for the location: refused, the stop offers Use my location, which says why it cannot", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const share = page.getByRole("button", { name: "Use my location to check in" });
     await expect(share).toBeVisible();
+    await share.click();
+    await expect(page.locator("#consentBanner")).toContainText("Location is off");
+    await expect(page.locator(".walk-stop-panel")).not.toContainText("away");
+    await expect(share).toBeVisible();
+  });
+
+  test("Start the walk with location allowed goes to the first stop and says how far away it is, with no Use my location button", async ({ page }) => {
+    await openForestWalk(page);
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
-    await share.click();
+    await page.getByRole("button", { name: "Start the walk" }).click();
     await expect(page.locator(".walk-stop-panel")).toContainText("away");
-    await expect(share).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Use my location to check in" })).toHaveCount(0);
   });
 
   test("snapshot: walk stop with no location, Use my location to check in", async ({ page }) => {
@@ -155,16 +163,18 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
   });
 
-  test("the walk page lists its places under 'Stops along the way', each linking to its town, with Nearby underneath", async ({ page }) => {
+  test("the walk page lists its stops under 'Stops along the way' with no town link on a row, Nearby underneath and a town shield link at the foot", async ({ page }) => {
     await openForestWalk(page);
     const body = page.locator("#inspectorBody");
     await expect(body.getByRole("heading", { name: "Stops along the way" })).toBeVisible();
     await expect(body.getByRole("heading", { name: /^Checkpoints?$/ })).toHaveCount(0);
-    const loughton = body.locator(".walk-stop-item").first().getByRole("link", { name: "Loughton" });
+    await expect(body.locator(".walk-stop-item a")).toHaveCount(0);
+    const loughton = body.locator(".walk-places").getByRole("link", { name: "Loughton" });
     await expect(loughton).toHaveAttribute("href", /\/places\/loughton\/?$/);
     const stops = await body.getByRole("heading", { name: "Stops along the way" }).boundingBox();
     const nearest = await body.getByRole("heading", { name: "Nearest", exact: true }).boundingBox();
     expect(nearest.y, "Nearby sits underneath the stops").toBeGreaterThan(stops.y);
+    expect((await loughton.boundingBox()).y, "the town shield is last, under Nearby").toBeGreaterThan(nearest.y);
   });
 
   test("walk stop plaques load at compact dimensions and announce the stop state", async ({ page }) => {
@@ -669,8 +679,8 @@ test.describe("walks as quests", () => {
       expect(contrastOver(done.color, rowBg.backgroundColor), "'Reached' text").toBeGreaterThanOrEqual(4.5);
       await page.getByRole("button", { name: "Continue the walk" }).click();
       await page.locator('.walk-stop-row, [data-walk-end]').first().waitFor();
-      const here = await look(".walk-segment.is-here .walk-segment-bar", ["backgroundColor"]);
-      expect(contrastOver(here.backgroundColor, here.under), "the segment for this stop").toBeGreaterThanOrEqual(3);
+      const here = await look(".walk-segments-marker", ["backgroundColor"]);
+      expect(contrastOver(here.backgroundColor, here.under), "the marker over this stop's segment").toBeGreaterThanOrEqual(3);
       const reached = await look(".walk-segment.is-reached .walk-segment-bar", ["backgroundColor"]);
       expect(contrastOver(reached.backgroundColor, reached.under), "a reached segment").toBeGreaterThanOrEqual(3);
       await page.getByRole("button", { name: "All stops" }).click();
