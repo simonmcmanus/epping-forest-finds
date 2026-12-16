@@ -143,20 +143,6 @@ function isStartOnlyWalk(walk) {
   return Boolean(walk) && walk.routeKind === "start-only";
 }
 
-/**
- * The compact row for a start-point-only walk: its icon, name and distance/time text on a button that opens the walk, and the
- * source link under it. No map preview, no progress.
- */
-function walkStartOnlyRowMarkup(walk, summary, iconHtml, escape) {
-  const link = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.find((url) => /^https:\/\//.test(url)) : null;
-  // The "route approximate" status is said once, in the section's note; a row keeps only its source link.
-  return `<li class="walk-row-item"><button class="walk-row" type="button" data-walk-open data-walk-id="${escape(walk.id)}">` +
-    `${iconHtml ? `<span class="walk-row-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
-    `<span class="walk-row-body"><span class="walk-row-title">${escape(walk.title)}</span><span class="walk-row-meta">${escape(summary)}</span></span>` +
-    `<span class="walk-row-chev" aria-hidden="true">\u203a</span></button>` +
-    `${link ? `<a class="walk-row-source" href="${escape(link)}" target="_blank" rel="noopener">See the route source <span aria-hidden="true">\u2197</span></a>` : ""}</li>`;
-}
-
 function walkLengthKm(walk, distanceMetres) {
   if (Number.isFinite(walk.km) && walk.km > 0) return walk.km;
   // Only the drawn runs count: a leg with no walkable route is not a length, and a walk with none has no length.
@@ -344,10 +330,6 @@ function walkMapPreviewSvg(walk, backdrop, project) {
  * N min", the towns it passes and its difficulty, and the progress. A button, so the whole card is the target. `summary` is
  * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, townNames, backdrop, project, checkpointCoins, coinHtml }; the coin chip shows only when checkpointCoins > 0.
  */
-function pointsCurrencyWordSafe(n) {
-  return typeof pointsCurrencyWord === "function" ? pointsCurrencyWord(n) : Number(n) === 1 ? "coin" : "coins";
-}
-
 /** A decorative registry icon (spec-icons.md "Drawing an icon") at a fixed rendered size. */
 function walkIconImg(name, className, size) {
   const src = typeof iconPath === "function" && iconPath(name) ? iconPath(name) : `data/icons/${name}.png`;
@@ -428,16 +410,6 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
 /** "10 coins", "1 coin": the points currency's own wording when js/points-currency.js is loaded, else the plain word. */
 function walkCoinsPhrase(n) {
   return typeof pointsCurrencyPhrase === "function" ? pointsCurrencyPhrase(n) : `${n} ${Number(n) === 1 ? "coin" : "coins"}`;
-}
-
-/** Walking a route earns no coins by itself: the only coins are the veteran-tree checkpoints a walker verifies (checkpointCoinsEarned). */
-function walkCoins() {
-  return null;
-}
-
-/** Always 0: a walk's stops and finishing earn nothing (see walkCoins). */
-function walkCoinsEarned() {
-  return 0;
 }
 
 /** The first stop not yet reached after `fromIndex`, wrapping to the start; null when every stop is reached. */
@@ -705,10 +677,9 @@ function walkStartCardMarkup(walk, startLine, escape) {
     `${startLine ? `<p class="walk-start-line">${escape(startLine.replace(start.name + " \u00b7 ", ""))}</p>` : ""}</section>`;
 }
 
-/** The banner over the map when a stop is marked reached: "Stop reached" and, when the walk offers coins, "+10 coins". */
-function walkReachedBannerText(walk) {
-  const coins = walkCoins(walk);
-  return coins ? { text: "Stop reached", coins: `+${walkCoinsPhrase(coins.perStop)}` } : { text: "Stop reached", coins: "" };
+/** The banner over the map when a stop is marked reached. Reaching a stop pays no coins (only verified checkpoints do), so `coins` is always empty. */
+function walkReachedBannerText() {
+  return { text: "Stop reached", coins: "" };
 }
 
 /** How close the reader must be to a stop to check in, in metres. */
@@ -936,11 +907,8 @@ if (typeof module !== "undefined" && module.exports) {
     WALK_COLOURS,
     walkStopBadgeMarkup,
     isStartOnlyWalk,
-    walkStartOnlyRowMarkup,
     walkMapPreviewSvg,
     walkStopRowMarkup,
-    walkCoins,
-    walkCoinsEarned,
     walkNextStopIndex,
     nextWalkAfter,
     walkKickerText,

@@ -18,10 +18,7 @@ const done = (target) => ({ walkId: target.id, reached: target.stops.map((_, i) 
 
 test("walking a route earns no coins by itself, however far the walker gets", () => {
   const forest = walk("save-the-forest");
-  assert.equal(walksLib.walkCoins(forest), null, "a walk offers no walk or stop coins");
-  assert.equal(walksLib.walkCoinsEarned(forest, none(forest)), 0);
-  assert.equal(walksLib.walkCoinsEarned(forest, partway(forest, [0, 2])), 0);
-  assert.equal(walksLib.walkCoinsEarned(forest, done(forest)), 0);
+  assert.deepEqual(walksLib.walkReachedBannerText(forest), { text: "Stop reached", coins: "" });
 });
 
 test("the next stop is the first one not yet reached after this one, wrapping round, and none when all are reached", () => {
@@ -158,7 +155,6 @@ test("the shared walk link names the walk and the shared card carries its stop's
 
 test("coins never reach a public page: publicWalk strips them and the app-only builders are the only ones that print them", () => {
   const stripped = publicWalk(walk("save-the-forest"));
-  assert.equal(walksLib.walkCoins(stripped), null);
   assert.doesNotMatch(JSON.stringify(stripped), /coin/i);
 });
 
@@ -167,9 +163,7 @@ test("a walk's progress survives the store: reaching every stop completes it and
   const data = {};
   const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); } };
   forest.stops.forEach((_, index) => progressLib.markStopReached(forest.id, index, forest.stops.length, storage));
-  assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 0);
   progressLib.resetWalk(forest.id, storage);
-  assert.equal(walksLib.walkCoinsEarned(forest, progressLib.progressFor(forest.id, forest.stops.length, storage)), 0);
   assert.ok(distanceMetres);
 });
 
