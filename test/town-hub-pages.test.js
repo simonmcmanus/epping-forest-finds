@@ -266,6 +266,6 @@ test("a town hub page's header shows the town's signpost without its post, as th
     const header = html.slice(html.indexOf('id="inspectorTitle"') - 600, html.indexOf('id="inspectorTitle"'));
     const icon = /town-sheet-icon[^>]*><img[^>]*src="([^"]+)"/.exec(header);
     assert.ok(icon, `${town.slug} has a header sign`);
-    assert.ok(icon[1].endsWith(`${town.signpost}-no-post.png`), `${town.slug} header sign is ${town.signpost}-no-post`);
+    assert.ok(icon[1].endsWith(`${town.signpost.replace(/-sign$/, "-badge")}.png`), `${town.slug} header badge is the town badge`);
   }
 });

@@ -319,7 +319,7 @@ test("a category page is headed by its town's own signpost, not the forest notic
   const html = readPage(town, category);
   const span = /<span id="inspectorTitleEmoji"[^>]*>([\s\S]*?)<\/span>/.exec(html);
   assert.ok(span, "the header icon is drawn");
-  assert.ok(span[1].includes(`${town.signpost}-no-post.png`), `${town.slug}: header shows ${town.signpost} (the town page header image)`);
+  assert.ok(span[1].includes(`${town.signpost.replace(/-sign$/, "-badge")}.png`), `${town.slug}: header shows ${town.signpost} (the town page header image)`);
   assert.ok(!span[1].includes("epping-forest-sign"), "no generic noticeboard in the header");
 });
 

@@ -36,8 +36,9 @@ const UI_ONLY_ICONS = new Set([
 
 /** The registry entries that are drawn inside the map pointer. */
 function mapIconEntries(iconPaths) {
+  // town-*-badge are the town buttons' and rows' badges, drawn in the UI and never in a pin.
   // monarch-* are the tree history card's portraits: drawn in a badge in the inspector, never in a pin.
-  return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug) && !slug.startsWith("monarch-"));
+  return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug) && !slug.startsWith("monarch-") && !/^town-[a-z-]+-badge$/.test(slug));
 }
 
 /** Decode an 8-bit RGBA PNG far enough to read its alpha channel. */

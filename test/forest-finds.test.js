@@ -28246,8 +28246,8 @@ test("the Walks and Nearby tabs of one town share the category filters: Walks to
 
 test("a town's button and list-row icon is its sign without the post, falling back to the full sign", () => {
   const { townButtonIconName, iconPath } = app;
-  assert.equal(townButtonIconName("town-loughton-sign"), "town-loughton-sign-no-post");
-  assert.ok(iconPath(townButtonIconName("town-loughton-sign")), "the no-post sign is a registered icon");
+  assert.equal(townButtonIconName("town-loughton-sign"), "town-loughton-badge");
+  assert.ok(iconPath(townButtonIconName("town-loughton-sign")), "the town badge is a registered icon");
   assert.equal(townButtonIconName("nearby"), "nearby", "an icon with no no-post form is unchanged");
   assert.equal(townButtonIconName(null), null);
 });
