@@ -657,7 +657,7 @@ function showLandmarkDetails(place, distance) {
   // the bottom of the location details.
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
-  // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
+  // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.

@@ -280,7 +280,7 @@ function townNeighbours(town, towns) {
 }
 
 /**
- * The About tab's crawl path out: "Neighbouring places", each a signpost row styled as the place screen's "Part of <Town>" card (the same
+ * The About tab's crawl path out: "Neighbouring places", each a signpost row styled as the place screen's "Located in" row (the same
  * classes). `explore.neighbours` is [{ slug, name, signpost }]; the live app and the generated page build it with townNeighbours, so
  * the handoff changes nothing on screen. The town's category pages are one tap away on the Nearby tab and in the sitemap.
  */
@@ -360,11 +360,11 @@ function townRoyalMarkup(town, escape, iconHtml) {
   return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-body">${year}<span class="town-royal-aside">${picture}</span><p class="town-royal-fact">${escape(royal.fact)}</p></div></div></div>`;
 }
 
-/** "Part of <Town>": the place screen's card to the town page (the sign-post icon beside it). A full navigation, never an in-app one. */
-function townPartOfMarkup(town, iconHtml, escape) {
-  return `<a class="place-part-of" href="${escape(townPagePathFor(town.slug))}">${iconHtml ? `<span class="place-part-of-icon" aria-hidden="true">${iconHtml}</span>` : ""}` +
-    `<span class="place-part-of-text"><span class="place-part-of-label">Part of</span><span class="place-part-of-name">${escape(town.name)}</span></span>` +
-    `<span class="place-part-of-chev" aria-hidden="true">›</span></a>`;
+/** "Located in": the place and tree screens' link to the town page. A standard section heading over one shared Places row (the town's
+ *  crest, name and first sentence); the heading and list are siblings so the panel's own section spacing applies. */
+function townLocatedInMarkup(town, iconHtml, escape) {
+  const row = townRowMarkup({ href: townPagePathFor(town.slug), slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml }, escape);
+  return `<h3 class="detail-section-heading" id="locatedInHeading">Located in</h3><ul class="nearest-list related-cards" aria-labelledby="locatedInHeading"><li>${row}</li></ul>`;
 }
 
 /** The first sentence of a town's sourced story, for the Places list and neighbour rows ("" when there is no story). */
@@ -606,7 +606,7 @@ if (typeof module !== "undefined" && module.exports) {
     townExploreMarkup,
     townNeighbours,
     townRoyalMarkup,
-    townPartOfMarkup,
+    townLocatedInMarkup,
     townRowMarkup,
     listCtaMarkup,
     townTagline,

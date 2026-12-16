@@ -26,12 +26,13 @@ test.describe("Named tree story", () => {
 
   test("a tree inside a town links to that town's page, and a tree outside every town has no link", async ({ page }) => {
     await setup(page, "/nearby#tree=r18753");
-    const link = page.locator("#inspectorBody .tree-detail .place-part-of");
-    await expect(link).toContainText("Loughton");
+    await expect(page.locator("#inspectorBody .tree-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
+    const link = page.locator("#inspectorBody .tree-detail").getByRole("link", { name: /Loughton/ });
+    await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/places/loughton/");
     await setup(page, "/nearby#tree=r17397");
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
-    await expect(page.locator("#inspectorBody .place-part-of")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Located in" })).toHaveCount(0);
   });
 
   test("a tree with no story has no named tree section", async ({ page }) => {

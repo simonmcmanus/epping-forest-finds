@@ -5092,7 +5092,7 @@ body.nearby-missing-open { overflow: hidden; }
 }
 .town-crumb-link .app-icon { width: 28px; height: 28px; }
 
-/* Town sheet, walk cards, "Part of" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
+/* Town sheet, walk cards, "Located in" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .town-sheet-icon { display: inline-block; }
 .town-sheet-icon .app-icon { width: 75px; height: 75px; }
@@ -5270,16 +5270,16 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-progress-text { position: relative; font-weight: 800; font-size: 0.78rem; }
 .walks-empty-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .walks-empty-pick, .walks-retry { min-height: 44px; padding: 4px 14px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
-/* "Part of <Town>" and "On the <walk>" are the shared tile (the Places close by look: --tile-* border, radius and shadow) with a 40px crest,
+/* "On the <walk>" is the shared tile (the Places close by look: --tile-* border, radius and shadow) with a 40px crest,
    a muted 0.85rem label over an 800 name, and a chevron, 12px apart. Their vertical rhythm is the place panel's flex gap. */
-.place-part-of, .place-walk-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; min-height: 64px; padding: var(--space-2) var(--space-3); margin: 0; text-align: left; text-decoration: none;
+.place-walk-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; min-height: 64px; padding: var(--space-2) var(--space-3); margin: 0; text-align: left; text-decoration: none;
   border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: inherit; font: inherit; cursor: pointer; }
-.place-part-of .app-icon, .place-walk-row .app-icon { width: 40px; height: 40px; flex: none; }
-.place-part-of-text, .place-walk-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
-.place-part-of-label, .place-walk-meta, .place-walk-label { color: var(--muted); font-size: 0.85rem; line-height: 1.3; }
-.place-part-of-name, .place-walk-title { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); }
+.place-walk-row .app-icon { width: 40px; height: 40px; flex: none; }
+.place-walk-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.place-walk-meta, .place-walk-label { color: var(--muted); font-size: 0.85rem; line-height: 1.3; }
+.place-walk-title { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); }
 .place-walk-action { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; color: var(--forest-deep, inherit); }
-.place-part-of-chev, .place-walk-chev { font-size: 1.4rem; line-height: 1; color: var(--muted); }
+.place-walk-chev { font-size: 1.4rem; line-height: 1; color: var(--muted); }
 .town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
 .town-picker-close { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 1.8rem; cursor: pointer; color: inherit; }
 .town-picker-chip { min-height: 44px; padding: var(--space-1) var(--space-4); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #1f5a3a); font: inherit; font-weight: 800; cursor: pointer; }
@@ -5621,16 +5621,14 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .inspector-body:has(> .town-about) { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .town-about > :last-child { margin-bottom: 0; }
 
-/* Place screen: the "Part of <Town>" and "On the <walk>" tiles sit under the location details; they press like a Nearby row and rise gently
-   when the screen opens (not with reduced motion). One icon-tile rule covers the "Part of" crest and the walk rows' icon (place and Community). */
-.place-part-of, .place-walk-row { transition: var(--tile-transition); }
-.place-part-of:active, .place-walk-row:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); }
-.place-part-of-icon, .place-walk-row > .app-icon {
+/* Place screen: the "On the <walk>" tiles sit under the location details; they press like a Nearby row and rise gently
+   when the screen opens (not with reduced motion). One icon-tile rule covers the walk rows' icon (place and Community). */
+.place-walk-row { transition: var(--tile-transition); }
+.place-walk-row:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); }
+.place-walk-row > .app-icon {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px;
   border-radius: var(--space-3); background: var(--surface, #fff); border: 1px solid var(--border-soft);
 }
-.place-part-of-icon { padding: 0; }
-.place-part-of-icon .app-icon { width: 34px; height: 34px; }
 .place-walk-row > .app-icon { padding: var(--space-1); }
 /* Narrow phones: the walk row keeps only its chevron; "See this walk" stays for screen readers. */
 @media (max-width: 399.98px) {
@@ -5639,7 +5637,7 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 }
 @keyframes place-card-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .place-part-of, .place-walk-row { animation: place-card-rise 0.35s ease-out both; }
+  .place-walk-row { animation: place-card-rise 0.35s ease-out both; }
   .place-walk-row { animation-delay: 0.06s; }
 }
 .walk-here { flex: 1; display: flex; }
