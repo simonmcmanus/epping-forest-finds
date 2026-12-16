@@ -435,18 +435,13 @@ function searchResultItemsHtml(results) {
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
-      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
-      </div>
-    </button></li>`;
+    return `<li>${nearestTileHtml({
+      attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
+      iconHtml: searchResultIconHtml(result.type, result.item),
+      name: searchResultName(result.type, result.item),
+      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkChip, `${escapeHtml(typeLabel)}${treeTagChip}`],
+      arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
+    })}</li>`;
   }).join("");
 }
 

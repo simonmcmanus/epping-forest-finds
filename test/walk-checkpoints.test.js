@@ -79,8 +79,8 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   const partOfHtml = walkPlacesMarkup([{ slug: "chingford", name: "Chingford", tagline: "Royal lodge", iconHtml: "<img>", href: "/places/chingford/" }, { slug: "nowhere", name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape, { heading: true, tile: (town) => townRowMarkup(town, escape) });
   const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
   assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('class="walk-places"'), "Places come under the checkpoints");
-  assert.match(html, /<a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/chingford\/"[^>]*><span class="nearest-icon" aria-hidden="true"><img><\/span>.*Chingford.*Royal lodge/, "the page lists the standard place tile with its crest and tagline");
-  assert.match(html, /<a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/nowhere\/"[^>]*><div class="nearest-content">/, "a town with no crest is still a tile");
+  assert.match(html, /<a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/chingford\/"[^>]*>\s*<span class="nearest-icon" aria-hidden="true"><img><\/span>[\s\S]*Chingford[\s\S]*Royal lodge/, "the page lists the standard place tile with its crest and tagline");
+  assert.match(html, /<a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/nowhere\/"[^>]*>\s*<div class="nearest-content">/, "a town with no crest is still a tile");
   assert.equal((html.match(/<ul class="nearest-list related-cards">/g) || []).length >= 1 && !html.includes("walk-places-row"), true, "tiles, not the shield row");
   assert.ok(html.indexOf('class="walk-places"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
   assert.ok(html.endsWith(partOfHtml + "</article>"), "the row ends the page");

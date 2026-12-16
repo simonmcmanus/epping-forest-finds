@@ -2888,11 +2888,12 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   const copy = state.userLocation
     ? `${where}. A view of every category; your saved filters stay as they are`
     : `${where}. Use your location to list them`;
-  return `<li><button class="nearest-item" type="button" data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}>` +
-    `<span class="nearest-icon" aria-hidden="true">${appIconHtml("walking")}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">Everything</span></div>` +
-    `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div></div>` +
-    `</button></li>`;
+  return `<li>${nearestTileHtml({
+    attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
+    iconHtml: appIconHtml("walking"),
+    name: "Everything",
+    metaParts: [escapeHtml(copy)],
+  })}</li>`;
 }
 
 
@@ -2974,14 +2975,12 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
     .sort((a, b) => a.metres - b.metres)
     .slice(0, NEARBY_PLACES_MAX);
   if (!places.length) return "";
+  // Real entries, drawn by the same tile as the Nearby rows (nearestEntryTileHtml, js/app.js): icon, community state, walk chip from this
+  // place, category, direction arrow. An anchor, so a neighbour opens in place with no location fix, as it always did.
   const cards = places
     .map(({ place, metres }) => {
-      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placeLabelFilterKey(place));
-      const icon = subfilter ? appIconHtml(subfilter.icon) : "";
-      return `<li><a class="nearest-item nearby-link" href="/find/${escapeHtml(place.findSlug)}/">` +
-        `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
-        `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(place.name || "Local place")}</span></div>` +
-        `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(formatDistance(Math.round(metres)))} away</span></div></div></a></li>`;
+      const entry = { type: "landmark", kind: placeLabelFilterKey(place), item: place, metres };
+      return `<li>${nearestEntryTileHtml(entry, { href: `/find/${place.findSlug}/`, cues: false })}</li>`;
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
@@ -2996,12 +2995,9 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
   // <button data-overview-type> it's usually paired with, which is safe (every handler keyed to
   // that class also requires the data-overview-type attribute in its own selector, per js/nav.js)
   // and gets the same hover lift and arrow-key list navigation for free.
-  const cardHtml = (href, icon, cardName, copy) =>
-    `<li><a class="nearest-item nearby-link" href="${escapeHtml(href)}">` +
-    `<span class="nearest-icon" aria-hidden="true">${appIconHtml(icon)}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(cardName)}</span></div>` +
-    (copy ? `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div>` : "") +
-    `</div></a></li>`;
+  const cardHtml = (href, icon, cardName, copy) => `<li>${nearestTileHtml({
+    tag: "a", href, classes: "nearby-link", iconHtml: appIconHtml(icon), name: cardName, metaParts: copy ? [escapeHtml(copy)] : [],
+  })}</li>`;
 
   // Links carry this point's own position as the target page's existing "near=<lat>,<lon>" anchor
   // route (nearbyAnchorRouteValue, js/app.js), plus its name so the target can say whose

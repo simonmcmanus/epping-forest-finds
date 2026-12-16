@@ -5829,44 +5829,51 @@ function renderNearestItemsHtml(entries) {
   // On a single town category page ("Pubs in Loughton") the heading already names the category, so rows do not repeat it.
   const scope = townCategoryScope();
   const hideTypeLabel = Boolean(scope && !scope.def.synthetic);
-  return entries.map((entry, index) => {
-    const name = entry.type === "tree"
-      ? treeDisplayName(entry.item)
-      : entry.type === "cow"
-        ? "Cow"
-        : entry.type === "path"
-          ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
-      : entry.type === "water"
-        ? entry.item.name
-      : placeTitle(entry.item);
-    // A place takes its icon from landmarkEmoji (placeIconSlug), the same
-    // resolver the map pin uses, so the two always agree. Only the types with
-    // no per-place artwork -- cows, trails, water -- are drawn from the kind.
-    const emoji = entry.type === "tree"
-      ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
-      : entry.type === "landmark"
-        ? landmarkEmoji(entry.item)
-        : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-    const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
-    const walkChip = walkInfoHtml(entry.metres);
-    const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
-    const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
-    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
-    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
-      <span class="nearest-icon" aria-hidden="true">${emoji}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${[walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`].filter(Boolean).join(" · ")}</span>
-          <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>${cue ? cue.html : ""}
-      </div>
-    </button></li>`;
-  }).join("");
+  return entries.map((entry, index) => `<li>${nearestEntryTileHtml(entry, { index, hideTypeLabel })}</li>`).join("");
+}
+
+// One entry ({ type, kind, item, metres, ... }) as the shared place tile (nearestTileHtml, js/shared.js). The Nearby rows and a
+// place's "Places close by" both draw through here, so a place reads the same wherever it is listed. `href` makes it a link (the
+// place panel's neighbours open in place with no location needed); `cues: false` leaves out the Nearby-only first-row cue.
+function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
+  const name = entry.type === "tree"
+    ? treeDisplayName(entry.item)
+    : entry.type === "cow"
+      ? "Cow"
+      : entry.type === "path"
+        ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
+    : entry.type === "water"
+      ? entry.item.name
+    : placeTitle(entry.item);
+  // A place takes its icon from landmarkEmoji (placeIconSlug), the same
+  // resolver the map pin uses, so the two always agree. Only the types with
+  // no per-place artwork -- cows, trails, water -- are drawn from the kind.
+  const emoji = entry.type === "tree"
+    ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
+    : entry.type === "landmark"
+      ? landmarkEmoji(entry.item)
+      : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
+  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+  const walkChip = walkInfoHtml(entry.metres);
+  const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
+  const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
+  const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+  const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
+  const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
+  const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";
+  const located = entry.reportedHere || entry.item;
+  return nearestTileHtml({
+    tag: href ? "a" : "button",
+    href,
+    classes: `${outOfRadiusClass}${cue ? cue.cls : ""}${rowState}`,
+    attrs: `data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}"`,
+    iconHtml: emoji,
+    name,
+    nameExtraHtml: typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : "",
+    metaParts: [walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
+    arrow: { lat: located.latitude, lon: located.longitude, hidden: isFarFromForest() },
+    tailHtml: cue ? cue.html : "",
+  });
 }
 
 // The Nearby list's rows, with the out-of-radius fallbacks (the nearest match for a selected type that
@@ -10788,7 +10795,8 @@ function updateCompassOverlay() {
 }
 
 function updateOverviewDirectionArrows() {
-  if (state.selected || !state.userLocation || isFarFromForest() || !els.inspectorBody) return;
+  // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
+  if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
   if (!arrows.length) return;
   const { latitude, longitude } = state.userLocation;
