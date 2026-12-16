@@ -131,6 +131,7 @@ module.exports = defineConfig({
         "**/0[12345]-*.spec.js",
         "**/93-design-system.spec.js",
         "**/94-places-close-by-tile.spec.js",
+        "**/94-panel-body-spacing.spec.js",
         "**/08-onboarding.spec.js",
         "**/09-*.spec.js",
         "**/10-secondary-screen-camera.spec.js",

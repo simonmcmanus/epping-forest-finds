@@ -84,6 +84,9 @@
   --tile-transition: all 140ms ease;
   /* Vertical gap between sibling rows, tiles or cards in any list (Nearby, towns, walks, related cards, community log). */
   --list-gap: var(--space-3);
+  /* Breathing room inside every panel and tab body: under the header/tab strip, and above the sheet's bottom edge (plus the device safe area). */
+  --panel-pad-top: var(--space-5);
+  --panel-pad-bottom: calc(var(--space-5) + var(--space-3));
   --tile-border: rgba(0, 0, 0, 0.08);
   --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
   --tile-hover-bg: var(--surface-soft);
