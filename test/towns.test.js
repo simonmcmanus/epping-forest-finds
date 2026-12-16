@@ -582,6 +582,15 @@ test("the town tagline is the tagline field, else the first sentence of the stor
   assert.match(townRowMarkup({ slug: "x", name: "X", tagline: townTagline({ tagline: "Short line" }) }, esc), /<span class="nearest-meta">Short line<\/span>/);
 });
 
+test("the forest header line is the town tagline's markup with the forest's one line of text", () => {
+  const { forestSheetLineMarkup, townSheetLineMarkup, FOREST_TAGLINE } = require("../js/towns.js");
+  const esc = (v) => String(v).replace(/'/g, "&#39;");
+  assert.equal(FOREST_TAGLINE, "Explore the forest's history");
+  assert.ok(FOREST_TAGLINE.length <= 28, "short enough for one line beside the sign on a 360px phone");
+  assert.equal(forestSheetLineMarkup(esc), '<span class="town-sheet-tagline">Explore the forest&#39;s history</span>');
+  assert.equal(forestSheetLineMarkup(esc).replace(FOREST_TAGLINE.replace("'", "&#39;"), "X"), townSheetLineMarkup({ tagline: "X" }, esc));
+});
+
 test("the list footer CTA is one link with its label and a trailing arrow, and no hint line", () => {
   const { listCtaMarkup } = require("../js/towns.js");
   const cta = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });

@@ -1037,7 +1037,12 @@ function paintNearbyHold(animate = false) {
       else els.inspectorType.textContent = "";
     }
   }
-  else if (!_landingBlurbSnapshot) els.inspectorType.textContent = forestTopLevelHeader() ? "" : "Finding places near you…";
+  else if (!_landingBlurbSnapshot) {
+    const forestHold = forestTopLevelHeader();
+    els.inspectorType.classList.toggle("forest-sheet-line", forestHold);
+    if (forestHold) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
+    else els.inspectorType.textContent = "Finding places near you…";
+  }
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -1242,7 +1247,7 @@ function selectOverview(animate = false) {
   const townPending = forestView ? false : townCategoryPending();
   // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
-  // Places, Nearby and Walks across the whole forest share one header: the title stays "Epping Forest" and nothing sits under it, so
+  // Places, Nearby and Walks across the whole forest share one header: the title stays "Epping Forest" with the forest tagline under it, so
   // moving between the tabs changes only the content (the Nearby summary line moves into the content, js/app.js overviewSummaryHtml).
   const forestWideTopLevel = !forestView && forestTopLevelHeader();
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
@@ -1272,9 +1277,10 @@ function selectOverview(animate = false) {
   const sunsetHtml = nearbySunsetLineHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
+  els.inspectorType.classList.toggle("forest-sheet-line", Boolean(!(townSheet && !categoryScope) && (forestView || forestWideTopLevel)));
   // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
-  else if (forestView || forestWideTopLevel) els.inspectorType.textContent = "";
+  else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
   else els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 

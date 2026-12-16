@@ -251,12 +251,13 @@
     const variants = [
       { title: "Place", html: header({ emojiHtml: icon("beer", "app-icon title-icon"), title: "The Crown", sub: "Pub · 120 m away" }), note: "A place (or tree): the kind's icon, the place name and a line of facts." },
       town ? { title: "Town", html: header({ emojiHtml: `<span class="town-sheet-icon" aria-hidden="true">${icon(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, titleHtml: `<button class="town-sheet-name" type="button">${esc(town.name)}</button>`, title: town.name, typeHtml: townSheetLineMarkup(town, esc), typeClass: "town-sheet-line" }), note: "A town sheet: the town's sign, its name (which opens the town picker) and its one-line tagline." } : null,
+      { title: "Forest (Places, Nearby, Walks)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", typeHtml: forestSheetLineMarkup(esc), typeClass: "forest-sheet-line" }), note: "The forest-wide header: the forest sign, the name and the one-line forest tagline (the same line as a town's tagline)." },
       walk ? { title: "Walk", html: header({ emojiHtml: icon(walk.icon, "app-icon title-icon walk-title-icon"), title: walk.title, sub: walkSummaryText(walk, undefined, 80) }), note: "A walk: its badge, title and a summary line." } : null,
       { title: "Nearby (with the radius pill)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Nearby", sub: "Nearest selected filters around High Beach", action: `<button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button>` }), note: "Nearby: the Epping Forest sign, and the walking-radius pill in the corner." },
     ].filter(Boolean);
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
-      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".town-sheet-icon", ".walk-title-icon", ".inspector-header-action"],
+      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".town-sheet-icon", ".town-sheet-tagline", ".walk-title-icon", ".inspector-header-action"],
       source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
