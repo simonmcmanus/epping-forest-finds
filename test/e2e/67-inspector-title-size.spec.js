@@ -22,7 +22,7 @@ test.describe("Inspector title size", () => {
     expect(nearby.rem).toBe(1.25); // 20px at the default root size
 
     await row.click();
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await expect(page.locator(".inspector:has(.place-detail), .inspector:has(.tree-detail)")).toBeVisible();
     expect(await titleStyle(page)).toEqual(nearby);
   });

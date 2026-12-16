@@ -751,10 +751,13 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   };
   // Same list the live Nearby screen shows for trees, with the same radius-or-nearest-3 fallback
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
-  const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
-    natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
   const typeLine = "Nearest selected filters around High Beach";
+  // The forest-wide Nearby tab keeps the header every top-level tab shares ("Epping Forest", nothing under it); its summary line is
+  // the first line of the content (overviewSummaryHtml, js/app.js).
+  const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
+    `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +
+    natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -765,7 +768,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, null, typeLine);
+  html = inspectorHeadingHtml(html, rules, null, "", "Epping Forest");
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
   // The consent card and the Map setup button are JS-only controls: they ship hidden (app.html's
   // own default) and boot reveals them, so a no-JS visitor never sees a button that does nothing.
@@ -1093,7 +1096,7 @@ function renderTownsIndexPage(appHtml, context) {
   html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Places", "", "Places");
+  html = inspectorHeadingHtml(html, rules, "Places", "", "Epping Forest");
   return titleAsH1(html);
 }
 

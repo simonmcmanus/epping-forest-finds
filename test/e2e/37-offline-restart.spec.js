@@ -69,7 +69,7 @@ test("a warmed app restarts from its cached shell and map data without a network
   await page.reload();
   await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
   await page.waitForFunction(() => document.getElementById("loadingOverlay")?.hidden === true, null, { timeout: 30_000 });
-  await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
   expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(0);
   // A badge picture still draws with no network.
   expect(await page.evaluate(() => new Promise((resolve) => {
@@ -112,7 +112,7 @@ test("a warmed app restarts offline from a link carrying the developer ?tilt= sw
   await context.setOffline(true);
   await page.goto("/nearby?tilt=cap:50");
   await page.waitForFunction(() => state.dataLoaded === true, null, { timeout: 30_000 });
-  await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
   await page.waitForFunction(() => hasRealLocation(), null, { timeout: 30_000 });
   expect(await page.evaluate(() => {
     state.tiltBetaSmoothed = 85;
