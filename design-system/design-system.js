@@ -696,13 +696,13 @@
       if (open.length) parts.push(`open=${open.join(",")}`);
       if (current && window.scrollY > 0) parts.push(`y=${Math.max(0, Math.round(topOffset() - current.getBoundingClientRect().top - 16))}`);
       const next = parts.length ? `#${parts.join("&")}` : "";
-      if (next !== location.hash) history.replaceState(null, "", location.pathname + location.search + next);
+      // Safari throttles replaceState and throws past its budget; a lost update only costs one hash write.
+      try { if (next !== location.hash) history.replaceState(null, "", location.pathname + location.search + next); } catch { /* throttled */ }
     }
-    let writePending = false;
+    let writeTimer = 0;
     window.addEventListener("scroll", () => {
-      if (writePending) return;
-      writePending = true;
-      requestAnimationFrame(() => { writePending = false; writeHash(); });
+      clearTimeout(writeTimer);
+      writeTimer = setTimeout(writeHash, 200);
     }, { passive: true });
     sections.forEach((section) => {
       const host = section.querySelector(".ds-host");
@@ -760,9 +760,9 @@
       }
       requestAnimationFrame(() => {
         if (target) {
-          target.scrollIntoView({ block: "start" });
-          const y = Number(params.get("y"));
-          if (y > 0) window.scrollBy(0, y);
+          // Same reference as writeHash: the section's top sits level with the sticky header, plus the saved offset.
+          const y = Math.max(0, Number(params.get("y")) || 0);
+          window.scrollTo(0, window.scrollY + target.getBoundingClientRect().top - (topOffset() - 16) + y);
         }
         restoring = false;
         writeHash();

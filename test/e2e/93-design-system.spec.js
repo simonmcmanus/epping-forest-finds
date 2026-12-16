@@ -73,15 +73,22 @@ test.describe("Design system page", () => {
     await open(page, "light");
     await page.getByRole("button", { name: "Section tabs", exact: true }).click();
     await page.getByRole("button", { name: "Nearby tile", exact: true }).click();
-    await page.locator("#walk-tile").scrollIntoViewIfNeeded();
-    await page.evaluate(() => window.scrollBy(0, 150));
+    await page.evaluate(() => window.scrollTo(0, document.getElementById("walk-tile").getBoundingClientRect().top + window.scrollY + 150));
     await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#walk-tile&open=section-tabs,nearby-tile&y=\d+$/);
+    const walkTop = () => page.evaluate(() => Math.round(document.getElementById("walk-tile").getBoundingClientRect().top));
+    const before = await walkTop();
     const historyLength = await page.evaluate(() => history.length);
     await page.reload();
     await expect(page.locator("html[data-ds-ready]")).toBeAttached();
     await expect(page.getByRole("button", { name: "Section tabs", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("button", { name: "Nearby tile", exact: true })).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(() => page.evaluate(() => Math.round(document.getElementById("walk-tile").getBoundingClientRect().top))).toBeLessThan(0);
+    await expect.poll(walkTop).toBeGreaterThan(before - 3);
+    expect(await walkTop()).toBeLessThan(before + 3);
+    // A second refresh must not drift.
+    await page.reload();
+    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await expect.poll(walkTop).toBeGreaterThan(before - 3);
+    expect(await walkTop()).toBeLessThan(before + 3);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
     await page.getByRole("button", { name: "Collapse all" }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).not.toContain("open=");
