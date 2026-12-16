@@ -5446,12 +5446,17 @@ function onTownsPage() {
 function townsPageMapShowing() {
   return onTownsPage() && Boolean(townPickerState.overlay);
 }
+// The address decides whether the towns map is open (back/forward and links apply routes through here).
+function syncTownsPageWithAddress() {
+  if (onTownsPage()) openTownsPageMap();
+  else if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
+}
 function openTownsPageMap() {
   if (onTownsPage() && !townPickerState.overlay) openTownPicker(null, { restoreToken: "towns-page" });
 }
 
 // Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
-function dismissTownPicker({ refit = true, render = true } = {}) {
+function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}) {
   const { overlay, opener } = townPickerState;
   if (!overlay) return;
   overlay.remove();
@@ -5469,7 +5474,7 @@ function dismissTownPicker({ refit = true, render = true } = {}) {
   }
   townPickerState.overlay = null;
   // Leaving the towns page's map without a choice is plain Nearby, at its own address.
-  if (onTownsPage()) writeHistoryEntry("replaceState", { ...(history.state || {}) }, `${NEARBY_PATH}${window.location.search}`);
+  if (onTownsPage() && !keepUrl) writeHistoryEntry("replaceState", { ...(history.state || {}) }, `${NEARBY_PATH}${window.location.search}`);
   townPickerState.token = null;
   const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
   townPickerState.opener = null;
@@ -5491,8 +5496,9 @@ document.addEventListener("click", (event) => {
   const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
   if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
-    // The places view is open (the Nearby button would only refit it): leave it first, which draws Nearby at its own address.
-    if (state.townChoosing) { dismissTownPicker(); if (!state.walksPage) return; }
+    // The places view is open (the Nearby button would only refit it): Nearby is its own address, a new history entry the route
+    // applies (so Back returns to /places/ and the panel and map follow the address either way).
+    if (state.townChoosing) { navigateInApp(NEARBY_PATH); return; }
     els.nearbyToggle.click();
     return;
   }
@@ -5508,7 +5514,8 @@ document.addEventListener("click", (event) => {
 
 window.addEventListener("popstate", () => {
   const entryToken = history.state && history.state.townPicker;
-  if (townPickerState.overlay && entryToken !== townPickerState.token) dismissTownPicker();
+  // The address the traversal landed on is the truth: closing the picker here never rewrites it.
+  if (townPickerState.overlay && entryToken !== townPickerState.token) dismissTownPicker({ keepUrl: true });
   // Forward onto the entry the picker pushed: open it again rather than show the page with nothing on it.
   if (!townPickerState.overlay && entryToken) openTownPicker(document.querySelector(".town-sheet-name"), { restoreToken: entryToken });
 });

@@ -193,6 +193,8 @@ function urlMatchesCurrentScreen(raw) {
   // (Back/Forward restoring it, restoreNearbyAnchorFromHistory): that is the same screen.
   if (state.clusterExpanded && !historyEntryDescribesExpandedCluster()) return false;
   const current = currentScreenRoute();
+  // The forest-wide places view (/places/) and Nearby are both the overview screen (route ""): the address says which one is showing.
+  if (raw === "" && current === "" && typeof onTownsPage === "function" && onTownsPage() !== Boolean(state.townChoosing)) return false;
   if (raw === current) return true;
   // #report=<text> is the Report screen carrying a pre-fill, not a different screen.
   return current === ROUTE_REPORT && routeName(raw) === ROUTE_REPORT;
@@ -623,6 +625,8 @@ function applyRouteToScreen(raw, announceMissing) {
     // here: applySelectionFromHash returns early on an empty route.)
     if (!routerBooting) rememberLastPlace(null);
     const leavingWalk = typeof walkScreen === "function" ? walkScreen() : null;
+    // /places/ is the towns map: open it when the address names it, close it when the address names anything else.
+    if (typeof syncTownsPageWithAddress === "function") syncTownsPageWithAddress();
     goToInitialView(false);
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
     return true;

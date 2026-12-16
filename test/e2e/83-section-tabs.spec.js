@@ -96,6 +96,29 @@ test.describe("the shared section tabs", () => {
     }
   });
 
+  test("the panel and map follow the address through Places, Nearby and Back/Forward", async ({ page }) => {
+    await open(page, "/places/");
+    const panel = page.locator("#inspectorBody");
+    const showsPlaces = async () => { await expect(page).toHaveURL(/\/places\/$/); await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places"); await expect(panel.locator("[data-forest-panel]")).toHaveCount(1); await expect(page.locator("body")).toHaveClass(/town-choosing/); };
+    const showsNearby = async () => { await expect(page).toHaveURL(/\/nearby$/); await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby"); await expect(panel.locator("[data-forest-panel]")).toHaveCount(0); await expect(page.locator("body")).not.toHaveClass(/town-choosing/); };
+    await showsPlaces();
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    await showsNearby();
+    await strip(page).getByRole("link", { name: "Places" }).click();
+    await showsPlaces();
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    await showsNearby();
+    await page.goBack();
+    await showsPlaces();
+    await page.goBack();
+    await showsNearby();
+    await page.goForward();
+    await showsPlaces();
+    await page.reload();
+    await waitForUiToSettle(page);
+    await showsPlaces();
+  });
+
   test("with reduced motion the tabs switch without sliding", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/loughton/");
