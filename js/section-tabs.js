@@ -40,7 +40,8 @@ function isSectionTabSwitch(before, after) {
   if (!(from && to && from !== to)) return false;
   // Only within one place: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
   const titleOf = (root) => {
-    const title = root.querySelector && root.querySelector(".inspector-title-section");
+    // The h2 alone: the header also holds chips and buttons (the Nearby "5 min" chip, Sign out) that differ per tab.
+    const title = root.querySelector && root.querySelector(".inspector-title-section h2");
     return title ? String(title.textContent || "").trim() : "";
   };
   return titleOf(before) === titleOf(after);
