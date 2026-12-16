@@ -95,7 +95,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
   });
 
   for (const reduced of [false, true]) {
-    test(`the walking-radius pill in the panel header ${reduced ? "changes instantly under reduced motion" : "fades after the tabs animate"} between Nearby and Places`, async ({ page }) => {
+    test(`the walking-radius pill in the panel header ${reduced ? "changes instantly under reduced motion" : "fades after the tabs animate"} between Nearby and Walks`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
       await page.route("**/api/community/overlay", (route) => route.abort("failed"));
@@ -104,8 +104,8 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
       const host = page.locator("#inspectorHeaderAction");
       await expect(pill).toBeVisible();
       const fading = () => host.evaluate((el) => el.getAnimations().length > 0);
-      await strip(page).getByRole("link", { name: "Places" }).click();
-      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
+      await strip(page).getByRole("link", { name: "Walks" }).click();
+      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
       if (reduced) {
         await expect(host).toBeHidden({ timeout: 100 });
         expect(await fading()).toBe(false);
