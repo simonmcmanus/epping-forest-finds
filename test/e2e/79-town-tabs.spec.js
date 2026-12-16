@@ -1117,15 +1117,45 @@ test.describe("the town About tab's content", () => {
     expect(m.height, "not oversized (two lines of caption and its padding)").toBeLessThanOrEqual(90);
   });
 
-  test("the picture in the story text has little space round it", async ({ page }) => {
+  test("the landmark picture is a framed figure in the Nearby tile radius, with a --space gap to the story", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
-    const spacing = await page.evaluate(() => {
-      const style = getComputedStyle(document.querySelector("[data-town-figure]"));
-      return { bottom: parseFloat(style.marginBottom), left: parseFloat(style.marginLeft), top: parseFloat(style.marginTop) };
+    const m = await page.evaluate(() => {
+      const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
+      const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about > p").getBoundingClientRect();
+      return { left: parseFloat(style.marginLeft), radius: style.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
-    expect(spacing.left, "the gap to the text is slim").toBeLessThanOrEqual(8);
-    expect(spacing.bottom + spacing.top).toBeLessThanOrEqual(4);
+    expect(m.radius, "framed with the shared tile radius").toBe(m.tileRadius);
+    expect(m.border, "a soft outline").toBeGreaterThanOrEqual(1);
+    expect(m.padding, "picture sits inside its frame").toBeGreaterThanOrEqual(4);
+    expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
+    expect(m.figureRight, "the frame ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
+    expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
+  });
+
+  test("the About blocks share one left edge and the neighbouring places look exactly like Nearby tiles", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/places/loughton/");
+    const m = await page.evaluate(() => {
+      const left = (el) => Math.round(el.getBoundingClientRect().left);
+      const about = document.querySelector(".town-about");
+      const tile = document.querySelector(".town-neighbours .nearest-item"), tcs = getComputedStyle(tile);
+      const icon = tile.querySelector(".nearest-icon").getBoundingClientRect(), meta = tile.querySelector(".nearest-meta");
+      const refTile = document.createElement("a"); refTile.className = "nearest-item"; refTile.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(refTile);
+      const refRadius = getComputedStyle(refTile).borderTopLeftRadius; const refIcon = refTile.querySelector(".nearest-icon").getBoundingClientRect(); refTile.remove();
+      const lead = document.querySelector(".town-about > p"), body = getComputedStyle(document.querySelectorAll(".town-about > p")[1] || lead);
+      return {
+        edges: [lead, document.querySelector(".town-royal"), document.querySelector(".town-neighbours .detail-section-heading"), tile, document.querySelector(".town-explore-btn")].map(left),
+        radius: tcs.borderTopLeftRadius, refRadius, iconW: Math.round(icon.width), refIconW: Math.round(refIcon.width),
+        metaLines: Math.round(meta.getBoundingClientRect().height / parseFloat(getComputedStyle(meta).lineHeight)),
+        leadSize: parseFloat(getComputedStyle(lead).fontSize), bodySize: parseFloat(body.fontSize),
+      };
+    });
+    expect(new Set(m.edges).size, `blocks share a left edge (${m.edges})`).toBe(1);
+    expect(m.radius).toBe(m.refRadius);
+    expect(m.iconW, "the same icon size as a Nearby tile").toBe(m.refIconW);
+    expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
+    expect(m.leadSize, "the first paragraph leads").toBeGreaterThan(m.bodySize);
   });
 });
 
