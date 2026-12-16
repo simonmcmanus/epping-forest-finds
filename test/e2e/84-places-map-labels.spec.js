@@ -88,6 +88,32 @@ test.describe("places map town names", () => {
       await expect.poll(() => page.evaluate(() => state.townHover)).toBe(null);
     });
 
+    test("choosing a hovered town clears the hover and its row highlight", async ({ page }) => {
+      await openPlacesMap(page);
+      await page.locator('[data-forest-town="loughton"]').hover();
+      await expect(page.locator('[data-forest-town="loughton"]')).toHaveClass(/is-map-hover/);
+      await page.locator('[data-forest-town="loughton"]').click();
+      await expect.poll(() => page.evaluate(() => state.townSlug)).toBe("loughton");
+      await expect.poll(() => page.evaluate(() => state.townHover)).toBe(null);
+      await expect(page.locator(".is-map-hover")).toHaveCount(0);
+    });
+
+    test("the hovered town's row keeps its highlight when the panel redraws", async ({ page }) => {
+      await openPlacesMap(page);
+      await page.locator('[data-forest-town="loughton"]').hover();
+      await expect(page.locator('[data-forest-town="loughton"]')).toHaveClass(/is-map-hover/);
+      await page.evaluate(() => {
+        window.__panelReplaced = false;
+        const old = document.querySelector('[data-forest-town="loughton"]');
+        new MutationObserver((_, obs) => {
+          if (!old.isConnected) { window.__panelReplaced = true; obs.disconnect(); }
+        }).observe(document.body, { childList: true, subtree: true });
+        selectOverview(true);
+      });
+      await page.waitForFunction(() => window.__panelReplaced);
+      await expect(page.locator('[data-forest-town="loughton"]')).toHaveClass(/is-map-hover/);
+    });
+
     test("snapshot: places map, desktop hover on a town highlights it and its row", async ({ page }) => {
       await openPlacesMap(page);
       const spot = await townCentre(page, "loughton");

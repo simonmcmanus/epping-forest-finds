@@ -5560,7 +5560,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 @media (prefers-reduced-motion: reduce) { .town-tab, .town-tab::before { transition: none; } .town-tab:active { transform: none; } .walk-card { transition: none; } .walk-card:active { transform: none; } }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: var(--space-1) 0 var(--space-2); font-size: 1.05rem; line-height: 1.2; }
 .town-about { padding-top: 0; }
-.town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; letter-spacing: -0.003em; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
+.town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 /* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
 .town-royal + p.town-about-facts { margin-top: 0; }
@@ -5580,7 +5580,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat-count { font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
 .town-stat-label { font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); }
 /* The landmark picture is an illustration set into the story: no frame, floated right, and the story wraps beside its box. */
-.town-about-figure { float: right; box-sizing: border-box; width: min(34%, 128px); margin: var(--space-1) 0 var(--space-2) var(--space-4); padding: 0; display: grid; justify-items: center; gap: var(--space-1); border: 0; background: none; box-shadow: none; }
+.town-about-figure { float: right; box-sizing: border-box; width: min(34%, 128px); margin: var(--space-1) 0 var(--space-2) var(--space-3); padding: 0; display: grid; justify-items: center; gap: var(--space-1); border: 0; background: none; box-shadow: none; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.8rem; font-weight: 700; text-align: center; }
 @media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
@@ -5712,3 +5712,29 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns { margin: 4px 0 8px; text-align: center; font-weight: 800; }
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
+/* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
+   every panel reads the same: the panel's own 16px edge plus --space-2 each side, comfortable leading, and the type settings below
+   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it floats right (.free-text-figure)
+   and the words run close to it. See /design-system/ "Free text". */
+.free-text {
+  margin: 0 0 var(--space-5);
+  padding-inline: var(--space-2);
+  max-width: 60ch;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-synthesis: none;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  text-wrap: pretty;
+  hyphens: manual;
+  overflow-wrap: break-word;
+}
+.free-text a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.free-text-figure { margin-inline-end: var(--space-2); }
+@media (max-width: 339px) { .free-text-figure { margin-inline-end: auto; } }

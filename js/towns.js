@@ -207,10 +207,10 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   const name = escape(town.name);
   const area = town.parish === false || town.borderQuality === "approximate" ? "area" : "parish";
   const facts = counts.length
-    ? `${name} sits at the edge of Epping Forest. Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
-    : `${name} sits at the edge of Epping Forest.`;
+    ? `Our map shows ${escape(counts.join(", "))} in the ${area}${walks ? `, and ${walks} ${walks === 1 ? "walk starts" : "walks start"} here` : ""}.`
+    : "";
   const story = town.story && town.story.text
-    ? `<p>${townStoryHtml(town.story, escape)}</p>`
+    ? `<p class="free-text">${townStoryHtml(town.story, escape)}</p>`
     : "";
   const stats = townStatsMarkup(town, explore, walks, area, escape, iconHtml);
   // The sources close the page, under the neighbouring places and the way on to the forest.
@@ -220,7 +220,7 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
   // The section's own heading is visually hidden (the tab strip and the header already say which town this is) but is there for
   // heading navigation; the sections under it follow it one level down.
   const level = headingLevelOf(explore);
-  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}${stats ? `<p class="town-about-facts">${name} sits at the edge of Epping Forest.</p>${stats}` : `<p class="town-about-facts">${facts}</p>`}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
+  return `<section class="town-about" aria-label="About ${name}"><h${level} class="sr-only">About ${name}</h${level}>${townFigureMarkup(town, escape, iconHtml)}${story}${townRoyalMarkup(town, escape, iconHtml)}${stats || (facts ? `<p class="town-about-facts">${facts}</p>` : "")}${townExploreMarkup(town, explore, escape, iconHtml)}${townExploreLinkMarkup(iconHtml)}${sources}</section>`;
 }
 
 /**
@@ -340,7 +340,7 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
 function townFigureMarkup(town, escape, iconHtml) {
   if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
   const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
-  return image ? `<figure class="town-about-figure" data-town-figure>${image}</figure>` : "";
+  return image ? `<figure class="town-about-figure free-text-figure" data-town-figure>${image}</figure>` : "";
 }
 
 /**

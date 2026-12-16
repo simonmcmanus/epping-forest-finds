@@ -5569,8 +5569,12 @@ function setTownHover(slug) {
   const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
   if (state.townHover === next) return;
   state.townHover = next;
-  for (const row of document.querySelectorAll("[data-forest-town].town-row")) row.classList.toggle("is-map-hover", Boolean(next) && row.dataset.forestTown === next);
+  syncTownHoverRows();
   requestDraw();
+}
+// The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
+function syncTownHoverRows() {
+  for (const row of document.querySelectorAll("[data-forest-town].town-row")) row.classList.toggle("is-map-hover", Boolean(state.townHover) && row.dataset.forestTown === state.townHover);
 }
 function setupTownHoverRows() {
   const rowOf = (event) => (event.target.closest ? event.target.closest(".forest-about [data-forest-town]") : null);

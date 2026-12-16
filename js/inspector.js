@@ -1283,8 +1283,10 @@ function selectOverview(animate = false) {
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
     armTownListMore();
+    if (forestView) syncTownHoverRows();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+      if (forestView) syncTownHoverRows();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       armTownListMore();
