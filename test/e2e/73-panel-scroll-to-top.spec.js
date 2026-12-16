@@ -1,6 +1,6 @@
 /**
  * Moving to another view in the panel starts at its top: tabs, a category page, another town.
- * spec/spec-inspector.md "Panel scroll".
+ * spec/spec-data-rendering.md "Panel scroll on arrival".
  */
 
 const { test, expect } = require("@playwright/test");
