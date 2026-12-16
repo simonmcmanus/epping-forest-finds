@@ -27,6 +27,12 @@ async function watchSlides(page) {
     }))).observe(scroll, { childList: true });
   });
 }
+/** Which side the latest incoming screen came from: "forward" starts at the right (positive X), "back" at the left. */
+const lastDirection = (page) => page.evaluate(() => {
+  const frames = window.__rises[window.__rises.length - 1].flat();
+  const x = parseFloat(String(frames[0]).replace(/^translate\(\s*/, ""));
+  return x > 0 ? "forward" : x < 0 ? "back" : "none";
+});
 const slides = (page) => page.evaluate(() => window.__slides);
 const settled = async (page) => {
   await expect(page.locator(".inspector-screen-ghost")).toHaveCount(0);
@@ -47,11 +53,21 @@ test.describe("with motion", () => {
     expect(await slides(page), "the town slides in").toBe(1);
     // The new screen fades in and rises a little as it arrives.
     const frames = await page.evaluate(() => window.__rises[0]);
-    expect(frames.flat().some((transform) => /translate\([^)]*, 8px\)/.test(transform))).toBe(true);
+    const space2 = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.width = "var(--space-2)";
+      document.body.appendChild(probe);
+      const width = getComputedStyle(probe).width;
+      probe.remove();
+      return width;
+    });
+    expect(frames.flat().some((transform) => transform.endsWith(`, ${space2})`))).toBe(true);
+    expect(await lastDirection(page), "opening slides in from the right").toBe("forward");
     await settled(page);
     await waitForUiToSettle(page);
     await page.locator("#inspectorBack").click();
     await expect.poll(() => slides(page)).toBe(2);
+    expect(await lastDirection(page), "Back slides in from the left").toBe("back");
     await settled(page);
   });
 
@@ -70,6 +86,7 @@ test.describe("with motion", () => {
     await expect(page.locator(".place-detail")).toBeVisible();
     await expect(page).toHaveURL(/\/find\/carpenters-arms\/?$/);
     expect(await slides(page), "Back slides the place in").toBe(2);
+    expect(await lastDirection(page), "a place reached by Back slides in from the left").toBe("back");
     await settled(page);
   });
 
@@ -95,12 +112,29 @@ test.describe("with motion", () => {
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect(page.locator(".place-detail")).toBeVisible();
     expect(await slides(page)).toBe(1);
+    expect(await lastDirection(page)).toBe("forward");
     await settled(page);
     await waitForUiToSettle(page);
     await page.locator("#inspectorBack").click();
     await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/);
     expect(await slides(page)).toBe(2);
+    expect(await lastDirection(page)).toBe("back");
+    expect(await lastDirection(page)).toBe("back");
     await settled(page);
+  });
+
+  test("a /find landing's place does not slide at boot, but slides when reopened later", async ({ page }) => {
+    await OPEN(page, "/find/carpenters-arms/");
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await watchSlides(page);
+    await page.evaluate(() => goToInitialView());
+    await expect(page.locator(".place-detail")).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))));
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await settled(page);
+    expect(await slides(page), "reopening the landing place slides in").toBeGreaterThanOrEqual(1);
+    expect(await lastDirection(page)).toBe("forward");
   });
 
   test("a town tab change moves only the content, not the whole panel", async ({ page }) => {

@@ -168,9 +168,9 @@ calendar icon.
 ## Screen transitions
 
 - Opening a page from a list slides it in from the side with a small rise (the `--space-2` step) while it fades in, over `--motion-slow`: a town from the Places list, a place from Nearby, a town's category page from the town. The same move applies whether the page was opened by a tap, a followed link or `navigateInApp` (`routeNavDirection` is `"forward"`).
-- **Back** (the header arrow, the browser button or the device gesture) slides the list the reader came from in again, from the opposite side. A place or town the reader is going back to is never re-pushed as a second history entry, so one Back always leaves it.
+- **Back** (the header arrow, the browser button or the device gesture) slides the list the reader came from in again, from the opposite side. Every screen, a place included, slides the way the reader is moving (`routeScreenDirection`). The browser's Forward button slides forward, told from Back by the history depth (`popstateDirection`). A place or town the reader is going back to is never re-pushed as a second history entry, so one Back always leaves it.
 - Changing tab (Places, Nearby, Walks; a town's About, Nearby, Walks) moves the content under the tab strip and the selected bar only. The header and strip stay still and there is no screen slide or rise (`isSectionTabSwitch`).
-- Boot, a `/find/` landing's first place, a redraw of the screen already shown and a refresh in place (GPS, data arriving) do not animate.
+- Boot, a `/find/` landing's first place (reopening it later slides like any place), a redraw of the place already shown (any other screen drawn since makes it a fresh open) and a refresh in place (GPS, data arriving) do not animate.
 - Under reduced motion nothing slides, rises or fades: the new screen is simply there.
 - A tap that interrupts a slide in flight cancels it and settles straight away: the screen being left is captured as it stands, and the newest screen always ends in its resting place, never part-way.
 

@@ -1672,7 +1672,7 @@ function setupSearchAndNavHandlers() {
   // screen the URL names, so being called twice for one change costs nothing.
   window.addEventListener("popstate", () => {
     restoreNearbyAnchorFromHistory();
-    applyRouteFromUrl("back");
+    applyRouteFromUrl(popstateDirection());
   });
   window.addEventListener("hashchange", () => {
     applyRouteFromUrl();

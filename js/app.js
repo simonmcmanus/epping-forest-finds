@@ -3401,7 +3401,7 @@ function openCommunity() {
   els.inspectorTitle.textContent = "Community";
   els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
   communityNoteVisit();
-  transitionInspectorBody(communityScreenHtml(), "forward");
+  transitionInspectorBody(communityScreenHtml(), routeScreenDirection());
   communityOpenContributions();
   springInspectorBack();
   updateCompassOverlay();
@@ -4918,7 +4918,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   const walkColour = walkColourFor(walk);
   els.inspector.style.setProperty("--walk-colour", walkColour.light);
   els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
-  transitionInspectorBody(walkScreenHtml(walk, screen), "forward", null, { preserveScroll: inPlace });
+  transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();

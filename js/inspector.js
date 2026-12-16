@@ -600,7 +600,7 @@ function showTreeDetails(tree, distance, label) {
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, routeScreenDirection());
 }
 
 function showLandmarkDetails(place, distance) {
@@ -668,12 +668,13 @@ function showLandmarkDetails(place, distance) {
   const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${townWalkRows}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
-  // A redraw of the place already on screen (fresh data arriving) is no navigation either.
+  // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
   const placeKey = placeHashKey(place);
-  const landingPlace = _openedOnFindLanding && Boolean(findLandingSlug()) && (!_placeScreenDrawn || _lastPlaceDrawnKey === placeKey);
+  const redrawOfShownPlace = _lastPlaceDrawnKey === placeKey;
+  const landingPlace = _openedOnFindLanding && Boolean(findLandingSlug()) && !_placeScreenDrawn;
   _placeScreenDrawn = true;
+  transitionInspectorBody(landmarkHtml, landingPlace || redrawOfShownPlace ? null : routeScreenDirection());
   _lastPlaceDrawnKey = placeKey;
-  transitionInspectorBody(landmarkHtml, landingPlace ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
   if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
     loadTransportDepartures(place);
@@ -720,7 +721,7 @@ function showCowDetails(cow, distance) {
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: `Cow ${cow.serialNo}`, subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
-  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
 
   if (state.cowDetailTimerId != null) clearInterval(state.cowDetailTimerId);
   state.cowDetailTimerId = setInterval(() => {
@@ -751,7 +752,7 @@ function showPathDetails(path, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: path.latitude, longitude: path.longitude, name: path.name || path.ref || "this trail" });
-  transitionInspectorBody(`<article class="place-detail place-detail--path">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--path">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function distanceToSegment(px, py, x1, y1, x2, y2) {
@@ -812,7 +813,7 @@ function showRoadDetails(road, distance) {
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   if (typeof ensureRoadAnchor === "function") ensureRoadAnchor(road);
   const nearbyHtml = nearbySectionsHtml({ latitude: road.latitude, longitude: road.longitude, name: displayName });
-  transitionInspectorBody(`<article class="place-detail place-detail--road">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--road">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showRailwayDetails(railway) {
@@ -856,7 +857,7 @@ function showRailwayDetails(railway) {
     ? `<span data-live-field="distance">${walkInfoExpandableHtml(distanceFromUser(railway))}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: railway.latitude, longitude: railway.longitude, name: displayName });
-  transitionInspectorBody(`<article class="place-detail place-detail--railway">${topRow}${detailsHtml(primaryRows)}${technicalHtml}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--railway">${topRow}${detailsHtml(primaryRows)}${technicalHtml}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showWaterDetails(water, distance) {
@@ -875,7 +876,7 @@ function showWaterDetails(water, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: water.latitude, longitude: water.longitude, name: water.name, subfilterKey: "ponds_streams" });
-  transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showEnvironmentDetails(feature) {
@@ -902,7 +903,7 @@ function showEnvironmentDetails(feature) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: feature.latitude, longitude: feature.longitude, name });
-  transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 // --- Overview screen ---
@@ -2391,11 +2392,12 @@ function nearbyCueForRow(type, key, isTop) {
 // --- Screen transition ---
 
 let _transitionSnapshot = null;
-// The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
 // Whether the page itself was opened on a /find/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
 const _openedOnFindLanding = /^\/find\/(?!events\/?$)[a-z0-9-]+\/?$/.test(window.location.pathname);
 let _placeScreenDrawn = false;
+// The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
 let _lastPlaceDrawnKey = null;
+// The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
 let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
 
@@ -2521,6 +2523,7 @@ function restoreStashedOverviewRows() {
 }
 
 function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
+  _lastPlaceDrawnKey = null;
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
   // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not

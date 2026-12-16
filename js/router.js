@@ -103,6 +103,15 @@ function initRouter() {
 // plain anchor (no `cluster`), the cheapest entry that still describes the view; if that fails
 // too the write is dropped and the app state, which is what the screen shows, stays correct.
 // `url` is omitted for a write that keeps the entry's current URL.
+// The history depth the app last drew, so a traversal can tell Back (shallower) from the browser's Forward (deeper).
+let lastNavDepth = null;
+function popstateDirection() {
+  const depth = navDepth();
+  const forward = lastNavDepth !== null && depth > lastNavDepth;
+  lastNavDepth = depth;
+  return forward ? "forward" : "back";
+}
+
 function writeHistoryEntry(method, entry, url) {
   const write = (value) => {
     if (url === undefined) history[method](value, "");
@@ -110,6 +119,7 @@ function writeHistoryEntry(method, entry, url) {
   };
   try {
     write(entry);
+    lastNavDepth = navDepth();
     return true;
   } catch {
     const anchor = entry && entry[NEARBY_ANCHOR_KEY];
@@ -117,6 +127,7 @@ function writeHistoryEntry(method, entry, url) {
     const { cluster, ...plainAnchor } = anchor;
     try {
       write({ ...entry, [NEARBY_ANCHOR_KEY]: plainAnchor });
+      lastNavDepth = navDepth();
       return true;
     } catch {
       return false;
@@ -510,6 +521,11 @@ function syncLiveQueryStringForScreen() {
 // history (the browser button, the device gesture, the header arrow). Screens that swap during the apply read it
 // (selectOverview) so a town, a place and a list all slide the one way. Null for a route nobody navigated to (boot).
 let routeNavDirection = null;
+
+// The slide direction for a screen drawn outside selectOverview: Back while retracing history, otherwise forward.
+function routeScreenDirection() {
+  return routeNavDirection === "back" && routeApplyDepth > 0 ? "back" : "forward";
+}
 
 function applyRouteFromUrl(direction = null) {
   const outer = routeNavDirection;
