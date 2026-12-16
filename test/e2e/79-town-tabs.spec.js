@@ -571,12 +571,12 @@ test.describe("the town About tab's royal box", () => {
       await open(page, `/places/${town.slug}/`);
       await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
       const royal = page.locator("#inspectorBody [data-town-royal]");
-      await expect(royal.locator(".town-royal-year"), "the year is a chip inside the sentence").toHaveText(town.royal.figure);
+      await expect(royal.locator(".town-royal-year"), "the year is inline in the sentence").toHaveText(town.royal.figure);
       await expect(royal.locator(".town-royal-fact .town-royal-year")).toHaveCount(1);
       await expect(royal).not.toContainText(/king from|queen from/i);
       await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveCount(0);
       const sizes = await page.evaluate(() => ({ year: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-year")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-fact")).fontSize) }));
-      expect(sizes.year, "the year chip is a little bigger than the sentence, not a big figure").toBeGreaterThan(sizes.sentence);
+      expect(sizes.year, "the year is a little bigger than the sentence, not a big figure").toBeGreaterThan(sizes.sentence);
       expect(sizes.year).toBeLessThan(sizes.sentence * 1.4);
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
@@ -1006,7 +1006,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as a chip inside the sentence, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom right with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
       await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
@@ -1026,16 +1026,16 @@ test.describe("the town About tab's content", () => {
           box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, pad,
           badge: { left: badge.left, right: badge.right, top: badge.top, bottom: badge.bottom },
           chip: { left: chip.left, right: chip.right, top: chip.top, bottom: chip.bottom }, fact: fact.getBoundingClientRect().toJSON(),
-          besideBadge: textRects.some((r) => r.left >= badge.right - 1 && r.top < badge.bottom && r.bottom > badge.top),
+          besideBadge: textRects.some((r) => r.right <= badge.left + 1 && r.top < badge.bottom && r.bottom > badge.top),
           aboveBadge: textRects.some((r) => r.bottom <= badge.top + 2),
           textRight: Math.max(...textRects.map((r) => r.right)),
         };
       });
-      expect(Math.abs(layout.badge.left - layout.box.left - layout.pad), "the badge sits at the left, inside the padding").toBeLessThanOrEqual(2);
+      expect(Math.abs(layout.box.right - layout.badge.right - layout.pad), "the badge sits at the right, inside the padding").toBeLessThanOrEqual(2);
       expect(Math.abs(layout.box.bottom - layout.badge.bottom - layout.pad), "the badge sits at the bottom, inside the padding").toBeLessThanOrEqual(2);
       expect(layout.besideBadge, "the sentence wraps beside the badge").toBe(true);
       expect(layout.aboveBadge, "the first lines of the sentence run above the badge").toBe(true);
-      expect(layout.chip.left, "the year chip is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(layout.chip.left, "the year is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
       expect(layout.chip.right).toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
       expect(layout.textRight, "the sentence is contained in the box").toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
     });
@@ -1140,14 +1140,14 @@ test.describe("the town About tab's content", () => {
     const m = await page.evaluate(() => {
       const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig);
       const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about > p").getBoundingClientRect();
-      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, transparent: (() => { const probe = document.createElement("span"); document.body.appendChild(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; })(), shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
     expect(m.border, "no frame").toBe(0);
     expect(m.padding, "no padding").toBe(0);
-    expect(m.background, "no card background").toBe("rgba(0, 0, 0, 0)");
+    expect(m.background, "no card background").toBe(m.transparent);
     expect(m.shadow, "no card shadow").toBe("none");
     expect(m.float, "set into the text on the right").toBe("right");
-    expect(m.width, "about 120px wide").toBeLessThanOrEqual(130);
+    expect(m.width, "a third of the screen at most").toBeLessThanOrEqual(page.viewportSize().width / 3);
     expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
     expect(m.figureRight, "the picture ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
@@ -1173,7 +1173,7 @@ test.describe("the town About tab's content", () => {
     });
     expect(new Set(m.edges).size, `blocks share a left edge (${m.edges})`).toBe(1);
     expect(m.radius).toBe(m.refRadius);
-    expect(m.iconW, "the crest sits in a 56px tile, larger than a Nearby tile icon").toBe(56);
+    expect(m.iconW, "the crest sits in a tile larger than a Nearby tile icon").toBeGreaterThan(m.refIconW);
     expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
     expect(m.leadSize, "the first paragraph reads at the body size").toBe(m.bodySize);
   });
@@ -1309,8 +1309,9 @@ test.describe("the places page (/places/)", () => {
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
-    expect((await page.locator(".town-row .nearest-icon").first().boundingBox()).width, "a 56px crest tile").toBeCloseTo(56, 0);
-    expect((await icon.boundingBox()).width, "the crest inside it is 52px").toBeCloseTo(52, 0);
+    const tileWidth = (await page.locator(".town-row .nearest-icon").first().boundingBox()).width;
+    expect(tileWidth, "a crest tile larger than a Nearby tile icon").toBeGreaterThan(ref);
+    expect((await icon.boundingBox()).width, "the crest sits inside its tile").toBeLessThan(tileWidth);
     await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
   });
 

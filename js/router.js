@@ -416,7 +416,8 @@ function setHashFromSelection(value, { force = false } = {}) {
   trackLastPlaceForRoute(value);
   // The same screen gaining only its radius (a town tab just opened at its bare address) is not a new screen: it fills the
   // entry in, so Back leaves the screen on the first press rather than landing on the same page without the radius.
-  if (window.location.pathname === pathname && window.location.hash === hash && sameUrlExceptRadius(window.location.search, searchStringForPath(pathname))) {
+  // A forced push (a group with no address of its own) always adds its entry.
+  if (!force && window.location.pathname === pathname && window.location.hash === hash && sameUrlExceptRadius(window.location.search, searchStringForPath(pathname))) {
     writeHistoryEntry("replaceState", history.state, nextUrl);
     return;
   }

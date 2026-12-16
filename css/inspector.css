@@ -5589,11 +5589,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal { clear: both; margin: var(--space-5) 0; --royal-pic: 48px; }
 .town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: pretty; overflow-wrap: break-word; hyphens: manual; }
-.town-royal-spacer { float: left; width: 0; height: calc(100% - var(--royal-pic)); }
-.town-royal-aside { float: left; clear: left; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 var(--space-3) 0 0; }
+.town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
+.town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 var(--space-3); }
 .town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0; }
 .town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
-.town-royal-year { display: inline-block; padding: 0 var(--space-1); border: 1px solid var(--border-soft); border-radius: var(--space-1); background: var(--surface-tint); font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
+.town-royal-year { font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
@@ -5691,7 +5691,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--space-3) var(--space-4); column-gap: var(--space-3); }
 /* The crest sits in a soft rounded 56px tile and fills it to within 2px, so the crest reads larger without the row growing; the 2-line summary and chevron make the row a card that reads as tappable. */
-.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%), var(--place-control, transparent); }
+.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
 .inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 52px; height: 52px; }
 .town-row .nearest-name { font-size: 1.05rem; font-weight: 800; }
 .town-row .nearest-meta { color: var(--muted); }
@@ -5709,17 +5709,17 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
 /* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
-   every panel reads the same: the panel's own 16px edge plus --space-2 each side, comfortable leading, and the type settings below
+   every panel reads the same: the panel's own 16px edge plus --space-4 each side, --space-3 above and below, comfortable leading, and the type settings below
    pinned so desktop does not fall back to a different rendering from the phone. A picture set into it floats right (.free-text-figure)
    and the words run close to it. See /design-system/ "Free text". */
 .free-text {
-  margin: 0 0 var(--space-5);
-  padding-inline: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
   max-width: 60ch;
   color: var(--ink);
   font-size: 1rem;
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.7;
   letter-spacing: 0;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -5732,5 +5732,5 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
   overflow-wrap: break-word;
 }
 .free-text a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.free-text-figure { margin-inline-end: var(--space-2); }
+.free-text-figure { margin-top: var(--space-3); margin-inline-end: var(--space-4); }
 @media (max-width: 339px) { .free-text-figure { margin-inline-end: auto; } }
