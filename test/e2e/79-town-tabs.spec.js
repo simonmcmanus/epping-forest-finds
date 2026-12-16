@@ -652,6 +652,33 @@ test.describe("the town About tab's royal box", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-about-theydon-bois.png");
   });
+  test("snapshot: town About tab, Loughton story with the picture on the left, dark", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/places/loughton/");
+    await expect(page.locator("#inspectorBody [data-town-figure]")).toBeVisible();
+    await page.evaluate(() => document.querySelector("[data-town-figure]").scrollIntoView({ block: "start" }));
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-about-story-picture-left-loughton-dark.png");
+  });
+  test("snapshot: town About tab, picture stacked above the story at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/places/loughton/");
+    const figure = page.locator("#inspectorBody [data-town-figure]");
+    await expect(figure).toBeVisible();
+    const boxes = await page.evaluate(() => {
+      const f = document.querySelector("[data-town-figure]").getBoundingClientRect();
+      const para = document.querySelector("[data-town-figure]").closest("p.free-text");
+      const text = [...para.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return { figBottom: f.bottom, textTop: range.getClientRects()[0].top };
+    });
+    expect(boxes.figBottom, "the picture sits above the first line of text").toBeLessThanOrEqual(boxes.textTop + 1);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-about-picture-stacked-320.png");
+  });
   test("snapshot: town About tab scrolled to the neighbouring places, Explore the forest and the sources, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/");
