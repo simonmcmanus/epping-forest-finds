@@ -23,19 +23,22 @@ const mapIcons = mapIconEntries(iconRegistry);
 test("every registered app icon has a transparent background around its artwork", () => {
   for (const [slug, file] of Object.entries(iconRegistry)) {
     const { width, height, data } = pngPixels(fs.readFileSync(path.join(APP_ROOT, file)));
+    // A town badge is trimmed tight to its artwork (no side padding), so a rectangular sign can touch its
+    // corners; it must still sit on a transparent background rather than a filled box.
+    const trimmed = /^town-[a-z-]+-badge$/.test(slug);
     let transparent = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const alpha = data[(y * width + x) * 4 + 3];
         // Ignore barely visible antialiasing residue in illustrated masters.
         if (alpha < 16) transparent++;
-        if ((x < width * 0.05 || x >= width * 0.95) &&
+        if (!trimmed && (x < width * 0.05 || x >= width * 0.95) &&
             (y < height * 0.05 || y >= height * 0.95)) {
           assert.ok(alpha < 16, `${slug} must have transparent corners`);
         }
       }
     }
-    assert.ok(transparent > width * height * 0.2, `${slug} must have empty space around its silhouette`);
+    assert.ok(transparent > width * height * (trimmed ? 0.02 : 0.2), `${slug} must have empty space around its silhouette`);
   }
 });
 

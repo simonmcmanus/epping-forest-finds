@@ -110,9 +110,9 @@ async function main() {
         width = srcWidth * scale;
         left = BADGE_CANVAS / 2 - ((box.left + box.right + 1) / 2) * scale;
         top = BADGE_CANVAS / 2 - ((box.top + box.bottom + 1) / 2) * scale;
-        // Trim to the artwork plus a margin of 6% per side, so the corners stay transparent (the icon
-        // registry test requires it) and the file carries no other hidden padding. The image is non-square.
-        const cw = Math.ceil(artW * scale * 1.12);
+        // Trim tight to the artwork on the left and right (no side padding), with a 6% margin top and bottom
+        // (the badge's height in the UI is unchanged). The image is non-square.
+        const cw = Math.ceil(artW * scale) + 4;
         const ch = Math.ceil(artH * scale * 1.12);
         clip = { x: Math.round((BADGE_CANVAS - cw) / 2), y: Math.round((BADGE_CANVAS - ch) / 2), width: cw, height: ch };
       }
