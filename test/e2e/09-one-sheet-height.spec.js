@@ -18,11 +18,7 @@ async function boot(page, path) {
 
 const sheetHeight = (page) => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height));
 const settledSheetHeight = async (page) => {
-  await expect.poll(async () => {
-    const a = await sheetHeight(page);
-    await page.waitForTimeout(500);
-    return a === (await sheetHeight(page));
-  }).toBe(true);
+  await waitForUiToSettle(page);
   return sheetHeight(page);
 };
 const cardUp = (page, up) => page.evaluate((hidden) => { const c = document.getElementById("consentBanner"); if (c) c.hidden = hidden; }, !up);
@@ -49,12 +45,25 @@ test.describe("one resting sheet height", () => {
     expect(await settledSheetHeight(page), "choosing a town").toBe(nearby);
     await cardUp(page, false);
     expect(await settledSheetHeight(page), "choosing a town under the card").toBe(nearby);
+    await cardUp(page, true);
+    await waitForUiToSettle(page);
+    const frame = await page.evaluate(() => {
+      const dpr = pixelRatio();
+      const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const ys = allTownsFitPoints().map((point) => worldToScreen(point).y / dpr);
+      return { minY: Math.min(...ys), maxY: Math.max(...ys), openTop: open.y / dpr, openBottom: (open.y + open.height) / dpr };
+    });
+    const sheetTop = (await page.locator("#inspector").boundingBox()).y;
+    expect(frame.minY, "the towns sit inside the open map").toBeGreaterThanOrEqual(frame.openTop - 1);
+    expect(frame.maxY, "the towns sit above the sheet").toBeLessThanOrEqual(Math.min(frame.openBottom, sheetTop) + 1);
   });
 
   test("a dragged sheet height returns to the default on a screen change and survives an in-screen change", async ({ page }) => {
     await boot(page, "/nearby");
     const rest = await settledSheetHeight(page);
-    await page.evaluate(() => { els.inspector.style.setProperty("--inspector-height", "75%"); state.inspectorHeightPercent = 75; });
+    await page.locator("#inspectorDragHandle").focus();
+    await page.keyboard.press("End");
+    await expect(page.locator("#inspectorDragHandle")).toHaveAttribute("aria-valuenow", "85");
     const dragged = await settledSheetHeight(page);
     expect(dragged).toBeGreaterThan(rest + 80);
     await page.locator("#inspectorBody").evaluate((el) => { el.scrollTop = 40; });

@@ -5387,8 +5387,8 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The compact panel at a stop: the walk header (badge, title, kicker) stays above it as on every other walk stage, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
    area's padding), never a fixed figure: the check-in states (Navigate and Open in Maps row, the away line) and the reached state
    differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
-   The second selector names the first-run consent card's own condition (css/map-ui.css) so it beats that card's shorter-sheet rule:
-   an id in both selectors, then the one with more ids wins, with no repeated classes. */
+   The second selector names the first-run consent card's own condition (css/map-ui.css) so it keeps the Walk stop's auto height
+   over any rule that names the card. */
 @media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
   #inspector.is-walk-stop:not(.minimized),
   body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }

@@ -685,8 +685,8 @@ test.describe("Overview / Nearby screen", () => {
     // fitted the nearby item cluster, so the camera chased whichever matches happened to be
     // nearest: zoomed in past the ring and clipped it when they were clustered close, zoomed
     // out past it when one sat near the edge.
-    // setup() closes the first-visit card, which grows the sheet from a third to half the screen after the boot fit
-    // was made for the shorter one. Wait for the sheet to land and take the Nearby fit the app makes for it.
+    // setup() closes the first-visit card, which leaves the sheet height alone. Wait for the camera to settle
+    // and take the Nearby fit the app makes.
     async function settleOnNearbyFit(page) {
       await page.waitForFunction(() => Boolean(state.userLocation));
       await waitForUiToSettle(page);
@@ -1117,7 +1117,7 @@ test.describe("Nearby scroll position during live updates", () => {
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(0, 180);
       // Scrolling the list down closes a landing's open category card (spec: "Scroll closes the card"), and the
-      // shorter sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
+      // changed sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
       // position the reader is left at, and must not bring the card back.
       await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
       await waitForUiToSettle(page);

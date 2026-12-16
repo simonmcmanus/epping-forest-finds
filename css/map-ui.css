@@ -317,8 +317,6 @@ a.nearest-item {
      anything under the first-run card all rest at the rule above, so moving between them never animates the
      sheet's height. Only a drag (--inspector-height) changes it, until the next screen change. */
 
-  body.consent-card-revealing .inspector { transition: none; }
-
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so
      no strip). It takes the heading box's own colour, so it reads as that box's top edge. */
   .inspector::before {

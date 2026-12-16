@@ -66,8 +66,10 @@ test.describe("town sheet and walks", () => {
       }, keys);
       await open(page, "/places/");
       await waitForUiToSettle(page);
-      const sheetTop = (await page.locator("#inspector").boundingBox()).y;
-      expect(sheetTop, "the map gets more than half the screen").toBeGreaterThanOrEqual(844 * 0.5);
+      const sheetBox = await page.locator("#inspector").boundingBox();
+      const sheetTop = sheetBox.y;
+      expect(sheetBox.height / 844, "the sheet is about half the screen").toBeGreaterThan(0.45);
+      expect(sheetBox.height / 844).toBeLessThan(0.55);
       const frame = await page.evaluate(() => {
         const dpr = pixelRatio();
         const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -76,10 +78,12 @@ test.describe("town sheet and walks", () => {
         const ys = points.map((point) => point.y / dpr);
         return {
           minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys),
-          openLeft: open.x / dpr, openRight: (open.x + open.width) / dpr, openHeight: open.height / dpr,
+          openTop: open.y / dpr, openBottom: (open.y + open.height) / dpr, openLeft: open.x / dpr, openRight: (open.x + open.width) / dpr, openHeight: open.height / dpr,
         };
       });
       expect((frame.maxY - frame.minY) / frame.openHeight, "towns fill the open height").toBeGreaterThanOrEqual(0.75);
+      expect(frame.minY, "the towns sit inside the visible map").toBeGreaterThanOrEqual(frame.openTop - 1);
+      expect(frame.maxY, "the towns sit above the sheet").toBeLessThanOrEqual(Math.min(frame.openBottom, sheetTop) + 1);
       expect(frame.minX).toBeGreaterThanOrEqual(frame.openLeft - 1);
       expect(frame.maxX).toBeLessThanOrEqual(frame.openRight + 1);
     });

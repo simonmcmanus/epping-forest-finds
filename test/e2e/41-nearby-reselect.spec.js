@@ -223,7 +223,7 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 }
 
 // While a card holds the floating slot (the location and cookies ask or the 3D offer, depending on what this visitor has
-// answered) the Nearby sheet is shorter, a third of the screen (css/map-ui.css), and the rings fit to that. Answer whichever
+// answered) the Nearby sheet keeps its height (css/map-ui.css). Answer whichever
 // card is up, as a reader does (a second may follow the first), until the slot has been empty for a few reads.
 async function answerCardsInTheSlot(page) {
   const card = page.locator("#consentBanner");
@@ -240,10 +240,10 @@ async function answerCardsInTheSlot(page) {
 }
 
 // The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
-// and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
-// no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
+// so the sheet height does not change, but the card's closing can still move the camera. A Nearby tap
+// refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
-  // The reference is the fit with no card up, so it is the layout the sheet grows back to.
+  // The reference is the fit with no card up, so it is the settled layout.
   await answerCardsInTheSlot(page);
   await nearbyButton(page).click();
   // The location watch's first fix follows the camera once, a moment after boot: take the reference after it has landed.
@@ -290,9 +290,9 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     // Closing Map setup ends the first-run flow, and a card takes the floating slot (the location and cookies ask or the 3D
-    // offer, depending on what this visitor has already answered): while it is up the Nearby sheet is shorter (a third of the
-    // screen), so a Nearby tap would fit the rings to that layout rather than the one recorded above. Answer whichever card
-    // comes up, as a reader does (a second card may follow the first), and let the sheet grow back before reading the camera.
+    // offer, depending on what this visitor has already answered): the Nearby sheet keeps its height, but a
+    // Nearby tap could still refit the rings while it is up. Answer whichever card comes up, as a reader does (a second card
+    // may follow the first), and let the camera settle before reading it.
     await answerCardsInTheSlot(page);
     await expect.poll(() => page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height)).toBe(true);
     // The rings are refitted for the grown sheet as one eased move: let it land before zooming out, or it would undo the zoom.
