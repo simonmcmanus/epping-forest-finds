@@ -399,19 +399,34 @@ test.describe("walks as quests", () => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     await expect(page.locator('[data-walk-zone="nolocation"]')).toBeVisible();
-    const gaps = await page.evaluate(() => {
+    const measure = () => page.evaluate(() => {
       const rect = (el) => el.getBoundingClientRect();
       const title = rect(document.querySelector(".walk-stop-title"));
       const sub = rect(document.querySelector(".walk-stop-sub"));
       const here = document.querySelector("[data-walk-here]");
-      const button = rect(here.querySelector(".walk-btn"));
-      const row = here.parentElement; // the action row the button sits in
+      const target = here.querySelector(".walk-btn") || here.querySelector(".walk-away") || here;
+      const box = rect(target);
+      const row = here.parentElement; // the action row the control sits in
       const prev = row.previousElementSibling, next = row.nextElementSibling;
-      return { titleToSub: sub.top - title.bottom, above: prev ? button.top - rect(prev).bottom : null, below: next ? rect(next).top - button.bottom : null };
+      return { titleToSub: sub.top - title.bottom, hasPrev: !!prev, hasNext: !!next, above: prev ? box.top - rect(prev).bottom : 0, below: next ? rect(next).top - box.bottom : 0, panel: Math.round(rect(document.querySelector(".walk-stop-panel")).height) };
     });
-    expect(gaps.titleToSub, "gap between the stop title and Stop N of M").toBeGreaterThanOrEqual(4);
-    expect(gaps.above, "gap above the check-in button").toBeGreaterThanOrEqual(18);
-    if (gaps.below !== null) expect(gaps.below, "gap below the check-in button").toBeGreaterThanOrEqual(18);
+    const states = {};
+    const check = async (label) => {
+      const g = await measure();
+      states[label] = g;
+      expect(g.hasPrev, `${label}: something sits above the row`).toBe(true);
+      expect(g.hasNext, `${label}: something sits below the row`).toBe(true);
+      expect(g.titleToSub, `${label}: gap between the stop title and Stop N of M`).toBeGreaterThanOrEqual(4);
+      expect(g.above, `${label}: gap above the check-in control`).toBeGreaterThanOrEqual(18);
+      expect(g.below, `${label}: gap below the check-in control`).toBeGreaterThanOrEqual(18);
+    };
+    await check("no location");
+    await standAtStop(page, { offsetMetres: 420 });
+    await expect(page.locator(".walk-away")).toBeVisible();
+    await check("out of range");
+    await standAtStop(page);
+    await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await check("in range");
   });
 
   test("I'm here is offered only within range of the stop; further away it says how far", async ({ page }) => {

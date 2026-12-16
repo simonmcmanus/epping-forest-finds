@@ -5597,9 +5597,8 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
   .place-walk-row { animation: place-card-rise 0.35s ease-out both; }
   .place-walk-row { animation-delay: 0.06s; }
 }
-.walk-here { flex: 1; display: flex; }
+.walk-here { flex: 1; display: flex; margin-block: var(--space-2); } /* the check-in button and the away text sit clear of the fact above and the shields below in every zone state, so the panel never jumps height when the zone flips */
 .walk-here > .walk-btn { flex: 1; }
-.walk-here:has(> .walk-btn) { margin-block: var(--space-2); } /* the check-in button sits clear of the fact above and the shields below, on top of the body gap */
 .walk-away { align-self: center; color: var(--muted); font-size: 0.9rem; font-weight: 700; line-height: 1.3; }
 
 .search-town .town-link { width: 100%; padding: 4px 12px; color: inherit; text-decoration: none; }
