@@ -5241,12 +5241,13 @@ body.nearby-missing-open { overflow: hidden; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
 /* Every chip in the row (towns, difficulty, coins) shares one height, radius and type size, and a common minimum width so the row reads evenly. */
-.walk-card-towns { box-sizing: border-box; min-height: 36px; min-width: 104px; justify-content: center; padding: 2px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
+.walk-card-towns { position: relative; box-sizing: border-box; min-height: 36px; min-width: 104px; justify-content: center; padding: 2px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
 .walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 4px; }
 /* The walk screen's Places list: the same chips, as links, wrapping in a row under a Nearest/Related-style heading. */
 .walk-places-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .walk-places-list > li { display: contents; }
 a.walk-card-towns { color: inherit; text-decoration: none; }
+a.walk-card-towns::after { content: ""; position: absolute; inset: -4px 0; } /* the 36px chip keeps a 44px tap area */
 a.walk-card-towns:hover { border-color: var(--border-accent); }
 a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3px solid var(--nav); outline-offset: 2px; }
 /* The difficulty and coin chips are town chips (.walk-card-towns, same height and padding), only tinted. */
@@ -5392,8 +5393,8 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 .walk-end-own-line { justify-self: start; } /* the checkpoint panel's "All checkpoints": a line of its own, so the title keeps the full width */
 .walk-segments { display: flex; gap: 6px; }
 .walk-segments { gap: 4px; }
-.walk-segment { flex: 1; min-width: 0; height: 24px; padding: 0; margin: 0; border: 0; background: transparent; display: flex; align-items: center; cursor: pointer; }
-.walk-segment-bar { display: block; width: 100%; height: 5px; border-radius: 3px; background: #dedbd2; }
+.walk-segment { flex: 1; min-width: 0; height: 44px; padding: 0; margin: 0; border: 0; background: transparent; display: flex; align-items: center; cursor: pointer; }
+.walk-segment-bar { display: block; width: 100%; height: 5px; border-radius: 3px; background: #8f8c82; } /* ~3:1 on the light surface */
 .walk-segment:focus-visible { outline: 2px solid var(--accent, #2e3a46); outline-offset: 1px; }
 .walk-segment.is-reached .walk-segment-bar { background: var(--gold-ink, #806100); }
 /* The highlighted section is one marker that stays on the bar and slides to the current stop (js/inspector.js animates it between panels). */
@@ -5479,7 +5480,7 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
 :root[data-theme="dark"] .walk-ring-track { stroke: #4a525b; }
-:root[data-theme="dark"] .walk-segment-bar { background: #4a525b; }
+:root[data-theme="dark"] .walk-segment-bar { background: #6a737d; }
 :root[data-theme="dark"] .walk-segment.is-reached .walk-segment-bar { background: #f0c85a; }
 :root[data-theme="dark"] .walk-segment.is-here:not(.is-reached) .walk-segment-bar { background: #a8923f; }
 :root[data-theme="dark"] .walk-fact { background: #3a3114; border-color: #6b5a1c; color: #f3ecd2; }

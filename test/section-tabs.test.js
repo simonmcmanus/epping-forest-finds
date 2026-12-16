@@ -33,3 +33,78 @@ test("the homepage tabs carry the same labels and addresses as the shared strip"
   assert.ok(nav, "the homepage has the tab nav");
   assert.deepEqual(linksOf(nav[1]), linksOf(sectionTabsMarkup({ current: "", hrefs, label: "x", escape })));
 });
+
+// A minimal DOM, enough for installSectionTabSlide: ordered children, ids, animate() recorded per node.
+function fakeDom() {
+  class El {
+    constructor(tag, { cls = [], id = "", tab = "", current = false } = {}) {
+      this.tag = tag; this.nodeType = 1; this.children = []; this.parent = null; this.style = {};
+      this.attrs = new Map(); this.animations = [];
+      this.classList = { contains: (c) => cls.includes(c) };
+      if (id) this.attrs.set("id", id);
+      if (tab) this.attrs.set("data-town-tab", tab);
+      if (current) this.attrs.set("aria-current", "page");
+    }
+    get isConnected() { return Boolean(this.parent && (this.parent.isBody || this.parent.isConnected)); }
+    get id() { return this.attrs.get("id") || ""; }
+    hasAttribute(n) { return this.attrs.has(n); }
+    getAttribute(n) { return this.attrs.has(n) ? this.attrs.get(n) : null; }
+    setAttribute(n, v) { this.attrs.set(n, v); }
+    removeAttribute(n) { this.attrs.delete(n); }
+    appendChild(node) { if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1); node.parent = this; this.children.push(node); return node; }
+    remove() { if (this.parent) { this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; } }
+    descendants() { return this.children.flatMap((c) => [c, ...c.descendants()]); }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    querySelectorAll(sel) {
+      if (sel === "[aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current"));
+      if (sel === "[id]") return this.descendants().filter((n) => n.attrs.has("id"));
+      return [];
+    }
+    getBoundingClientRect() { return { bottom: 40, top: 0 }; }
+    compareDocumentPosition(other) { const sibs = this.parent.children; return sibs.indexOf(other) < sibs.indexOf(this) ? 2 : 4; }
+    animate(frames) { this.animations.push(frames); return {}; }
+  }
+  return { El };
+}
+
+test("a quick second tab switch does not re-animate the previous slide's layer and leaves no duplicate ids", () => {
+  const { El } = fakeDom();
+  let callback;
+  const body = new El("div"); body.isBody = true;
+  global.MutationObserver = class { constructor(cb) { callback = cb; } observe() {} };
+  global.Node = { DOCUMENT_POSITION_PRECEDING: 2 };
+  global.getComputedStyle = () => ({ position: "relative" });
+  global.document = { createElement: (tag) => new El(tag) };
+  try {
+    const { installSectionTabSlide } = require("../js/section-tabs.js");
+    const strip = new El("nav", { cls: ["town-tabs"] });
+    const tabs = ["places", "nearby", "walks"].map((key) => { const a = new El("a", { tab: key }); strip.appendChild(a); return a; });
+    tabs[0].setAttribute("aria-current", "page");
+    body.appendChild(strip);
+    const first = body.appendChild(new El("section", { id: "panel" }));
+    installSectionTabSlide(body, { reducedMotion: () => false });
+
+    // Switch 1: Places -> Nearby. The old panel is replaced.
+    const switchTo = (index, oldPanel, newPanel) => {
+      tabs.forEach((t, i) => (i === index ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
+      oldPanel.remove();
+      body.appendChild(newPanel);
+      callback([{ removedNodes: [oldPanel] }]);
+    };
+    const second = new El("section", { id: "panel" });
+    switchTo(1, first, second);
+    const layer1 = body.children.find((c) => c !== strip && c !== second);
+    assert.ok(layer1, "the outgoing panel slides in a layer");
+
+    // Switch 2, while layer 1 is still sliding out.
+    const third = new El("section", { id: "panel" });
+    switchTo(2, second, third);
+    const slidIn = (node) => node.animations.filter((frames) => frames[1].opacity === 1);
+    assert.equal(slidIn(layer1).length, 0, "the previous slide's layer is not slid in as if it were new content");
+    assert.equal(slidIn(third).length, 1, "the new panel slides in");
+    const layer2 = body.children.find((c) => c !== strip && c !== third && c !== layer1);
+    assert.equal(layer2.descendants().concat(layer2).filter((n) => n.id === "panel").length, 0, "the moved outgoing panel gives up its id while it slides out");
+  } finally {
+    delete global.MutationObserver; delete global.Node; delete global.getComputedStyle; delete global.document;
+  }
+});
