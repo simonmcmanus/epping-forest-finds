@@ -354,14 +354,11 @@ function townFigureMarkup(town, escape, iconHtml) {
 }
 
 /**
- * Free text (the story), with an optional picture set into it at the bottom right and the words wrapping round it. Without a picture it is just the
- * paragraph. With one, the paragraph sits alone in a grid (.free-text-wrap, css/inspector.css) so its height is definite: the zero-width spacer
- * floated first takes all but the picture's height, which drops the picture to the paragraph's last lines. Where that height cannot resolve the
- * picture simply floats at the top right. `figureHtml` is townFigureMarkup(); the spacer and picture are decorative.
+ * Free text (the story), with an optional picture set into it at the top left and the words wrapping on its right (css/inspector.css floats
+ * .free-text-figure left). Without a picture it is just the paragraph. `figureHtml` is townFigureMarkup(); the picture is decorative.
  */
 function townFreeTextMarkup(textHtml, figureHtml) {
-  if (!figureHtml) return `<p class="free-text">${textHtml}</p>`;
-  return `<div class="free-text-wrap"><p class="free-text"><span class="free-text-spacer" aria-hidden="true"></span>${figureHtml}${textHtml}</p></div>`;
+  return `<p class="free-text">${figureHtml || ""}${textHtml}</p>`;
 }
 
 /**

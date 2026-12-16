@@ -5537,15 +5537,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
-/* The landmark picture is an illustration set into the story: no frame, floated right, and the story wraps beside its box. */
-/* The landmark picture is an unframed illustration set into the story at its bottom right, the words wrapping round it. */
-.town-about-figure { float: right; clear: right; box-sizing: border-box; width: var(--town-figure); margin: 0 0 0 var(--space-2); padding: 0; border: 0; background: none; box-shadow: none; }
+/* The landmark picture is an unframed illustration set into the story at its top left, the words wrapping on its right. The story's own padding keeps the text inset. */
+.town-about-figure { float: left; clear: left; box-sizing: border-box; width: 112px; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
-.free-text-wrap { --town-figure: 112px; display: grid; margin: 0 0 var(--space-2); }
-.free-text-wrap > .free-text { margin: 0; text-wrap: wrap; }
-.free-text-spacer { float: right; width: 0; height: calc(100% - var(--town-figure)); }
 /* A very narrow screen has no room beside it: the picture stands on its own above the words. */
-@media (max-width: 339px) { .free-text-spacer { display: none; } .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
+@media (max-width: 339px) { .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
@@ -5672,9 +5668,10 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 :root { --panel-text-inset: calc(var(--space-4) + 1px); }
 /* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
    every panel reads the same: the panel's own 16px edge plus --panel-text-inset each side, --space-3 above and below, comfortable leading, and the type settings below
-   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it sits at its bottom right (.free-text-figure inside .free-text-wrap)
-   and the words run close to it. See /design-system/ "Free text". */
+   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it (.free-text-figure, first inside the paragraph) floats at its top left
+   with the words wrapping on its right. See /design-system/ "Free text". */
 .free-text {
+  display: flow-root; /* contains the floated picture, so the next block starts below it */
   margin: 0 0 var(--space-2);
   padding: var(--space-3) var(--panel-text-inset);
   max-width: 60ch;
