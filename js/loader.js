@@ -327,7 +327,7 @@ async function loadMapData() {
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
   let walksRetryPending = false;
   const retryWalks = (timeoutMs) => {
-    if (loadedWalks() || walksRetryPending) return;
+    if (!walksEnabled() || loadedWalks() || walksRetryPending) return;
     walksRetryPending = true;
     fetchWalks(timeoutMs).then((later) => {
       walksRetryPending = false;
