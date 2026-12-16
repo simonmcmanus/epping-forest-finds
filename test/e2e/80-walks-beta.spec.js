@@ -762,7 +762,7 @@ test.describe("the /walks page", () => {
     const headingBox = await page.locator("#inspectorBody .nearby-walks h3").boundingBox();
     expect(headingBox.height, "the town's Walks tab shows no visible title: the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first|walks through/i);
-    await expect(page.locator("#inspectorType .town-explore-btn, #inspectorType [data-town-away]")).toHaveCount(0);
+    await expect(page.locator("#inspectorType .list-cta-link[data-explore-forest], #inspectorType [data-town-away]")).toHaveCount(0);
     const drawn = await page.evaluate(() => { const real = hasRealLocation(); return { real, shown: walksPageShowing() }; });
     expect(drawn.shown, "the walks page is on and does not draw the reader").toBe(true);
   });
@@ -834,6 +834,21 @@ test.describe("the /walks page", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-page.png");
   });
+
+  for (const scheme of ["light", "dark"]) {
+    test(`snapshot: walks page bottom with the Explore other places row, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/walks", { beta: true });
+      await page.waitForFunction(() => loadedWalks());
+      const link = page.locator("#inspectorBody .list-cta-link[data-explore-forest]");
+      await expect(link).toBeVisible();
+      await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
+      await link.scrollIntoViewIfNeeded();
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`walks-page-explore-row-${scheme}.png`);
+    });
+  }
 
   // Walks are picked by the state they are in, not by id, so regenerating the routes cannot leave a snapshot on the wrong walk.
   const WALK_DOC = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "walks.json"), "utf8"));

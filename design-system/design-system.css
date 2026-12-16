@@ -52,6 +52,7 @@ code, .ds-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mon
 .ds-cols { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; }
 .ds-pair { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; }
 .ds-pair > .ds-frame { justify-self: stretch; }
+.ds-pair > .ds-stretch { justify-self: stretch; }
 
 /* A real inspector panel, but flowing on the page instead of docked to the map. */
 .ds-frame .inspector.ds-inspector, .ds-frame .inspector.ds-inspector[class] { position: relative !important; inset: auto !important; transform: none !important; width: 100% !important; max-width: 420px; height: auto !important; max-height: none !important; margin: 0 auto; }

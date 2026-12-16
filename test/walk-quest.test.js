@@ -80,10 +80,10 @@ test("the walk screen shows no coins badge, the stops, and Start; Continue once 
   assert.match(finished, /data-walk-restart/);
 });
 
-test("the walk screen lists the Part of rows it is given", () => {
+test("the walk screen lists the town rows it is given", () => {
   const forest = walk("save-the-forest");
-  const markup = walksLib.walkDetailMarkup({ walk: forest, summary: "s", iconHtml: "", startLine: "", progress: none(forest), partOfHtml: '<a class="place-part-of" href="/places/loughton/">Part of Loughton</a>' }, esc);
-  assert.match(markup, /<a class="place-part-of" href="\/places\/loughton\/">Part of Loughton<\/a>/);
+  const markup = walksLib.walkDetailMarkup({ walk: forest, summary: "s", iconHtml: "", startLine: "", progress: none(forest), partOfHtml: '<a class="nearest-item town-row" href="/places/loughton/" data-forest-town="loughton">Loughton</a>' }, esc);
+  assert.match(markup, /<a class="nearest-item town-row" href="\/places\/loughton\/" data-forest-town="loughton">Loughton<\/a>/);
 });
 
 test("walk stop plaques use compact image assets and keep completed stops accessible", () => {

@@ -127,7 +127,7 @@ test.describe("the shared section tabs", () => {
     test(`a plain tap on Nearby shows Nearby at its own address ${label}`, async ({ page }) => {
       await open(page, start);
       for (const step of steps) {
-        if (step === "explore") await page.locator(".town-explore-btn").click();
+        if (step === "explore") await page.locator(".list-cta-link[data-explore-forest]").click();
         else await strip(page).getByRole("link", { name: step }).click();
         if (step === "Nearby") {
           await expect(page).toHaveURL(/\/nearby$/);

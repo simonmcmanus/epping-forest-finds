@@ -631,7 +631,10 @@ function showLandmarkDetails(place, distance) {
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
   // Without a shared location there is no walking distance to work out, so the slot stays empty.
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : ""}</span>`;
+  // Off the map (a real fix far away) there is no route to wait for: the straight-line walking time shows at once.
+  // With no location at all the slot stays empty.
+  const offMapChip = !canGuideToPlaces() && hasRealLocation() && Number.isFinite(distance) ? walkInfoExpandableHtml(distance) : "";
+  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : offMapChip}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -657,7 +660,7 @@ function showLandmarkDetails(place, distance) {
   // the bottom of the location details.
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
-  // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
+  // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.
@@ -1283,8 +1286,10 @@ function selectOverview(animate = false) {
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
     armTownListMore();
+    if (forestView) syncTownHoverRows();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+      if (forestView) syncTownHoverRows();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       armTownListMore();
@@ -2817,7 +2822,15 @@ function arrivedPillHtml() {
 }
 
 function walkInfoExpandableHtml(distance) {
+  // A visitor with a real fix off the map is too far for any walking time to mean something.
+  if (typeof visitorOffMap === "function" && visitorOffMap()) return walkTooFarHtml();
   return walkInfoHtml(distance);
+}
+
+// Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
+// time (hours for a visitor in another town) would describe a walk nobody plans.
+function walkTooFarHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
 }
 
 // Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
@@ -2888,7 +2901,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
 // same .nearest-item card the Nearby list itself uses, rather than mixing that card style with
 // the unrelated .detail-map-link pill the way an earlier version of this did: one visual
 // language, not two. Food/locations places only (findSlug) -- the same scope the static
-// /find/<slug>/ page's own "Nearby"/"Part of" content already covers before JS boots; this is
+// /find/<slug>/ page's own "Nearby" and town content already covers before JS boots; this is
 // that content's live continuation once the business is actually selected on screen, using the
 // app's own real nearest-neighbour distance (nearestTreeTo/nearestCowTo, js/app.js) rather than a
 // second approximation of "how far" the static page had no way to compute at build time -- no

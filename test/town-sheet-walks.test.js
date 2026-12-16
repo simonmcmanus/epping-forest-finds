@@ -1,6 +1,6 @@
 "use strict";
 // The pure rules behind the town sheet and the Walks chip: the progress store, walk ordering and distance origin, the
-// ?town= query, the "Part of" resolution, the sheet line and the picker. The browser side is test/e2e/68-town-sheet-walks.spec.js.
+// ?town= query, the "Located in" resolution, the sheet line and the picker. The browser side is test/e2e/68-town-sheet-walks.spec.js.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -120,15 +120,19 @@ test("/places/<slug>/walks/ names the town sheet; other paths, malformed slugs a
   for (const town of TOWNS) assert.ok(townsLib.townWalksRoute(townsLib.townWalksPathFor(town.slug)), town.slug);
 });
 
-test("Part of: a point inside a town resolves to it, a point outside every town to none", () => {
+test("Located in: a point inside a town resolves to it, a point outside every town to none", () => {
   const loughton = TOWNS.find((town) => town.slug === "loughton");
   const inside = townsLib.townForPoint(TOWNS, loughton.centre.lon, loughton.centre.lat);
   assert.equal(inside.slug, "loughton");
   assert.equal(townsLib.townForPoint(TOWNS, -3.0, 55.0), null);
-  const row = townsLib.townPartOfMarkup(inside, "", esc);
-  assert.match(row, /href="\/places\/loughton\/"/);
+  const row = townsLib.townLocatedInMarkup(inside, "", esc);
+  assert.match(row, /<h3 class="detail-section-heading"[^>]*>Located in<\/h3>/);
+  assert.match(row, /<ul class="nearest-list related-cards"[^>]*><li><a class="nearest-item[^"]*town-row[^"]*" href="\/places\/loughton\/"/);
+  assert.match(row, /<span class="nearest-name">Loughton<\/span>/);
+  assert.match(row, /data-forest-town="loughton"/, "the shared town row, opened through chooseTown");
+  assert.match(row, /<ul class="nearest-list related-cards" aria-label="Located in">/);
   assert.doesNotMatch(row, /data-full-nav/, "an in-app link");
-  assert.match(row, />Part of</);
+  assert.doesNotMatch(row, /Part of/);
 });
 
 test("townPlaceIndex tests the border before classifying, so a place in no town is never classified", () => {
