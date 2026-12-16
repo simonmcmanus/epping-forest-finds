@@ -1809,12 +1809,6 @@ function setupSearchAndNavHandlers() {
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
-    // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
-    // group chips and nearest-tree/cow cards) -- an
-    // external link (Open in Maps, a website row, OSM attribution) always opens target="_blank"
-    // and is left to the browser untouched; so is a modified click (open in new tab/window),
-    // same as any ordinary link.
-    // API routes (sign-in, sign-out) are server redirects, not app screens: leave them to the browser.
     // A town's Trees tile (About tab) opens that town's Nearby list with only the Trees chip on.
     const chipLink = event.target.closest("a[data-town-chip]");
     if (chipLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -1823,6 +1817,12 @@ function setupSearchAndNavHandlers() {
       setOverviewFilters([chipLink.dataset.townChip], { persist: false });
       return;
     }
+    // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
+    // group chips and nearest-tree/cow cards) -- an
+    // external link (Open in Maps, a website row, OSM attribution) always opens target="_blank"
+    // and is left to the browser untouched; so is a modified click (open in new tab/window),
+    // same as any ordinary link.
+    // API routes (sign-in, sign-out) are server redirects, not app screens: leave them to the browser.
     const internalLink = event.target.closest("a[href^='/']:not([href^='/api/']):not([data-full-nav]):not([data-forest-town]):not([data-forest-nearby]):not([data-explore-forest])");
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
