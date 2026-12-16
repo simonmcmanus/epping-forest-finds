@@ -391,11 +391,27 @@ function setHashFromSelection(value, { force = false } = {}) {
   // Only a real route change touches the stored place: a re-render of the screen already showing must
   // not clobber what another tab stored.
   trackLastPlaceForRoute(value);
+  // The same screen gaining only its radius (a town tab just opened at its bare address) is not a new screen: it fills the
+  // entry in, so Back leaves the screen on the first press rather than landing on the same page without the radius.
+  if (window.location.pathname === pathname && window.location.hash === hash && sameUrlExceptRadius(window.location.search, searchStringForPath(pathname))) {
+    writeHistoryEntry("replaceState", history.state, nextUrl);
+    return;
+  }
   writeHistoryEntry(
     "pushState",
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
     nextUrl
   );
+}
+
+// True when two query strings differ only in their radius parameter (present in one, absent or different in the other).
+function sameUrlExceptRadius(a, b) {
+  const rest = (search) => {
+    const params = new URLSearchParams(search);
+    params.delete("radius");
+    return params.toString();
+  };
+  return rest(a) === rest(b);
 }
 
 // Rewrites the address bar to the screen now showing, in place (no history entry), also while the router is still

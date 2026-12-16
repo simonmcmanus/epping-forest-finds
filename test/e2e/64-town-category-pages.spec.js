@@ -255,10 +255,10 @@ test.describe("town category pages", () => {
     const back = page.getByRole("button", { name: "Back", exact: true });
     await expect(back).toBeEnabled();
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
-    // The arrow steps back through the town's own screens; it never jumps to the forest page the old label promised.
+    // One tap on a tab is one history entry: the first Back press leaves the Walks tab for the tab before it.
     await back.click();
     await waitForUiToSettle(page);
-    expect(new URL(page.url()).pathname).toMatch(/^\/places\/loughton\//);
+    expect(new URL(page.url()).pathname).toBe(PUBS);
   });
 
   test("the Walks tab shows the town's walks panel and not the places list", async ({ page }) => {
