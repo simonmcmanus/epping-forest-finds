@@ -3,7 +3,7 @@
   padding: 0;
   list-style: none;
   display: grid;
-  gap: var(--tile-gap);
+  gap: var(--list-gap);
 }
 
 .nearest-item {

@@ -79,7 +79,14 @@
   function spacing() {
     const live = getComputedStyle(document.documentElement);
     const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
-    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--tile-gap</code> (5px, the gap between tiles), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+    const row = (name, meta) => `<li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">${name}</span></span><span class="nearest-footer"><span class="nearest-meta">${meta}</span></span></span></span></li>`;
+    demo("spacing", {
+      title: "List gap",
+      html: frame(`<ul class="nearest-list">${row("The Crown", "Pub · 120 m")}${row("English Oak", "Tree · 180 m")}${row("Queen Elizabeth's Hunting Lodge", "Museum · 240 m")}</ul>`),
+      classes: ["--list-gap", ".nearest-list", ".nearest-item"], source: "css/base.css :root",
+      note: "<code>--list-gap</code> (12px) is the vertical gap between sibling rows, tiles and cards in every list. Set it on the list container with <code>gap: var(--list-gap)</code>, never on the rows.",
+    });
   }
 
   // Every custom property declared on :root in the app's stylesheets, in file order.
