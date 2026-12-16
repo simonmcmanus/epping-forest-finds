@@ -379,6 +379,10 @@ const ICON_PATHS = {
   // Town pages: a landmark and a text-free signpost per v1 town (spec-icons.md "Town icons")
   "town-loughton": "data/icons/town-loughton.png",
   "epping-forest-sign": "data/icons/epping-forest-sign.png",
+  // Panel header icons for Search, Settings and Community (spec-icons.md "Panel header icons")
+  "ui-search": "data/icons/ui-search.png",
+  "ui-community": "data/icons/ui-community.png",
+  "ui-settings-heritage": "data/icons/ui-settings-heritage.png",
   "town-loughton-sign": "data/icons/town-loughton-sign.png",
   "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
   "town-loughton-sign-no-post": "data/icons/town-loughton-sign-no-post.png",

@@ -113,6 +113,18 @@
     {
       "name": "trees/wild",
       "prompt": "Use case: stylized-concept. Create one professional small app icon: one wild service tree leaf Sorbus torminalis, five to seven sharply pointed triangular lobes with the basal lobes spreading outward, fresh green with soft golden highlights. Reference image is STYLE ONLY; do not depict a taxi. Match its polished illustrated shading, deep forest-green contours and soft cream highlights. Rich but restrained sage, warm gold, cream and natural colours. Keep dimensional shading gentle, not shiny plastic. Bold readable silhouette at 28px, minimal interior detail, no extra props or words. Square canvas, centered isolated artwork with ample transparent margin. Genuine transparent alpha background, no backdrop/checkerboard/ground shadow. One icon only."
+    },
+    {
+      "name": "ui-search",
+      "prompt": "Use case: stylized-concept. Create one professional small UI icon: a compact antique magnifying glass, clearly recognisable at 28 pixels, with a warm cream lens, deep forest-green rim and short warm tan wooden handle. Reference image is STYLE ONLY; match its engraved hand-painted dimensional treatment, deep forest-green contours, cream highlights, sage shading and warm tan accents. Gentle bevels, not flat vector and not glossy plastic. One centered isolated object, bold readable silhouette, ample transparent margin. Genuine transparent alpha background; no rectangular background, ground shadow, text, extra props or ornate frame."
+    },
+    {
+      "name": "ui-settings-heritage",
+      "prompt": "Use case: stylized-concept. Create one professional small UI icon: one compact eight-tooth settings cog, clearly recognisable at 28 pixels, with a muted sage body, deep forest-green contours, warm tan bevel and cream circular centre. Reference image is STYLE ONLY; match its engraved hand-painted dimensional treatment, restrained shading and heritage palette. Gentle bevels, not flat vector and not glossy plastic. One centered isolated object, nearly circular silhouette, ample transparent margin. Genuine transparent alpha background; no rectangular background, ground shadow, text, wrench, extra props or ornate frame."
+    },
+    {
+      "name": "ui-community",
+      "prompt": "Use case: stylized-concept. Create one professional small UI icon: a compact community emblem of three simple head-and-shoulder figures, one central figure slightly larger with two flankers behind, clearly recognisable at 28 pixels. Use cream, sage and warm tan fills with deep forest-green contours and a small shared warm-tan base. Reference image is STYLE ONLY; match its engraved hand-painted dimensional treatment, friendly but restrained. Keep silhouettes simple and readable, with no clothing patterns. One centered isolated emblem, ample transparent margin. Genuine transparent alpha background; no rectangular background, glow, ground shadow, text, speech bubbles, scenery or ornate frame."
     }
   ]
 }

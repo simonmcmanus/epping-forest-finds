@@ -551,11 +551,9 @@ function searchMissingHtml(query) {
   return searchMissingVisible(query) ? nearbyMissingToggleHtml() : "";
 }
 
-// The nav button's magnifier again, at title size. There is no search PNG in the icon
-// registry (js/categories.js) and the inspector's back arrow sets the precedent for a UI
-// glyph drawn inline; app.html carries its own copy because that file holds no logic.
+// The Search panel's title icon: the heritage magnifier from the icon registry (js/categories.js).
 function searchIconHtml(className = "app-icon title-icon") {
-  return `<svg class="${className}" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><line x1="15" y1="15" x2="20" y2="20"/></svg>`;
+  return appIconHtml("ui-search", className);
 }
 
 function searchScreenHtml() {
