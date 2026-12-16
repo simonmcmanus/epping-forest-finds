@@ -5555,6 +5555,23 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
 .town-royal + p.town-about-facts { margin-top: 0; }
 .town-about p.town-about-facts { margin-bottom: 0; }
+.town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: var(--space-2); }
+.town-stats { margin: 0 0 var(--space-5); }
+.town-about .town-stats .detail-section-heading { margin: var(--space-4) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
+.town-stats-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+/* A lone tile on the last row spans the row, and the last of a pair two columns; a wide tile lays its icon left of the count and label. */
+.town-stats-list > li:last-child:nth-child(3n+2) { grid-column: span 2; }
+.town-stats-list > li:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
+.town-stats-list > li:last-child:not(:nth-child(3n)) .town-stat { grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--space-3); align-items: center; justify-items: start; }
+.town-stats-list > li:last-child:not(:nth-child(3n)) .town-stat-icon { grid-row: 1 / span 2; margin-bottom: 0; }
+.town-stat { box-sizing: border-box; display: grid; justify-items: start; align-content: center; gap: 0; min-height: 88px; height: 100%; padding: var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out); }
+@media (hover: hover) { .town-stat:hover { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: no-preference) { .town-stat:active { transform: scale(0.97); } }
+.town-stat:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
+.town-stat-icon { display: inline-flex; width: 28px; height: 28px; margin-bottom: var(--space-1); }
+.town-stat-icon .app-icon, .town-stat-icon img { width: 100%; height: 100%; object-fit: contain; }
+.town-stat-count { font-size: 1.5rem; font-weight: 800; line-height: 1.1; color: var(--ink); }
+.town-stat-label { font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); }
 /* The landmark picture floats right; its transparent edge is pulled into the text column so the story wraps close to the building. */
 .town-about-figure { float: right; box-sizing: border-box; width: min(36%, 136px); margin: var(--space-1) 0 var(--space-3) var(--space-3); padding: var(--space-2); display: grid; justify-items: center; gap: var(--space-1); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; border-radius: calc(var(--tile-radius) - var(--space-2)); }

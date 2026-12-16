@@ -4353,7 +4353,8 @@ function townAboutHtml() {
     .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
-  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours });
+  const stats = townStatEntries(town, townCategoryChipEntries(context));
+  return townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
 }
 
 // The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".

@@ -368,3 +368,48 @@ test("town name placement is reused for an unchanged map and redone when the vie
   const wider = wanted("c-town"); wider[0].width = 200;
   assert.notEqual(placeTownPlaques(wider, { ...view, width: 380 }, options), reopened, "a changed name width is placed again");
 });
+
+test("the About tab shows one count tile per category, each linking to its category page", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
+  const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const stats = [
+    { href: "/places/loughton/pubs/", count: 10, label: "pubs", iconHtml: "" },
+    { href: "/places/loughton/cafes/", count: 1, label: "café", iconHtml: "" },
+  ];
+  const town = { slug: "loughton", name: "Loughton" };
+  const html = townAboutMarkup(town, ["10 pubs"], 0, escape, null, { stats });
+  assert.equal((html.match(/<a class="town-stat"/g) || []).length, 2);
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
+  assert.match(html, />In the parish</);
+  assert.match(html, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
+  assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
+});
+
+test("townStatEntries drops empty categories, reads singular or plural, and the history tile uses its title noun", () => {
+  const { townStatEntries } = require("../js/towns.js");
+  const town = { slug: "loughton" };
+  const entries = townStatEntries(town, [
+    { def: { key: "pubs", singular: "pub", noun: "pubs" }, count: 0, iconHtml: "<i></i>" },
+    { def: { key: "cafes", singular: "cafe", noun: "cafes", titleSingular: "café", titleNoun: "cafés" }, count: 1 },
+    { def: { key: "history", singular: "history place", noun: "history places", titleNoun: "history sites" }, count: 3, iconHtml: "<i></i>" },
+  ]);
+  assert.equal(entries.length, 2, "a category with no places has no tile");
+  assert.deepEqual(entries.map((entry) => entry.label), ["café", "history sites"]);
+  assert.deepEqual(entries.map((entry) => entry.count), [1, 3]);
+  assert.equal(entries[1].iconHtml, "<i></i>");
+  assert.equal(entries[0].iconHtml, "");
+});
+
+test("the About count tiles end with a walks tile only when walks start in the town", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
+  const escape = (text) => String(text);
+  const icon = (name) => `<img data-icon="${name}">`;
+  const stats = [{ href: "/places/loughton/pubs/", count: 2, label: "pubs", iconHtml: "" }];
+  const town = { slug: "loughton", name: "Loughton" };
+  assert.doesNotMatch(townAboutMarkup(town, [], 0, escape, icon, { stats }), /walks/);
+  const html = townAboutMarkup(town, [], 3, escape, icon, { stats });
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-walking"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
+  assert.match(townAboutMarkup(town, [], 1, escape, icon, { stats }), />walk<\/span>/);
+});
