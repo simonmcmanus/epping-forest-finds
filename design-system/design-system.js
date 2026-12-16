@@ -134,7 +134,7 @@
   function tokenGroup(name) {
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok/.test(name)) return "Status";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
-    if (/surface|^--(panel|paper|hover-surface|divider-soft|rail-on-bg)|tree-guide-frame|current-soft/.test(name)) return "Surface";
+    if (/surface|^--(panel|paper|hover-surface|divider-soft|rail-on-bg)|tree-guide-frame|tree-guide-photo-rule|current-soft/.test(name)) return "Surface";
     if (/^--(ink|muted|line|chip-outline|edge-|border-|nav-active-ink|cta-ink|c-hairline)|chip-outline/.test(name)) return "Ink and lines";
     return "Accent";
   }
