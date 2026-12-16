@@ -271,8 +271,42 @@ test.describe("walks as quests", () => {
     if (testInfo.project.name === "mobile") {
       // The sheet eases to its height, so read it once it has settled.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeGreaterThan(170);
+      // Measured 491px at a stop (progress row, 48px badge title row, travel line, three 48px action rows, fact box); 500 leaves a small margin.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(500);
     }
+  });
+
+  test("the stop panel puts All stops in the progress row and orders its actions Navigate, Open in Maps beside Share, then check-in", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the panel layout is asserted on the phone sheet");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openForestWalk(page);
+    await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
+    const panel = page.locator("#inspector");
+    await standAtStop(page, { offsetMetres: 400 });
+    const box = (locator) => locator.boundingBox();
+    const allStops = await box(panel.getByRole("button", { name: "All stops" }));
+    const previous = await box(panel.getByRole("button", { name: "Previous stop" }));
+    const bars = await box(panel.locator(".walk-segments"));
+    expect(allStops.x + allStops.width).toBeLessThanOrEqual(previous.x + 0.5);
+    expect(Math.abs((allStops.y + allStops.height / 2) - (previous.y + previous.height / 2))).toBeLessThan(4);
+    expect(Math.abs((allStops.y + allStops.height / 2) - (bars.y + bars.height / 2))).toBeLessThan(6);
+    const navigate = await box(panel.getByRole("button", { name: /^Navigate to/ }));
+    const maps = await box(panel.getByRole("link", { name: /Open in Maps/ }));
+    const share = await box(panel.getByRole("button", { name: "Share" }));
+    const checkIn = await box(panel.locator("[data-walk-here]"));
+    const frame = await box(page.locator("#inspector .inspector-scroll"));
+    expect(navigate.width).toBeGreaterThan(frame.width - 48);
+    expect(maps.y).toBeGreaterThanOrEqual(navigate.y + navigate.height - 0.5);
+    expect(Math.abs(maps.y - share.y)).toBeLessThan(4);
+    expect(share.x).toBeGreaterThanOrEqual(maps.x + maps.width - 0.5);
+    expect(checkIn.y).toBeGreaterThanOrEqual(maps.y + maps.height - 0.5);
+    await standAtStop(page);
+    await panel.getByRole("button", { name: /I'm here/ }).click();
+    const reachedShare = await box(panel.getByRole("button", { name: "Share" }));
+    const reachedNext = await box(panel.getByRole("button", { name: /^Next: |Finish the walk/ }));
+    expect(Math.abs(reachedShare.y - reachedNext.y)).toBeLessThan(4);
+    expect(reachedShare.x + reachedShare.width).toBeLessThanOrEqual(reachedNext.x + 0.5);
+    await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
   });
 
   test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", async ({ page }, testInfo) => {
@@ -284,6 +318,7 @@ test.describe("walks as quests", () => {
     await standAtStop(page);
     await expect(button).toBeVisible();
     if (testInfo.project.name === "mobile") {
+      // Measured 491px at a stop (progress row, 48px badge title row, travel line, three 48px action rows, fact box); 500 leaves a small margin.
       await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(500);
     }
     const inside = async () => {

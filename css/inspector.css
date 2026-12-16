@@ -4531,6 +4531,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .place-detail > [data-live-nearby] > :first-child {
   margin-top: 0;
 }
+/* A heading that is a direct child of the panel (the Walks section): 12px gap + 8px = 20px above, 12px gap - 4px = 8px below. */
+.place-detail > .detail-section-heading { margin: var(--space-2) 0 calc(-1 * var(--space-1)); }
 /* The panel gap (12px) plus the heading's own 8px makes the 20px before a section heading. */
 .place-detail > [data-live-nearby] > .detail-section-heading:first-child { margin-top: var(--space-2); }
 
@@ -5271,8 +5273,8 @@ body.nearby-missing-open { overflow: hidden; }
 /* Walks as quests: the walk screen, the compact panel at a stop, completion, the progress summary, the banner and the share sheet
    (spec-data-rendering.md "Walks as quests"). One gold coins badge per walk; coins show in the app only. */
 .walk-detail, .walk-stop-panel, .walk-complete { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-/* Nearest and Related are direct children of the grid: their heading sits as close to its list as a stop or place section's does. */
-.walk-detail > .detail-section-heading { margin-bottom: calc(-1 * var(--space-3)); }
+/* Nearest and Related are direct children of the 12px grid: 8px of margin makes 20px above the heading, -4px makes 8px below it. */
+.walk-detail > .detail-section-heading { margin: var(--space-2) 0 calc(-1 * var(--space-1)); }
 .walk-detail, .walk-stop-panel, .walk-complete { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .walk-detail > *, .walk-stop-panel > *, .walk-complete > *, .walk-start-card > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .walk-detail-actions .walk-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

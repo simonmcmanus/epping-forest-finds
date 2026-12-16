@@ -379,9 +379,12 @@ function walkDifficultyIconSvg() {
 function walkPlacesMarkup(towns, escape) {
   if (!Array.isArray(towns) || !towns.length) return "";
   return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards walk-places-list">` +
-    towns.map((town) => `<li><a class="nearest-item nearby-link walk-place-tile" href="${escape(town.href || "")}">` +
-      `${town.iconHtml ? `<span class="nearest-icon walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
-      `<span class="nearest-content"><span class="nearest-name">${escape(town.name)}</span></span></a></li>`).join("") + `</ul></section>`;
+    towns.map((town) => {
+      const tag = town.href ? "a" : "div";
+      return `<li><${tag} class="nearest-item walk-place-tile${town.href ? " nearby-link" : ""}"${town.href ? ` href="${escape(town.href)}"` : ""}>` +
+        `${town.iconHtml ? `<span class="nearest-icon walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
+        `<span class="nearest-content"><span class="nearest-name">${escape(town.name)}</span></span></${tag}></li>`;
+    }).join("") + `</ul></section>`;
 }
 
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
@@ -614,7 +617,7 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 }
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
-// tappable), the numbered badge and title, "All checkpoints" on a line of its own, then a fact box only when there is a real fact.
+// tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
 function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], townLinkHtml = "" } = {}) {
   const list = checkpoints.length ? checkpoints : [cp];
   const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
@@ -634,7 +637,8 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager"),
     title: checkpointTitleText(cp),
     sub: `Checkpoint ${cp.order}`,
-    headExtra: `${townLinkHtml || ""}${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
+    trailing: townLinkHtml || "",
+    headExtra: `${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     body: walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape),
   }, escape);
