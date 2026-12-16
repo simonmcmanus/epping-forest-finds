@@ -5527,6 +5527,9 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat-icon .app-icon, .town-stat-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .town-stat-count { grid-area: count; text-align: right; font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
 .town-stat-label { grid-area: label; text-align: right; font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
+/* The right-hand column mirrors the left: the art at the left of the tile, the count and label to its right, left-aligned. */
+.town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }
+.town-stats-list > li:nth-child(2n) .town-stat-count, .town-stats-list > li:nth-child(2n) .town-stat-label { text-align: left; }
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
 /* The landmark picture is an illustration set into the story: no frame, floated right, and the story wraps beside its box. */
 /* The landmark picture is an unframed illustration set into the story at its bottom right, the words wrapping round it. */
