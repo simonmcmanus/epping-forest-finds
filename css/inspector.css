@@ -5222,11 +5222,6 @@ body.nearby-missing-open { overflow: hidden; }
 /* The places row: one row of 64px town shields (walk page end, bottom of every stop and checkpoint panel), name small beneath. */
 .walk-places { margin: var(--space-4) 0 0; }
 .walk-places-row { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3) var(--space-4); }
-/* Stop/checkpoint panel: when shorter than the sheet, pin the places shield row to the bottom. */
-.inspector-body:has(> .walk-stop-panel) { flex: 1; display: flex; flex-direction: column; }
-.walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
 .walk-place-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 44px; min-height: 44px; padding: var(--space-1); border-radius: var(--space-2); color: var(--ink, inherit); text-decoration: none; text-align: center; }
 a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-place-shield, .walk-place-shield .app-icon { display: block; width: 64px; height: 64px; }
@@ -5443,6 +5438,11 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
 .walk-stop-panel { gap: 10px; }
 .walk-stop-body { display: grid; gap: 10px; min-width: 0; }
+/* Stop/checkpoint panel: when shorter than the sheet, pin the places shield row to the bottom. */
+.inspector-body:has(> .walk-stop-panel) { flex: 1; display: flex; flex-direction: column; }
+.walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
