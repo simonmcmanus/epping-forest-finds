@@ -112,4 +112,39 @@ test.describe("walk checkpoint panel", () => {
     await expect(page.getByText("Coin earned")).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("ff-walk-checkpoints-v1"))).not.toContain("golden-hill-trail#3");
   });
+
+  test("moving between stops keeps the walk header: its title and icon are the same elements, not re-rendered", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      window.__walkHeaderTitle = document.getElementById("inspectorTitle");
+      window.__walkHeaderIcon = document.querySelector(".walk-title-icon");
+    });
+    // The compact stop header is never dropped on the way: no mutation ever clears its state, so it cannot paint at its overview size.
+    await page.evaluate(() => {
+      window.__headerDrops = 0;
+      window.__headerObserver = new MutationObserver((records) => {
+        for (const r of records) if (!(r.oldValue || "").includes("is-walk-stop")) window.__headerDrops += 1; // a class change made while the state was already cleared
+      });
+      window.__headerObserver.observe(document.querySelector(".inspector"), { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+    });
+    await page.locator('[data-walk-segment="1"]').first().click();
+    await expect(page.locator(".walk-stop-sub")).toHaveText("Stop 2 of " + (await page.evaluate(() => loadedWalkById("loughton-pub-crawl").stops.length)));
+    await waitForUiToSettle(page);
+    const kept = await page.evaluate(() => ({
+      title: document.getElementById("inspectorTitle") === window.__walkHeaderTitle,
+      icon: document.querySelector(".walk-title-icon") === window.__walkHeaderIcon,
+      stop: document.querySelector(".inspector").classList.contains("is-walk-stop"),
+    }));
+    expect(kept).toEqual({ title: true, icon: true, stop: true });
+    expect(await page.evaluate(() => { window.__headerObserver.disconnect(); return window.__headerDrops; }), "the compact header state is never cleared").toBe(0);
+  });
 });

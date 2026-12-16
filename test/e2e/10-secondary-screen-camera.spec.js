@@ -56,7 +56,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
     const before = await readViewport(page);
     await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
     const during = await readViewport(page);
     expect(Math.abs(during.scale - before.scale)).toBeLessThan(0.5);
     expect(Math.abs(during.tx - before.tx)).toBeLessThan(0.5);

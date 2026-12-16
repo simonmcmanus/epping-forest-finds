@@ -198,7 +198,7 @@ test.describe("Nearby loading hold", () => {
     await expect(skeleton).toBeVisible();
     await expect(skeleton).toHaveAttribute("aria-hidden", "true");
     await expect(skeleton.locator("a, button, input, [tabindex]")).toHaveCount(0);
-    await expect(page.locator("#inspectorType")).toHaveText("Finding places near you…");
+    await expect(page.locator("#inspectorType")).toHaveText("");
   });
 
   test("a slow first fix is shown as locating once the bound passes, never as a stand-in list that repaints", async ({ page }) => {
@@ -363,7 +363,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Settings"));
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await page.click("#nearbyToggle");
-    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Epping Forest"
       && !document.querySelector("#inspectorBody .settings-form")));
     await expect(page.locator("#inspectorBody .nearby-skeleton, #inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .settings-form")).toHaveCount(0);
@@ -465,7 +465,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
     await page.clock.runFor(1000);
     await page.click("#nearbyToggle");
-    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Epping Forest"
       && !document.querySelector("#inspectorBody .settings-form")));
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expectRenders(page, 0);
