@@ -119,51 +119,30 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     });
   }
 
-  for (const reduced of [false, true]) {
-    test(`the walking-radius pill in the panel header ${reduced ? "changes instantly under reduced motion" : "fades after the tabs animate"} between Nearby and Walks`, async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
-      await page.route("**/api/community/overlay", (route) => route.abort("failed"));
-      await setup(page, "/nearby");
-      const pill = page.locator("#inspectorHeaderAction [data-action='toggle-radius']");
-      const host = page.locator("#inspectorHeaderAction");
-      await expect(pill).toBeVisible();
-      const fading = () => host.evaluate((el) => el.getAnimations().length > 0);
-      // Every opacity animation the header action host is given, recorded from before the first click.
-      await page.evaluate(() => {
-        window.__pillAnims = [];
-        const original = Element.prototype.animate;
-        Element.prototype.animate = function (keyframes, options) {
-          if (this.id === "inspectorHeaderAction") window.__pillAnims.push({ keyframes: JSON.parse(JSON.stringify(keyframes)), delay: options && options.delay || 0, duration: options && options.duration || 0 });
-          return original.call(this, keyframes, options);
-        };
-      });
-      const recorded = () => page.evaluate(() => window.__pillAnims);
-      await strip(page).getByRole("link", { name: "Walks" }).click();
-      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
-      if (reduced) {
-        await expect(host).toBeHidden({ timeout: 100 });
-        expect(await fading()).toBe(false);
-        expect(await recorded(), "no fade under reduced motion").toHaveLength(0);
-      } else {
-        await expect.poll(async () => (await recorded()).some((a) => a.keyframes.at(-1).opacity === 0), "the pill fades out").toBe(true);
-      }
-      await expect(host).toBeHidden();
-      await expect(host).toBeEmpty();
-      await page.evaluate(() => { window.__pillAnims.length = 0; });
-      await strip(page).getByRole("link", { name: "Nearby" }).click();
-      await expect(strip(page).locator("[aria-current='page']")).toHaveText("Nearby");
-      if (reduced) {
-        expect(await fading(), "no fade under reduced motion").toBe(false);
-        expect(await recorded()).toHaveLength(0);
-      } else {
-        await expect.poll(async () => (await recorded()).find((a) => a.keyframes.at(-1).opacity === 1)?.delay ?? -1, "the pill fades in after the content slide").toBeGreaterThanOrEqual(280);
-      }
-      await expect(pill).toBeVisible();
-      await expect.poll(fading).toBe(false);
-      await expect(host).toHaveCSS("opacity", "1");
-    });
-  }
+  test("the walking-radius pill sits in the Nearby body, not the header, and leaves with the Nearby list on Walks", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby");
+    const pill = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
+    await expect(pill).toBeVisible();
+    await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
+    await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toBeEmpty();
+    const box = await pill.boundingBox();
+    const tap = await pill.evaluate((el) => { const r = getComputedStyle(el, "::after"); return parseFloat(r.height); });
+    expect(box.height + 0, "pill itself").toBeGreaterThan(20);
+    expect(tap, "tap target extends to 44px").toBeGreaterThanOrEqual(44);
+    await expect(pill.locator(".walk-time")).toHaveText("5 min");
+    await pill.click();
+    await expect(pill.locator(".walk-time")).toHaveText("All");
+    await pill.click();
+    await expect(pill.locator(".walk-time")).toHaveText("5 min");
+    await strip(page).getByRole("link", { name: "Walks" }).click();
+    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+    await strip(page).getByRole("link", { name: "Nearby" }).click();
+    await expect(pill).toBeVisible();
+  });
 
   test("the bar is not pinned: it scrolls off the top with the list", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

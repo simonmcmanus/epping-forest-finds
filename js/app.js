@@ -3389,7 +3389,7 @@ function openCommunity() {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   state.selected = { type: "community", item: null };
-  setInspectorSelectionChrome({ emoji: appIconHtml("tree", "app-icon title-icon"), showBack: true, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: appIconHtml("ui-community", "app-icon title-icon"), showBack: true, preserveNavHighlight: true });
   setNavScreenActive(els.reportToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
@@ -6309,8 +6309,7 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
-// The walking-radius pill of the list built last: it lives in the panel header (#inspectorHeaderAction), not in
-// the list, and is "" wherever the list has none (no location, no places).
+// The walking-radius pill of the list built last: it sits in a row at the top of the list (.nearby-radius-row), and is "" wherever the list has none (no location, no places).
 let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
@@ -6395,7 +6394,8 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
+  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
   if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;
@@ -6476,7 +6476,8 @@ function overviewPlacesListHtml() {
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
   lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
+  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

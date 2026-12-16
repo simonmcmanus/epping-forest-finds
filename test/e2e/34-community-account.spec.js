@@ -658,7 +658,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
   }
 
-  test("signed in, the title panel shows the picture, the name and Sign out in the top-right corner; signed out it stays the tree", async ({ page }) => {
+  test("signed in, the title panel shows the picture, the name and Sign out in the top-right corner; signed out it shows the community icon", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
     await signedIn(page, { picture: PICTURE, name: "Simon <b>McManus</b>" });
     await setup(page, "/community");
@@ -679,12 +679,18 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(signOut).toBeHidden();
   });
 
-  test("signed out, the title panel keeps the tree and the plain subtitle with no Sign out", async ({ page }) => {
+  test("the Community header shows the heritage community icon from the first paint", async ({ page }) => {
+    await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toHaveAttribute("src", /data\/icons\/ui-community\.png$/);
+  });
+
+  test("signed out, the title panel keeps the community icon and the plain subtitle with no Sign out", async ({ page }) => {
     await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
     await setup(page, "/community");
     await expect(page.locator("#communityAccount")).toContainText("Sign in to take your coins with you");
     await expect(page.locator("#inspectorType")).toHaveText("Checks, coins and new trees");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ui-community\.png$/);
     await expect(page.locator("#communitySignOut")).toBeHidden();
   });
 
@@ -706,7 +712,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await signedIn(page, {});
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ui-community\.png$/);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);
@@ -717,7 +723,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await signedIn(page, { picture: PICTURE });
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /ui-community\.png$/);
     await expect(page.locator("#inspectorTitleEmoji img")).not.toHaveAttribute("src", PICTURE);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");

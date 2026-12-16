@@ -282,20 +282,12 @@ test.describe("Overview / Nearby screen", () => {
       await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
-    test("the walking-radius pill in the Nearby panel header switches between the walk time and All", async ({ page }) => {
+    test("the walking-radius pill in the Nearby body switches between the walk time and All", async ({ page }) => {
       await setup(page);
-      const chip = page.locator(".inspector-title-section [data-action='toggle-radius']");
-      await expect(page.locator("#inspectorBody [data-action='toggle-radius']"), "the pill is not in the list area").toHaveCount(0);
+      const chip = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
+      await expect(page.locator(".inspector-title-section [data-action='toggle-radius']"), "the pill is not in the header").toHaveCount(0);
       await expect(chip).toBeVisible();
-      // The pill sits in the header's top-right corner: nothing under it is squeezed, so the title block runs to the header's right edge.
-      const header = await page.locator(".inspector-title-section").boundingBox();
-      const pill = await chip.boundingBox();
-      const copy = await page.locator(".inspector-title-copy").boundingBox();
-      expect(header.x + header.width - (pill.x + pill.width), "the pill hugs the header's right edge").toBeLessThanOrEqual(24);
-      expect(pill.y - header.y, "the pill is at the top of the header").toBeLessThanOrEqual(32);
-      expect(copy.x + copy.width, "the title block runs the full width").toBeGreaterThanOrEqual(header.x + header.width - 24);
-      const titleText = await page.locator("#inspectorTitle").evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; });
-      expect(titleText, "the title text stays clear of the pill").toBeLessThanOrEqual(pill.x);
+      await expect(page.locator("#inspectorType"), "the pill replaces the sub-line sentence").toBeEmpty();
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       await expect(chip).not.toContainText("All");
       await chip.click();

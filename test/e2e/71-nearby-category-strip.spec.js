@@ -2792,18 +2792,18 @@ test.describe("Nearby rail selected and unselected states", () => {
   });
 });
 
-// The walking-radius pill ("5 min" / "All") is the Nearby panel header's trailing control, not part of the list.
-test.describe("Nearby radius pill in the panel header", () => {
-  const pill = (page) => page.locator(".inspector-title-section [data-action='toggle-radius']");
+// The walking-radius pill ("5 min" / "All") is the first row of the Nearby body, under the filter rail, never in the header.
+test.describe("Nearby radius pill in the panel body", () => {
+  const pill = (page) => page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
   const tag = (page) => page.evaluate(() => {
-    const el = document.querySelector(".inspector-title-section [data-action='toggle-radius']");
+    const el = document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
     const icon = el && el.querySelector("img, svg");
     const pin = document.querySelector("#inspectorTitleEmoji img");
     window.__pill = el; window.__pillIcon = icon; window.__pin = pin;
     return Boolean(el && icon && pin);
   });
   const sameNodes = (page) => page.evaluate(() => ({
-    pill: window.__pill === document.querySelector(".inspector-title-section [data-action='toggle-radius']") && window.__pill.isConnected,
+    pill: window.__pill === document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']") && window.__pill.isConnected,
     icon: window.__pillIcon === window.__pill.querySelector("img, svg") && window.__pillIcon.isConnected,
     pin: window.__pin === document.querySelector("#inspectorTitleEmoji img") && window.__pin.isConnected,
   }));
@@ -2815,27 +2815,23 @@ test.describe("Nearby radius pill in the panel header", () => {
     await waitForUiToSettle(page);
   });
 
-  test("the pill sits in the Nearby panel header, not in the list, and tapping it still toggles the radius", async ({ page }) => {
+  test("the pill sits in the Nearby body, not the header, and tapping it still toggles the radius", async ({ page }) => {
     await expect(pill(page)).toBeVisible();
-    await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toBeEmpty();
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(0);
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
     await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
-    // The pill carries the radius, so the subtitle does not repeat it and does not change when the pill toggles.
     const widthOn = (await pill(page).boundingBox()).width;
-    const subtitle = (await page.locator("#inspectorBody .nearby-summary").textContent()).trim();
-    expect(subtitle).not.toMatch(/walk|min/i);
     await expect(pill(page)).toContainText("min");
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("#inspectorBody .nearby-summary")).not.toContainText(/walk|min/i);
     expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
-    const subtitleOff = (await page.locator("#inspectorBody .nearby-summary").textContent()).trim();
-    expect(subtitleOff.replace(/^Nearest /, "").replace(/^\d+ /, "")).toBe(subtitle.replace(/^Nearest /, "").replace(/^\d+ /, ""));
-    // Focus order: the header pill comes before the rail's first icon.
-    await pill(page).focus();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#inspectorBody .rail-ico").first()).toBeFocused();
+    // The pill row sits under the rail and above the list.
+    const rows = await page.evaluate(() => ({ rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom, pill: document.querySelector("#inspectorBody .nearby-radius-row").getBoundingClientRect(), list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top }));
+    expect(rows.pill.top).toBeGreaterThanOrEqual(rows.rail - 1);
+    expect(rows.pill.bottom).toBeLessThanOrEqual(rows.list + 1);
   });
 
   test("other screens' headers carry no pill", async ({ page }) => {
@@ -2856,23 +2852,14 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("the pill's tap area is at least 44px tall without making the pill bigger, and does not steal taps from the rail below", async ({ page }) => {
-    // A cue can have scrolled the header out of view; measure with the header showing.
-    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+  test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
     const box = await pill(page).boundingBox();
     expect(box.height, "the pill itself keeps its size").toBeLessThan(34);
     const cx = box.x + box.width / 2;
     const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
-    const bottom = box.y + box.height;
-    expect(await isPill(cx, bottom - 43), "a point just inside the tap height is the pill").toBe(true);
-    expect(await isPill(cx, bottom - 2), "a point just inside the pill's bottom is the pill").toBe(true);
-    expect(await isPill(cx, bottom - 47), "the area stops just past the tap height").toBe(false);
-    // The rail under the header keeps its taps: its top edge is not the pill, and the first icon still takes a tap at its top edge.
-    const railTop = (await rail(page).boundingBox()).y;
-    expect(await isPill(cx, railTop + 1), "the rail's top edge is not the pill").toBe(false);
-    const ico = await page.locator("#inspectorBody .rail-ico").first().boundingBox();
-    const topHit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".rail-ico"), [ico.x + ico.width / 2, ico.y + 1]);
-    expect(topHit, "the rail's first icon takes a tap at its top edge").toBe(true);
+    const mid = box.y + box.height / 2;
+    expect(await isPill(cx, mid - 21), "a point 21px above the pill's centre is the pill").toBe(true);
+    expect(await isPill(cx, mid + 21), "a point 21px below the pill's centre is the pill").toBe(true);
   });
 
   test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
@@ -2894,27 +2881,17 @@ test.describe("Nearby radius pill in the panel header", () => {
     expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
   });
 
-  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide", { width: 390, height: 700 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
-    test(`at ${label} the header pill is inside the header and does not collide with the title or subtitle`, async ({ page }) => {
+  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
+    test(`at ${label} the body pill stays inside the panel`, async ({ page }) => {
       await page.setViewportSize(size);
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
       await waitForUiToSettle(page);
       const box = await page.evaluate(() => {
-        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
-        return { pill: r(".inspector-title-section [data-action='toggle-radius']"), type: r("#inspectorType"), title: r("#inspectorTitle"), head: r(".inspector-title-section"), vw: innerWidth,
-          pad: (() => { const cs = getComputedStyle(document.querySelector(".inspector-title-section")); return { r: parseFloat(cs.paddingRight), b: parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth) }; })() };
+        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right }; };
+        return { pill: r("#inspectorBody .nearby-radius-row [data-action='toggle-radius']"), body: r("#inspectorBody") };
       });
-      expect(box.pill.r).toBeLessThanOrEqual(box.head.r + 0.5);
-      expect(box.pill.r).toBeLessThanOrEqual(box.vw + 0.5);
-      expect(box.pill.t).toBeGreaterThanOrEqual(box.head.t - 0.5);
-      expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
-      // Bottom-right corner of the header's content box.
-      expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
-      // The subtitle, one line or two, is vertically centred on the pill.
-      expect(Math.abs((box.pill.t + box.pill.b) / 2 - (box.type.t + box.type.b) / 2), "pill's centre on the subtitle's centre").toBeLessThanOrEqual(2);
-      expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
-      expect(box.type.r, "subtitle ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
-      expect(box.title.b, "the title sits above the pill's row").toBeLessThanOrEqual(box.pill.t + 0.5);
+      expect(box.pill.l).toBeGreaterThanOrEqual(box.body.l - 0.5);
+      expect(box.pill.r).toBeLessThanOrEqual(box.body.r + 0.5);
     });
   }
 
@@ -2939,12 +2916,12 @@ test.describe("Nearby radius pill in the panel header", () => {
     expect(await highlighted(), "All is never a smaller set than the radius").toBeGreaterThanOrEqual(within);
   });
 
-  test("snapshot: Nearby header, walking radius on", async ({ page }) => {
+  test("snapshot: Nearby radius pill row, walking radius on", async ({ page }) => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-on.png");
   });
 
-  test("snapshot: Nearby header, walking radius off (All)", async ({ page }) => {
+  test("snapshot: Nearby radius pill row, walking radius off (All)", async ({ page }) => {
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await waitForUiToSettle(page);

@@ -376,6 +376,11 @@ const ICON_PATHS = {
   "walk-badge-forest-way": "data/icons/walk-badges/forest-way.png",
   "walk-badge-beech-trail-legacy": "data/icons/walk-badges/beech-trail-legacy.png",
 
+  // Panel header icons for Search, Settings and Community (spec-icons.md "Panel header icons")
+  "ui-search": "data/icons/ui-search.png",
+  "ui-community": "data/icons/ui-community.png",
+  "ui-settings-heritage": "data/icons/ui-settings-heritage.png",
+
   // Town pages: a landmark and a text-free signpost per v1 town (spec-icons.md "Town icons")
   "town-loughton": "data/icons/town-loughton.png",
   "epping-forest-sign": "data/icons/epping-forest-sign.png",

@@ -19,6 +19,10 @@ test.describe("Settings screen", () => {
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
+  test("the Settings header shows the heritage settings icon", async ({ page }) => {
+    await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toHaveAttribute("src", /data\/icons\/ui-settings-heritage\.png$/);
+  });
+
   test("the Your access section comes before Reminders", async ({ page }) => {
     const titles = await page.locator(".settings-section-title").allTextContents();
     expect(titles).not.toContain("Account");

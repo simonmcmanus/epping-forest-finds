@@ -198,7 +198,7 @@ test.describe("generated find/nearby pages", () => {
       const staticHtml = await (await request.get("/nearby")).text();
       expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest<\/h[12]>/);
       expect(staticHtml).toContain('<p class="source-note nearby-summary">Nearest selected filters around High Beach</p>');
-      // The radius pill is live-only: the static header ships its slot empty.
+      // The radius pill is live-only and sits in the Nearby body: the header's action slot ships empty.
       expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
