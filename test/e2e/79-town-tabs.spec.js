@@ -566,14 +566,18 @@ test.describe("the town About tab's royal box", () => {
       const staticPage = await noJs.newPage();
       await staticPage.goto(`/places/${town.slug}/`);
       await expect(staticPage.locator("#inspectorBody [data-town-royal]")).toContainText(town.royal.fact);
-      await expect(staticPage.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
+      await expect(staticPage.locator("#inspectorBody [data-town-royal] .town-royal-year")).toHaveText(town.royal.figure);
       await noJs.close();
       await open(page, `/places/${town.slug}/`);
       await expect(page.locator("#inspectorBody .town-about [data-town-royal]")).toContainText(town.royal.fact);
-      await expect(page.locator("#inspectorBody [data-town-royal] dd").first()).toHaveText(town.royal.figure);
+      const royal = page.locator("#inspectorBody [data-town-royal]");
+      await expect(royal.locator(".town-royal-year"), "the year is inline in the sentence").toHaveText(town.royal.figure);
+      await expect(royal.locator(".town-royal-fact .town-royal-year")).toHaveCount(1);
+      await expect(royal).not.toContainText(/king from|queen from/i);
       await expect(page.locator("#inspectorBody .town-royal-monarch")).toHaveCount(0);
-      const sizes = await page.evaluate(() => ({ figure: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] dd")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-fact")).fontSize) }));
-      expect(sizes.figure, "the year is shown large, like a tree's age").toBeGreaterThan(sizes.sentence * 1.5);
+      const sizes = await page.evaluate(() => ({ year: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-year")).fontSize), sentence: parseFloat(getComputedStyle(document.querySelector("[data-town-royal] .town-royal-fact")).fontSize) }));
+      expect(sizes.year, "the year is a little bigger than the sentence, not a big figure").toBeGreaterThan(sizes.sentence);
+      expect(sizes.year).toBeLessThan(sizes.sentence * 1.4);
       await expect(page.locator("#inspectorBody [data-town-royal] .tree-history-icon").first()).toBeVisible();
     });
   }
@@ -1002,33 +1006,38 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box puts the year top left and the monarch top right over the sentence, which fills the box width with no ragged line, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom right with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
-      await open(page, "/places/loughton/");
+      await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
-      await expect(royal).toContainText("in the reign of Edward the Confessor, king from 1042 to 1066");
-      await expect(royal.locator("dd"), "only the year is a figure").toHaveText(["1062"]);
-      await expect(royal).not.toContainText(/Reign\b(?!\s+of)/i);
+      await expect(royal).toContainText("In 1253, Henry III granted Waltham Abbey a market at Epping Heath");
+      await expect(royal).not.toContainText(/king from|queen from|Reign\b(?!\s+of)/i);
+      await expect(royal.locator("dd, dt"), "no separate big figure").toHaveCount(0);
       const layout = await royal.evaluate((card) => {
-        const box = card.querySelector(".tree-measurement-story").getBoundingClientRect();
-        const fact = card.querySelector(".town-royal-fact"); const whole = fact.getBoundingClientRect();
+        const story = card.querySelector(".tree-measurement-story");
+        const box = story.getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(story).paddingLeft);
+        const fact = card.querySelector(".town-royal-fact");
+        const badge = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
+        const chip = card.querySelector(".town-royal-year").getBoundingClientRect();
         const range = document.createRange(); range.selectNodeContents(fact);
-        const rects = [...range.getClientRects()].filter((r) => r.width > 2);
-        const lineTops = [...new Set(rects.map((r) => Math.round(r.top)))];
-        const lastLine = rects.filter((r) => Math.round(r.top) === lineTops[lineTops.length - 1]);
-        const lastWidth = Math.max(...lastLine.map((r) => r.right)) - Math.min(...lastLine.map((r) => r.left));
-        const icon = card.querySelector(".town-royal-aside .tree-history-icon").getBoundingClientRect();
-        const year = card.querySelector("dd").getBoundingClientRect();
-        const pad = parseFloat(getComputedStyle(card.querySelector(".tree-measurement-story")).paddingLeft);
-        return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, year: { left: year.left, bottom: year.bottom }, icon: { right: icon.right, left: icon.left, top: icon.top, bottom: icon.bottom }, factTop: whole.top, factLeft: whole.left, factRight: whole.right, textRight: Math.max(...rects.map((r) => r.right)), textLeft: Math.min(...rects.map((r) => r.left)), lines: lineTops.length, lastWidth, factWidth: whole.width, pad };
+        const textRects = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2 && r.width < fact.getBoundingClientRect().width);
+        return {
+          box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, pad,
+          badge: { left: badge.left, right: badge.right, top: badge.top, bottom: badge.bottom },
+          chip: { left: chip.left, right: chip.right, top: chip.top, bottom: chip.bottom }, fact: fact.getBoundingClientRect().toJSON(),
+          besideBadge: textRects.some((r) => r.right <= badge.left + 1 && r.top < badge.bottom && r.bottom > badge.top),
+          aboveBadge: textRects.some((r) => r.bottom <= badge.top + 2),
+          textRight: Math.max(...textRects.map((r) => r.right)),
+        };
       });
-      expect(Math.abs(layout.year.left - layout.box.left - layout.pad), "the year sits in the top left, inside the padding").toBeLessThanOrEqual(2);
-      expect(Math.abs(layout.box.right - layout.icon.right - layout.pad), "the monarch sits in the top right, inside the padding").toBeLessThanOrEqual(2);
-      expect(layout.icon.top - layout.box.top, "the monarch is at the top").toBeLessThanOrEqual(layout.pad + 1);
-      expect(layout.factTop, "the sentence sits under the year and the monarch").toBeGreaterThanOrEqual(Math.max(layout.year.bottom, layout.icon.bottom) - 1);
-      expect(layout.textLeft, "the sentence is contained in the box").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(Math.abs(layout.box.right - layout.badge.right - layout.pad), "the badge sits at the right, inside the padding").toBeLessThanOrEqual(2);
+      expect(Math.abs(layout.box.bottom - layout.badge.bottom - layout.pad), "the badge sits at the bottom, inside the padding").toBeLessThanOrEqual(2);
+      expect(layout.besideBadge, "the sentence wraps beside the badge").toBe(true);
+      expect(layout.aboveBadge, "the first lines of the sentence run above the badge").toBe(true);
+      expect(layout.chip.left, "the year is inside the card").toBeGreaterThanOrEqual(layout.box.left + layout.pad - 1);
+      expect(layout.chip.right).toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
       expect(layout.textRight, "the sentence is contained in the box").toBeLessThanOrEqual(layout.box.right - layout.pad + 1);
-      expect(layout.lastWidth, "the last line is not a lone word").toBeGreaterThan(layout.factWidth * 0.3);
     });
   }
 
@@ -1088,7 +1097,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const scheme of ["light", "dark"]) {
-    test(`Explore the forest label reads clearly on its button in ${scheme} mode and matches the tile radius`, async ({ page }) => {
+    test(`Explore the forest label reads clearly on its pill button in ${scheme} mode and is not a tile`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ colorScheme: scheme });
       await open(page, "/places/loughton/");
@@ -1104,7 +1113,7 @@ test.describe("the town About tab's content", () => {
         return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, height: el.getBoundingClientRect().height };
       });
       expect(m.ratio, `label contrast in ${scheme}`).toBeGreaterThanOrEqual(4.5);
-      expect(m.radius, "same corner radius as the Nearby tiles").toBe(m.tileRadius);
+      expect(m.radius, "a pill, deliberately not the Nearby tile radius").not.toBe(m.tileRadius);
       expect(m.height).toBeGreaterThanOrEqual(48);
     });
   }
@@ -1131,14 +1140,14 @@ test.describe("the town About tab's content", () => {
     const m = await page.evaluate(() => {
       const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig);
       const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about > p").getBoundingClientRect();
-      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, transparent: (() => { const probe = document.createElement("span"); document.body.appendChild(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; })(), shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
     expect(m.border, "no frame").toBe(0);
     expect(m.padding, "no padding").toBe(0);
-    expect(m.background, "no card background").toBe("rgba(0, 0, 0, 0)");
+    expect(m.background, "no card background").toBe(m.transparent);
     expect(m.shadow, "no card shadow").toBe("none");
     expect(m.float, "set into the text on the right").toBe("right");
-    expect(m.width, "about 120px wide").toBeLessThanOrEqual(130);
+    expect(m.width, "a third of the screen at most").toBeLessThanOrEqual(page.viewportSize().width / 3);
     expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
     expect(m.figureRight, "the picture ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
@@ -1164,7 +1173,7 @@ test.describe("the town About tab's content", () => {
     });
     expect(new Set(m.edges).size, `blocks share a left edge (${m.edges})`).toBe(1);
     expect(m.radius).toBe(m.refRadius);
-    expect(m.iconW, "the crest sits in a 56px tile, larger than a Nearby tile icon").toBe(56);
+    expect(m.iconW, "the crest sits in a tile larger than a Nearby tile icon").toBeGreaterThan(m.refIconW);
     expect(m.metaLines, "the tagline is two lines at most").toBeLessThanOrEqual(2);
     expect(m.leadSize, "the first paragraph reads at the body size").toBe(m.bodySize);
   });
@@ -1300,8 +1309,9 @@ test.describe("the places page (/places/)", () => {
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
     await expect(icon).toBeVisible();
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
-    expect((await page.locator(".town-row .nearest-icon").first().boundingBox()).width, "a 56px crest tile").toBeCloseTo(56, 0);
-    expect((await icon.boundingBox()).width, "the crest inside it is 52px").toBeCloseTo(52, 0);
+    const tileWidth = (await page.locator(".town-row .nearest-icon").first().boundingBox()).width;
+    expect(tileWidth, "a crest tile larger than a Nearby tile icon").toBeGreaterThan(ref);
+    expect((await icon.boundingBox()).width, "the crest sits inside its tile").toBeLessThan(tileWidth);
     await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
   });
 

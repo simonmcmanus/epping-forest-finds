@@ -297,17 +297,16 @@ function townExploreMarkup(town, explore, escape, iconHtml) {
 const EXPLORE_BUTTON_ICON = "town-epping-forest-sign"; // the generic Epping Forest sign; swap the id here for a different icon
 function townExploreLinkMarkup(iconHtml) {
   const icon = typeof iconHtml === "function" ? iconHtml(EXPLORE_BUTTON_ICON, "app-icon") : "";
-  return listCtaMarkup({ href: "/places/", label: "Explore the forest", hint: "See every town on the map", iconHtml: icon, attrs: "data-explore-forest" });
+  return listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: icon, attrs: "data-explore-forest" });
 }
 
-/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, title, optional hint, chevron).
- *  label/hint are static copy; iconHtml is trusted markup from appIconHtml. */
-function listCtaMarkup({ href, label, hint = "", iconHtml = "", icon = "", attrs = "" }) {
+/** The shared "list footer CTA": an optional follow-on row at the foot of a list (icon disc, bold label, arrow) drawn as a filled pill.
+ *  label is static copy; iconHtml is trusted markup from appIconHtml. */
+function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const glyph = iconHtml || icon;
   const iconPart = glyph ? `<span class="list-cta-icon" aria-hidden="true">${glyph}</span>` : "";
-  const hintPart = hint ? `<span class="list-cta-hint">${esc(hint)}</span>` : "";
-  return `<p class="list-cta"><a class="list-cta-link" href="${esc(href)}"${attrs ? ` ${attrs}` : ""}>${iconPart}<span class="list-cta-text"><span class="list-cta-title">${esc(label)}</span>${hintPart}</span><span class="list-cta-chevron" aria-hidden="true">\u203A</span></a></p>`;
+  return `<p class="list-cta"><a class="list-cta-link" href="${esc(href)}"${attrs ? ` ${attrs}` : ""}>${iconPart}<span class="list-cta-title">${esc(label)}</span><span class="list-cta-arrow" aria-hidden="true">\u2192</span></a></p>`;
 }
 
 /** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the first
@@ -344,8 +343,8 @@ function townFigureMarkup(town, escape, iconHtml) {
 }
 
 /**
- * The town's royal fact, as a compact card in the tree detail's colours, laid out as a grid: the year top left, the monarch's portrait
- * on its badge (the crown where there is no portrait) top right, and the sentence (it names the monarch) full width underneath.
+ * The town's royal fact, as a compact card in the tree detail's colours: the sentence (it names the monarch), with the year inside it as slightly larger
+ * bold text, and the monarch's portrait on its badge (the crown where there is no portrait) at the bottom right, the sentence wrapping around it.
  * `iconHtml(name, className)` draws a registry icon; the live app and the generated page pass their own, so the page and the booted app read the same.
  */
 function townRoyalMarkup(town, escape, iconHtml) {
@@ -355,9 +354,12 @@ function townRoyalMarkup(town, escape, iconHtml) {
   const picture = royal.icon && String(royal.icon).startsWith("monarch-")
     ? `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${draw(royal.icon, "tree-history-icon tree-history-portrait")}</span></span>`
     : draw(royal.icon || "crown", "tree-history-icon");
-  const year = royal.figure ? `<div class="town-royal-year"><div class="tree-measurements"><dl><div class="row"><dt class="sr-only">Year</dt><dd>${escape(royal.figure)}</dd></div></dl></div></div>` : "";
-  // .town-royal-body is a grid (css/inspector.css): year and picture share the first row, the sentence spans the second.
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><div class="town-royal-body">${year}<span class="town-royal-aside">${picture}</span><p class="town-royal-fact">${escape(royal.fact)}</p></div></div></div>`;
+  // The year is the first occurrence of `figure` in the sentence (the data validator guarantees it is there), wrapped as an inline bold text.
+  const at = royal.figure ? royal.fact.indexOf(royal.figure) : -1;
+  const sentence = at < 0 ? escape(royal.fact)
+    : `${escape(royal.fact.slice(0, at))}<span class="town-royal-year">${escape(royal.figure)}</span>${escape(royal.fact.slice(at + royal.figure.length))}`;
+  // .town-royal-fact is a flow root (css/inspector.css): the spacer pushes the floated badge to the bottom right, and the text wraps beside it.
+  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
 }
 
 /** "Located in": the place and tree screens' link to the town page. A standard section heading over one shared Places row (the town's

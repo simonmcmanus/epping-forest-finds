@@ -65,13 +65,14 @@ test("every town hub page carries the town's royal fact in the tree history card
     const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
     const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     assert.ok(html.includes('data-town-royal'), `${town.slug}: the royal box`);
-    assert.ok(html.includes(escaped(town.royal.fact)), `${town.slug}: the fact`);
     assert.ok(town.royal.fact.includes(town.royal.monarch) || /Victoria|queen/i.test(town.royal.fact), `${town.slug}: the sentence names the monarch`);
     assert.ok(!html.includes("town-royal-monarch"), "the monarch is in the sentence, not a separate line");
-    if (town.royal.figure) assert.ok(html.includes(`<dd>${escaped(town.royal.figure)}</dd>`), `${town.slug}: the year`);
-    if (town.royal.reign) assert.ok(!html.includes(`<dd>${escaped(town.royal.reign.replace(/-/g, "\u2013"))}</dd>`), `${town.slug}: the reign is not a second figure`);
-    assert.equal((html.match(/data-town-royal[\s\S]*?<\/dl>/)[0].match(/<dd>/g) || []).length, town.royal.figure ? 1 : 0, `${town.slug}: only the year is a figure`);
-    assert.match(html, /class="town-royal-fact"/, "the sentence sits beside the picture and the year");
+    const card = html.match(/data-town-royal[\s\S]*?<\/p>/)[0];
+    const text = card.replace(/<[^>]*>/g, "").replace(/^[^>]*>/, "");
+    assert.ok(text.endsWith(escaped(town.royal.fact)), `${town.slug}: the card reads as the sentence alone`);
+    assert.doesNotMatch(text, /king from|queen from/i, `${town.slug}: no reign span`);
+    assert.equal((card.match(/class="town-royal-year">([^<]*)</) || [])[1], town.royal.figure ? escaped(town.royal.figure) : undefined, `${town.slug}: the year is inline text inside the sentence`);
+    assert.match(card, /<p class="town-royal-fact">[\s\S]*tree-history-icon/, "the badge sits inside the sentence block");
   }
 });
 
