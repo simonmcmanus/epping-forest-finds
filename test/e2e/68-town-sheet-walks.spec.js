@@ -538,7 +538,7 @@ test.describe("town sheet and walks", () => {
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
-    test(`a walk's page ends with a big shield link for each place it goes through (${size.name})`, async ({ page }) => {
+    test(`a walk's page ends with a standard place tile for each place it goes through (${size.name})`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await open(page, "/walks/turpins-trail");
       const row = page.locator(".walk-detail .walk-places");
@@ -548,17 +548,16 @@ test.describe("town sheet and walks", () => {
       await expect(row.getByRole("link", { name: "High Beach" })).toHaveAttribute("href", "/places/high-beach/");
       await expect(row.getByRole("link", { name: "Loughton" })).toHaveAttribute("href", "/places/loughton/");
       for (const link of await links.all()) {
-        await expect(link.locator("img").first()).toBeVisible();
-        const box = await link.locator("img").first().boundingBox();
-        expect(box.width, "bigger than the old tile shield").toBeGreaterThanOrEqual(64);
-        expect(box.height).toBeGreaterThanOrEqual(64);
+        await expect(link).toHaveClass(/nearest-item/);
+        await expect(link.locator(".nearest-icon img").first()).toBeVisible();
+        await expect(link.locator(".town-row-chevron")).toBeVisible();
       }
       const bottom = await page.evaluate(() => {
         const row = document.querySelector(".walk-detail .walk-places").getBoundingClientRect();
         const article = document.querySelector(".walk-detail").getBoundingClientRect();
         return { gap: article.bottom - row.bottom, fits: row.right <= document.documentElement.clientWidth && document.scrollingElement.scrollWidth <= document.documentElement.clientWidth };
       });
-      expect(bottom.gap, "the shields are the last thing on the page").toBeLessThanOrEqual(24);
+      expect(bottom.gap, "the tiles are the last thing on the page").toBeLessThanOrEqual(24);
       expect(bottom.fits, "no sideways overflow").toBe(true);
     });
   }
