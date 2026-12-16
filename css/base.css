@@ -82,7 +82,8 @@
   --tile-name-ink: #2d3b34;
   --tile-name-size: 0.95rem;
   --tile-transition: all 140ms ease;
-  --tile-gap: 5px;
+  /* Vertical gap between sibling rows, tiles or cards in any list (Nearby, towns, walks, related cards, community log). */
+  --list-gap: var(--space-3);
   --tile-border: rgba(0, 0, 0, 0.08);
   --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
   --tile-hover-bg: var(--surface-soft);

@@ -6146,7 +6146,7 @@ test("switching the last chip off on a landing selects Everything and keeps the 
   app.location.search = "";
 });
 
-test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the generic \"Nearby\"", () => {
+test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the forest-wide \"Epping Forest\" title", () => {
   resetData(app);
 
   app.location.pathname = "/nearby/pubs/";
@@ -6168,7 +6168,7 @@ test("landingPageCategoryLabel names the current /nearby/<slug> landing's own ca
   app.location.pathname = "/nearby";
   assert.equal(app.landingPageCategoryLabel(), null);
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest");
   assert.equal(app.documentStub.title, "Nearby | Epping Forest Finds");
 
   app.location.pathname = "/";
@@ -11930,7 +11930,7 @@ test("the /nearby/filter path opens the filter screen on load", () => {
   const opened = app.applySelectionFromHash(false);
   assert.ok(opened, "applySelectionFromHash returns true for /nearby/filter");
   assert.ok(app.state.filterScreenOpen, "map setup route is open");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby", "Nearby remains underneath the setup modal");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest", "Nearby remains underneath the setup modal");
   app.location.pathname = "/";
 });
 
@@ -16600,7 +16600,7 @@ test("tapping open ground while a location is selected returns to nearby mode an
 
   assert.equal(app.state.selected, null, "the selection is dropped for nearby mode");
   assert.equal(app.state.nearbyAnchor.latitude, lonLat.latitude, "nearby focuses on the area that was tapped");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest");
 });
 
 test("tapping open ground while a group is expanded returns to nearby mode anchored on the tapped spot", () => {
@@ -16616,7 +16616,7 @@ test("tapping open ground while a group is expanded returns to nearby mode ancho
 
   assert.equal(app.state.clusterExpanded, null, "the group detail is dropped for nearby mode");
   assert.equal(app.state.nearbyAnchor.latitude, lonLat.latitude);
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest");
 });
 
 test("focusNearbyWithinWalkMinutes drops any open selection and browses that exact spot at the fixed radius", () => {
@@ -17170,7 +17170,7 @@ test("tapping a cluster behind the Filter screen switches to Nearby to show the 
   app.focusNearbyOnClusterGroup(cluster);
 
   assert.equal(app.state.filterScreenOpen, false, "the Filter screen closes for the tap");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby", "Nearby opens to show the expanded group");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest", "Nearby opens to show the expanded group");
 });
 
 test("tapping a cluster behind the Settings screen switches to Nearby to show the expanded group", () => {
@@ -17186,7 +17186,7 @@ test("tapping a cluster behind the Settings screen switches to Nearby to show th
   app.focusNearbyOnClusterGroup(cluster);
 
   assert.equal(app.state.selected, null, "the Settings pseudo-selection clears for the tap");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby", "Nearby opens to show the expanded group");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest", "Nearby opens to show the expanded group");
 });
 
 for (const [screenName, open] of [
@@ -25764,14 +25764,14 @@ test("a browse anchor still wins over the High Beach stand-in while far away", (
   app.state.nearbyAnchor = null;
 });
 
-test("far from the forest, a place has no walking distance, route or walk-time figure", () => {
+test("far from the forest, a place has a straight-line distance but no route", () => {
   resetData(app);
   useSmallForest(app);
   const place = { name: "Pub", ...makePoint(app, 51.6676, 0.0375) };
   withRealFix(app, 51.6675, 0.0375);
   assert.ok(app.distanceFromUser(place) > 0, "near the forest the distance is shown");
   withRealFix(app, 51.508, -0.1281);
-  assert.equal(app.distanceFromUser(place), null);
+  assert.ok(app.distanceFromUser(place) > 1000, "far away the straight-line distance still shows");
   assert.equal(app.selectedRouteMetres(place), null);
 });
 

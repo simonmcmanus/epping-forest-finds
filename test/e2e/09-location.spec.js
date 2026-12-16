@@ -584,14 +584,14 @@ test.describe("Location and GPS — happy path", () => {
 expect(pin, "a tree is drawn where it can be tapped (the map is framed on High Beach, so one should be in view)").not.toBeNull();
       await page.mouse.click(pin.x, pin.y);
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
     });
 
     test("a selected place is shown without directions", async ({ page }) => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; });
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
       await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
     });
 
@@ -667,12 +667,13 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
       expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
     });
 
-    test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {
+    test("a place page says too far to walk and shows no compass arrow", async ({ page }) => {
       const key = await page.evaluate(() => placeHashKey(state.landmarks.find((p) => p.latitude != null && p.name)));
       const name = await page.evaluate(() => state.landmarks.find((p) => p.latitude != null && p.name).name);
       await page.goto(`/nearby#place=${key}`);
       await expect(page.locator("#inspectorBody")).toContainText(name);
-      await expect(page.locator("#inspectorBody .walk-chip, #inspectorBody .walk-chip-pending")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
+      await expect(page.locator("#inspectorBody .walk-chip-pending")).toHaveCount(0);
       await expect(page.locator("#compassArrow")).toBeHidden();
     });
 
@@ -733,7 +734,7 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
         expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest }))).toEqual({ onMap: false, far: false });
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-        await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+        await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
         await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
         expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "no route is drawn").toBeNull();
         expect(await page.evaluate(() => selectedNavigationTargetPoints().length), "the place alone is framed").toBe(1);
@@ -1573,5 +1574,59 @@ test.describe("Asking for location from an empty Nearby list", () => {
     await expect.poll(() => page.evaluate(() => state.compassPermission)).toBe("denied");
     await expect(page.locator("#locationGate")).toBeHidden();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+});
+
+test.describe("Walking time chip on place and tree screens", () => {
+  test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function open(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      localStorage.setItem("ff-location-v1", "granted");
+    });
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length && state.trees?.length);
+  }
+  const showPlace = (page) => page.evaluate(() => {
+    const place = state.landmarks.find((x) => x.latitude != null);
+    state.selected = { type: "landmark", item: place };
+    showLandmarkDetails(place, distanceFromUser(place));
+  });
+  const showTree = (page) => page.evaluate(() => {
+    const tree = state.trees[0];
+    state.selected = { type: "tree", item: tree };
+    showTreeDetails(tree, distanceFromUser(tree), "Tree record");
+  });
+
+  test("a visitor far from the forest says too far to walk on a place and a tree", async ({ page }) => {
+    await open(page);
+    await expect.poll(() => page.evaluate(() => hasRealLocation() && visitorOffMap())).toBe(true);
+    await showPlace(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
+    await showTree(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
+  });
+});
+
+test.describe("Walking time chip with no location", () => {
+  test.use({ permissions: [] });
+
+  test("with no location a place screen shows no walking time", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length);
+    await page.evaluate(() => {
+      const place = state.landmarks.find((x) => x.latitude != null);
+      state.selected = { type: "landmark", item: place };
+      showLandmarkDetails(place, distanceFromUser(place));
+      return new Promise((r) => setTimeout(r, 900));
+    });
+    await expect(page.locator('#inspectorBody [data-live-field="distance"]')).toBeAttached();
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
   });
 });

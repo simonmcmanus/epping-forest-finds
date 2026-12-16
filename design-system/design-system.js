@@ -79,7 +79,14 @@
   function spacing() {
     const live = getComputedStyle(document.documentElement);
     const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
-    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--tile-gap</code> (5px, the gap between tiles), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+    const row = (name, meta) => `<li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">${name}</span></span><span class="nearest-footer"><span class="nearest-meta">${meta}</span></span></span></span></li>`;
+    demo("spacing", {
+      title: "List gap",
+      html: frame(`<ul class="nearest-list">${row("The Crown", "Pub · 120 m")}${row("English Oak", "Tree · 180 m")}${row("Queen Elizabeth's Hunting Lodge", "Museum · 240 m")}</ul>`),
+      classes: ["--list-gap", ".nearest-list", ".nearest-item"], source: "css/base.css :root",
+      note: "<code>--list-gap</code> (12px) is the vertical gap between sibling rows, tiles and cards in every list. Set it on the list container with <code>gap: var(--list-gap)</code>, never on the rows.",
+    });
   }
 
   // Every custom property declared on :root in the app's stylesheets, in file order.
@@ -354,7 +361,7 @@
       demo("stats", {
         title: "Count tiles: even number",
         html: tiles(4, 0), classes, source,
-        note: "Two tiles to a row, each linking to that category's list. The category's own art sits at the left with no disc behind it (<code>.town-stat-icon</code>, 40px), the count over its label beside it. A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between art and text and <code>--space-2</code> between tiles. Counts are sample numbers.",
+        note: "Two tiles to a row, each linking to that category's list. The count sits over its label, both right-aligned so they sit against the category's own art at the right, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
       });
       demo("stats", {
         title: "Count tiles: with a walks tile",
@@ -536,7 +543,7 @@
       title: "With a picture set in, and without",
       html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${figure}<p class="free-text">${text}</p></div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--space-2</code> each side; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 
@@ -545,8 +552,8 @@
     if (!town) { placeholder("monarch", "Monarch box", [".town-royal", ".tree-history-badge"], "js/towns.js townRoyalMarkup()", "data/towns.json could not be loaded."); return; }
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
-      classes: [".town-royal", ".town-royal-year", ".town-royal-aside", ".tree-history-badge", ".town-royal-fact"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: the year, the monarch's portrait on its round badge, and the sentence.`,
+      classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
+      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom right, the text wrapping around it.`,
     });
   }
 

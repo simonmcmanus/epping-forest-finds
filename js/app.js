@@ -11160,9 +11160,10 @@ function expandBounds(bounds, point) {
   };
 }
 
-// null while far from the forest: no walking distance to a place the visitor cannot walk to.
+// Straight-line distance whenever there is a user location, null without one. Off the map the chip shows
+// "Too far to walk" instead of a time (see walkInfoExpandableHtml).
 function distanceFromUser(item) {
-  if (!state.userLocation || visitorOffMap()) return null;
+  if (!state.userLocation) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
 }
 
@@ -11777,7 +11778,11 @@ function updateSelectedDetailFields() {
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
-  if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
+  if (distancePill && !hasRealLocation()) distancePill.innerHTML = "";
+  // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
+  if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
+    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+  }
   // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {

@@ -574,3 +574,29 @@ test.describe("selecting a place you already stand at", () => {
     await expect(page).toHaveScreenshot("place-detail-youre-here.png", { fullPage: false });
   });
 });
+
+test.describe("selecting a place from far outside the forest", () => {
+  test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function openFarPlace(page) {
+    await freezeForSnapshot(page);
+    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "granted"));
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect(page.locator(`${PILL} .walk-chip`)).toHaveText(/Too far to walk/);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+  }
+
+  test("snapshot: place detail, too far to walk", async ({ page }) => {
+    await openFarPlace(page);
+    await expect(page).toHaveScreenshot("place-detail-too-far-to-walk.png", { fullPage: false });
+  });
+
+  test("snapshot: place detail, too far to walk, dark", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openFarPlace(page);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page).toHaveScreenshot("place-detail-too-far-to-walk-dark.png", { fullPage: false });
+  });
+});
