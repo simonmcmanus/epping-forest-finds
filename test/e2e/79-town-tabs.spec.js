@@ -1117,19 +1117,22 @@ test.describe("the town About tab's content", () => {
     expect(m.height, "not oversized (two lines of caption and its padding)").toBeLessThanOrEqual(90);
   });
 
-  test("the landmark picture is a framed figure in the Nearby tile radius, with a --space gap to the story", async ({ page }) => {
+  test("the landmark picture is an unframed illustration set into the story, with a --space gap and text wrapping beside it", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const m = await page.evaluate(() => {
-      const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
+      const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig);
       const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about > p").getBoundingClientRect();
-      return { left: parseFloat(style.marginLeft), radius: style.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+      return { left: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
-    expect(m.radius, "framed with the shared tile radius").toBe(m.tileRadius);
-    expect(m.border, "a soft outline").toBeGreaterThanOrEqual(1);
-    expect(m.padding, "picture sits inside its frame").toBeGreaterThanOrEqual(4);
+    expect(m.border, "no frame").toBe(0);
+    expect(m.padding, "no padding").toBe(0);
+    expect(m.background, "no card background").toBe("rgba(0, 0, 0, 0)");
+    expect(m.shadow, "no card shadow").toBe("none");
+    expect(m.float, "set into the text on the right").toBe("right");
+    expect(m.width, "about 120px wide").toBeLessThanOrEqual(130);
     expect(m.left, "a comfortable gap to the text").toBeGreaterThanOrEqual(12);
-    expect(m.figureRight, "the frame ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
+    expect(m.figureRight, "the picture ends at the content's right edge").toBeLessThanOrEqual(m.bodyRight + 1);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
   });
 

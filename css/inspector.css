@@ -5548,37 +5548,34 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-tab::before { transition: background-color var(--motion-base) var(--ease-out); }
 .town-tab:active { transform: scale(var(--tile-press-scale)); }
 @media (prefers-reduced-motion: reduce) { .town-tab, .town-tab::before { transition: none; } .town-tab:active { transform: none; } .walk-card { transition: none; } .walk-card:active { transform: none; } }
-.town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: 4px 0 8px; font-size: 1.05rem; line-height: 1.2; }
+.town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: var(--space-1) 0 var(--space-2); font-size: 1.05rem; line-height: 1.2; }
 .town-about { padding-top: 0; }
-.town-about p { margin: 0 0 var(--space-3); line-height: 1.55; font-size: 1rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
+.town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; letter-spacing: -0.003em; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 /* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
 .town-royal + p.town-about-facts { margin-top: 0; }
 .town-about p.town-about-facts { margin-bottom: 0; }
-.town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: var(--space-2); }
+.town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: 0; }
 .town-stats { margin: 0 0 var(--space-5); }
-.town-about .town-stats .detail-section-heading { margin: var(--space-4) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
-.town-stats-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-/* A lone tile on the last row spans the row, and the last of a pair two columns; a wide tile lays its icon left of the count and label. */
-.town-stats-list > li:last-child:nth-child(3n+2) { grid-column: span 2; }
-.town-stats-list > li:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
-.town-stats-list > li:last-child:not(:nth-child(3n)) .town-stat { grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--space-3); align-items: center; justify-items: start; }
-.town-stats-list > li:last-child:not(:nth-child(3n)) .town-stat-icon { grid-row: 1 / span 2; margin-bottom: 0; }
-.town-stat { box-sizing: border-box; display: grid; justify-items: start; align-content: center; gap: 0; min-height: 88px; height: 100%; padding: var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out); }
-@media (hover: hover) { .town-stat:hover { transform: translateY(-1px); } }
+.town-about .town-stats .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
+.town-stats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Tiles share a third of the row; a short last row stretches evenly across it. */
+.town-stats-list > li { flex: 1 1 calc((100% - 2 * var(--space-2)) / 3); min-width: 0; }
+.town-stat { box-sizing: border-box; display: grid; justify-items: start; align-content: center; gap: 0; min-height: 96px; height: 100%; padding: var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
+@media (hover: hover) { .town-stat:hover { transform: translateY(-1px); border-color: var(--border-accent); } }
 @media (prefers-reduced-motion: no-preference) { .town-stat:active { transform: scale(0.97); } }
 .town-stat:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
-.town-stat-icon { display: inline-flex; width: 28px; height: 28px; margin-bottom: var(--space-1); }
-.town-stat-icon .app-icon, .town-stat-icon img { width: 100%; height: 100%; object-fit: contain; }
-.town-stat-count { font-size: 1.5rem; font-weight: 800; line-height: 1.1; color: var(--ink); }
+.town-stat-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-bottom: var(--space-1); border-radius: 50%; background: var(--place-control, var(--surface-tint)); }
+.town-stat-icon .app-icon, .town-stat-icon img { width: 24px; height: 24px; object-fit: contain; }
+.town-stat-count { font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
 .town-stat-label { font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); }
-/* The landmark picture floats right; its transparent edge is pulled into the text column so the story wraps close to the building. */
-.town-about-figure { float: right; box-sizing: border-box; width: min(36%, 136px); margin: var(--space-1) 0 var(--space-3) var(--space-3); padding: var(--space-2); display: grid; justify-items: center; gap: var(--space-1); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); }
-.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; border-radius: calc(var(--tile-radius) - var(--space-2)); }
+/* The landmark picture is an illustration set into the story: no frame, floated right, and the text hugs its silhouette (the markup sets --figure-shape to the same image; without it the text simply wraps the box). */
+.town-about-figure { float: right; box-sizing: border-box; width: min(34%, 128px); margin: var(--space-1) 0 var(--space-2) var(--space-3); padding: 0; display: grid; justify-items: center; gap: var(--space-1); border: 0; background: none; box-shadow: none; shape-outside: var(--figure-shape); shape-image-threshold: 0.2; shape-margin: var(--space-2); }
+.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.12)); }
 .town-about-figure figcaption { color: var(--muted); font-size: 0.8rem; font-weight: 700; text-align: center; }
-@media (max-width: 339px) { .town-about-figure { float: none; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
+@media (max-width: 339px) { .town-about-figure { float: none; shape-outside: none; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
 /* The monarch's card is a two-row grid: the year (left) and the monarch's badge (right) share the first row, and the sentence spans the second. */
-.town-royal { clear: both; margin: var(--space-4) 0; --royal-pic: 48px; }
+.town-royal { clear: both; margin: var(--space-5) 0; --royal-pic: 48px; }
 .town-royal .tree-measurement-story { display: block; margin: 0; padding: var(--space-4); }
 .town-royal-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "year pic" "fact fact"; align-items: center; column-gap: var(--space-3); row-gap: var(--space-3); min-width: 0; }
 .town-royal-year { grid-area: year; min-width: 0; }
@@ -5677,10 +5674,12 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 /* The town row (towns.js townRowMarkup) is the ordinary Nearby tile, so it needs no styling of its own beyond clamping the summary. */
 .town-row .nearest-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.town-row { cursor: pointer; text-align: left; grid-template-columns: auto 1fr auto; padding: var(--space-3) var(--space-4); }
+/* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
+.nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; }
+.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--space-3) var(--space-4); column-gap: var(--space-3); }
 /* The crest sits in a soft rounded tile; the 2-line summary and chevron make the row a card that reads as tappable. */
-.town-row .nearest-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%), var(--place-control, transparent); }
-.town-row .nearest-icon .app-icon { width: 44px; height: 44px; }
+.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%), var(--place-control, transparent); }
+.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 44px; height: 44px; }
 .town-row .nearest-name { font-size: 1.05rem; font-weight: 800; }
 .town-row .nearest-meta { color: var(--muted); }
 .town-row-chevron { align-self: center; justify-self: end; color: var(--muted); font-size: 1.25rem; line-height: 1; }

@@ -324,7 +324,9 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
 function townFigureMarkup(town, escape, iconHtml) {
   if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
   const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
-  return image ? `<figure class="town-about-figure" data-town-figure>${image}</figure>` : "";
+  const src = (image.match(/\ssrc="([^"]+)"/) || [])[1];
+  const shape = src ? ` style="--figure-shape:url(&quot;${src}&quot;)"` : "";
+  return image ? `<figure class="town-about-figure" data-town-figure${shape}>${image}</figure>` : "";
 }
 
 /**
