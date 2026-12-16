@@ -103,16 +103,24 @@ test.describe("walks as quests", () => {
     await expect(live).toContainText("Waiting for a clearer location fix");
   });
 
-  test("with no location the stop offers a Use my location button that opens the location ask", async ({ page }) => {
+  test("Start the walk asks for the location: refused, the stop offers Use my location, which says why it cannot", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const share = page.getByRole("button", { name: "Use my location to check in" });
     await expect(share).toBeVisible();
+    await share.click();
+    await expect(page.locator("#consentBanner")).toContainText("Location is off");
+    await expect(page.locator(".walk-stop-panel")).not.toContainText("away");
+    await expect(share).toBeVisible();
+  });
+
+  test("Start the walk with location allowed goes to the first stop and says how far away it is, with no Use my location button", async ({ page }) => {
+    await openForestWalk(page);
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
-    await share.click();
+    await page.getByRole("button", { name: "Start the walk" }).click();
     await expect(page.locator(".walk-stop-panel")).toContainText("away");
-    await expect(share).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Use my location to check in" })).toHaveCount(0);
   });
 
   test("snapshot: walk stop with no location, Use my location to check in", async ({ page }) => {
