@@ -36,11 +36,13 @@ async function openCarpenters(page) {
 }
 
 test.describe("town sheet and walks", () => {
-  test("/places/loughton/walks/ shows the town sheet with the Walks chip on and the walk cards", async ({ page }) => {
+  test("/places/loughton/walks/ shows the town sheet with the Walks tab current and the walk cards", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    await expect(page.locator('#inspectorBody .rail-ico[data-rail-key="events"]')).toHaveClass(/is-on/);
+    // The Walks tab of the town's Places | Nearby | Walks strip is the current one (the rail has no Walks chip).
+    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
     expect(titles).toContain("Loughton pub crawl");
     expect(titles).not.toContain("Epping pub crawl");
@@ -203,7 +205,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toHaveText("No walks pass through Theydon Bois yet.");
     await expect(page.locator("#inspectorBody .nearby-walks a")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Choose another town" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Choose another place" })).toBeVisible();
   });
 
   test("an empty town's walks tab shows the town's signpost and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
@@ -383,15 +385,16 @@ test.describe("town sheet and walks", () => {
     expect(result.painted / Math.max(1, result.inView), "the town's border is drawn").toBeGreaterThan(0.6);
   });
 
-  test("a walk page's figures sit in a square-cornered row across the full width, each with an icon, and the title badge is large enough to read", async ({ page }) => {
+  test("a walk page's figures sit in a row of the place page's square-cornered stat chips across the full width, each with an icon, and the title badge is large enough to read", async ({ page }) => {
     await open(page, "/walks/save-the-forest");
     const stats = page.locator("#inspectorBody .walk-stats");
     await expect(stats).toBeVisible();
     const items = stats.locator(".walk-stat");
     expect(await items.count()).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < await items.count(); i++) {
-      await expect(items.nth(i).locator("svg")).toBeVisible();
-      expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(0);
+      await expect(items.nth(i).locator("img")).toBeVisible();
+      // The place page's stat chip: small rounded corners (8px), never the pill the walk tile's chips used to be.
+      expect(await items.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius))).toBe(8);
     }
     const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
     const row = await stats.boundingBox();
@@ -412,10 +415,15 @@ test.describe("town sheet and walks", () => {
     const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
     const bar = await rail.boundingBox();
     expect(bar.width, "the filter row spans the whole panel").toBeGreaterThanOrEqual(body.width + 30);
-    const before = await panel.boundingBox();
     const fold = page.locator("#inspectorBody .rail-fold");
     if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-    await page.locator("#inspectorBody .rail-ico").first().click();
+    // The walk page now opens with its Share and Maps row above the filter, so on a short phone sheet the first filter icon sits at the
+    // sheet's lower edge and the browser scrolls the sheet 2px to tap it. Bring it into view first: the check is that the filter
+    // itself moves nothing, not that a tap on a half-hidden icon does not scroll.
+    const icon = page.locator("#inspectorBody .rail-ico").first();
+    await icon.scrollIntoViewIfNeeded();
+    const before = await panel.boundingBox();
+    await icon.click();
     // sample during the would-be slide
     for (const wait of [0, 30, 120, 250]) {
       await page.waitForTimeout(wait);
@@ -480,34 +488,50 @@ test.describe("town sheet and walks", () => {
     expect(iconBox.y + iconBox.height / 2, "its centre is exactly on the map's bottom edge").toBeCloseTo(mapBox.y + mapBox.height, 0);
     const titleBox = await card.locator(".walk-card-title").boundingBox();
     expect(titleBox.y - (mapBox.y + mapBox.height), "the walk name sits directly below the map").toBeLessThan(20);
-    await expect(card.locator(".walk-card-shield img").first()).toBeVisible();
     await expect(card.locator(".walk-card-title")).toHaveText("Loughton pub crawl");
     // Real background detail: shapes from the forest, water, road and path data sit behind the route.
     await page.waitForFunction(() => document.querySelectorAll('.walk-card[data-walk-id="loughton-pub-crawl"] .walk-map-back path').length > 3);
   });
 
-  test("a walk crossing several places shows one shield per place, with the difficulty and coins, on one row inside the card", async ({ page }) => {
+  test("a walk crossing several places shows no place shields or names on its card", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     const card = page.locator('#inspectorBody .walk-card[data-walk-id="turpins-trail"]');
     await card.scrollIntoViewIfNeeded();
-    const shields = card.locator(".walk-card-chips .walk-card-shield img");
-    await expect(shields).toHaveCount(2);
-    for (const img of await shields.all()) await expect(img).toBeVisible();
-    const row = card.locator(".walk-card-chips");
-    await expect(row).not.toContainText("High Beach");
-    await expect(row).not.toContainText("Loughton");
+    await expect(card.locator(".walk-card-title")).toContainText("Turpin");
+    await expect(card.locator(".walk-card-meta")).toBeVisible();
+    await expect(card.locator(".walk-card-foot img"), "no shield images in the card foot").toHaveCount(0);
+    await expect(card).not.toContainText("High Beach");
+    await expect(card).not.toContainText("Loughton");
     await expect(card).not.toContainText(/\+\d/);
-    const items = row.locator(".walk-card-shield, .walk-card-difficulty, .walk-card-coin-total");
-    expect(await items.count()).toBeGreaterThanOrEqual(2);
-    const boxes = await items.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, h: r.height, left: r.left, right: r.right }; }));
-    for (const b of boxes) expect(Math.abs(b.top - boxes[0].top), "shields and chips share one top").toBeLessThanOrEqual(1);
-    const shieldH = await shields.first().evaluate((el) => el.getBoundingClientRect().height);
-    expect(shieldH, "the shield is clearly bigger than the old small badge").toBeGreaterThanOrEqual(40);
-    const cardBox = await card.boundingBox();
-    for (const b of boxes) expect(b.right, "inside the card").toBeLessThanOrEqual(cardBox.x + cardBox.width);
     const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(fit.scroll).toBeLessThanOrEqual(fit.client);
   });
+
+  for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
+    test(`a walk's page ends with a big shield link for each place it goes through (${size.name})`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await open(page, "/walks/turpins-trail");
+      const row = page.locator(".walk-detail .walk-places");
+      await row.scrollIntoViewIfNeeded();
+      const links = row.getByRole("link");
+      await expect(links).toHaveCount(2);
+      await expect(row.getByRole("link", { name: "High Beach" })).toHaveAttribute("href", "/places/high-beach/");
+      await expect(row.getByRole("link", { name: "Loughton" })).toHaveAttribute("href", "/places/loughton/");
+      for (const link of await links.all()) {
+        await expect(link.locator("img").first()).toBeVisible();
+        const box = await link.locator("img").first().boundingBox();
+        expect(box.width, "bigger than the old tile shield").toBeGreaterThanOrEqual(56);
+        expect(box.height).toBeGreaterThanOrEqual(56);
+      }
+      const bottom = await page.evaluate(() => {
+        const row = document.querySelector(".walk-detail .walk-places").getBoundingClientRect();
+        const article = document.querySelector(".walk-detail").getBoundingClientRect();
+        return { gap: article.bottom - row.bottom, fits: row.right <= document.documentElement.clientWidth && document.scrollingElement.scrollWidth <= document.documentElement.clientWidth };
+      });
+      expect(bottom.gap, "the shields are the last thing on the page").toBeLessThanOrEqual(24);
+      expect(bottom.fits, "no sideways overflow").toBe(true);
+    });
+  }
 
   test("snapshot: walks list with map previews, dark mode", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -529,27 +553,18 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator("#inspectorBody")).not.toContainText("More walks to explore");
   });
 
-  test("each place a walk passes through is a shield image on its card", async ({ page }) => {
-    await open(page, "/places/loughton/walks/");
-    const shields = page.locator("#inspectorBody .walk-card .walk-card-shield");
-    expect(await shields.count()).toBeGreaterThan(0);
-    for (const shield of await shields.all()) await expect(shield.locator("img").first()).toBeVisible();
-  });
-
-  test("on a phone a walk card's towns flow side by side, and the difficulty chip is as tall and as wide as the town chips", async ({ page }) => {
+  test("on a phone a walk card lists no places", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/buckhurst-hill/walks/");
     const card = (title) => page.locator("#inspectorBody .walk-card", { has: page.locator(".walk-card-title", { hasText: title }) });
-    const boxes = (locator) => locator.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; }));
-    const two = await boxes(card("Turpin tradition").locator(".walk-card-towns"));
-    expect(two.length).toBe(2);
-    expect(two[1].top, "two towns sit on one row").toBe(two[0].top);
+    const turpin = card("Turpin tradition");
+    await turpin.scrollIntoViewIfNeeded();
+    await expect(turpin.locator(".walk-card-foot img"), "no shield images").toHaveCount(0);
+    await expect(turpin.locator(".walk-card-meta")).not.toContainText("Buckhurst Hill");
+    await expect(turpin).not.toContainText(/\+\d/);
     const rowan = card("Rowan");
     await rowan.scrollIntoViewIfNeeded();
-    const [town] = await boxes(rowan.locator(".walk-card-towns").first());
-    const [difficulty] = await boxes(rowan.locator(".walk-card-difficulty"));
-    expect(difficulty.height).toBe(town.height);
-    expect(difficulty.width).toBeGreaterThanOrEqual(104);
+    await expect(rowan.locator(".walk-card-difficulty")).toBeVisible();
   });
 
   test("the all-walks page has no 'More walks to explore' section", async ({ page }) => {
@@ -614,19 +629,48 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(`${GOLDEN_HILL} .walk-card-coin-total`)).toBeVisible();
   }
 
-  test("a walk tile's difficulty and coin chips are the same size as its town chip", async ({ page }) => {
+  test("a walk tile's difficulty and coin chips are the same size as each other", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await coinTileReady(page);
     const boxes = await page.locator(`${GOLDEN_HILL} .walk-card-chips > span`).evaluateAll((chips) => chips.map((chip) => {
       const box = chip.getBoundingClientRect();
       return { cls: chip.className, h: Math.round(box.height), text: chip.textContent.trim() };
     }));
-    const town = boxes.find((chip) => !/difficulty|coin-total|more/.test(chip.cls));
     const difficulty = boxes.find((chip) => /difficulty/.test(chip.cls));
     const coins = boxes.find((chip) => /walk-card-coin-total/.test(chip.cls));
     expect(difficulty.text).toBe("Moderate");
-    expect(difficulty.h).toBe(town.h);
-    expect(coins.h).toBe(town.h);
+    expect(coins.h).toBe(difficulty.h);
+  });
+
+  test("the difficulty and coin chips on a walk tile and a walk page are the place page's stat chip: same height, corners and type size", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    const measure = (locator) => locator.evaluateAll((els) => els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { h: box.height, w: box.width, radius: parseFloat(style.borderTopLeftRadius), font: parseFloat(style.fontSize) };
+    }));
+    // The reference: the place page's walking-distance chip, once it has its figure.
+    await openCarpenters(page);
+    const place = page.locator(".place-detail .walk-chip--ready").first();
+    await expect(place).toBeVisible();
+    const [stat] = await measure(place);
+    expect(stat.h, "the place page's stat chip has a real size").toBeGreaterThan(20);
+    await open(page, "/places/loughton/walks/");
+    await coinTileReady(page);
+    const tile = await measure(page.locator(`${GOLDEN_HILL} .walk-card-difficulty, ${GOLDEN_HILL} .walk-card-coin-total`));
+    expect(tile.length, "the tile shows both chips").toBe(2);
+    await page.locator(GOLDEN_HILL).click();
+    await expect(page.locator(".walk-coins-badge")).toBeVisible();
+    const walkPage = await measure(page.locator(".walk-detail-chips .walk-chip, .walk-detail .walk-stats .walk-chip"));
+    expect(walkPage.length, "the walk page shows difficulty, coins and its figures").toBeGreaterThanOrEqual(4);
+    for (const chip of [...tile, ...walkPage]) {
+      expect(Math.abs(chip.h - stat.h), `chip height ${chip.h} vs the place page's ${stat.h}`).toBeLessThanOrEqual(1);
+      expect(chip.radius, "corner radius").toBe(stat.radius);
+      expect(Math.abs(chip.font - stat.font), "type size").toBeLessThanOrEqual(0.5);
+    }
   });
 
   test("a walk tile shows the coin total with the coin image, and the walk's page shows the same count", async ({ page }) => {
@@ -921,8 +965,12 @@ test.describe("town sheet and walks", () => {
     await expect(dialog).toBeVisible();
     await page.goBack();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
     await page.goForward();
-    await expect(dialog).toBeVisible();
+    // /places/ has no Cancel bar of its own (the places list beside the map is the choice), so the picker is the places list on the map.
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toBeVisible();
   });
 
   test("the town name opens the picker and choosing another town sets it", async ({ page }) => {
@@ -941,10 +989,11 @@ test.describe("town sheet and walks", () => {
     expect(await page.evaluate(() => state.overviewFilters)).toEqual(["pubs"]);
   });
 
-  test("the Walks chip with no town lists the walks under a plain 'Walks' heading, with no ordering caption", async ({ page }) => {
-    await open(page, "/nearby");
-    await page.evaluate(() => setOverviewFilters(["walks"], { persist: false }));
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks");
+  test("the all-walks page, with no town, lists the walks under a 'Walks in Epping Forest' heading, with no ordering caption", async ({ page }) => {
+    await open(page, "/walks");
+    // The list's own heading is read aloud only; each place's group is headed by its name in the shared section heading.
+    await expect(page.locator("#inspectorBody #nearbyWalksHeading")).toHaveText("Walks in Epping Forest");
+    await expect(page.locator("#inspectorBody .nearby-walks .detail-section-heading").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .walks-caption")).toHaveCount(0);
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first/i);
     expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
@@ -1027,7 +1076,9 @@ test.describe("the towns page", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    // The places page has no Cancel bar (the region is hidden): the places list beside the map is what opens.
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
   test("Explore the forest leaves the address at /places/, Back returns to the town, and a hard load of /places/ shows the places list", async ({ page }) => {
@@ -1036,29 +1087,37 @@ test.describe("the towns page", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns());
     await page.getByRole("link", { name: "Explore the forest" }).click();
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
     await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
     await page.goForward();
     await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.reload();
     await page.waitForFunction(() => loadedTowns());
     await expect(page).toHaveURL(/\/places\/$/);
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
-  test("a walk page puts the coins badge's coin on the right of the card", async ({ page }) => {
+  test("a walk page's coins badge is a stat chip with the coin image beside its figure", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
+    // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 1).
+    const walk = page.locator('#inspectorBody .walk-card[data-walk-id="golden-hill-trail"]');
+    await expect(walk.locator(".walk-card-coin-total")).toHaveText(/1 coin/);
+    await walk.click();
     const badge = page.locator(".walk-coins-badge");
-    await expect(badge).toContainText("80 coins to earn");
-    const card = await badge.boundingBox();
-    const coin = await badge.locator(".walk-coin-icon").boundingBox();
-    expect(coin.x + coin.width / 2, "the coin is in the right half of its card").toBeGreaterThan(card.x + card.width / 2);
-    expect(coin.x + coin.width, "the coin sits against the card's right edge").toBeGreaterThan(card.x + card.width - 40);
+    await expect(badge).toContainText("1 coin to earn");
+    const coin = badge.locator(".walk-coin-icon");
+    await expect(coin.locator("img, svg").first()).toBeVisible();
+    const chip = await badge.boundingBox();
+    const coinBox = await coin.boundingBox();
+    const text = await badge.locator("strong").boundingBox();
+    expect(coinBox.x, "the coin is inside the chip").toBeGreaterThanOrEqual(chip.x);
+    expect(coinBox.x + coinBox.width, "the coin sits beside its figure, not past it").toBeLessThanOrEqual(text.x + 1);
+    const figures = await page.locator(".walk-detail .walk-stats .walk-chip").first().boundingBox();
+    expect(Math.abs(chip.height - figures.height), "the coins chip is as tall as the walk's figure chips").toBeLessThanOrEqual(1);
   });
 
   test("in dark mode the walk's Start the walk button text is readable on the button", async ({ page }) => {

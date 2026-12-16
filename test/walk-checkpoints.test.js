@@ -72,9 +72,12 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   const escape = (value) => String(value);
   const checkpointsHtml = walkCheckpointsMarkup(walk, list, [], escape);
   const { walkPlacesMarkup } = require("../js/walks.js");
-  const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], escape);
+  const partOfHtml = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
   const html = walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [], checkpointsHtml, partOfHtml }, escape);
   assert.ok(html.indexOf('id="walk-checkpoints-heading"') < html.indexOf('id="walk-places-heading"'), "Places come under the checkpoints");
+  assert.match(html, /<a class="walk-place-shield" href="\/places\/chingford\/" aria-label="Chingford"><img><\/a>/, "a town with a shield is a shield link");
+  assert.match(html, /<a class="walk-card-towns" href="\/places\/nowhere\/">/, "a town with no shield falls back to its named link");
+  assert.ok(html.indexOf('id="walk-places-heading"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
   assert.match(html, /<h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/);
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);

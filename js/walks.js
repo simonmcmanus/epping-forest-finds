@@ -369,8 +369,8 @@ function walkMapPreviewSvg(walk, backdrop, project) {
 
 /**
  * One walk card, full width: a large map preview with the walk's icon sitting on it, then the title, "N stops · X.X km · about
- * N min", the towns it passes and its difficulty, and the progress. A button, so the whole card is the target. `summary` is
- * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, townNames, backdrop, project, checkpointCoins, coinHtml }; the coin chip shows only when checkpointCoins > 0.
+ * N min", its difficulty and coin chips, and the progress. A button, so the whole card is the target. `summary` is
+ * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, backdrop, project, checkpointCoins, coinHtml }; the coin chip shows only when checkpointCoins > 0.
  */
 function pointsCurrencyWordSafe(n) {
   return typeof pointsCurrencyWord === "function" ? pointsCurrencyWord(n) : Number(n) === 1 ? "coin" : "coins";
@@ -393,26 +393,24 @@ function walkTownChipMarkup(name, iconHtml, escape, href = "") {
   return href ? `<a class="walk-card-towns" href="${escape(href)}">${inner}</a>` : `<span class="walk-card-towns">${inner}</span>`;
 }
 
-/** The walk screen's "Places" section: the towns the walk goes through as wrapping chips, under the same small heading as Nearest and Related. */
+/**
+ * The walk screen's "Places" section, last on the page: one big town shield per place the walk goes through, each a link to that
+ * town's page and named for the town. A town with no shield falls back to its named chip link (walkTownChipMarkup).
+ */
 function walkPlacesMarkup(towns, escape) {
   if (!Array.isArray(towns) || !towns.length) return "";
-  return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="walk-card-chips walk-places-list">` +
-    towns.map((town) => `<li>${walkTownChipMarkup(town.name, town.iconHtml, escape, town.href)}</li>`).join("") + `</ul></section>`;
+  return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="walk-places-list">` +
+    towns.map((town) => `<li>${town.iconHtml && town.href
+      ? `<a class="walk-place-shield" href="${escape(town.href)}" aria-label="${escape(town.name)}">${town.iconHtml}</a>`
+      : walkTownChipMarkup(town.name, town.iconHtml, escape, town.href)}</li>`).join("") + `</ul></section>`;
 }
 
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
-  const towns = (extra.townNames || []).filter(Boolean);
-  // One bigger town shield per place the walk passes through (no names, no "+N"); the shield carries the name as its label. A town
-  // with no shield falls back to the named badge chip. The difficulty and coin chips follow on the same row.
-  const townIcons = extra.townIcons || [];
-  const townChips = towns.map((name, i) => (townIcons[i]
-    ? `<span class="walk-card-shield" role="img" aria-label="${escape(name)}">${townIcons[i]}</span>`
-    : `<span class="walk-card-towns"><span class="walk-card-town-name">${escape(name)}</span></span>`)).join("");
+  // A list tile names no places: its chips are the difficulty and the coin total (the walk page shows the town shields).
   // The difficulty and the coin total are the same chip as a town (.walk-card-towns: badge slot, then label), only tinted.
   const chipBadge = (html) => `<span class="walk-card-town-badge" aria-hidden="true">${html}</span>`;
   const coinTotal = Number(extra.coinTotal) || 0;
-  const chips = townChips +
-    (walk.difficulty ? `<span class="walk-card-towns walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-card-town-name">${escape(walk.difficulty)}</span></span>` : "") +
+  const chips = (walk.difficulty ? `<span class="walk-card-towns walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-card-town-name">${escape(walk.difficulty)}</span></span>` : "") +
     (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-card-towns walk-card-coin-total">${chipBadge(extra.coinIconHtml)}<span class="walk-card-town-name">${escape(walkCoinsPhrase(coinTotal))}</span></span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
@@ -435,7 +433,6 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     extra.backdropKey == null ? "" : extra.backdropKey,
     progress ? `${progress.status}/${progress.count}/${progress.total}/${(progress.reached || []).join(",")}` : "",
     summary,
-    (extra.townNames || []).join("\u0001"),
     extra.iconHtml || "",
     extra.coinTotal || 0,
     extra.coinIconHtml || "",
@@ -599,7 +596,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `<div class="walk-actions walk-detail-actions">${primary}</div>${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     `${trail ? "" : walkStartCardMarkup(walk, startLine, escape)}` +
-    `${trail ? `${checkpointsHtml || ""}${partOfHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}${partOfHtml || ""}`}${nearbyHtml || ""}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its

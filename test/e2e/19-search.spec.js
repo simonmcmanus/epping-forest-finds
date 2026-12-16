@@ -40,7 +40,8 @@ test.describe("Searching the map", () => {
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
       await expect(card.locator(".walk-card-map svg")).toBeVisible();
-      await expect(card.locator(".walk-card-towns").first()).toBeVisible();
+      await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+      await expect(card).not.toContainText("High Beach");
       const fit = await page.evaluate(() => {
         const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
         const body = document.querySelector(".inspector-body");
@@ -61,7 +62,8 @@ test.describe("Searching the map", () => {
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
-    await expect(card.locator(".walk-card-chips .walk-card-shield").first()).toBeVisible();
+    await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+    await expect(card).not.toContainText("High Beach");
     await expect(card.locator(".walk-card-map svg")).toHaveCount(1);
     const fit = await page.evaluate(() => {
       const box = document.getElementById("mapSearchResults");
@@ -77,6 +79,31 @@ test.describe("Searching the map", () => {
     expect(fit.pageScroll).toBeLessThanOrEqual(fit.pageClient);
     await card.click();
     await expect(page).toHaveURL(/\/walks\//);
+  });
+
+  test.describe("with a location", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  test("a searched walk's difficulty chip is the place page's stat chip: same height, corners and type size", async ({ page }) => {
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    const measure = (locator) => locator.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { h: box.height, radius: parseFloat(style.borderTopLeftRadius), font: parseFloat(style.fontSize) };
+    });
+    await page.click("#searchToggle");
+    await page.fill("#mapSearchInput", "Rowan");
+    const chip = page.locator("#mapSearchResults .walk-card .walk-card-difficulty").first();
+    await expect(chip).toBeVisible();
+    await expect.poll(async () => (await measure(chip)).h, { message: "the chip has been laid out" }).toBeGreaterThan(10);
+    const found = await measure(chip);
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
+    const place = page.locator(".place-detail .walk-chip--ready").first();
+    await expect(place).toBeVisible();
+    const stat = await measure(place);
+    expect(Math.abs(found.h - stat.h), `search chip height ${found.h} vs the place page's ${stat.h}`).toBeLessThanOrEqual(1);
+    expect(found.radius, "corner radius").toBe(stat.radius);
+    expect(Math.abs(found.font - stat.font), "type size").toBeLessThanOrEqual(0.5);
+  });
   });
 
   test("the search panel is one dark colour to its bottom edge, with no grey showing under the results", async ({ page }) => {

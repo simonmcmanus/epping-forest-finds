@@ -4379,7 +4379,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .place-detail .detail-map-link--icon,
 .place-detail .walk-chip {
   box-sizing: border-box;
-  border-radius: 8px;
+  border-radius: var(--stat-chip-radius);
   border-color: var(--border-accent);
 }
 
@@ -4391,7 +4391,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .place-detail .walk-chip {
   width: 100%;
-  height: 36px;
+  height: var(--stat-chip-h);
   padding: 0 8px;
   justify-content: center;
   gap: 5px;
@@ -5233,19 +5233,19 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-card-towns { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .walk-card-town-badge { flex: none; display: inline-flex; width: 28px; height: 28px; }
 .walk-card-town-badge .app-icon { width: 28px; height: 28px; display: block; }
-/* A walk's places are shown as shields only, bigger than the 28px badge slot; the chips beside them match their height so the row aligns. */
-.walk-card-shield { flex: none; display: inline-flex; width: 44px; height: 44px; }
-.walk-card-shield .app-icon { width: 44px; height: 44px; display: block; object-fit: contain; }
-.walk-card-chips .walk-card-towns { min-height: 44px; }
 .walks-see-all { margin: 18px 0 8px; text-align: center; font-weight: 800; }
 .walks-see-all-link { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); text-decoration: none; }
 .walks-see-all-link:hover, .walks-see-all-link:focus-visible { text-decoration: underline; }
-/* Every chip in the row (towns, difficulty, coins) shares one height, radius and type size, and a common minimum width so the row reads evenly. */
-.walk-card-towns { box-sizing: border-box; min-height: 36px; min-width: 104px; justify-content: center; padding: 2px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
-.walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 4px; }
+/* Every chip in the row (towns, difficulty, coins) is the place page's stat chip: its height, corner radius and type size. */
+.walk-card-towns { box-sizing: border-box; height: var(--stat-chip-h); justify-content: center; padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); font-size: 0.88rem; font-weight: 650; border: 1px solid var(--tile-border); background: var(--surface, #fff); }
+.walk-card-towns:has(.walk-card-town-badge) { justify-content: flex-start; padding-left: 2px; }
 /* The walk screen's Places list: the same chips, as links, wrapping in a row under a Nearest/Related-style heading. */
-.walk-places-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.walk-places-list > li { display: contents; }
+.walk-places-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.walk-places-list > li { display: flex; }
+/* A place's shield on the walk page: 72px, well above the old 44px tile shield, a link to the town page. */
+.walk-place-shield { display: inline-flex; flex: none; width: 72px; height: 72px; border-radius: var(--stat-chip-radius); color: inherit; }
+.walk-place-shield .app-icon { width: 72px; height: 72px; display: block; object-fit: contain; }
+.walk-place-shield:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
 a.walk-card-towns { color: inherit; text-decoration: none; }
 a.walk-card-towns:hover { border-color: var(--border-accent); }
 a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3px solid var(--nav); outline-offset: 2px; }
@@ -5311,7 +5311,7 @@ a.walk-card-towns:focus-visible { border-color: var(--border-accent); outline: 3
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
-.walk-detail .walk-chip, .walk-stop-panel .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border-radius: 8px; border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
+.walk-detail .walk-chip, .walk-stop-panel .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stat-icon { flex: none; width: 22px; height: 22px; color: var(--walk-colour, var(--forest-deep, var(--ink))); }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
