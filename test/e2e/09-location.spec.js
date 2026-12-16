@@ -1575,3 +1575,59 @@ test.describe("Asking for location from an empty Nearby list", () => {
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 });
+
+test.describe("Walking time chip on place and tree screens", () => {
+  test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function open(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      localStorage.setItem("ff-location-v1", "granted");
+    });
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length && state.trees?.length);
+  }
+  const showPlace = (page) => page.evaluate(() => {
+    const place = state.landmarks.find((x) => x.latitude != null);
+    state.selected = { type: "landmark", item: place };
+    showLandmarkDetails(place, distanceFromUser(place));
+    return new Promise((r) => setTimeout(r, 900));
+  });
+  const showTree = (page) => page.evaluate(() => {
+    const tree = state.trees[0];
+    state.selected = { type: "tree", item: tree };
+    showTreeDetails(tree, distanceFromUser(tree), "Tree record");
+  });
+
+  test("a visitor far from the forest still sees the walking time on a place and a tree", async ({ page }) => {
+    await open(page);
+    await expect.poll(() => page.evaluate(() => hasRealLocation() && visitorOffMap())).toBe(true);
+    await showPlace(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toContainText(/\d+\s*(km|m)\s*·\s*(\d+h\s*)?\d+\s*min/);
+    await showTree(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toContainText(/\d+\s*(km|m)\s*·\s*(\d+h\s*)?\d+\s*min/);
+  });
+
+});
+
+test.describe("Walking time chip with no location", () => {
+  test.use({ permissions: [] });
+
+  test("with no location a place screen shows no walking time", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length);
+    await page.evaluate(() => {
+      const place = state.landmarks.find((x) => x.latitude != null);
+      state.selected = { type: "landmark", item: place };
+      showLandmarkDetails(place, distanceFromUser(place));
+      return new Promise((r) => setTimeout(r, 900));
+    });
+    await expect(page.locator('#inspectorBody [data-live-field="distance"]')).toBeAttached();
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
+  });
+});
