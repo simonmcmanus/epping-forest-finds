@@ -48,8 +48,7 @@
 
 /* The strip stays 20px tall, but the grab area reaches 44px: a transparent ::after runs below it into the
    heading box (not under the corner controls) (the sheet clips anything above its top edge). The ring sits on the strip itself, not the 4px bar.
-   --grab-overhang is how far it runs past the strip: Nearby's sticky rail sits that far below the scroller's top,
-   so the stuck rail's icons start where the grab area ends. */
+   --grab-overhang is how far it runs past the strip. */
 .inspector-drag-handle::after {
   content: "";
   position: absolute;
@@ -489,7 +488,7 @@
   overflow-x: hidden;
   min-height: 0;
   position: relative; /* clipping anchor for transition snapshots */
-  /* Own stacking context, so sticky children such as the Nearby filter rail (z-index 2) stay inside
+  /* Own stacking context, so children such as the Nearby filter rail (z-index 2) stay inside
      the scroller's layers rather than painting over its scrollbar -- on iOS the rail covered the
      overlay thumb as it passed through the rail's band. */
   isolation: isolate;
@@ -1685,17 +1684,14 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 /* Nearby's category rail: a strip of round group icons ending in the fold chevron, and the open group's peek
-   card under it. Sticky so the reader can keep tapping while the list scrolls. It pulls up over the
+   card under it. Not sticky: it scrolls off with the list, like the tab strip above it (a sticky rail's upward shadow
+   was painted over the tab labels by iOS Safari). It pulls up over the
    body's own top padding so the strip sits flush under the title. The band is white (--panel), set apart from
    the grey title and grip above it by the rule on its top edge; the bottom rule separates it from the list. The
-   grip sits outside the scroller (.inspector::before), the band pins --grab-overhang below the scroller's top, clear of the grab area. */
+   grip sits outside the scroller (.inspector::before). */
 .filter-rail {
-  position: sticky;
-  /* Stuck, the rail sits below the drag handle's grab area, so a tap on an icon's top edge selects it instead of
-     starting a sheet drag. The shadow paints that gap in the title's colour so list rows do not show through it; the
-     title is stacked above the shadow, so at rest the shadow is hidden behind it. */
-  top: var(--grab-overhang);
-  box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
+  position: relative;
+  /* Above list rows with their own stacking context (a walk card's badge) as the list scrolls under it. */
   z-index: 2;
   margin: calc(-1 * var(--panel-pad-top)) -16px var(--space-4);
   padding: 0;
@@ -1753,8 +1749,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   outline-offset: 2px;
 }
 
-/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges (the band is
-   stuck at top: 0): a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
+/* The strip's controls sit under the band's top rule, with the sheet's scroller clipping at the band's edges: a ring drawn outside them is cut off. Draw it inside the control's own box instead. */
 .filter-rail .rail-strip button:focus-visible,
 .filter-rail.nearby-category-nav .rail-strip a:focus-visible {
   outline-offset: -3px;
@@ -5147,7 +5142,7 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 .nearby-walks .walks-search { margin-top: 16px; margin-bottom: 16px; }
 /* Every walk surface takes the Nearby tile's corner radius (--tile-radius) and border (--tile-border), with a soft shadow like the place rows. */
 :root { --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
-/* The card is its own stacking context: its badge (z-index 2) scrolls under the sticky filter bar instead of over it. */
+/* The card is its own stacking context: its badge (z-index 2) scrolls under the filter bar instead of over it. */
 .walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
 .walk-card { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
   border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); color: inherit; font: inherit; cursor: pointer;
@@ -5488,11 +5483,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p:last-child { margin: 0; }
 
 /* The tab strip shared by every place, town and walk page: Places | Nearby | Walks along the top of the panel body, each its own address.
-   It scrolls away with the list (never pinned); the filter rail below it is the one sticky band. */
+   It scrolls away with the list (never pinned), and so does the filter rail below it. */
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's top (--panel-pad-top) and 16px side padding are cancelled). */
   display: flex; gap: var(--space-1); margin: calc(-1 * var(--panel-pad-top)) -16px 0; min-height: 44px; box-sizing: border-box; border-bottom: 1px solid var(--border-soft);
-  position: relative; z-index: 3; background: var(--surface-soft); /* above the rail's upward shadow, never sticky */
+  position: relative; z-index: 3; background: var(--surface-soft); /* above the rail, never sticky */
 }
 /* The town page's first render only (.town-enter, added once per town by townEntranceClass in js/app.js): the sign fades and settles in,
    the tab strip drops in from just above. Not replayed by a GPS fix, a refresh or a tab change. */
@@ -5522,12 +5517,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about { padding-top: 0; }
 .town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-/* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
-.town-royal + p.town-about-facts { margin-top: 0; }
 .town-about p.town-about-facts { margin-bottom: 0; }
 .town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: 0; }
 .town-stats { margin: 0 0 var(--space-5); }
 .town-about .town-stats .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
+/* The tiles open the About tab: no gap above the first heading. */
+.town-about > .sr-only + .town-stats .detail-section-heading { margin-top: 0; }
 .town-stats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* Count tiles: two to a row, each a short strip with the count over its label, right-aligned against the category's own art on the right (no disc behind it). A short last row stretches across the full width, so no cell is left empty. */
 .town-stats-list > li { flex: 1 1 calc((100% - var(--space-2)) / 2); min-width: 0; }

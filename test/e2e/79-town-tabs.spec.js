@@ -1068,7 +1068,7 @@ test.describe("the town About tab's content", () => {
       const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
       return { royal: top("[data-town-royal]"), facts: top(".town-stats"), neighbours: top(".town-neighbours") };
     });
-    expect(order.facts, "the count tiles sit between the royal box and the neighbouring places").toBeGreaterThan(order.royal);
+    expect(order.royal, "the count tiles come first, above the royal box").toBeGreaterThan(order.facts);
     expect(order.neighbours).toBeGreaterThan(order.facts);
   });
 
