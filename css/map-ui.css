@@ -325,6 +325,13 @@ a.nearest-item {
     height: min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
   }
 
+  /* Choosing a town on the forest-wide places map: the sheet rests short for every visitor (card or not),
+     so the map gets about two-thirds of the screen and the towns frame is fitted against it first time.
+     A dragged height (--inspector-height) still wins. */
+  body.town-choosing .inspector:not(.minimized) {
+    height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
+  }
+
   body.consent-card-revealing .inspector { transition: none; }
 
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so

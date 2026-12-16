@@ -1,0 +1,627 @@
+// The design-system guide (/design-system/). A developer page, not part of the app: it loads the app's real stylesheets and the
+// pure render modules (shared.js, categories.js, section-tabs.js, towns.js, walks.js, points-currency.js) and draws each shared
+// component by calling the same function the app calls, with sample data. Markup that only an app render function produces
+// (js/app.js, js/inspector.js, js/community.js) is written here with the real classes and captioned with its source.
+// Add a new shared component to the guide whenever you add one to the app (see spec/spec.md "Design system page").
+(function () {
+  "use strict";
+
+  const esc = escapeHtml;
+  const hosts = {};
+  document.querySelectorAll("[data-ds]").forEach((host) => { hosts[host.getAttribute("data-ds")] = host; });
+
+  // The page lives at /design-system/, the app's icons are page-relative ("data/icons/..."): make them root-relative.
+  const fixUrls = (html) => String(html).replace(/(src|href)="data\//g, '$1="/data/').replace(/url\('data\//g, "url('/data/");
+  const icon = (name, cls = "app-icon") => fixUrls(typeof appIconHtml === "function" ? appIconHtml(name, cls) : "");
+  const code = (text) => `<code>${esc(text)}</code>`;
+
+  /** One demo: a title, the stage the real component renders in, then its class and source captions. */
+  function demo(id, { title, html, classes = [], source = "", note = "", bare = false, stageClass = "" }) {
+    const host = hosts[id];
+    if (!host) return null;
+    const figure = document.createElement("figure");
+    figure.className = "ds-demo";
+    figure.style.margin = "";
+    const caps = [];
+    if (classes.length) caps.push(`Classes ${classes.map(code).join(" ")}`);
+    if (source) caps.push(`Source ${code(source)}`);
+    figure.innerHTML = (title ? `<h3>${esc(title)}</h3>` : "") +
+      `<div class="ds-stage${bare ? " is-bare" : ""}${stageClass ? " " + stageClass : ""}">${fixUrls(html)}</div>` +
+      (caps.length ? `<p class="ds-cap">${caps.join(" · ")}</p>` : "") +
+      (note ? `<p class="ds-cap">${note}</p>` : "");
+    figure.querySelectorAll('img[loading="lazy"]').forEach((img) => { img.loading = "eager"; img.decoding = "sync"; });
+    host.appendChild(figure);
+    return figure;
+  }
+
+  function placeholder(id, title, classes, source, why) {
+    return demo(id, { title, html: `<div class="ds-placeholder">${esc(why)}</div>`, classes, source, bare: true });
+  }
+
+  /** A real inspector panel (the sheet) holding `body`, optionally under a `header`. Flows on the page instead of docking to the map. */
+  function frame(body, { header = "", cls = "nearby-overview" } = {}) {
+    return `<div class="ds-frame"><aside class="inspector ds-inspector ${cls}"><div class="inspector-scroll"><div class="inspector-screen">${header}<div class="inspector-body">${body}</div></div></div></aside></div>`;
+  }
+
+  /** The panel header, as app.html writes it. The app's CSS keys the title on #inspectorTitle, so each demo repeats that id. */
+  function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "" }) {
+    return `<div class="inspector-title-section panel-header">` +
+      `<span class="inspector-title-emoji" aria-hidden="true"${emojiHtml ? "" : " hidden"}>${emojiHtml}</span>` +
+      `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type">${esc(sub)}</p></div>` +
+      `<span class="inspector-header-action"${action ? "" : " hidden"}>${action}</span></div>`;
+  }
+
+  // ---- Theme toggle (the app's own mechanism: js/theme.js, localStorage "ff-theme") ----------------------------------
+
+  function wireTheme() {
+    const buttons = [...document.querySelectorAll("[data-theme-choice]")];
+    const sync = () => {
+      const choice = window.ForestFindsTheme ? window.ForestFindsTheme.choice() : "auto";
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-theme-choice") === choice)));
+    };
+    buttons.forEach((b) => b.addEventListener("click", () => { window.ForestFindsTheme.set(b.getAttribute("data-theme-choice")); sync(); }));
+    if (window.ForestFindsTheme) window.ForestFindsTheme.onChange(sync);
+    sync();
+  }
+
+  /** Publishes the sticky header's height so the contents list sticks just below it at any width or font size. */
+  function trackHeaderHeight() {
+    const top = document.querySelector(".ds-top");
+    if (!top) return;
+    const set = () => document.documentElement.style.setProperty("--ds-top-h", `${top.offsetHeight}px`);
+    set();
+    window.addEventListener("resize", set);
+    if (window.ResizeObserver) new ResizeObserver(set).observe(top);
+  }
+
+  // ---- Foundations -------------------------------------------------------------------------------------------------
+
+  function spacing() {
+    const live = getComputedStyle(document.documentElement);
+    const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
+    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--tile-gap</code> (5px, the gap between tiles), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+  }
+
+  // Every custom property declared on :root in the app's stylesheets, in file order.
+  function rootTokenNames() {
+    const names = [];
+    const seen = new Set();
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!sheet.href || !/\/css\/(base|inspector|map-ui|filter|loading|onboarding)\.css/.test(sheet.href)) continue;
+      for (const rule of rules) {
+        if (!rule.selectorText || !/^:root(\[data-theme="dark"\])?$/.test(rule.selectorText.trim())) continue;
+        for (let i = 0; i < rule.style.length; i += 1) {
+          const name = rule.style[i];
+          if (name.startsWith("--") && !seen.has(name)) { seen.add(name); names.push(name); }
+        }
+      }
+    }
+    return names;
+  }
+
+  const COLOUR_VALUE = /^(#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|color-mix\()/i;
+
+  /** Reads every token once per theme by flipping data-theme for one synchronous pass (no paint happens between). */
+  function readTokens(names) {
+    const root = document.documentElement;
+    const previous = root.dataset.theme;
+    const out = { light: {}, dark: {} };
+    root.classList.add("ds-measuring");
+    const style = document.createElement("style");
+    style.textContent = "html.ds-measuring *, html.ds-measuring *::before, html.ds-measuring *::after { transition: none !important; animation: none !important; }";
+    document.head.appendChild(style);
+    for (const theme of ["light", "dark"]) {
+      root.dataset.theme = theme;
+      const computed = getComputedStyle(root);
+      for (const name of names) out[theme][name] = computed.getPropertyValue(name).trim();
+    }
+    if (previous === undefined) root.removeAttribute("data-theme"); else root.dataset.theme = previous;
+    root.classList.remove("ds-measuring");
+    style.remove();
+    return out;
+  }
+
+  function tokenGroup(name) {
+    if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok/.test(name)) return "Status";
+    if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
+    if (/surface|^--(panel|paper|hover-surface|divider-soft|rail-on-bg)|tree-guide-frame|current-soft/.test(name)) return "Surface";
+    if (/^--(ink|muted|line|chip-outline|edge-|border-|nav-active-ink|cta-ink|c-hairline)|chip-outline/.test(name)) return "Ink and lines";
+    return "Accent";
+  }
+
+  function colours() {
+    const names = rootTokenNames().filter((n) => !/-rgb$/.test(n));
+    const values = readTokens(names);
+    const groups = new Map(["Surface", "Ink and lines", "Accent", "Status", "Tile"].map((g) => [g, []]));
+    for (const name of names) {
+      if (!COLOUR_VALUE.test(values.light[name]) && !COLOUR_VALUE.test(values.dark[name])) continue;
+      groups.get(tokenGroup(name)).push(name);
+    }
+    let total = 0;
+    for (const [label, list] of groups) {
+      if (!list.length) continue;
+      total += list.length;
+      const cards = list.map((name) => {
+        const l = values.light[name];
+        const d = values.dark[name] || l;
+        return `<div class="ds-swatch"><span class="ds-swatch-live" style="background:repeating-conic-gradient(var(--surface-tint) 0 25%,var(--surface) 0 50%) 0 0/12px 12px"><span style="display:block;height:100%;background:var(${name})"></span></span>` +
+          `<div class="ds-swatch-body"><code>${esc(name)}</code>` +
+          `<span class="ds-swatch-pair"><i style="background:${esc(l)}"></i>light ${esc(l)}</span>` +
+          `<span class="ds-swatch-pair"><i style="background:${esc(d)}"></i>dark ${esc(d)}</span></div></div>`;
+      }).join("");
+      demo("colours", { title: `${label} (${list.length})`, html: `<div class="ds-swatches">${cards}</div>`, bare: true });
+    }
+    demo("colours", { html: `<p class="ds-cap" style="margin:0">${total} colour tokens. Tokens ending <code>-rgb</code> are the channel lists behind the rgba() tints and are not shown. Dark values come from <code>:root[data-theme="dark"]</code> in css/base.css and the dark blocks at the end of each stylesheet.</p>`, bare: true, source: "css/base.css, css/inspector.css, css/map-ui.css" });
+  }
+
+  function typography() {
+    const rows = [
+      ["Panel title", "h2 in .panel-header", header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "Panel subtitle (.type)" }), "#inspectorTitle", ".panel-header #inspectorTitle"],
+      ["Panel subtitle", ".inspector .type", "", "#inspectorType", ".type"],
+      ["Section heading", ".detail-section-heading", `<h3 class="detail-section-heading">Places close by</h3>`, ".detail-section-heading", ".detail-section-heading"],
+      ["Tile name", ".nearest-name", `<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">The Crown</span></span><span class="nearest-footer"><span class="nearest-meta">Pub · 120 m</span></span></span></span></li></ul>`, ".nearest-name", ".nearest-name"],
+      ["Tile meta", ".nearest-meta", "", ".nearest-meta", ".nearest-meta"],
+      ["Story text", ".town-about p.town-story", `<section class="town-about"><p class="town-story">A sourced paragraph of town history reads at this size with a drop cap.</p><p>Body copy inside a panel (<code>.town-about p</code>).</p></section>`, ".town-story", ".town-about p.town-story"],
+      ["Body copy", ".town-about p", "", ".town-about p:not(.town-story)", ".town-about p"],
+      ["Stat count", ".town-stat-count", `<ul class="town-stats-list"><li><span class="town-stat"><strong class="town-stat-count">12</strong> <span class="town-stat-label">pubs</span></span></li></ul>`, ".town-stat-count", ".town-stat-count"],
+      ["Stat label", ".town-stat-label", "", ".town-stat-label", ".town-stat-label"],
+      ["Chip text", ".walk-chip", `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">3 min walk</span></span>`, ".walk-chip", ".walk-chip"],
+      ["Primary button", ".button", `<button class="button" type="button">Keep exploring</button>`, ".button", ".button"],
+      ["Empty state", ".empty", `<p class="empty">Nothing found nearby.</p>`, ".empty", ".empty"],
+    ];
+    const html = frame(rows.map(([label, , sample]) => {
+      return `<div class="ds-type-row" data-ds-type="${esc(label)}"><div class="ds-sample">${sample}</div><span class="ds-readout"></span></div>`;
+    }).join(""));
+    const figure = demo("typography", { title: "Type scale in use", html, classes: rows.map((r) => r[4]), source: "css/inspector.css, css/base.css", bare: true });
+    if (!figure) return;
+    // Read each size from the rendered sample, so the numbers can never drift from the stylesheet.
+    figure.querySelectorAll(".ds-type-row").forEach((row) => {
+      const [label, , , selector, caption] = rows.find((r) => r[0] === row.getAttribute("data-ds-type"));
+      const sample = row.querySelector(".ds-sample");
+      let target = sample.querySelector(selector);
+      if (!target) {
+        // Rows with no sample of their own read the element drawn by an earlier one.
+        target = figure.querySelector(selector);
+      }
+      if (!target) { row.querySelector(".ds-readout").textContent = label; return; }
+      const cs = getComputedStyle(target);
+      row.querySelector(".ds-readout").innerHTML = `<strong>${esc(label)}</strong> ${code(caption)} · ${esc(cs.fontSize)} / ${esc(cs.lineHeight)} · weight ${esc(cs.fontWeight)} · ${esc(cs.letterSpacing === "normal" ? "tracking normal" : "tracking " + cs.letterSpacing)}`;
+      if (!sample.children.length) row.removeChild(sample);
+    });
+  }
+
+  function radiiShadows() {
+    const radii = [
+      ["--tile-radius", "var(--tile-radius)"], ["--stat-chip-radius", "var(--stat-chip-radius)"], ["--c-radius", "var(--c-radius)"],
+      ["--c-radius-sm", "var(--c-radius-sm)"], ["pill (999px)", "999px"],
+    ].map(([label, r]) => `<div style="border-radius:${r}">${esc(label)}</div>`).join("");
+    demo("radii-shadows", { title: "Radii", html: `<div class="ds-radius-grid">${radii}</div>`, classes: ["--tile-radius", "--stat-chip-radius", "--c-radius", "--c-radius-sm"], source: "css/base.css, css/inspector.css" });
+    const shadows = ["--tile-shadow", "--tile-hover-shadow", "--c-lift", "--shadow", "--inspector-shadow", "--inspector-shadow-small", "--tile-press-shadow"]
+      .map((name) => `<div style="border-radius:var(--tile-radius);box-shadow:var(${name})">${esc(name)}</div>`).join("");
+    demo("radii-shadows", { title: "Shadows", html: `<div class="ds-shadow-grid">${shadows}</div>`, classes: ["--tile-shadow", "--c-lift", "--shadow", "--inspector-shadow"], source: "css/base.css, css/inspector.css" });
+  }
+
+  function motion() {
+    const root = getComputedStyle(document.documentElement);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance", "--ease-in-out"]];
+    const rows = tokens.map(([name, use, ease]) => `<div class="ds-motion-row"><div><code>${name}</code> ${esc(root.getPropertyValue(name).trim())} · <code>${ease}</code> · ${esc(use)}</div>` +
+      `<button class="ds-play" type="button" data-play="${name}" data-ease="${ease}">Play</button><div class="ds-track" data-track="${name}"><span class="ds-ball" style="transition:transform var(${name}) var(${ease})"></span></div></div>`).join("");
+    const figure = demo("motion", { title: "Durations and easing", html: `<div class="ds-motion">${rows}<p class="ds-cap" data-motion-state style="margin:0"></p></div>`, classes: ["--motion-fast", "--motion-base", "--motion-slow", "--ease-out", "--ease-in-out"], source: "css/base.css :root" });
+    if (!figure) return;
+    const state = figure.querySelector("[data-motion-state]");
+    const paint = () => { state.textContent = reduced.matches ? "Reduced motion is on: the ball jumps instead of gliding, as the app does." : "Reduced motion is off: the ball glides over the token's duration."; };
+    paint();
+    if (reduced.addEventListener) reduced.addEventListener("change", paint);
+    figure.querySelectorAll("[data-play]").forEach((button) => {
+      const track = figure.querySelector(`[data-track="${button.getAttribute("data-play")}"]`);
+      const ball = track.querySelector(".ds-ball");
+      button.addEventListener("click", () => {
+        track.style.setProperty("--ds-track-w", `${track.clientWidth}px`);
+        if (reduced.matches) ball.style.transition = "none";
+        track.classList.toggle("is-run");
+      });
+    });
+  }
+
+  // ---- Components --------------------------------------------------------------------------------------------------
+
+  const WALK_PROGRESS = [
+    { status: "not-started", count: 0, total: 0, reached: [] },
+    { status: "in-progress", count: 2, total: 5, reached: [0, 1] },
+    { status: "complete", count: 5, total: 5, reached: [0, 1, 2, 3, 4] },
+  ];
+
+  function coinIcon() {
+    try { return fixUrls(`<img class="walk-coin-img" src="${pointsCurrencyImageSrc("front", 32)}" alt="" width="22" height="22">`); } catch { return ""; }
+  }
+
+  function panelHeaders(towns, walks) {
+    const town = towns && towns[0];
+    const walk = walks && walks[0];
+    const variants = [
+      { title: "Place", html: header({ emojiHtml: icon("beer", "app-icon title-icon"), title: "The Crown", sub: "Pub · 120 m away" }), note: "A place (or tree): the kind's icon, the place name and a line of facts." },
+      town ? { title: "Town", html: header({ emojiHtml: `<span class="town-sheet-icon" aria-hidden="true">${icon(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, titleHtml: `<button class="town-sheet-name" type="button">${esc(town.name)}</button>`, title: town.name }), note: "A town sheet: the town's sign and its name, which opens the town picker." } : null,
+      walk ? { title: "Walk", html: header({ emojiHtml: icon(walk.icon, "app-icon title-icon walk-title-icon"), title: walk.title, sub: walkSummaryText(walk, undefined, 80) }), note: "A walk: its badge, title and a summary line." } : null,
+      { title: "Nearby (with the radius pill)", html: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Nearby", sub: "Nearest selected filters around High Beach", action: `<button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button>` }), note: "Nearby: the Epping Forest sign, and the walking-radius pill in the corner." },
+    ].filter(Boolean);
+    demo("panel-header", {
+      html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
+      classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".inspector-title-copy", ".type", ".town-sheet-icon", ".walk-title-icon", ".inspector-header-action"],
+      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
+      note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
+      bare: true,
+    });
+  }
+
+  function sectionTabs(towns) {
+    const strip = (current) => sectionTabsMarkup({ current, hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Sections", walks: true, escape: esc });
+    const town = towns && towns[0];
+    demo("section-tabs", {
+      title: "Places, Nearby, Walks",
+      html: `<div class="ds-cols">${["places", "nearby", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(strip(current))}</div>`).join("")}</div>`,
+      classes: [".town-tabs", ".town-tab", ".town-tab.is-on"], source: "js/section-tabs.js sectionTabsMarkup()", bare: true,
+    });
+    if (town) {
+      demo("section-tabs", {
+        title: "A town page (About, Nearby, Walks)",
+        html: `<div class="ds-cols">${["about", "nearby", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(townTabsMarkup(town, current, esc))}</div>`).join("")}</div>`,
+        classes: [".town-tabs", ".town-tab"], source: "js/towns.js townTabsMarkup()", bare: true,
+      });
+    }
+  }
+
+  function nearbyTiles(towns) {
+    const walkChip = `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking", "app-icon walk-icon")}</span>`;
+    const tile = (cls, ico, name, meta, extra = "") => `<li><button class="nearest-item${cls}" type="button"><span class="nearest-icon" aria-hidden="true">${ico}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${esc(name)}</span></div><div class="nearest-footer"><span class="nearest-meta">${meta}</span><span class="nearest-arrow" aria-hidden="true">↑</span></div>${extra}</div></button></li>`;
+    const list = `<ul class="nearest-list overview-list">${tile("", icon("beer"), "The Crown", `${walkChip} · Pub`)}${tile("", fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), "English Oak", `${walkChip} · Tree · #4215`)}${tile(" out-of-radius", icon("cafe"), "Beyond the radius", "1.4 km · Café")}</ul>`;
+    demo("nearby-tile", {
+      title: "Row tile",
+      html: frame(list),
+      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.out-of-radius", ".walk-chip"],
+      source: "js/app.js renderNearestItemsHtml() (markup written here with the real classes; the function needs the live map state)",
+      note: "Hover, press and focus states are the real ones: try them. The third tile is a beyond-radius row.",
+    });
+    if (towns && towns.length) {
+      const rows = towns.slice(0, 3).map((t) => `<li>${townRowMarkup({ slug: t.slug, name: t.name, tagline: townTagline(t), iconHtml: icon(townButtonIconName(t.signpost) || t.icon || "nearby") }, esc)}</li>`).join("");
+      demo("nearby-tile", {
+        title: "Town row (Places list)",
+        html: frame(`<ul class="nearest-list related-cards">${rows}</ul>`),
+        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()",
+      });
+    }
+  }
+
+  function walkTiles(walks) {
+    if (!walks || !walks.length) { placeholder("walk-tile", "Walk tile", [".walk-card", ".walk-card-map", ".walk-progress-ring", ".walk-card-chips"], "js/walks.js walkCardMarkup()", "data/walks.json could not be loaded, so the sample walks are not drawn."); return; }
+    const chosen = walks.slice(0, 3);
+    const cards = chosen.map((walk, i) => walkCardMarkup(walk, WALK_PROGRESS[i], walkSummaryText(walk, undefined, 80), esc, {
+      colour: walkColourFor(walk, walks), iconHtml: icon(walk.icon, "app-icon"), coinTotal: i === 1 ? 3 : 0, coinIconHtml: coinIcon(),
+    })).join("");
+    demo("walk-tile", {
+      title: "Not started, in progress, complete",
+      html: `<ul class="walk-list" style="max-width:420px;margin:0 auto">${cards}</ul>`,
+      classes: [".walk-card", ".walk-card-map", ".walk-card-foot", ".walk-card-title", ".walk-card-meta", ".walk-card-chips", ".walk-progress-ring", ".walk-card-icon"],
+      source: "js/walks.js walkCardMarkup(), walkMapPreviewSvg(), walkProgressMarkup()",
+      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app.",
+    });
+  }
+
+  function stats(towns, walks) {
+    const walk = walks && walks[0];
+    const chips = [
+      `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking", "app-icon walk-icon")}</span>`,
+      `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking", "app-icon walk-icon")}</span>`,
+      walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
+      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIcon())}<span class="walk-chip-values"><strong>${esc(walkCoinsPhrase(3))} to earn</strong></span></span>` : "",
+    ].join("");
+    demo("stats", {
+      title: "Chips",
+      html: frame(`<div class="detail-top-row">${chips}</div>`, { cls: "" }),
+      classes: [".walk-chip", ".walk-chip--ready", ".walk-chip--pending", ".walk-difficulty-chip", ".walk-coins-badge", "--stat-chip-h", "--stat-chip-radius"],
+      source: "js/inspector.js walkInfoHtml(), walkChipPendingHtml(); js/walks.js walkDetailMarkup()",
+      note: "Ready, pending (working out the walk), difficulty and coins. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
+    });
+    if (walk) {
+      const tiles = walkStatTiles(walk, undefined, 80);
+      const figures = `<ul class="walk-stats" aria-label="Walk figures">${tiles.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></li>`).join("")}</ul>`;
+      demo("stats", {
+        title: "Walk figures",
+        html: frame(`<article class="walk-detail">${figures}</article>`),
+        classes: [".walk-stats", ".walk-stat", ".walk-stat-text"], source: "js/walks.js walkStatTiles(), walkStatIconSvg() (the figures row of walkDetailMarkup())",
+      });
+    }
+    if (towns && towns.length) {
+      const defs = TOWN_CATEGORY_DEFS.slice(0, 4);
+      const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21][i], iconHtml: "" })));
+      demo("stats", {
+        title: "Town count boxes",
+        html: frame(`<div class="town-about">${townStatsMarkup(towns[0], { stats: entries }, 2, "parish", esc)}</div>`),
+        classes: [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-count", ".town-stat-label"], source: "js/towns.js townStatsMarkup(), townStatEntries()",
+        note: "Counts are sample numbers; each box links to a category page.",
+      });
+    }
+  }
+
+  function filters() {
+    const chip = (key, label, ico, on) => `<button class="rail-chip${on ? " is-on" : ""}" type="button" aria-pressed="${on}">${icon(ico)}<span>${esc(label)}</span>${typeof RAIL_CHIP_CHECK === "string" ? RAIL_CHIP_CHECK : ""}</button>`;
+    const peek = `<div class="rail-peek-wrap"><div class="rail-peek" role="group" aria-label="Food"><span class="rail-peek-title">${icon("food")}<b>Food</b></span><div class="rail-peek-chips">${chip("pubs", "Pubs", "beer", true)}${chip("cafes", "Cafés", "cafe", false)}${chip("restaurants", "Restaurants", "restaurant", false)}${chip("shops", "Shops", "shop", false)}</div></div></div>`;
+    const groups = [["nature", "nature", true, 2], ["food", "food", true, 1], ["transport", "bus", false, 0], ["history", "blue-plaques", true, 1], ["locations", "pin", false, 0], ["events", "event", true, 1]];
+    const ico = groups.map(([key, ic, on, n]) => `<button class="rail-ico${on ? " is-on" : ""}${key === "food" ? " is-open" : ""}" type="button" aria-label="${esc(key)}"><span class="rail-ico-disc">${icon(ic)}${on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${n}</span></span>` : ""}</span></button>`).join("");
+    const rail = `<nav class="filter-rail" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons">${ico}<span class="rail-ind" aria-hidden="true"></span></div></div>${peek}</nav>`;
+    demo("filters", {
+      title: "Category rail with an open group",
+      html: frame(rail),
+      classes: [".filter-rail", ".rail-ico", ".rail-ico.is-on", ".rail-ico.is-open", ".rail-ico-n", ".rail-peek", ".rail-chip", ".rail-chip.is-on", ".rail-chip-check"],
+      source: "js/app.js filterRailHtml(), railChipHtml(); js/categories.js RAIL_CHIP_CHECK",
+      note: "Markup written here with the real classes (the function reads live filter state). Chips and group discs are tappable: the pressed look is the real CSS.",
+    });
+    demo("filters", {
+      title: "Radius pill",
+      html: frame(`<div class="detail-top-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
+      classes: [".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/inspector.js syncHeaderRadiusPill()",
+    });
+  }
+
+  function buttons() {
+    const items = [
+      ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
+      ["Ghost", ".button-ghost", `<button class="button button-ghost" type="button">Not now</button>`],
+      ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Maybe later</button>`],
+      ["Settings action", ".settings-btn", `<button class="settings-btn" type="button">Map setup</button>`],
+      ["Walk primary", ".walk-btn.walk-btn-primary", `<div class="walk-actions"><button class="walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
+      ["Walk secondary", ".walk-btn", `<button class="walk-btn" type="button">Back to walks</button>`],
+      ["Explore the forest", ".town-explore-btn", `<p class="town-about-explore" style="margin:0"><a class="town-explore-btn" href="/places/">${icon("town-epping-forest-sign", "app-icon")}<span>Explore the forest</span></a></p>`],
+      ["Retry (notice)", ".walks-retry", `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div>`],
+      ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
+      ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
+    ];
+    demo("buttons", {
+      html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
+      classes: items.map((i) => i[1]), source: "css/base.css .button; css/inspector.css; css/onboarding.css",
+      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
+    });
+  }
+
+  function sheetsModals(towns) {
+    demo("sheets-modals", {
+      title: "Sheet (the inspector panel)",
+      html: frame(`<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-icon" aria-hidden="true">${icon("beer")}</span><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">Panel body</span></span><span class="nearest-footer"><span class="nearest-meta">on --surface-panel-body</span></span></span></span></li></ul>`, { header: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "A sheet", sub: "Header on --surface-soft" }) }),
+      classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
+      note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
+    });
+    const card = `<div class="onboarding-overlay badge-moment-overlay" role="presentation"><div class="onboarding-card badge-moment-card"><button class="onboarding-close" type="button" aria-label="Close">×</button>` +
+      `<div class="badge-moment-scroll"><p class="badge-moment-eyebrow">New badge</p><div class="badge-moment-visual">${fixUrls('<img src="data/icons/badges/first-check-192.png" alt="" width="80" height="80">')}</div><h2 class="badge-moment-title">First check</h2><p class="badge-moment-body">You checked your first tree.</p></div>` +
+      `<div class="badge-moment-actions"><button class="button" type="button">Keep exploring</button></div></div></div>`;
+    demo("sheets-modals", {
+      title: "Modal card (new badge)",
+      html: `<div class="ds-modal">${card}</div>`,
+      classes: [".onboarding-overlay", ".onboarding-card", ".onboarding-close", ".badge-moment-card", ".badge-moment-title", ".badge-moment-actions"],
+      source: "js/badge-moment.js (builds the card; the page holds the real overlay in a frame instead of covering the screen)",
+      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/app.js openTownPicker) and permission asks (js/permission-asks.js).",
+      bare: true,
+    });
+  }
+
+  function headings() {
+    demo("headings", {
+      html: frame(`<h3 class="detail-section-heading">Places close by</h3><h3 class="detail-section-heading">Nearest</h3><h3 class="detail-section-heading">Stops along the way</h3><h3 class="detail-section-heading">Neighbouring places</h3>`),
+      classes: [".detail-section-heading"], source: "css/inspector.css; used by js/towns.js, js/walks.js, js/inspector.js",
+      note: "Small caps ink, a trailing hairline, 20px above and 8px below. The level (h2 or h3) follows the page's outline; the look does not change.",
+    });
+  }
+
+  const BADGES = ["first-check", "ten-checks", "fifty-checks", "tree-finder", "week-streak", "second-opinion", "place-spotter", "epping-plaque-hunter", "loughton-plaque-hunter", "plaque-completist"];
+
+  function shieldsBadges(towns, walks) {
+    if (towns && towns.length) {
+      const signs = towns.map((t) => `<div class="ds-pair" style="justify-items:center;text-align:center"><span class="town-sheet-icon" style="display:inline-block">${icon(t.signpost || "epping-forest-sign", "app-icon title-icon")}</span><span class="ds-cap" style="margin:0">${esc(t.name)}</span></div>`).join("");
+      demo("shields-badges", {
+        title: "Town signs (shields)",
+        html: `<div class="ds-row" style="gap:var(--space-4)">${signs}</div>`,
+        classes: [".town-sheet-icon", ".title-sign", ".place-part-of-icon", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
+        note: "The sign with its post heads a panel; the <code>-no-post</code> variant sits in rows and buttons (<code>townButtonIconName()</code>).",
+      });
+      demo("shields-badges", {
+        title: "Town badges on a walk",
+        html: frame(walkPlacesMarkup(towns.slice(0, 3).map((t) => ({ name: t.name, href: `/places/${t.slug}/`, iconHtml: icon(townButtonIconName(t.signpost) || t.signpost, "app-icon") })), esc)),
+        classes: [".walk-place-tile", ".walk-place-shield", ".nearest-item"], source: "js/walks.js walkPlacesMarkup()",
+      });
+    }
+    const plaques = [1, 2, 3, 4, 5].map((n) => walkStopBadgeMarkup(n, n < 3, esc, "walk-stop-num")).join("");
+    demo("shields-badges", {
+      title: "Walk stop plaques",
+      html: `<div class="ds-row" style="gap:var(--space-3)">${plaques}</div>`,
+      classes: [".walk-stop-num", ".walk-stop-num.is-reached", ".walk-stop-check"], source: "js/walks.js walkStopBadgeMarkup()", note: "Stops 1 and 2 reached, 3 to 5 not yet. Past stop 20 the blank plaque carries its number.",
+    });
+    if (walks && walks.length) {
+      demo("shields-badges", {
+        title: "Walk badges",
+        html: `<div class="ds-row" style="gap:var(--space-3)">${walks.slice(0, 6).map((w) => `<span class="ds-pair" style="justify-items:center"><span style="display:inline-block;width:64px;height:64px">${icon(w.icon, "app-icon")}</span><span class="ds-cap" style="margin:0;max-width:96px;text-align:center">${esc(w.title)}</span></span>`).join("")}</div>`,
+        classes: [".walk-card-icon", ".walk-title-icon"], source: "data/walks.json icon ids via appIconHtml()",
+      });
+    }
+    const chips = BADGES.map((id) => `<button type="button" class="community-badge-chip has-art" aria-label="${esc(id)}"><img src="data/icons/badges/${id}-96.png" alt="" aria-hidden="true" width="40" height="40" draggable="false"></button>`).join("");
+    demo("shields-badges", {
+      title: "Achievement and collection badges",
+      html: frame(`<span class="community-badge-chips" role="group" aria-label="Badges earned" style="flex-wrap:wrap">${chips}</span>`, { cls: "" }),
+      classes: [".community-badge-chips", ".community-badge-chip.has-art", ".community-badge-medal", ".community-badge-item.is-earned"], source: "js/community.js communityBadgeChipsHtml(), communityBadgeImageHtml()",
+      note: "Check, streak and plaque-collection badges (js/collections.js). A badge without artwork shows a line icon on a ringed disc.",
+    });
+    demo("shields-badges", {
+      title: "Coin",
+      html: `<div class="ds-row">${coinIcon().replace('width="22" height="22"', 'width="48" height="48"')}<span class="ds-cap" style="margin:0">${esc(typeof pointsCurrencyPhrase === "function" ? pointsCurrencyPhrase(3) : "3 coins")}</span></div>`,
+      classes: [".walk-coin-img"], source: "js/points-currency.js pointsCurrencyImageSrc(), pointsCurrencyPhrase()",
+    });
+  }
+
+  function states() {
+    const skeleton = `<div class="nearby-skeleton" aria-hidden="true"><ul class="nearest-list nearby-skel-list">${[74, 58, 66].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("")}</ul></div>`;
+    demo("states", {
+      title: "Loading: Nearby skeleton",
+      html: frame(skeleton),
+      classes: [".nearby-skeleton", ".nearby-skel-row", ".nearby-skel-icon", ".nearby-skel-line"], source: "js/inspector.js nearbySkeletonHtml()",
+      note: "Rows shimmer until position and data settle (still under reduced motion).",
+    });
+    demo("states", {
+      title: "Loading: locating",
+      html: frame(`<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Finding your location...</p></div>`),
+      classes: [".nearby-locating", ".nearby-locating-spinner"], source: "js/inspector.js nearbyLoadingHtml()",
+    });
+    const steps = ["Places &amp; landmarks", "Paths &amp; trails", "Forest boundaries"].map((label, i) => `<li class="loading-step ${["done", "active", "pending"][i]}"><span class="step-icon" aria-hidden="true"></span><span class="step-label">${label}</span></li>`).join("");
+    demo("states", {
+      title: "Loading: first-load card",
+      html: `<div class="loading-card" style="position:static;margin:0 auto"><div class="loading-brand">${fixUrls('<img class="loading-logo" src="data/icons/trees/logo.png" alt="" width="36" height="36">')}<strong>Epping Forest Finds</strong></div><div class="loading-progress"><div class="loading-progress-bar" style="width:55%"></div></div><ul class="loading-steps">${steps}</ul></div>`,
+      classes: [".loading-card", ".loading-progress-bar", ".loading-step", ".step-icon", ".step-label"], source: "app.html #loadingOverlay; css/loading.css",
+      note: "Step states are <code>pending</code>, <code>active</code> and <code>done</code>.",
+    });
+    demo("states", {
+      title: "Empty",
+      html: frame(`<p class="empty">No pubs found in this place.</p><div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon("walking", "app-icon")}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button">Choose another place</button></p></div>`),
+      classes: [".empty", ".walks-empty", ".walks-empty-hint", ".walks-empty-pick"], source: "js/app.js overviewCategoryContentHtml(), walksEmptyHtml()",
+    });
+    demo("states", {
+      title: "Error and notice",
+      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
+      classes: [".town-notice", ".walks-retry", ".empty"], source: "js/app.js (walks and towns notices, boot error)",
+      note: "A failure says what happened and, where a retry can help, offers it. Errors use <code>--status-error</code> for emphasis only; the text is plain.",
+    });
+    demo("states", {
+      title: "Consent banner",
+      html: `<div class="consent-banner" style="position:static;margin:0 auto" role="group" aria-label="Location"><div class="consent-banner-copy"><strong>Allow location &amp; cookies</strong><p>Shows nearby finds and their distance from you.</p></div><div class="consent-banner-actions"><button class="onboarding-skip-btn" type="button">Maybe later</button><button class="button" type="button">Enable location</button></div></div>`,
+      classes: [".consent-banner", ".consent-banner-copy", ".consent-banner-actions"], source: "app.html #consentBanner; css/loading.css",
+    });
+  }
+
+  function monarch(towns) {
+    const town = towns && towns.find((t) => t.royal);
+    if (!town) { placeholder("monarch", "Monarch box", [".town-royal", ".tree-history-badge"], "js/towns.js townRoyalMarkup()", "data/towns.json could not be loaded."); return; }
+    demo("monarch", {
+      html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
+      classes: [".town-royal", ".town-royal-year", ".town-royal-aside", ".tree-history-badge", ".town-royal-fact"], source: "js/towns.js townRoyalMarkup()",
+      note: `Real data for ${esc(town.name)}: the year, the monarch's portrait on its round badge, and the sentence.`,
+    });
+  }
+
+  function sources(towns) {
+    const town = towns && towns.find((t) => t.story && (t.story.sources || []).length);
+    const iconHtml = (name, cls) => icon(name, cls);
+    const sourcesRow = town
+      ? `<p class="town-about-sources"><span class="town-about-sources-icon" aria-hidden="true">${iconHtml("landmark-information", "app-icon")}</span><span>Sources: ${town.story.sources.map((s) => `<a href="${esc(s.url)}" rel="noopener">${esc(s.label)}</a>`).join(", ")}</span></p>`
+      : "";
+    if (sourcesRow) demo("sources", { title: "Town sources", html: frame(`<section class="town-about">${sourcesRow}</section>`), classes: [".town-about-sources", ".town-about-sources-icon"], source: "js/towns.js townAboutMarkup()" });
+    demo("sources", {
+      title: "Place sources and links",
+      html: frame(`<p class="source-note"><strong>Sources</strong></p><ul class="story-list"><li>${externalLinkHtml("https://example.org/", "A source page")}</li><li>${externalLinkHtml("https://example.org/two", "Another source")}</li></ul><p class="source-note"><strong>External links</strong></p><ul class="story-list"><li>${externalLinkHtml("https://example.org/web", "Official website")}</li></ul>`),
+      classes: [".source-note", ".story-list", ".ext-link", ".ext-link-icon"], source: "js/inspector.js (place sources); js/shared.js externalLinkHtml()",
+      note: "External links always open in a new tab and say so to a screen reader. The example.org links are sample targets.",
+    });
+  }
+
+  function neighbours(towns) {
+    const town = towns && towns[0];
+    if (!town) { placeholder("neighbours", "Neighbouring places", [".town-neighbours"], "js/towns.js townNeighboursMarkup()", "data/towns.json could not be loaded."); return; }
+    const near = townNeighbours(town, towns).map((o) => ({ slug: o.slug, name: o.name, tagline: townTagline(o), signpost: townButtonIconName(o.signpost) || o.signpost }));
+    demo("neighbours", {
+      html: frame(`<div class="town-about">${townNeighboursMarkup(town, { neighbours: near, headingLevel: 2 }, esc, (name, cls) => icon(name, cls))}</div>`),
+      classes: [".town-neighbours", ".detail-section-heading", ".nearest-item.town-neighbour"], source: "js/towns.js townNeighboursMarkup(), townNeighbours()",
+      note: `Real neighbours of ${esc(town.name)} from data/towns.json.`,
+    });
+    demo("neighbours", {
+      title: "Part of (place to town)",
+      html: frame(townPartOfMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
+      classes: [".place-part-of", ".place-part-of-icon", ".place-part-of-name"], source: "js/towns.js townPartOfMarkup()",
+    });
+  }
+
+  function onboarding() {
+    const dots = [1, 1, 0, 0].map((d) => `<span class="onboarding-dot${d ? " done" : ""}"></span>`).join("");
+    const card = `<div class="onboarding-overlay" role="presentation"><div class="onboarding-card"><div class="onboarding-progress">${dots}</div><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
+      `<div class="onboarding-content"><h2>Find places near you</h2><p>Epping Forest Finds shows trees, pubs, history and walks around where you are.</p></div>` +
+      `<div class="onboarding-actions"><button class="ob-back" type="button">Back</button><button class="button ob-next" type="button">Next</button></div></div></div>`;
+    demo("onboarding", {
+      html: `<div class="ds-modal">${card}</div>`,
+      classes: [".onboarding-card", ".onboarding-progress", ".onboarding-dot", ".onboarding-content", ".onboarding-actions", ".ob-back", ".ob-next", ".onboarding-chip", ".onboarding-permission-option"],
+      source: "js/onboarding.js (steps), css/onboarding.css",
+      note: "One step shown with the real shell. The map-setup steps (permission options, category chips) fill <code>.onboarding-content</code> and are not each drawn here.",
+      bare: true,
+    });
+  }
+
+  function structures() {
+    const screens = [
+      ["Map", "/nearby", "The canvas map with the nav bar and the sheet over it: everything else sits on this."],
+      ["Nearby", "/nearby", "The sheet's default: the category rail and the nearest places as row tiles."],
+      ["Place panel", "/nearby/#place=id:1", "A selected place or tree: header, distance chip, facts, sources and Part of its town."],
+      ["Town panel", "/places/loughton/", "A town's About, Nearby and Walks tabs under the town sign."],
+      ["Places", "/places/", "Every town as a row tile."],
+      ["Walk list", "/walks", "All walks as map-preview tiles with progress."],
+      ["Walk detail", "/walks/save-the-forest", "A walk's figures, Start button, stops and the places it passes."],
+      ["Stop view", "/walks/save-the-forest#stop-1", "One stop of a walk: plaque, name, a fact and the way on."],
+      ["Settings", "/settings", "Walking radius, appearance, map setup and updates."],
+      ["Community", "/community", "Points, rank, badges and your finds."],
+      ["Feedback", "/feedback", "Report a problem or a missing place."],
+    ];
+    demo("structures", {
+      html: `<ul class="ds-structures">${screens.map(([name, href, line]) => `<li><a href="${esc(href)}">${esc(name)}</a><span>${esc(line)}</span></li>`).join("")}</ul>`,
+      bare: true, source: "spec/spec-data-rendering.md; netlify.toml routes",
+      note: "Links open the live app. Some screens need the walks or Community beta on that device.",
+    });
+  }
+
+  // ---- Contents list: highlight the section in view ----------------------------------------------------------------
+
+  function tocHighlight() {
+    const links = [...document.querySelectorAll(".ds-toc a")];
+    if (!("IntersectionObserver" in window)) return;
+    const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        links.forEach((a) => a.removeAttribute("aria-current"));
+        const link = byId.get(entry.target.id);
+        if (link) link.setAttribute("aria-current", "true");
+      });
+    }, { rootMargin: "-120px 0px -70% 0px" });
+    document.querySelectorAll(".ds-main > section").forEach((s) => observer.observe(s));
+  }
+
+  async function load(url) {
+    try {
+      const response = await fetch(url);
+      return response.ok ? await response.json() : null;
+    } catch { return null; }
+  }
+
+  async function boot() {
+    wireTheme();
+    trackHeaderHeight();
+    spacing(); colours(); typography(); radiiShadows(); motion();
+    const [townDoc, walkDoc] = await Promise.all([load("/data/towns.json"), load("/data/walks.json")]);
+    if (townDoc) setLoadedTowns(townDoc);
+    const towns = townDoc && Array.isArray(townDoc.towns) ? townDoc.towns.filter((t) => t && t.slug) : null;
+    const walks = walkDoc && Array.isArray(walkDoc.walks) ? walkDoc.walks.filter(isUsableWalk) : null;
+    panelHeaders(towns, walks);
+    sectionTabs(towns);
+    nearbyTiles(towns);
+    walkTiles(walks);
+    stats(towns, walks);
+    filters();
+    buttons();
+    sheetsModals(towns);
+    headings();
+    shieldsBadges(towns, walks);
+    states();
+    monarch(towns);
+    sources(towns);
+    neighbours(towns);
+    onboarding();
+    structures();
+    tocHighlight();
+    document.documentElement.setAttribute("data-ds-ready", "true");
+  }
+
+  boot();
+})();

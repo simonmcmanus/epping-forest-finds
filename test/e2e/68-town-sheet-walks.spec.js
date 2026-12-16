@@ -55,6 +55,36 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
 
+  for (const [visitor, keys] of [
+    ["a fresh visitor", {}],
+    ["a returning visitor who declined location and cookies", { "forest-finds-onboarding-v1": "done", "ff-location-v1": "declined", "ff-cookie-consent": "denied" }],
+  ]) {
+    test(`the places map frames the towns to fill the open map above the sheet on a phone (${visitor})`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript((entries) => {
+        for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+      }, keys);
+      await open(page, "/places/");
+      await waitForUiToSettle(page);
+      const sheetTop = (await page.locator("#inspector").boundingBox()).y;
+      expect(sheetTop, "the map gets more than half the screen").toBeGreaterThanOrEqual(844 * 0.5);
+      const frame = await page.evaluate(() => {
+        const dpr = pixelRatio();
+        const open = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+        const points = allTownsFitPoints().map((point) => worldToScreen(point));
+        const xs = points.map((point) => point.x / dpr);
+        const ys = points.map((point) => point.y / dpr);
+        return {
+          minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys),
+          openLeft: open.x / dpr, openRight: (open.x + open.width) / dpr, openHeight: open.height / dpr,
+        };
+      });
+      expect((frame.maxY - frame.minY) / frame.openHeight, "towns fill the open height").toBeGreaterThanOrEqual(0.75);
+      expect(frame.minX).toBeGreaterThanOrEqual(frame.openLeft - 1);
+      expect(frame.maxX).toBeLessThanOrEqual(frame.openRight + 1);
+    });
+  }
+
   test.describe("with a location", () => {
     test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -520,8 +550,8 @@ test.describe("town sheet and walks", () => {
       for (const link of await links.all()) {
         await expect(link.locator("img").first()).toBeVisible();
         const box = await link.locator("img").first().boundingBox();
-        expect(box.width, "bigger than the old tile shield").toBeGreaterThanOrEqual(56);
-        expect(box.height).toBeGreaterThanOrEqual(56);
+        expect(box.width, "bigger than the old tile shield").toBeGreaterThanOrEqual(64);
+        expect(box.height).toBeGreaterThanOrEqual(64);
       }
       const bottom = await page.evaluate(() => {
         const row = document.querySelector(".walk-detail .walk-places").getBoundingClientRect();

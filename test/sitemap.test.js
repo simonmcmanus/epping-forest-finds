@@ -126,3 +126,11 @@ test("robots.txt's /nearby disallow never swallows a /nearby/<slug> category pag
   const robots = buildRobotsTxt();
   assert.ok(!/^Disallow: \/nearby$/m.test(robots), "the /nearby disallow line must be end-anchored");
 });
+
+test("the sitemap leaves out the design system page even when the site has it", () => {
+  const dir = makeSite();
+  fs.mkdirSync(path.join(dir, "design-system"));
+  fs.writeFileSync(path.join(dir, "design-system", "index.html"), "<html></html>");
+  const xml = buildSitemapXml(collectUrls(dir));
+  assert.ok(!xml.includes("design-system"));
+});

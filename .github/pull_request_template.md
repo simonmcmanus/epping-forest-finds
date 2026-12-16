@@ -41,6 +41,7 @@
 - [ ] Unit tests passed (`npm run test:unit`)
 - [ ] Relevant browser coverage passed
 - [ ] Spec updated, or this is implementation/data-only
+- [ ] Uses only design-system components/tokens (new shared ones added to /design-system/)
 
 ## Follow-ups
 

@@ -718,6 +718,35 @@ test.describe("walks as quests", () => {
     await expect(page).toHaveScreenshot("walk-at-a-stop.png");
   });
 
+  test("a stop's panel ends with the row of town shield links and no shield in its header", async ({ page }) => {
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    const panel = page.locator(".walk-stop-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.locator(".walk-stop-head").getByRole("link")).toHaveCount(0);
+    const loughton = panel.locator(".walk-places").getByRole("link", { name: "Loughton town page" });
+    await expect(loughton).toHaveAttribute("href", /\/places\/loughton\/?$/);
+    const last = await page.evaluate(() => document.querySelector(".walk-stop-body").lastElementChild.classList.contains("walk-places"));
+    expect(last, "the row is the last thing in the panel").toBe(true);
+  });
+
+  test("snapshot: at a stop with the town shields pinned at the bottom", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    await expect(page.locator(".walk-stop-panel .walk-places")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-at-a-stop-places-row.png");
+  });
+
+  test("snapshot: walk screen, places row at the bottom", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page);
+    await page.locator(".walk-detail .walk-places").scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-places-row.png");
+  });
+
   test("snapshot: at a stop, in range, I'm here ready", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });

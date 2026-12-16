@@ -25,6 +25,10 @@ Then work in this order:
    the unfixed code.
 2. Make the smallest change that makes it pass. Respect the project structure in `spec/agents.md`:
    `app.html` holds markup only, and boot and wiring live in `js/app.js`.
+   For any UI, build only from the design system (`/design-system/`, tokens at the top of `css/base.css`):
+   reuse shared components/classes before writing CSS, use only `--space-*`, colour, radius and
+   `--motion-*` tokens (no new hex/rgb, off-scale px spacing or ad-hoc durations), and add any genuinely
+   new shared component or token to `design-system/index.html` and `design-system/js` in the same change.
 3. Update the matching `spec/*.md` file in the same change set. If the change has no user-visible
    effect, say so explicitly in your report instead.
 4. Commit your scoped changes locally, then run the full unit suite unfiltered and only affected
@@ -53,5 +57,6 @@ Your final report:
 
 - branch, worktree path and commit SHAs
 - files changed, and the spec file(s) updated, or the implementation-only reason
+- design-system components and tokens reused (named), and any new shared component or token added to `/design-system/`, or "no UI change"
 - exact-head test receipts, pass/fail/skip counts and evidence paths
 - any risk, or anything you could not verify

@@ -33,6 +33,21 @@ test.describe("walk checkpoint panel", () => {
     await expect(page.locator(".walk-checkpoints .walk-stop-town")).toHaveCount(0);
   });
 
+  test("a checkpoint panel has no header shield and ends with the town shield links", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3);
+    await expect(page.locator(".walk-checkpoint-panel .walk-stop-head").getByRole("link")).toHaveCount(0);
+    await expect(page.locator(".walk-checkpoint-panel .walk-places").getByRole("link").first()).toHaveAttribute("href", /\/places\/[a-z-]+\/?$/);
+    const last = await page.evaluate(() => document.querySelector(".walk-checkpoint-panel .walk-stop-body").lastElementChild.classList.contains("walk-places"));
+    expect(last, "the row is the last thing in the panel").toBe(true);
+  });
+
+  test("snapshot: checkpoint panel with the town shields pinned at the bottom", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 3);
+    await expect(page.locator(".walk-checkpoint-panel .walk-places")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-checkpoint-panel-places-row.png");
+  });
+
   test("a bend checkpoint shows no filler fact and no empty fact box", async ({ page }) => {
     await openCheckpoint(page, "london-loop-section-20", 1);
     await expect(page.getByText("The route turns here")).toHaveCount(0);
