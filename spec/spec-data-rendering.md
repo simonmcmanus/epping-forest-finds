@@ -2026,7 +2026,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
   - **The strip.** Round group icons (`button.rail-ico`, one per `FILTER_GROUPS` entry: Nature, Food,
     Transport, History, Locations, Stories, Events, Walks; scrolling sideways when they do not fit, below), and the fold chevron
     (`button.rail-fold`) as the eighth item of the same row. Every cell is at least 48px tall. **Geometry
-    (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side and has 4px of air above and below it (the rail is 8px taller than the bare cells; the folded bar gets the same 4px, so the fold chevron does not move when folding) (the fold is 36px with a 44px hit area). The fold is a fixed
+    (owner design review):** the band has no side padding, so it is the full sheet width; the icon row is inset 8px each side and has 8px of air above and below it (the rail is 16px taller than the bare cells; the folded bar gets the same 8px, so the fold chevron does not move when folding) (the fold is 36px with a 44px hit area). The fold is a fixed
     `--rail-fold-w: 36px` (the same in `.rail-strip`, `.rail-ghost` and `.nearby-skel-strip`) and the seven group
     cells (`flex: 1 1 0`, `min-width: 38px`) share the rest. **Deviation from the 44px-wide target:** at a 340px sheet
     each cell is about 41.1px wide ((sheet - 52) / 7, from the 8px insets and the 36px fold; never below 40px); cells reach 44px at about a 360px sheet. Narrower than
