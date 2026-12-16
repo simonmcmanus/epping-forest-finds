@@ -5517,8 +5517,6 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about { padding-top: 0; }
 .town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-/* The facts line under the monarch's card: clear of the box, in the same reading size as the story. */
-.town-royal + p.town-about-facts { margin-top: 0; }
 .town-about p.town-about-facts { margin-bottom: 0; }
 .town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: 0; }
 .town-stats { margin: 0 0 var(--space-5); }
