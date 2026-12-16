@@ -313,26 +313,9 @@ a.nearest-item {
 
   .inspector-drag-handle { display: flex; }
 
-  /* While the first-run permission card is up it sits over the top of the map, so the Nearby sheet
-     starts lower (a third of the screen) and the first view shows the map between the two. */
-  body:has(#consentBanner:not([hidden])) .inspector:not(.minimized) {
-    height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
-  }
-
-  /* A town sheet's header (name, tagline, Explore the forest, distance chip) and tab strip need more than a third of a short phone:
-     under the first-run card it keeps the ordinary half-screen footprint instead of clipping them. */
-  body:has(#consentBanner:not([hidden])) .inspector:not(.minimized):has(.town-sheet-line) {
-    height: min(var(--inspector-height, 50%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
-  }
-
-  /* Choosing a town on the forest-wide places map: the sheet rests short for every visitor (card or not),
-     so the map gets about two-thirds of the screen and the towns frame is fitted against it first time.
-     A dragged height (--inspector-height) still wins. */
-  body.town-choosing .inspector:not(.minimized) {
-    height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
-  }
-
-  body.consent-card-revealing .inspector { transition: none; }
+  /* No screen or state has its own height: Nearby, Search, Settings, Community, the Places choosing view and
+     anything under the first-run card all rest at the rule above, so moving between them never animates the
+     sheet's height. Only a drag (--inspector-height) changes it, until the next screen change. */
 
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so
      no strip). It takes the heading box's own colour, so it reads as that box's top edge. */

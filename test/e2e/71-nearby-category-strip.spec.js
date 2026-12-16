@@ -2261,8 +2261,8 @@ test.describe("Nearby category rail fold", () => {
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAccessibleName("Hide categories");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
-    // setup() closes the first-visit card, and the sheet grows from a third to half the screen over a transition:
-    // measure where the strip's row is once it has landed.
+    // setup() closes the first-visit card, which leaves the sheet height alone:
+    // measure where the strip's row is once things have settled.
     await waitForUiToSettle(page);
     const open = await railHeight(page);
     const openStrip = await fold(page).boundingBox();

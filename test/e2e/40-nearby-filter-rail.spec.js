@@ -118,8 +118,8 @@ test.describe("Nearby filter rail", () => {
       await page.goto("/nearby/food/");
       await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
       await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
-      // The first visit's permission card makes the sheet shorter (a third of the screen) while it is up, and the
-      // no-JavaScript page never has it: put the booted sheet at the same footprint before comparing edges.
+      // The first visit's permission card does not change the sheet height, and the
+      // no-JavaScript page never has it: hide it so both pages are compared on the same footprint.
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       await waitForUiToSettle(page);
       const geometry = (p) => p.evaluate(() => {

@@ -2410,14 +2410,6 @@ function settledExpandedInspectorRect() {
   probe.style.animation = "none";
   probe.style.visibility = "hidden";
   probe.style.pointerEvents = "none";
-  // The sheet's height rules can depend on what it holds (a town sheet keeps its half-screen height under the first-run card, :has(.town-sheet-line)):
-  // a childless copy would settle at the shorter default and the camera would frame the town under the real sheet. A town whose sheet has not rendered yet (the towns just arrived) counts too: it renders next.
-  if (live.querySelector(".town-sheet-line") || (!state.townChoosing && isOverviewScreenActive() && typeof townSheetContext === "function" && townSheetContext())) {
-    const stand = document.createElement("span");
-    stand.className = "town-sheet-line";
-    stand.hidden = true;
-    probe.appendChild(stand);
-  }
   live.parentNode.insertBefore(probe, live);
   const rect = probe.getBoundingClientRect();
   probe.remove();
@@ -5411,9 +5403,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   state.townChoosing = true;
   // The first-run consent card and the location invite step aside while the map is being chosen from (CSS), and come back after.
   document.body.classList.add("town-choosing");
-  // On a phone the sheet would cover most of the towns: it steps down while the map is the thing being chosen from.
+  // Remember whether the sheet was minimised so closing the picker restores it.
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
-  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the shorter first-run height (34%, or the height the reader dragged it to; css/map-ui.css, body.town-choosing) so the map gets about two-thirds of the screen.
+  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();
