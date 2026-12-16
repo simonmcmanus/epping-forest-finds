@@ -1295,7 +1295,7 @@ test.describe("the places page (/places/)", () => {
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
     await open(page, "/places/");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest");
-    await expect(page.locator(".forest-subtitle")).toHaveText("Local places, towns and villages in Epping Forest");
+    await expect(page.locator("#inspectorType")).toHaveText("");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
     await expect(page.locator(".town-choose-bar [data-town-picker-close]")).toHaveCount(0);

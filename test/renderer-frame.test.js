@@ -135,3 +135,17 @@ test("while the camera moves the map draws fewer, simpler roads, and the frame i
   assert.equal(strokes, 1, "in motion the speck is dropped and the long road has no casing");
   assert.ok(lineTos < resting.lineTos / 4, `a moving frame traces far fewer points (${lineTos} against ${resting.lineTos})`);
 });
+
+test("script animations read the shared motion tokens, and fall back when the page defines none", () => {
+  const vm2 = require("node:vm");
+  const load = (tokens) => {
+    const context = { document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: (name) => tokens[name] || "" }), console };
+    vm2.createContext(context);
+    vm2.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "shared.js"), "utf8"), context, { filename: "js/shared.js" });
+    return context.motionToken;
+  };
+  const withTokens = load({ "--motion-slow": " 280ms", "--ease-out": " cubic-bezier(0.2, 0.7, 0.2, 1)" });
+  assert.equal(withTokens("--motion-slow", 1), 280);
+  assert.equal(withTokens("--ease-out", "ease"), "cubic-bezier(0.2, 0.7, 0.2, 1)");
+  assert.equal(load({})("--motion-slow", 280), 280);
+});

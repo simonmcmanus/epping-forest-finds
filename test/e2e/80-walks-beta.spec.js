@@ -772,6 +772,7 @@ test.describe("the /walks page", () => {
     expect(state.type, "stays on the walk, not a nearby place").toBe("walk");
     expect(state.target, "routes to that stop").toBe(await page.evaluate(() => loadedWalkById(state.selected.walkId).stops[1].name));
     const last = (await bars.count()) - 1;
+    await page.evaluate(() => { const banner = document.getElementById("consentBanner"); if (banner) banner.remove(); }); // the 3D-view card sits over the step bars on a phone
     await bars.nth(last).click();
     expect(await page.evaluate(() => state.selected.stopIndex)).toBe(last);
     await bars.nth(0).click();

@@ -2323,8 +2323,8 @@ function applyScreenTransition(direction, onDone) {
   scroll.style.overflow = "hidden";
   scroll.appendChild(ghost);
 
-  const dur    = 310;
-  const ease   = "cubic-bezier(0.4, 0, 0.2, 1)";
+  const dur    = motionToken("--motion-slow", 280);
+  const ease   = motionToken("--ease-in-out", "cubic-bezier(0.4, 0, 0.2, 1)");
   const outX   = direction === "forward" ? "-62%" : "62%";
   const inX    = direction === "forward" ?  "62%" : "-62%";
 

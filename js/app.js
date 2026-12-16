@@ -4431,6 +4431,8 @@ function walkBackdropWorld(forestLayer) {
     const points = coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
     let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
     for (const p of points) { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+    // The card preview's own overlap test (walkMapPreviewSvg) reads this instead of scanning every point again for every walk.
+    points.bbox = { minX, maxX, minY, maxY };
     return { points, minX, maxX, minY, maxY };
   };
   const world = { key, forest: [], water: [], waterLines: [] };
@@ -4658,7 +4660,7 @@ function forestPanelHtml() {
 // With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
-  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(context.town.signpost || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
