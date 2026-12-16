@@ -2888,7 +2888,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
 // same .nearest-item card the Nearby list itself uses, rather than mixing that card style with
 // the unrelated .detail-map-link pill the way an earlier version of this did: one visual
 // language, not two. Food/locations places only (findSlug) -- the same scope the static
-// /find/<slug>/ page's own "Nearby"/"Part of" content already covers before JS boots; this is
+// /find/<slug>/ page's own "Nearby" and town content already covers before JS boots; this is
 // that content's live continuation once the business is actually selected on screen, using the
 // app's own real nearest-neighbour distance (nearestTreeTo/nearestCowTo, js/app.js) rather than a
 // second approximation of "how far" the static page had no way to compute at build time -- no

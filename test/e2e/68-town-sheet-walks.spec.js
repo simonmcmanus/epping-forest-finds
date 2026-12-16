@@ -1,6 +1,6 @@
 /**
  * The in-app town context: /places/<slug>/walks/ (the town sheet with the Walks chip), the walk cards and their progress
- * ring, the "Part of <Town>" and "On the <walk>" rows on a place, and the town picker.
+ * ring, the "Located in" and "On the <walk>" rows on a place, and the town picker.
  * spec/spec-data-rendering.md "Town sheet and Walks", spec/spec-marketing.md section 6.8.
  */
 
@@ -259,6 +259,10 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(".place-detail").getByRole("button", { name: /See this walk/ })).toHaveCount(1);
     await expect(page.locator(".place-detail").getByRole("button", { name: /^(save|bookmark|favourite)/i })).toHaveCount(0);
     await Promise.all([page.waitForURL("**/places/loughton/"), page.locator(".place-detail").getByRole("link", { name: /Loughton/ }).click()]);
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
+    await expect(page.locator(SHEET_TITLE)).not.toContainText("Carpenters Arms");
+    await expect(page.locator(".place-detail")).toHaveCount(0);
   });
 
   const dialogName = { name: "Choose a place" };
@@ -1043,7 +1047,7 @@ test.describe("town sheet and walks", () => {
     expect(await page.locator("#inspectorBody .walk-card").count()).toBeGreaterThan(1);
   });
 
-  test("a place outside every town has no 'Part of' row", async ({ page }) => {
+  test("a place outside every town has no 'Located in' row", async ({ page }) => {
     await open(page, "/nearby");
     const found = await page.evaluate(() => {
       const outside = state.landmarks.find((place) => !townForPoint(loadedTowns(), Number(place.longitude), Number(place.latitude)));
@@ -1089,13 +1093,13 @@ test.describe("town sheet and walks", () => {
     expect(elsewhere, "a place in another town is not framed as Loughton").toBe(false);
   });
 
-  test("snapshot: place screen, part of town and on a walk", async ({ page }) => {
+  test("snapshot: place screen, located in town and on a walk", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
     await expect(page.locator(".place-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("place-screen-part-of-loughton.png");
+    await expect(page).toHaveScreenshot("place-screen-located-in-loughton.png");
   });
 });
 

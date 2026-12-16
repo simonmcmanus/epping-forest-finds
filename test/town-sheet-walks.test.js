@@ -129,6 +129,8 @@ test("Located in: a point inside a town resolves to it, a point outside every to
   assert.match(row, /<h3 class="detail-section-heading"[^>]*>Located in<\/h3>/);
   assert.match(row, /<ul class="nearest-list related-cards"[^>]*><li><a class="nearest-item[^"]*town-row[^"]*" href="\/places\/loughton\/"/);
   assert.match(row, /<span class="nearest-name">Loughton<\/span>/);
+  assert.match(row, /data-forest-town="loughton"/, "the shared town row, opened through chooseTown");
+  assert.match(row, /<ul class="nearest-list related-cards" aria-label="Located in">/);
   assert.doesNotMatch(row, /data-full-nav/, "an in-app link");
   assert.doesNotMatch(row, /Part of/);
 });

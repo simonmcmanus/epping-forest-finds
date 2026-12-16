@@ -30,6 +30,9 @@ test.describe("Named tree story", () => {
     const link = page.locator("#inspectorBody .tree-detail").getByRole("link", { name: /Loughton/ });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/places/loughton/");
+    await link.click();
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await setup(page, "/nearby#tree=r17397");
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Located in" })).toHaveCount(0);
@@ -76,6 +79,14 @@ test.describe("Named tree story", () => {
       await expect(page.locator("#inspectorBody .named-tree")).toHaveCount(0);
     });
   }
+
+  test("snapshot: tree details, located in town", async ({ page }) => {
+    await setup(page, "/nearby#tree=r18753");
+    await expect(page.locator("#inspectorBody .tree-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-located-in-town.png", { fullPage: false });
+  });
 
   test("snapshot: tree details, named tree story", async ({ page }) => {
     await setup(page, `/nearby#tree=${BEDFORDS_OAK_HASH}`);

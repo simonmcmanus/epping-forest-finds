@@ -150,7 +150,7 @@ function townCrumbMarkup(town, iconHtml, escape) {
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
 const TOWN_SUBFILTER_CHIP_KEYS = ["pubs", "cafes", "restaurants", "shops"];
 
-// --- The in-app town context (/places/<slug>/walks/, the town sheet, the picker, "Part of") ----------------------
+// --- The in-app town context (/places/<slug>/walks/, the town sheet, the picker, "Located in") ----------------------
 
 const TOWN_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const TOWN_WALKS_PATH_PATTERN = /^\/places\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/(nearby|walks))?\/?$/;
@@ -364,7 +364,7 @@ function townRoyalMarkup(town, escape, iconHtml) {
  *  crest, name and first sentence); the heading and list are siblings so the panel's own section spacing applies. */
 function townLocatedInMarkup(town, iconHtml, escape) {
   const row = townRowMarkup({ href: townPagePathFor(town.slug), slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml }, escape);
-  return `<h3 class="detail-section-heading" id="locatedInHeading">Located in</h3><ul class="nearest-list related-cards" aria-labelledby="locatedInHeading"><li>${row}</li></ul>`;
+  return `<h3 class="detail-section-heading">Located in</h3><ul class="nearest-list related-cards" aria-label="Located in"><li>${row}</li></ul>`;
 }
 
 /** The first sentence of a town's sourced story, for the Places list and neighbour rows ("" when there is no story). */
