@@ -116,6 +116,16 @@ wake the steward only for an actionable change, not unchanged pending checks.
 Read failure logs selectively. If subscriptions are unavailable, use supported bounded waits and say
 so. Never claim completion while required checks, actionable findings or the local `reviewer` receipt remain open.
 
+## Design system
+
+UI is built only from the design system: the `/design-system/` page (`design-system/index.html`, `.js`, `.css`) and the shared tokens and classes it showcases (tokens at the top of `css/base.css`).
+
+- Reuse an existing shared component/class before writing new CSS.
+- Use tokens only: `--space-1..5` for padding, margin and gap; the colour and radius tokens; `--motion-fast/base/slow` and `--ease-*` for timing. No new hard-coded hex/rgb colours, off-scale px spacing or ad-hoc durations/easings.
+- A genuinely new shared component or token is added to `design-system/index.html` and `design-system/js` in the same change.
+- `test/design-system.test.js` counts hard-coded colours, off-scale spacing and raw durations in `css/*.css` (not `admin.css`) against `test/design-system-baseline.json`. Counts may only go down; after removing violations run `UPDATE_DESIGN_BASELINE=1 node --test test/design-system.test.js` to lock them in.
+- The `implementer` cites the design-system components and tokens it reused. The `design-reviewer` is selected for any CSS or markup change touching shared components and flags new hard-coded values and components missing from the guide.
+
 ## Marketing and app surfaces
 
 - `index.html` (marketing homepage, `/`) and `assets/home/**` are a separate surface from the app (`app.html`, `js/**`, `css/**`). Marketing must not import app CSS/JS or reference app icons at runtime; small brand assets are independent copies in `assets/home/`.
