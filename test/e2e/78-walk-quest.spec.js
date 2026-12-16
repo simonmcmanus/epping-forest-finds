@@ -285,7 +285,7 @@ test.describe("walks as quests", () => {
     expect(page.url()).toBe(placeUrl);
   });
 
-  test("Start opens the compact panel at the first stop: compact on a phone, with the fact, Share and I'm here", async ({ page }, testInfo) => {
+  test("Start opens the compact panel at the first stop: compact on a phone, with the fact and I'm here", async ({ page }, testInfo) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const panel = page.locator(".walk-stop-panel");
@@ -297,7 +297,6 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
     await expect(page.locator(".inspector-title-emoji")).toBeVisible();
     await expect(panel).toContainText("Did you know");
-    await expect(panel.getByRole("button", { name: "Share" })).toBeVisible();
     await standAtStop(page);
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
@@ -309,7 +308,7 @@ test.describe("walks as quests", () => {
     }
   });
 
-  test("the stop panel puts All stops in the progress row and orders its actions Navigate, Open in Maps beside Share, then check-in", async ({ page }, testInfo) => {
+  test("the stop panel puts All stops in the progress row, with the check-in as its only action (no Navigate, Open in Maps or Share)", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the panel layout is asserted on the phone sheet");
     await page.setViewportSize({ width: 390, height: 844 });
     await openForestWalk(page);
@@ -325,25 +324,14 @@ test.describe("walks as quests", () => {
     expect(allStops.x + allStops.width).toBeLessThanOrEqual(previous.x + 0.5);
     expect(Math.abs((allStops.y + allStops.height / 2) - (previous.y + previous.height / 2))).toBeLessThan(4);
     expect(Math.abs((allStops.y + allStops.height / 2) - (bars.y + bars.height / 2))).toBeLessThan(6);
-    const navigate = await box(panel.getByRole("button", { name: /^Navigate to/ }));
-    const maps = await box(panel.getByRole("link", { name: /Open in Maps/ }));
-    const share = await box(panel.getByRole("button", { name: "Share" }));
-    const checkIn = await box(panel.locator("[data-walk-here]"));
-    const frame = await box(page.locator("#inspector .inspector-scroll"));
-    expect(navigate.width).toBeGreaterThan(frame.width - 48);
-    expect(maps.y).toBeGreaterThanOrEqual(navigate.y + navigate.height - 0.5);
-    expect(Math.abs(maps.y - share.y)).toBeLessThan(4);
-    expect(share.x).toBeGreaterThanOrEqual(maps.x + maps.width - 0.5);
-    expect(checkIn.y).toBeGreaterThanOrEqual(maps.y + maps.height - 0.5);
+    await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: /Open in Maps/ })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Share" })).toHaveCount(0);
+    await expect(panel.locator("[data-walk-here]")).toBeVisible();
     await standAtStop(page);
     await panel.getByRole("button", { name: /I'm here/ }).click();
-    await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
-    await waitForUiToSettle(page);
-    const reachedShare = await box(panel.getByRole("button", { name: "Share" }));
-    const reachedNext = await box(panel.getByRole("button", { name: /^Next: |Finish the walk/ }));
-    expect(Math.abs(reachedShare.y - reachedNext.y)).toBeLessThan(4);
-    expect(reachedShare.x + reachedShare.width).toBeLessThanOrEqual(reachedNext.x + 0.5);
-    await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /^Next: |Finish the walk/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Share" })).toHaveCount(0);
   });
 
   test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", async ({ page }, testInfo) => {
@@ -539,37 +527,6 @@ test.describe("walks as quests", () => {
     await expect(other.locator(".walk-score")).toContainText("Walk progress");
     await expect(other.locator(".walk-score")).toContainText("0 coins");
     await expect(other.locator(".walk-score")).toContainText("1 of");
-  });
-
-  test("when the clipboard refuses, Copy link shows the address to copy by hand instead of a dead label", async ({ page }) => {
-    await openForestWalk(page);
-    await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("denied")) } }); });
-    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
-    await page.locator(".walk-stop-panel").getByRole("button", { name: "Share" }).click();
-    const sheet = page.getByRole("dialog", { name: "Share this fact" });
-    await sheet.getByRole("button", { name: "Copy link" }).click();
-    const field = sheet.getByRole("textbox", { name: "Link to copy" });
-    await expect(field).toBeVisible();
-    await expect(field).toHaveValue(new RegExp(`/walks/${FOREST}`));
-    await expect(sheet).not.toContainText("Couldn't copy");
-  });
-
-  test("Share opens the share sheet with the stop's card, and Copy link puts the walk's link on the clipboard", async ({ page, context }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await openForestWalk(page);
-    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
-    await page.locator(".walk-stop-panel").getByRole("button", { name: "Share" }).click();
-    const sheet = page.getByRole("dialog", { name: "Share this fact" });
-    await expect(sheet).toBeVisible();
-    await expect(sheet.locator(".walk-share-card")).toContainText("Thomas Willingale, the lopper who helped save Epping Forest");
-    await expect(sheet.locator(".walk-share-card")).toContainText("Loughton · Epping Forest Finds");
-    await expect(sheet.locator(".walk-share-card")).not.toContainText(/coin/i);
-    await sheet.getByRole("button", { name: "Copy link" }).click();
-    await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`/walks/${FOREST}`);
-    await page.keyboard.press("Escape");
-    await expect(sheet).toHaveCount(0);
-    await expect(page.locator(".walk-stop-panel")).toBeVisible();
   });
 
   test("walks stay out of point filters, pins and the map's place counts", async ({ page }) => {

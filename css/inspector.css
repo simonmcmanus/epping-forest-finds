@@ -5315,14 +5315,9 @@ body.nearby-missing-open { overflow: hidden; }
 .walk-btn-icon-slot svg { width: 20px; height: 20px; }
 .walk-detail-actions { margin-block: 0; gap: var(--space-3); }
 .walk-detail-actions .walk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-/* The stop's actions are one column of 48px buttons: Navigate (the name on one line, ellipsised), Open in Maps beside Share, then the check-in. */
+/* The stop's action is one 48px button: the check-in, or Next / Finish once the stop is reached. */
 .walk-nav-row { display: grid; gap: var(--space-2); }
-.walk-nav-secondary { display: flex; gap: var(--space-2); align-items: stretch; }
-.walk-nav-secondary > .walk-btn-primary, .walk-nav-secondary > .walk-here { flex: 1; min-width: 0; }
 .walk-travel { margin: 0; }
-.walk-navigate { display: flex; align-items: center; justify-content: center; min-width: 0; text-align: center; text-decoration: none; }
-.walk-navigate-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.walk-directions-external { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); text-decoration: none; font-size: 0.9rem; background: transparent; color: var(--ink); border: 1.5px solid var(--nav, var(--tile-border)); }
 .walk-external-icon { width: 16px; height: 16px; flex: none; }
 .walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }

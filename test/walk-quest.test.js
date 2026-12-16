@@ -121,7 +121,7 @@ test("the stop panel offers I'm here until it is reached, then Next: <stop>; the
   assert.match(after, /data-walk-next[^>]*>Next: Loughton Camp</);
   const last = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 2, progress: partway(forest, [0, 1]), justReached: false, iconHtml: "", distanceMetres: 30 }, esc);
   assert.match(last, /data-walk-reach[^>]*>I'm here/);
-  assert.match(last, /data-walk-share/);
+  assert.doesNotMatch(last, /data-walk-share(?!-location)\b|data-walk-navigate|data-walk-directions/, "the stop panel has no Navigate, Open in Maps or Share: the map navigates by itself");
   assert.match(last, /data-walk-end/);
 });
 
@@ -273,14 +273,14 @@ test("a walk stop's bars have back and forth arrows, disabled at the ends, that 
   assert.deepEqual(arrowsAt(2), [{ step: -1, disabled: false }, { step: 1, disabled: true }], "the last stop has no next arrow");
 });
 
-test("a walk stop shows its walking time with its distance, beside Navigate and Open in Maps", () => {
+test("a walk stop shows its walking time with its distance, above the check-in", () => {
   const walksLib = require("../js/walks.js");
   const esc = (value) => String(value);
   const walk = { id: "w", title: "Walk", stops: [{ name: "A", lat: 51.6, lon: 0.05 }, { name: "B", lat: 51.61, lon: 0.06 }] };
   const progress = { status: "in-progress", reached: [], count: 0, total: 2 };
   const html = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: 1200 }, esc);
   assert.match(html, /walk-travel[^]*?~14 min · 1\.2 km/, "the stop's walking time and distance are shown");
-  assert.match(html, /walk-travel[^]*?walk-nav-row/, "the time sits with the Navigate and Open in Maps row");
+  assert.match(html, /walk-travel[^]*?walk-nav-row/, "the time sits above the action row");
   const none = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: null }, esc);
   assert.doesNotMatch(none, /walk-travel/, "with no fix there is no time to show");
 });

@@ -815,7 +815,7 @@ function walkStopTravelMarkup(metres, escape) {
 
 /**
  * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
- * name, progress segments, Navigate and Open in Maps side by side, Share and the reach / next action, and its fact.
+ * name, progress segments, the reach / next action, and its fact. The map navigates to the stop on its own.
  * `shareIconHtml` and `externalIconHtml` are the app's own glyphs (the share glyph the place screen uses).
  */
 function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", externalIconHtml = "", distanceMetres = null, appleMaps = false, fixTrusted = true, townLinkHtml = "" }, escape) {
@@ -849,12 +849,9 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, shareIconHtml = "", ex
     back: { attr: "data-walk-end", label: "All stops", inRow: true },
     // The actions are one column of 48px buttons: Navigate (the name ellipsised on one line), Open in Maps beside Share, then the
     // check-in. A reached stop has no directions to give, so its row is Share beside the Next / Finish button.
-    body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">` +
-      (reached
-        ? `<div class="walk-nav-secondary"><button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button>${action}</div>`
-        : `<button class="walk-btn walk-btn-primary walk-navigate" type="button" data-walk-navigate><span class="walk-navigate-label">Navigate to ${escape(stop.name)}</span></button>` +
-          `<div class="walk-nav-secondary"><a class="walk-btn walk-directions-external" data-walk-directions href="${escape(walkDirectionsUrl(stop, appleMaps))}" target="_blank" rel="noopener noreferrer">Open in Maps${externalIconHtml}</a>` +
-          `<button class="walk-btn walk-btn-icon" type="button" data-walk-share aria-label="Share" title="Share">${shareIcon}</button></div>${action}`) +
+    // The app navigates to the stop by itself (the route is drawn once the reader has a location), so the panel carries only the
+    // check-in or the Next / Finish button.
+    body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">${action}` +
       `</div>` +
       `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}`,
   }, escape);

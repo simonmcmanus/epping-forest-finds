@@ -371,17 +371,13 @@ test.describe("trail walks in the app", () => {
 
   test.describe("navigating to a stop, in the app", () => {
     test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
-    test("Start the walk offers 'Navigate to <first point>': it draws the walking route from the reader to it on the map, in the app, with Open in Maps only a small secondary link", async ({ page, context }) => {
+    test("Start the walk navigates to the first point by itself: it draws the walking route from the reader to it on the map, in the app, with no Navigate, Open in Maps or Share buttons", async ({ page, context }) => {
       await open(page, "/walks/nazeing-country-walk", { beta: true });
       await page.waitForFunction(() => loadedWalks());
-      await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
-      const navigate = page.locator("#inspectorBody [data-walk-navigate]");
-      await expect(navigate).toBeVisible();
-      await expect(navigate).toHaveText("Navigate to Epping Green, Nazeing");
-      const external = page.locator("#inspectorBody a[data-walk-directions]");
-      await expect(external).toHaveText("Open in Maps");
       const pages = context.pages().length;
-      await navigate.click();
+      await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
+      await expect(page.locator("#inspectorBody .walk-stop-title")).toBeVisible();
+      await expect(page.locator("#inspectorBody [data-walk-navigate], #inspectorBody a[data-walk-directions], #inspectorBody [data-walk-share]")).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => Boolean(state.selected && state.selected.navTarget && state.userLocation && selectedRoutePoints(state.selected.navTarget).length >= 2)), "the in-app route is drawn").toBe(true);
       expect(context.pages().length, "no page was opened: the route is in the app").toBe(pages);
       // The camera frames the reader and the stop together.
@@ -397,8 +393,7 @@ test.describe("trail walks in the app", () => {
       await open(page, "/walks/nazeing-country-walk", { beta: true });
       await page.waitForFunction(() => loadedWalks() && state.userLocation);
       await page.locator("#inspectorBody").getByRole("button", { name: "Start the walk" }).click();
-      await page.locator("#inspectorBody [data-walk-navigate]").click();
-      await expect.poll(() => page.evaluate(() => Boolean(selectedCompassTarget()))).toBe(true);
+      await expect.poll(() => page.evaluate(() => Boolean(selectedCompassTarget())), "Start the walk navigates to the first stop").toBe(true);
       await page.locator("#inspectorBody [data-walk-end]").click();
       await expect(page.locator("#inspectorBody .walk-detail [data-walk-navigate]")).toHaveCount(0);
       await expect.poll(() => page.evaluate(() => selectedCompassTarget()), "no stop is being navigated to any more").toBeNull();
@@ -818,8 +813,8 @@ test.describe("the /walks page", () => {
     const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
     expect(overflow).toEqual([]);
     await page.locator("[data-walk-stop='1']").click();
-    const box = await page.evaluate(() => { const fact = document.querySelector(".walk-fact"); const nav = document.querySelector(".walk-navigate"); return { fact: fact ? fact.scrollWidth <= fact.clientWidth + 1 : true, nav: nav.scrollWidth <= nav.clientWidth + 1 }; });
-    expect(box).toEqual({ fact: true, nav: true });
+    const box = await page.evaluate(() => { const fact = document.querySelector(".walk-fact"); return { fact: fact ? fact.scrollWidth <= fact.clientWidth + 1 : true }; });
+    expect(box).toEqual({ fact: true });
   });
 
   test("snapshot: beta off, /places/loughton/walks/ shows the town page without the Walks tab", async ({ page }) => {

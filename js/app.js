@@ -5040,6 +5040,9 @@ function setWalkView({ stopIndex = null, complete = false }) {
   renderWalkScreen();
   syncHashFromSelection();
   frameWalk(walk, screen.stopIndex);
+  // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
+  // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
+  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
   requestDraw();
 }
 
@@ -5279,10 +5282,11 @@ function walkSelectStop(index, { askLocation = false } = {}) {
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || !Number.isInteger(index) || index < 0 || index >= walk.stops.length) return;
   setWalkView({ stopIndex: index });
-  if (askLocation || hasRealLocation()) walkNavigateToStop();
+  // Asking for the location is the reader's own choice ("Start the walk"); with one already, setWalkView has navigated.
+  if (askLocation && !hasRealLocation()) walkNavigateToStop();
 }
 
-// "Navigate to <stop>": draws the walking route from the reader to the stop on the map and frames it, in the app (the same route a
+// Navigates to the open stop: draws the walking route from the reader to the stop on the map and frames it, in the app (the same route a
 // selected place gets). With no real location it asks for it, as "Use my location to check in" does.
 function walkNavigateToStop() {
   const screen = walkScreen();
@@ -5336,7 +5340,6 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
-  if (open("[data-walk-navigate]")) { walkNavigateToStop(); return true; }
   if (open("[data-walk-share-location]")) {
     // The same ask as "Use my location" (the system prompt); a refusal already given is explained rather than asked again.
     if (locationRequestRefusal === "denied") explainRefusedLocationRequest({ denied: true });
@@ -7434,7 +7437,16 @@ function selectedCompassTarget() {
   if (state.selected.type === "tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
   // A walk stop the reader chose to be navigated to ("Navigate to <stop>", data-walk-navigate): the in-app walking route from
   // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
-  if (state.selected.type === "walk") return state.selected.navTarget || null;
+  if (state.selected.type === "walk") {
+    // A location that arrives while a stop is open starts the navigation then (setWalkView does it when one is already there).
+    const screen = state.selected;
+    if (!screen.navTarget && Number.isInteger(screen.stopIndex) && !screen.complete && hasRealLocation()) {
+      const walk = loadedWalkById(screen.walkId);
+      const stop = walk && walk.stops[screen.stopIndex];
+      if (stop && !walkProgressOf(walk).reached.includes(screen.stopIndex)) screen.navTarget = { type: "walkstop", name: stop.name, latitude: stop.lat, longitude: stop.lon, point: projectLonLat(stop.lon, stop.lat) };
+    }
+    return screen.navTarget || null;
+  }
   if (state.selected.type === "road") {
     // Resolved lazily and then cached on the selection itself: the route-line memoization
     // (selectedRoutePoints, js/renderer.js) keys on target object identity, so this must
