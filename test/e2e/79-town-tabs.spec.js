@@ -1187,21 +1187,19 @@ test.describe("the town About tab's content", () => {
     for (const row of lines) expect(row, "the tagline is one whole line").toMatchObject({ lines: 1, clipped: false });
   });
 
-  test("the About tab ends with a quiet Explore the forest link showing the Epping Forest sign", async ({ page }) => {
+  test("the About tab ends with a quiet, centred Explore the forest text link with no image", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
     const link = page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
     await link.scrollIntoViewIfNeeded();
     const m = await link.evaluate((el) => {
-      const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".list-cta-icon img");
-      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24, centreOffset: Math.abs((b.left + b.width / 2) - (parent.left + parent.width / 2)), iconBg: getComputedStyle(el.querySelector(".list-cta-icon")).backgroundColor, iconRadius: getComputedStyle(el.querySelector(".list-cta-icon")).borderTopLeftRadius };
+      const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".list-cta-icon, img");
+      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon, centreOffset: Math.abs((b.left + b.width / 2) - (parent.left + parent.width / 2)) };
     });
     expect(m.width, "a link, not a full-width button").toBeLessThan(m.parentWidth - 40);
     expect(m.height).toBeGreaterThanOrEqual(44);
     expect(m.centreOffset, "centred in its container").toBeLessThanOrEqual(2);
-    expect(m.iconBg, "no circle behind the sign").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(m.iconRadius, "no circle behind the sign").toBe("0px");
-    expect(m.hasIcon, "the sign shows").toBe(true);
+    expect(m.hasIcon, "no image on Explore the forest").toBe(false);
     await expect(link).toHaveAccessibleName("Explore the forest");
   });
 

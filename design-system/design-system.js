@@ -401,10 +401,10 @@
   function listCta() {
     const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
     const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
-    const sign = icon("town-epping-forest-sign", "app-icon");
+    const walks = icon("walks-waymarked", "app-icon");
     demo("list-cta", {
-      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
-      note: "Token: <code>--list-cta-glow</code> (css/base.css), a soft, wide halo (80% white in dark theme) that keeps the black sign visible on dark surfaces. Spacing is --space-5 above and below.",
+      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest" })}</div><div class="ds-stretch">${listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: walks })}</div>`),
+      note: "Token: <code>--list-cta-glow</code> (css/base.css), a soft, wide halo (80% white in dark theme) for the optional icon, which keeps a dark icon visible on dark surfaces. Spacing is --space-5 above and below.",
       classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
     });
   }

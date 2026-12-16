@@ -88,7 +88,8 @@ test("a town hub page has no Places-in list, keeps Explore the forest and the so
   assert.ok(at('class="town-neighbours"') < at('data-explore-forest'), "Explore the forest follows the neighbouring places");
   assert.ok(at('data-explore-forest') < at('class="sources-block"'), "the sources are last");
   assert.ok(body.indexOf('class="sources-block"') > body.indexOf("<p>"), "the sources are not under the story any more");
-  assert.match(body, /<a class="list-cta-link" href="\/places\/" data-explore-forest>.*?town-epping-forest-sign.*?Explore the forest<\/span>/, "a full-width follow-on row with the Epping Forest sign and the label");
+  assert.match(body, /<a class="list-cta-link" href="\/places\/" data-explore-forest><span class="list-cta-title">Explore the forest<\/span>/, "a quiet text link with the label and no image");
+  assert.doesNotMatch(body.slice(body.indexOf("data-explore-forest")).split("</p>")[0], /<img|list-cta-icon/, "Explore the forest carries no sign");
 });
 
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {

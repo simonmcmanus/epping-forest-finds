@@ -5111,9 +5111,9 @@ body.nearby-missing-open { overflow: hidden; }
 /* The town sheet's line under the name is the tagline (the forest-wide header's line is the same, .forest-sheet-line, which leaves the sheet-height rules keyed on .town-sheet-line alone), on one line (an ellipsis only as a safety net). */
 .inspector.nearby-overview .type:is(.town-sheet-line, .forest-sheet-line) { display: block; max-height: none; overflow: hidden; padding: 0; }
 .type:is(.town-sheet-line, .forest-sheet-line) .town-sheet-tagline { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
-/* "Explore the forest" at the foot of the About tab is the list footer CTA below: a light tile row. The sign it carries sits on a light
-   disc so it reads in both themes; the sign itself is EXPLORE_BUTTON_ICON in js/towns.js (a one-line swap). */
-/* List footer CTA: a filled pill, set apart from the list above so it reads as a follow-on action, not another row (listCtaMarkup in js/towns.js). */
+/* "Explore the forest" at the foot of the About tab is the list footer CTA below, a text link with no icon;
+   See all walks keeps an optional icon, which gets the glow so it reads in both themes. */
+/* List footer CTA: a boxless centred link, set apart from the list above so it reads as a follow-on action, not another row (listCtaMarkup in js/towns.js). */
 .list-cta { margin: var(--space-5) 0 var(--space-5); padding: 0; text-align: center; }
 .list-cta-link { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 64px; padding-block: var(--space-4); padding-inline: 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-decoration: none; font-weight: 700; font-size: 0.95rem; line-height: 1.2; transition: opacity var(--motion-fast) var(--ease-out); }
 a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--ink); }
