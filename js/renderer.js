@@ -1361,19 +1361,22 @@ function townLabelPlan(ctx, labels, view, dpr) {
     const ring = townBorderWorld(town.border);
     return { town, x: anchor.x, y: anchor.y, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug };
   }).filter((item) => townLabelAnchorInView(item, view));
-  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
+  const userLayout = townUserLayout(ctx, dpr);
+  const avoid = userLayout ? userLayout.rects : [];
+  const tierNames = ["plaque", "chip"];
+  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
     const margin = 6 * dpr;
-    for (const name of ["plaque", "chip"]) {
+    for (const name of tierNames) {
       const tier = TOWN_LABEL_TIERS[name];
       const boxes = townLabelBoxes(ctx, items, tier, dpr);
-      const spots = placeTownPlaques(boxes, view, { margin, gap: 3 * dpr, step: 4 * dpr, reach: (tier.tolerance + 8) * dpr });
-      if (townLabelsFit(boxes, spots, view, tier.tolerance * dpr)) {
+      const spots = placeTownPlaques(boxes, view, { margin, gap: 3 * dpr, step: 4 * dpr, reach: (tier.tolerance + 8) * dpr, avoid });
+      if (townLabelsFit(boxes, spots, view, tier.tolerance * dpr, avoid)) {
         boxes.sort((a, b) => (a.current ? 1 : 0) - (b.current ? 1 : 0));
         return { tier, boxes, spots };
       }
     }
-    return { tier: null, pins: townPinPlan(ctx, items, view, dpr) };
+    return { tier: null, pins: townPinPlan(ctx, items, view, dpr, avoid) };
   });
 }
 function drawTownChoiceLabels(ctx, labels, view, dpr) {
@@ -1386,15 +1389,16 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
 }
 // The smallest form: each town's signpost stands on the middle of its area, with its name under it when there is room.
 const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 12, halo: 3.5 };
-function townPinPlan(ctx, items, view, dpr) {
+function townPinPlan(ctx, items, view, dpr, avoid = []) {
   const font = TOWN_PIN.font * dpr;
   ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;
-  const pins = items.slice().sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size)
-    .map((item) => ({ ...item, nameWidth: townNameWidth(ctx, item.town.name) + 6 * dpr }));
   // Names are kept clear of the ring and its stroke (not just the icon), and a gap wider than the halo's reach keeps text off the ring.
   const ringBox = (TOWN_PIN.icon + 2 * (TOWN_PIN.ring + TOWN_PIN.stroke)) * dpr;
+  // A pin that would sit on the reader's dot or its "You" chip is nudged just clear of them; every name then avoids them too.
+  const pins = nudgeTownPinsClear(items.slice().sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size)
+    .map((item) => ({ ...item, nameWidth: townNameWidth(ctx, item.town.name) + 6 * dpr })), view, { icon: ringBox, pad: 2 * dpr, avoid });
   const spots = placeTownPinNames(pins.map((pin) => ({ slug: pin.town.slug, x: pin.x, y: pin.y, nameWidth: pin.nameWidth, nameHeight: font * 1.25 })),
-    view, { icon: ringBox, gap: (TOWN_PIN.halo / 2 + 0.5) * dpr });
+    view, { icon: ringBox, gap: (TOWN_PIN.halo / 2 + 0.5) * dpr, avoid });
   return { pins, spots };
 }
 function drawTownPins(ctx, plan, dpr) {
@@ -6615,6 +6619,36 @@ function traceUserGroundCircle(ctx, flatPoint, radius, isTilted) {
   if (drawn > 2) ctx.closePath();
 }
 
+// The dot's radius and zoom scale: proportional to the actual zoom (not mapEmojiScale, which has a high floor), relative to baseFitScale or fitScale.
+function userDotSizing(dpr, pinScale = 1) {
+  const baseScale = state.baseFitScale > 0 ? state.baseFitScale : (state.fitScale > 0 ? state.fitScale : 1);
+  const dotScale = clamp(state.viewport.scale / baseScale, 0.1, 1.5) * pinScale;
+  return { dotScale, radius: Math.max(3 * dpr, 5 * dpr * dotScale) };
+}
+// On the forest-wide towns map: where the reader's dot and its "You" chip sit, as { x, y, w, h } rectangles the town labels keep clear of
+// (the dot's whole halo, and the chip). Null when drawUser would draw no dot. drawUser draws the chip at exactly `label`.
+function townUserLayout(ctx, dpr) {
+  if (!state.townChoosing || !state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return null;
+  const point = worldToScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const { dotScale, radius } = userDotSizing(dpr);
+  const fontSize = 11 * dpr * dotScale;
+  ctx.save();
+  ctx.font = `800 ${fontSize}px system-ui`;
+  const metrics = typeof ctx.measureText === "function" ? ctx.measureText("You") : null;
+  ctx.restore();
+  const textWidth = metrics ? metrics.width : fontSize * 1.8;
+  const ascent = metrics && metrics.actualBoundingBoxAscent > 0 ? metrics.actualBoundingBoxAscent : fontSize * 0.8;
+  const descent = metrics && metrics.actualBoundingBoxDescent >= 0 ? metrics.actualBoundingBoxDescent : fontSize * 0.2;
+  const visible = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const bounds = visible && Number.isFinite(visible.x) && Number.isFinite(visible.width)
+    ? { left: visible.x, right: visible.x + visible.width, top: visible.y, bottom: visible.y + visible.height } : null;
+  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, [], null, ascent, descent, 5 * dpr, 3 * dpr, bounds);
+  const halo = radius * 2.8;
+  const rects = [{ x: point.x - halo, y: point.y - halo, w: halo * 2, h: halo * 2 }];
+  if (label) rects.push({ x: label.box.left, y: label.box.top, w: label.box.right - label.box.left, h: label.box.bottom - label.box.top });
+  return { label, rects };
+}
 function drawUser(ctx, toScreen, isTilted, phase = "all") {
   // isDefault (applyDefaultLocation, js/app.js): DEFAULT_LOCATION's High Beach stand-in, not a
   // real fix -- drawing "You" there would tell the reader they've been located somewhere they
@@ -6648,10 +6682,8 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
 
   // Scale proportionally with actual zoom (not mapEmojiScale which has a high floor).
   // Use baseFitScale if set, otherwise fitScale, with a minimum of 1
-  const baseScale = state.baseFitScale > 0 ? state.baseFitScale : (state.fitScale > 0 ? state.fitScale : 1);
-  const dotScale = clamp(state.viewport.scale / baseScale, 0.1, 1.5) * pinScale;
-  const radius = Math.max(3 * dpr, 5 * dpr * dotScale);
-  
+  const { dotScale, radius } = userDotSizing(dpr, pinScale);
+
   const labelOnly = phase === "label";
   ctx.save();
   if (!labelOnly) {
@@ -6680,7 +6712,8 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     ctx.fillStyle = MP.userLabelFill;
     ctx.fill();
   }
-  if (phase === "dot" || !state.userLabelVisible) {
+  // The forest-wide towns map always names the dot (after the town labels, which keep clear of it); elsewhere the label shows on a tap.
+  if (state.townChoosing ? phase === "dot" : (phase === "dot" || !state.userLabelVisible)) {
     ctx.globalAlpha = 1;
     ctx.restore();
     return;
@@ -6710,7 +6743,9 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     && Number.isFinite(visible.width) && Number.isFinite(visible.height)
     ? { left: visible.x, right: visible.x + visible.width, top: visible.y, bottom: visible.y + visible.height }
     : null;
-  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
+  const townLayout = state.townChoosing ? townUserLayout(ctx, dpr) : null;
+  const label = townLayout ? townLayout.label
+    : placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
   if (label) {
     _userLabelSide = label.side;
     traceRoundedRect(ctx, label.box.left, label.box.top, label.box.right, label.box.bottom, 7 * dpr);

@@ -506,3 +506,40 @@ test("a town row ends in a decorative chevron, as button and as link", () => {
     assert.match(row, /<span class="town-row-chevron" aria-hidden="true">›<\/span><\/(button|a)>$/);
   }
 });
+
+test("a pin's name is never placed over the reader's dot or its You chip", () => {
+  const { placeTownPinNames } = require("../js/towns.js");
+  const view = { x: 0, y: 0, width: 390, height: 456 };
+  const pin = { slug: "loughton", x: 200, y: 200, nameWidth: 60, nameHeight: 15 };
+  const dot = { x: 160, y: 218, w: 80, h: 60 }; // sits where the name goes by default (below the pin)
+  const free = placeTownPinNames([pin], view, { icon: 36, gap: 2 });
+  assert.ok(free.loughton.y > 200, "with nothing there the name goes under the pin");
+  const spot = placeTownPinNames([pin], view, { icon: 36, gap: 2, avoid: [dot] }).loughton;
+  const name = spot && { x: spot.x, y: spot.y, w: 60, h: 15 };
+  assert.ok(!name || name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
+});
+
+test("a pin that would cover the reader's dot is nudged just clear of it", () => {
+  const { nudgeTownPinsClear } = require("../js/towns.js");
+  const view = { x: 0, y: 0, width: 390, height: 456 };
+  const dot = { x: 180, y: 180, w: 40, h: 40 };
+  const [near, far] = nudgeTownPinsClear([{ slug: "a", x: 200, y: 200 }, { slug: "b", x: 50, y: 50 }], view, { icon: 36, pad: 2, avoid: [dot] });
+  const box = { x: near.x - 18, y: near.y - 18, w: 36, h: 36 };
+  assert.ok(box.x >= dot.x + dot.w || dot.x >= box.x + box.w || box.y >= dot.y + dot.h || dot.y >= box.y + box.h, "the pin no longer covers the dot");
+  assert.ok(Math.hypot(near.x - 200, near.y - 200) < 60, "it moves only as far as it must");
+  assert.deepEqual([far.x, far.y], [50, 50], "a pin already clear stays put");
+});
+
+test("chips do not count as fitting when one covers the reader's dot, and plaques are placed around it", () => {
+  const { placeTownPlaques, townLabelsFit } = require("../js/towns.js");
+  const view = { x: 0, y: 0, width: 390, height: 456 };
+  const boxes = [{ slug: "loughton", x: 200, y: 200, width: 100, height: 30 }];
+  const options = { margin: 6, gap: 3, step: 4, reach: 40 };
+  const clear = placeTownPlaques(boxes, view, options);
+  assert.ok(townLabelsFit(boxes, clear, view, 30), "fits with the dot elsewhere");
+  const dot = [{ x: 190, y: 185, w: 80, h: 60 }];
+  assert.equal(townLabelsFit(boxes, clear, view, 30, dot), false, "a label over the dot does not fit");
+  const around = placeTownPlaques(boxes, view, { ...options, reach: 80, avoid: dot });
+  assert.ok(townLabelsFit(boxes, around, view, 80, dot), "moved clear of the dot it fits again");
+  assert.notDeepEqual(around, clear);
+});

@@ -384,18 +384,25 @@ const _placeSpotCache = new Map();
 // or a different open town is a miss and the result is always what a fresh run would give. The returned object is shared: callers read it only.
 let _placedPlaques = null;
 function townPlaquesKey(plaques, view, options) {
-  return [view.x, view.y, view.width, view.height, options.margin, options.gap, options.step, options.reach,
+  return [view.x, view.y, view.width, view.height, options.margin, options.gap, options.step, options.reach, townRectsKey(options.avoid),
     ...plaques.map((p) => `${p.slug}:${p.x}:${p.y}:${p.width}:${p.height}:${p.current ? 1 : 0}`)].join("|");
 }
+// `avoid` is a list of { x, y, w, h } rectangles (the reader's dot and its "You" chip) that no plaque may cover.
+function townRectsKey(rects) {
+  return (rects || []).map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";");
+}
+function townRectsOverlap(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
 function placeTownPlaques(plaques, view, options = {}) {
-  const { margin = 0, gap = 0, step = 8, reach = 220 } = options;
-  const key = townPlaquesKey(plaques, view, { margin, gap, step, reach });
+  const { margin = 0, gap = 0, step = 8, reach = 220, avoid = [] } = options;
+  const key = townPlaquesKey(plaques, view, { margin, gap, step, reach, avoid });
   if (_placedPlaques && _placedPlaques.key === key) return _placedPlaques.result;
-  const result = placeTownPlaquesUncached(plaques, view, { margin, gap, step, reach });
+  const result = placeTownPlaquesUncached(plaques, view, { margin, gap, step, reach, avoid });
   _placedPlaques = { key, result };
   return result;
 }
-function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220 } = {}) {
+function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220, avoid = [] } = {}) {
   const rings = Math.ceil(reach / step);
   const spotKey = `${rings}|${step}`;
   let spots = _placeSpotCache.get(spotKey);
@@ -415,7 +422,7 @@ function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
   // One greedy pass in a given order; counts the plaques it could not clear.
   const attempt = (order) => {
-    const placed = [];
+    const placed = avoid.map((r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }));
     const out = {};
     let stuck = 0, moved = 0;
     for (const plaque of order) {
@@ -462,10 +469,12 @@ function townLabelAnchorInView(box, view) {
 }
 // Labels whose anchor is outside the view are ignored: they are clamped to the view edge, where they would stack and fail a tier for towns the
 // user cannot see. An empty list fits.
-function townLabelsFit(boxes, spots, view, tolerance) {
+// `avoid` rectangles (the reader's dot and "You" chip) must stay uncovered: a tier with a label over one does not fit.
+function townLabelsFit(boxes, spots, view, tolerance, avoid = []) {
   const shown = boxes.filter((box) => townLabelAnchorInView(box, view));
   for (const box of shown) {
     const spot = spots[box.slug];
+    if (avoid.some((r) => townRectsOverlap({ x: spot.x, y: spot.y, w: box.width, h: box.height }, r))) return false;
     if (Math.hypot(spot.x + box.width / 2 - box.x, spot.y + box.height / 2 - box.y) > tolerance + box.height / 2) return false;
     for (const other of shown) {
       if (other === box) continue;
@@ -480,8 +489,8 @@ function townLabelsFit(boxes, spots, view, tolerance) {
 // nameHeight } (pin centre); `icon` is the pin's size and `gap` the space between pin and name. A name takes the first of below, right,
 // left, above that stays inside `view` and clears every pin and every name already placed; with no such spot it is dropped (null) and
 // the pin stays. Returns { slug: { x, y } | null } as top-left corners.
-function placeTownPinNames(pins, view, { icon = 0, gap = 0 } = {}) {
-  const taken = pins.map((pin) => ({ x: pin.x - icon / 2, y: pin.y - icon / 2, w: icon, h: icon }));
+function placeTownPinNames(pins, view, { icon = 0, gap = 0, avoid = [] } = {}) {
+  const taken = pins.map((pin) => ({ x: pin.x - icon / 2, y: pin.y - icon / 2, w: icon, h: icon })).concat(avoid);
   const clear = (r) => r.x >= view.x && r.x + r.w <= view.x + view.width && r.y >= view.y && r.y + r.h <= view.y + view.height
     && !taken.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
   const out = {};
@@ -497,6 +506,25 @@ function placeTownPinNames(pins, view, { icon = 0, gap = 0 } = {}) {
     out[pin.slug] = spot ? { x: spot.x, y: spot.y } : null;
   }
   return out;
+}
+
+// Moves each pin whose `icon`-sized box covers an `avoid` rectangle the shortest way that leaves it just clear (`pad` extra), staying
+// inside `view` where it can. Returns new pins; those already clear are returned unchanged.
+function nudgeTownPinsClear(pins, view, { icon = 0, pad = 0, avoid = [] } = {}) {
+  return pins.map((pin) => {
+    let { x, y } = pin;
+    for (const r of avoid) {
+      const box = () => ({ x: x - icon / 2, y: y - icon / 2, w: icon, h: icon });
+      if (!townRectsOverlap(box(), r)) continue;
+      const options = [
+        { x: r.x - pad - icon / 2, y }, { x: r.x + r.w + pad + icon / 2, y },
+        { x, y: r.y - pad - icon / 2 }, { x, y: r.y + r.h + pad + icon / 2 },
+      ].map((o) => ({ ...o, d: Math.hypot(o.x - x, o.y - y), inside: o.x - icon / 2 >= view.x && o.x + icon / 2 <= view.x + view.width && o.y - icon / 2 >= view.y && o.y + icon / 2 <= view.y + view.height }))
+        .sort((a, b) => (b.inside ? 1 : 0) - (a.inside ? 1 : 0) || a.d - b.d);
+      x = options[0].x; y = options[0].y;
+    }
+    return x === pin.x && y === pin.y ? pin : { ...pin, x, y };
+  });
 }
 
 // The whole label decision (tier and spots) from the last frame, reused while its key (view, dpr, each town's anchor, size and current flag) is
@@ -535,6 +563,7 @@ if (typeof module !== "undefined" && module.exports) {
     townLabelAnchorInView,
     townLabelDecision,
     placeTownPinNames,
+    nudgeTownPinsClear,
     townForPoint,
     townPlaceIndex,
     townIndexPlaces,
