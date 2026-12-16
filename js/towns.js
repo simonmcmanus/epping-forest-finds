@@ -407,8 +407,8 @@ function townSheetLineMarkup(town, escape) {
   return sheetTaglineMarkup(townTagline(town), escape);
 }
 
-/** What people can do in the forest: the line under "Epping Forest" in the forest-wide headers (Places, Nearby, Walks). 28 characters so it fits one line beside the sign on a 360px phone. */
-const FOREST_TAGLINE = "Explore the forest's history";
+/** What people can do in the forest: the line under "Epping Forest" in the forest-wide headers (Places, Nearby, Walks). 34 characters so it fits one line beside the sign on a 360px phone. */
+const FOREST_TAGLINE = "Explore the forest and its history";
 
 /** The forest-wide header's line: the same markup as a town's tagline. */
 function forestSheetLineMarkup(escape) {

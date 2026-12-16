@@ -177,7 +177,7 @@ test.describe("town sheet header", () => {
       });
       expect(measured, "the header has the tagline line").not.toBeNull();
       expect(measured.title).toBe("Epping Forest");
-      expect(measured.text).toBe("Explore the forest's history");
+      expect(measured.text).toBe("Explore the forest and its history");
       expect(measured.clippedX, "no ellipsis: the whole line fits").toBe(false);
       expect(measured.oneLine, "one line").toBe(true);
       expect(measured.insideHeader, "inside the header").toBe(true);

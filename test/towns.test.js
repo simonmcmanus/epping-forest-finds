@@ -585,9 +585,9 @@ test("the town tagline is the tagline field, else the first sentence of the stor
 test("the forest header line is the town tagline's markup with the forest's one line of text", () => {
   const { forestSheetLineMarkup, townSheetLineMarkup, FOREST_TAGLINE } = require("../js/towns.js");
   const esc = (v) => String(v).replace(/'/g, "&#39;");
-  assert.equal(FOREST_TAGLINE, "Explore the forest's history");
-  assert.ok(FOREST_TAGLINE.length <= 28, "short enough for one line beside the sign on a 360px phone");
-  assert.equal(forestSheetLineMarkup(esc), '<span class="town-sheet-tagline">Explore the forest&#39;s history</span>');
+  assert.equal(FOREST_TAGLINE, "Explore the forest and its history");
+  assert.ok(FOREST_TAGLINE.length <= 34, "short enough for one line beside the sign on a 360px phone");
+  assert.equal(forestSheetLineMarkup(esc), '<span class="town-sheet-tagline">Explore the forest and its history</span>');
   assert.equal(forestSheetLineMarkup(esc).replace(FOREST_TAGLINE.replace("'", "&#39;"), "X"), townSheetLineMarkup({ tagline: "X" }, esc));
 });
 
