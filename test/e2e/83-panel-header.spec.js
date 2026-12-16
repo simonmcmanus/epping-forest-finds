@@ -24,6 +24,7 @@ const PANELS = [
   ["a place", "/places/loughton/walks/", () => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))), ".place-detail"],
   ["a tree", "/nearby", () => { const tree = findTreeByHashKey("r17338"); state.selected = { type: "tree", item: tree }; showTreeDetails(tree, distanceFromUser(tree), "Tree record"); }, ".tree-detail"],
   ["a town's category page", "/places/loughton/pubs/", null, null],
+  ["Settings", "/settings", null],
 ];
 
 function measureHeader() {
@@ -70,10 +71,25 @@ test.describe("panel header", () => {
       expect(m.paddingBottom, "bottom padding is the medium spacing step").toBe(12);
       expect(m.iconLeft, "the icon sits at the side padding").toBe(16);
       expect(m.titleLeftGap, "the title sits one medium step from the icon").toBe(12);
-      if (m.signSize != null) expect(m.signSize, "every header sign is the same fixed size").toBe(75);
-      if (m.townSheet) expect(m.subtitleText, "no description text sits under a town's name").toBe("");
+      if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
+      if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
       expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
       expect(Math.abs(m.iconCentre - m.textCentre), "icon and text share a centre line").toBeLessThanOrEqual(1.5);
     });
   }
+
+  test("every header has the same icon size and height", async ({ page }) => {
+    const sizes = [];
+    for (const [label, path] of [["Nearby", "/nearby"], ["a town sheet", "/places/epping/nearby/"], ["a walk", "/walks/save-the-forest"], ["Settings", "/settings"]]) {
+      await open(page, path);
+      await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+      const box = await page.locator("#inspectorTitleEmoji").boundingBox();
+      const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
+      sizes.push({ label, icon: [Math.round(box.width), Math.round(box.height)], height: Math.round(head.height) });
+    }
+    for (const s of sizes) {
+      expect(s.icon, `${s.label} icon box`).toEqual([84, 84]);
+      expect(s.height, `${s.label} header height`).toBe(sizes[0].height);
+    }
+  });
 });
