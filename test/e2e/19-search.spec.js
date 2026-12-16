@@ -40,7 +40,7 @@ test.describe("Searching the map", () => {
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
       await expect(card.locator(".walk-card-map svg")).toBeVisible();
-      await expect(card.locator(".walk-card-towns").first()).toBeVisible();
+      await expect(card.locator(".walk-card-shield img").first()).toBeVisible();
       const fit = await page.evaluate(() => {
         const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
         const body = document.querySelector(".inspector-body");

@@ -255,7 +255,7 @@ test("the shared tab strip lists Places, Nearby, Walks in that order for a town 
   assert.match(forest, /href="\/places\/"[^>]*aria-current="page">Places</);
 });
 
-test("a town hub page's header shows the town's signpost with its post, not the no-post sign, as the live town sheet does", () => {
+test("a town hub page's header shows the town's signpost without its post, as the live town sheet does", () => {
   const root = siteRoot();
   generateTownHubPages(root);
   for (const town of TOWNS) {
@@ -263,7 +263,6 @@ test("a town hub page's header shows the town's signpost with its post, not the 
     const header = html.slice(html.indexOf('id="inspectorTitle"') - 600, html.indexOf('id="inspectorTitle"'));
     const icon = /town-sheet-icon[^>]*><img[^>]*src="([^"]+)"/.exec(header);
     assert.ok(icon, `${town.slug} has a header sign`);
-    assert.ok(icon[1].endsWith(`${town.signpost}.png`), `${town.slug} header sign is ${town.signpost}`);
-    assert.ok(!icon[1].includes("no-post"));
+    assert.ok(icon[1].endsWith(`${town.signpost}-no-post.png`), `${town.slug} header sign is ${town.signpost}-no-post`);
   }
 });
