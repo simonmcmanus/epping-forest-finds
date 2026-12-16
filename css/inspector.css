@@ -5164,7 +5164,7 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 :root[data-theme="dark"] .list-cta-link:focus-visible { outline-color: var(--ink); }
 .list-cta-icon { flex: none; display: inline-flex; width: 28px; height: 28px; box-sizing: border-box; }
 .list-cta-icon img, .list-cta-icon .app-icon { filter: drop-shadow(0 0 var(--space-3) var(--list-cta-glow)); }
-:root[data-theme="dark"] .list-cta-icon img, :root[data-theme="dark"] .list-cta-icon .app-icon { filter: drop-shadow(0 0 var(--space-3) var(--list-cta-glow)) drop-shadow(0 0 var(--space-5) var(--list-cta-glow)); }
+:root[data-theme="dark"] .list-cta-icon img, :root[data-theme="dark"] .list-cta-icon .app-icon { filter: drop-shadow(0 0 var(--space-1) var(--list-cta-glow)) drop-shadow(0 0 var(--space-3) var(--list-cta-glow)) drop-shadow(0 0 var(--space-5) var(--list-cta-glow)); }
 .list-cta-icon .app-icon, .list-cta-icon img { width: 100%; height: 100%; object-fit: contain; }
 .list-cta-title { font-weight: 700; }
 .list-cta-arrow { flex: none; color: var(--muted); font-weight: 700; transition: transform var(--motion-fast) var(--ease-out); }
