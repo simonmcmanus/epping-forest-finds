@@ -6317,8 +6317,7 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
-// The walking-radius pill of the list built last: it lives in the panel header (#inspectorHeaderAction), not in
-// the list, and is "" wherever the list has none (no location, no places).
+// The walking-radius pill of the list built last: it sits in a row at the top of the list (.nearby-radius-row), and is "" wherever the list has none (no location, no places).
 let lastOverviewRadiusChipHtml = "";
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
@@ -6388,6 +6387,8 @@ function forestTopLevelHeader() {
 }
 function overviewSummaryHtml() {
   if (!forestTopLevelHeader()) return "";
+  // The walking-radius pill row replaces this sentence wherever the pill shows.
+  if (overviewRadiusChipHtml()) return "";
   const text = overviewHeadingText();
   return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
 }
@@ -6484,7 +6485,7 @@ function overviewPlacesListHtml() {
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
   lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
-  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

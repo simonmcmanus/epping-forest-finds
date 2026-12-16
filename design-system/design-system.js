@@ -253,7 +253,7 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, a title and a subtitle. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "With a toggle", html: header({ ...base, action: toggle }), note: "A toggle in the top-right slot: the walking-radius pill on Nearby. Same icon size as the other variants." },
+      { title: "With a toggle", html: header({ ...base, action: toggle }), note: "A toggle in the top-right slot (no screen uses it now: the walking-radius pill moved to Nearby's body, see Radius pill). Same icon size as the other variants." },
     ];
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
@@ -399,8 +399,8 @@
     });
     demo("filters", {
       title: "Radius pill",
-      html: frame(`<div class="detail-top-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
-      classes: [".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/inspector.js syncHeaderRadiusPill()",
+      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
+      classes: [".nearby-radius-row", ".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/app.js overviewRadiusChipHtml(), patched by js/inspector.js patchBodyRadiusPill()",
     });
   }
 

@@ -1517,6 +1517,28 @@ textarea.report-textarea {
   transition: background 120ms, border-color 120ms, color 120ms;
 }
 
+/* Nearby's pill row: the pill under the filter rail, above the list. The pill is about 26px tall; ::after stretches its tap
+   area to 44px without changing how it looks. */
+.nearby-radius-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+}
+
+.nearby-radius-row .walk-chip {
+  position: relative;
+}
+
+.nearby-radius-row .walk-chip::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  bottom: -9px;
+  left: -4px;
+  right: -4px;
+}
+
 .walk-chip-toggle--off {
   background: transparent;
   border-color: rgba(0, 0, 0, 0.22);

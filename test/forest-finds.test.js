@@ -5818,7 +5818,7 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius pill is not part of the Nearby list or its category heading (it lives in the panel header)", () => {
+test("the walking-radius pill is the first row of the Nearby list area, under the rail and above the list", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
   app.location.pathname = "/nearby/pubs/";
@@ -5827,8 +5827,8 @@ test("the walking-radius pill is not part of the Nearby list or its category hea
   app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
   assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  assert.equal(queryHtmlAll(html, 'button[data-action="toggle-radius"]').length, 0, "no radius toggle in the list area");
-  assert.equal(queryHtmlAll(html, ".walk-chip-toggle").length, 0, "nor any pill beside the heading");
+  assert.equal(queryHtmlAll(html, '.nearby-radius-row button[data-action="toggle-radius"]').length, 1, "one radius toggle in the pill row");
+  assert.ok(html.indexOf("nearby-radius-row") < html.indexOf("overview-list"), "the pill row sits above the list");
   app.state.showAllOutsideRadius = false;
 });
 
