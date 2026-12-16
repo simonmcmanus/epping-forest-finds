@@ -129,7 +129,7 @@ test("a category page has the town tabs with Nearby on, the normal rail, and no 
 test("the page's count equals the town page's button and the heading says it", () => {
   for (const { town, category, count } of WRITTEN) {
     const townPage = fs.readFileSync(path.join(SITE, "places", town.slug, "index.html"), "utf8");
-    assert.match(townPage, /<p class="town-about-facts">[^<]*sits at the edge of Epping Forest\.<\/p>/, `${town.slug}: the town page has its intro line`);
+    assert.doesNotMatch(townPage, /sits at the edge of Epping Forest/, `${town.slug}: the town page has no opening line`);
     const tile = new RegExp(`<a class="town-stat" href="/places/${town.slug}/${category.slug}/">(?:<span class="town-stat-icon"[^>]*>.*?</span>)?<strong class="town-stat-count">(\\d+)</strong> <span class="town-stat-label">[^<]*</span></a>`).exec(townPage);
     assert.ok(tile, `${town.slug}/${category.slug}: the town page has a tile linking to the category`);
     assert.equal(Number(tile[1]), count, `${town.slug}/${category.slug}: the tile says ${count}`);
@@ -326,7 +326,7 @@ test("a category page is headed by its town's own signpost, not the forest notic
 test("category page rows do not repeat the category label after the distance", () => {
   const { town, category } = WRITTEN[0];
   const html = readPage(town, category);
-  const metas = [...html.matchAll(/<span class="nearest-meta">([\s\S]*?)<\/span>(?=<span class="nearest-arrow"|<\/div>)/g)].map((m) => m[1]);
+  const metas = [...html.matchAll(/<span class="nearest-meta">([\s\S]*?)<\/span>(?=\s*<span class="nearest-arrow"|\s*<\/div>)/g)].map((m) => m[1]);
   assert.ok(metas.length > 0);
   for (const meta of metas) assert.ok(!/·[^<]*$/.test(meta.replace(/<span class="walk-chip">[\s\S]*?<\/span>/, "")), `meta has only the walk chip: ${meta}`);
 });

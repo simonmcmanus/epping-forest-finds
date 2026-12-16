@@ -1,0 +1,55 @@
+/**
+ * The shared Town row (js/towns.js townRowMarkup) looks the same on the Places list and under "Located in" on a place.
+ * spec/spec-data-rendering.md "Town sheet and Walks", design system "Town row".
+ */
+
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+
+async function open(page, urlPath, theme) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript((value) => localStorage.setItem("ff-theme", value), theme);
+  await gotoAndWaitForMap(page, urlPath);
+  await page.waitForFunction(() => loadedTowns() && loadedWalks());
+  await waitForUiToSettle(page);
+}
+
+function readRow(page) {
+  return page.locator(".town-row").first().evaluate((row) => {
+    const cs = (el) => getComputedStyle(el);
+    const icon = row.querySelector(".nearest-icon");
+    const img = icon.querySelector("img, svg, .app-icon");
+    const ic = cs(icon);
+    const box = img.getBoundingClientRect();
+    return {
+      padding: cs(row).padding,
+      columnGap: cs(row).columnGap,
+      slotWidth: ic.width,
+      slotHeight: ic.height,
+      backgroundColor: ic.backgroundColor,
+      backgroundImage: ic.backgroundImage,
+      borderRadius: ic.borderRadius,
+      imgSize: `${Math.round(box.width)}x${Math.round(box.height)}`,
+    };
+  });
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`the Town row looks the same on the Places list and under Located in (${theme})`, async ({ page }) => {
+    await open(page, "/places/", theme);
+    await expect(page.locator(".town-row").first()).toBeVisible();
+    const list = await readRow(page);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme || "light")).toBe(theme);
+
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
+    await expect(page.locator(".place-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
+    await expect(page.locator(".place-detail .town-row").first()).toBeVisible();
+    const place = await readRow(page);
+
+    expect(place).toEqual(list);
+    // The crest slot paints no solid colour of its own: it matches the row's own text block, which has none.
+    const textBlockBackground = await page.evaluate(() => getComputedStyle(document.querySelector(".place-detail .town-row .nearest-content")).backgroundColor);
+    expect(list.backgroundColor).toBe(textBlockBackground);
+  });
+}

@@ -596,6 +596,9 @@ globalThis.__forestFindsTest = {
   allEntriesForActiveFilters,
   activeFiltersShowFullListWithoutLocation,
   renderNearestItemsHtml,
+  nearestTileHtml,
+  nearestEntryTileHtml,
+  nearbyPlacesSectionHtml,
   fitMapToSingleFilterIfNoLocation,
   urlPartsForRouteValue,
   searchStringForPath,
@@ -6143,7 +6146,7 @@ test("switching the last chip off on a landing selects Everything and keeps the 
   app.location.search = "";
 });
 
-test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the generic \"Nearby\"", () => {
+test("landingPageCategoryLabel names the current /nearby/<slug> landing's own category, and selectOverview() uses it to head the screen with just \"<Category>\" instead of the forest-wide \"Epping Forest\" title", () => {
   resetData(app);
 
   app.location.pathname = "/nearby/pubs/";
@@ -6165,7 +6168,7 @@ test("landingPageCategoryLabel names the current /nearby/<slug> landing's own ca
   app.location.pathname = "/nearby";
   assert.equal(app.landingPageCategoryLabel(), null);
   app.selectOverview();
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest");
   assert.equal(app.documentStub.title, "Nearby | Epping Forest Finds");
 
   app.location.pathname = "/";
@@ -11927,7 +11930,7 @@ test("the /nearby/filter path opens the filter screen on load", () => {
   const opened = app.applySelectionFromHash(false);
   assert.ok(opened, "applySelectionFromHash returns true for /nearby/filter");
   assert.ok(app.state.filterScreenOpen, "map setup route is open");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby", "Nearby remains underneath the setup modal");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest", "Nearby remains underneath the setup modal");
   app.location.pathname = "/";
 });
 
@@ -16597,7 +16600,7 @@ test("tapping open ground while a location is selected returns to nearby mode an
 
   assert.equal(app.state.selected, null, "the selection is dropped for nearby mode");
   assert.equal(app.state.nearbyAnchor.latitude, lonLat.latitude, "nearby focuses on the area that was tapped");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest");
 });
 
 test("tapping open ground while a group is expanded returns to nearby mode anchored on the tapped spot", () => {
@@ -16613,7 +16616,7 @@ test("tapping open ground while a group is expanded returns to nearby mode ancho
 
   assert.equal(app.state.clusterExpanded, null, "the group detail is dropped for nearby mode");
   assert.equal(app.state.nearbyAnchor.latitude, lonLat.latitude);
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest");
 });
 
 test("focusNearbyWithinWalkMinutes drops any open selection and browses that exact spot at the fixed radius", () => {
@@ -17167,7 +17170,7 @@ test("tapping a cluster behind the Filter screen switches to Nearby to show the 
   app.focusNearbyOnClusterGroup(cluster);
 
   assert.equal(app.state.filterScreenOpen, false, "the Filter screen closes for the tap");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby", "Nearby opens to show the expanded group");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest", "Nearby opens to show the expanded group");
 });
 
 test("tapping a cluster behind the Settings screen switches to Nearby to show the expanded group", () => {
@@ -17183,7 +17186,7 @@ test("tapping a cluster behind the Settings screen switches to Nearby to show th
   app.focusNearbyOnClusterGroup(cluster);
 
   assert.equal(app.state.selected, null, "the Settings pseudo-selection clears for the tap");
-  assert.equal(app.els.inspectorTitle.textContent, "Nearby", "Nearby opens to show the expanded group");
+  assert.equal(app.els.inspectorTitle.textContent, "Epping Forest", "Nearby opens to show the expanded group");
 });
 
 for (const [screenName, open] of [
@@ -19371,6 +19374,72 @@ test("blue plaque rows in Places close by show the plaque icon", () => {
   assert.ok(html.includes("Blue Plaque Row"), "the plaque is listed");
   const iconHtml = html.slice(html.indexOf('<span class="nearest-icon"'), html.indexOf("</span>", html.indexOf('<span class="nearest-icon"')));
   assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
+});
+
+test("Places close by draws each neighbour as the full Nearby tile: walk chip, category, arrow and the walker's verified ring", () => {
+  resetData(app);
+  const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
+  const neighbour = { id: "node/21", name: "The Neighbour", findSlug: "the-neighbour", latitude: 51.652, longitude: 0.05, category: "shop", categoryTags: ["shop"] };
+  app.state.landmarks.push(neighbour);
+  const savedFar = app.isFarFromForest;
+  try {
+    setCommunityOverlay(0, {});
+    app.communityWriteLocal({ [`place:${app.placeHashKey(neighbour)}`]: { id: "mine", status: "VERIFIED", ts: 1 } });
+    const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+    const tile = 'a.nearest-item[href="/find/the-neighbour/"]';
+    assertHasElement(html, tile, "the neighbour is a Nearby tile that opens its own page");
+    assertHasElement(html, `${tile}.is-verified`, "a place the walker verified wears the green ring, as in Nearby");
+    assertHasElement(html, `${tile} .nearest-community-slot`, "the community clue slot is there");
+    assertHasElement(html, `${tile} .nearest-footer .walk-chip`, "the walk chip, measured from the selected place");
+    assert.match(htmlNodeText(queryHtmlAll(html, `${tile} .walk-chip`)[0]), /\d+ ?m.*min/, "it names a distance and a walking time, not 'away'");
+    assertHasElement(html, `${tile} .nearest-footer .nearest-arrow[data-item-lat="51.652"][data-item-lon="0.05"]`, "the direction arrow points at the neighbour");
+    assert.ok(/Shops?/.test(htmlNodeText(queryHtmlAll(html, `${tile} .nearest-meta`)[0])), "the category label is shown");
+    assertHasElement(html, `${tile}[data-overview-type="landmark"][data-overview-key="id:node/21"]`, "keyed like a Nearby row so the list code treats it alike");
+  } finally {
+    app.communityWriteLocal({});
+    setCommunityOverlay(0, {});
+  }
+});
+
+test("a Nearby row and a Places close by tile for the same place share one markup", () => {
+  resetData(app);
+  const place = { id: "node/22", name: "Shared Cafe", findSlug: "shared-cafe", latitude: 51.652, longitude: 0.05, category: "cafe", categoryTags: ["cafe"] };
+  app.state.landmarks.push(place);
+  const entry = { type: "landmark", kind: app.placeLabelFilterKey(place), item: place, metres: 250 };
+  const nearby = app.renderNearestItemsHtml([entry]);
+  const close = app.nearbyPlacesSectionHtml(51.65, 0.05, "someone-else");
+  const inner = (html) => html.replace(/^.*?<span class="nearest-icon"/s, "").replace(/<\/(button|a)>.*$/s, "");
+  const nearbyInner = inner(nearby);
+  assert.ok(nearbyInner.includes('class="nearest-name">Shared Cafe'), "sanity: the Nearby row renders the place");
+  assert.ok(inner(close).includes('class="nearest-name">Shared Cafe'));
+  assert.deepEqual(
+    Array.from(queryHtmlAll(close, ".nearest-footer > *")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
+    Array.from(queryHtmlAll(nearby, ".nearest-footer > *")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
+    "same footer parts in the same order",
+  );
+});
+
+test("the shared place tile draws a Nearby row exactly as the list always has", () => {
+  const html = app.nearestTileHtml({
+    classes: " out-of-radius is-verified",
+    attrs: 'data-overview-type="landmark" data-overview-key="id:1"',
+    iconHtml: "<i></i>", name: "A & B", nameExtraHtml: "<span>clue</span>",
+    metaParts: ["<span>chip</span>", "", "Pub"], arrow: { lat: 51.6, lon: 0.1, hidden: true }, tailHtml: "<p>cue</p>",
+  });
+  assert.equal(html, `<button class="nearest-item out-of-radius is-verified" type="button" data-overview-type="landmark" data-overview-key="id:1">
+      <span class="nearest-icon" aria-hidden="true"><i></i></span>
+      <div class="nearest-content">
+        <div class="nearest-header">
+          <span class="nearest-name">A &amp; B</span><span>clue</span>
+        </div>
+        <div class="nearest-footer">
+          <span class="nearest-meta"><span>chip</span> \u00b7 Pub</span>
+          <span class="nearest-arrow" data-item-lat="51.6" data-item-lon="0.1" aria-hidden="true" hidden>\u2191</span>
+        </div><p>cue</p>
+      </div>
+    </button>`);
+  const town = app.nearestTileHtml({ tag: "a", href: "/places/x/", classes: "nearby-link town-row", name: "X", chevron: true });
+  assert.ok(town.endsWith('<span class="town-row-chevron" aria-hidden="true">\u203a</span></a>') && !town.includes("nearest-footer"), "a town row with no tagline has no footer and ends in its chevron");
 });
 
 test("nearbySectionsHtml gives a place with no /find/ page of its own the same Nearest section, so no location is a dead end", () => {
@@ -25695,14 +25764,14 @@ test("a browse anchor still wins over the High Beach stand-in while far away", (
   app.state.nearbyAnchor = null;
 });
 
-test("far from the forest, a place has no walking distance, route or walk-time figure", () => {
+test("far from the forest, a place has a straight-line distance but no route", () => {
   resetData(app);
   useSmallForest(app);
   const place = { name: "Pub", ...makePoint(app, 51.6676, 0.0375) };
   withRealFix(app, 51.6675, 0.0375);
   assert.ok(app.distanceFromUser(place) > 0, "near the forest the distance is shown");
   withRealFix(app, 51.508, -0.1281);
-  assert.equal(app.distanceFromUser(place), null);
+  assert.ok(app.distanceFromUser(place) > 1000, "far away the straight-line distance still shows");
   assert.equal(app.selectedRouteMetres(place), null);
 });
 

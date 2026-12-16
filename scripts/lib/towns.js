@@ -95,13 +95,13 @@ function validateTowns(doc, options = {}) {
     // The tagline: a short line (up to five words) under the town's name in its row and its panel header.
     if (typeof town.tagline !== "string" || !town.tagline.trim() || town.tagline.trim().split(/\s+/).length > 5) fail(where, "tagline must be a short line of at most five words");
 
-    // The royal fact on the About tab (optional): one sentence naming a reign, the monarch, and the icon for their portrait (or null for the crown).
+    // The royal fact on the About tab (optional): one sentence naming the monarch, and the icon for their portrait (or null for the crown).
     if (town.royal !== undefined && town.royal !== null) {
       const { royal } = town;
       if (typeof royal.fact !== "string" || !royal.fact.trim()) fail(where, "royal must have a fact");
       if (typeof royal.monarch !== "string" || !royal.monarch.trim()) fail(where, "royal must name the monarch");
-      if (royal.figure !== undefined && (typeof royal.figure !== "string" || !royal.figure.trim())) fail(where, "royal figure must be a non-empty string (the big year) when present");
-      if (royal.reign !== undefined && (typeof royal.reign !== "string" || !royal.reign.trim())) fail(where, "royal reign must be a non-empty string when present");
+      if (royal.figure !== undefined && (typeof royal.figure !== "string" || !royal.figure.trim())) fail(where, "royal figure must be a non-empty string (the year shown as a chip inside the sentence) when present");
+      if (royal.figure !== undefined && !royal.fact.includes(royal.figure)) fail(where, "royal figure must appear in the fact");
       if (royal.icon !== null && royal.icon !== undefined && (typeof royal.icon !== "string" || !iconExists(royal.icon))) fail(where, `royal icon "${royal.icon}" has no icon file`);
     }
 

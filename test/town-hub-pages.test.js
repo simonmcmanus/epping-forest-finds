@@ -47,11 +47,11 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
   assert.doesNotMatch(inspector, /<figcaption/, "the landmark picture carries no town-name caption");
-  assert.match(inspector, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.doesNotMatch(inspector, /sits at the edge of Epping Forest/, "the opening line was dropped");
   assert.match(inspector, /<h2 class="detail-section-heading" id="townStatsHeading">In the parish<\/h2><ul class="town-stats-list">/);
   assert.match(inspector, /<a class="town-stat" href="\/places\/loughton\/pubs\/">(?:<span class="town-stat-icon"[^>]*>.*?<\/span>)?<strong class="town-stat-count">\d+<\/strong> <span class="town-stat-label">pubs?<\/span><\/a>/);
   assert.doesNotMatch(inspector, /See what is nearby|Other towns around the forest/, "the Nearby tab does that; the About tab ends with the neighbouring places");
-  assert.match(inspector, /<h2 class="detail-section-heading" id="neighboursHeading">Neighbouring places<\/h2><ul class="nearest-list related-cards">(<li><a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/[a-z-]+\/" data-forest-town="[a-z-]+">.*?<\/li>){3}<\/ul>/);
+  assert.match(inspector, /<h2 class="detail-section-heading" id="neighboursHeading">Neighbouring places<\/h2><ul class="nearest-list related-cards">(<li><a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/[a-z-]+\/" data-forest-town="[a-z-]+">[\s\S]*?<\/li>){3}<\/ul>/);
   assert.doesNotMatch(inspector, /\/walks\//, "walks are beta only: the public town page names none");
   assert.doesNotMatch(inspector, /data-full-nav|Place page|walks? start/);
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
@@ -65,13 +65,14 @@ test("every town hub page carries the town's royal fact in the tree history card
     const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
     const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     assert.ok(html.includes('data-town-royal'), `${town.slug}: the royal box`);
-    assert.ok(html.includes(escaped(town.royal.fact)), `${town.slug}: the fact`);
     assert.ok(town.royal.fact.includes(town.royal.monarch) || /Victoria|queen/i.test(town.royal.fact), `${town.slug}: the sentence names the monarch`);
     assert.ok(!html.includes("town-royal-monarch"), "the monarch is in the sentence, not a separate line");
-    if (town.royal.figure) assert.ok(html.includes(`<dd>${escaped(town.royal.figure)}</dd>`), `${town.slug}: the year`);
-    if (town.royal.reign) assert.ok(!html.includes(`<dd>${escaped(town.royal.reign.replace(/-/g, "\u2013"))}</dd>`), `${town.slug}: the reign is not a second figure`);
-    assert.equal((html.match(/data-town-royal[\s\S]*?<\/dl>/)[0].match(/<dd>/g) || []).length, town.royal.figure ? 1 : 0, `${town.slug}: only the year is a figure`);
-    assert.match(html, /class="town-royal-fact"/, "the sentence sits beside the picture and the year");
+    const card = html.match(/data-town-royal[\s\S]*?<\/p>/)[0];
+    const text = card.replace(/<[^>]*>/g, "").replace(/^[^>]*>/, "");
+    assert.ok(text.endsWith(escaped(town.royal.fact)), `${town.slug}: the card reads as the sentence alone`);
+    assert.doesNotMatch(text, /king from|queen from/i, `${town.slug}: no reign span`);
+    assert.equal((card.match(/class="town-royal-year">([^<]*)</) || [])[1], town.royal.figure ? escaped(town.royal.figure) : undefined, `${town.slug}: the year is inline text inside the sentence`);
+    assert.match(card, /<p class="town-royal-fact">[\s\S]*tree-history-icon/, "the badge sits inside the sentence block");
   }
 });
 
@@ -81,13 +82,13 @@ test("a town hub page has no Places-in list, keeps Explore the forest and the so
   const html = fs.readFileSync(path.join(root, "places", "loughton", "index.html"), "utf8");
   const header = html.slice(html.indexOf('id="inspectorTitle"'), html.indexOf('id="inspectorBody"'));
   const body = html.slice(html.indexOf('id="inspectorBody"'));
-  assert.doesNotMatch(header, /town-explore-btn|Explore/, "the header carries no Explore button");
+  assert.doesNotMatch(header, /list-cta|Explore/, "the header carries no Explore button");
   assert.doesNotMatch(body, /Places in Loughton|town-categories/, "no category links or counts on the town page");
   const at = (needle) => { const i = body.indexOf(needle); assert.ok(i >= 0, needle); return i; };
   assert.ok(at('class="town-neighbours"') < at('data-explore-forest'), "Explore the forest follows the neighbouring places");
   assert.ok(at('data-explore-forest') < at('class="sources-block"'), "the sources are last");
   assert.ok(body.indexOf('class="sources-block"') > body.indexOf("<p>"), "the sources are not under the story any more");
-  assert.match(body, /<a class="town-explore-btn" href="\/places\/" data-explore-forest><span class="town-explore-btn-icon" aria-hidden="true"><img[^>]*town-epping-forest-sign[^>]*><\/span><span>Explore the forest<\/span><\/a>/, "a full-width button with the Epping Forest sign and the label");
+  assert.match(body, /<a class="list-cta-link" href="\/places\/" data-explore-forest>.*?town-epping-forest-sign.*?Explore the forest<\/span>/, "a full-width follow-on row with the Epping Forest sign and the label");
 });
 
 test("listTownPagePaths lists the hub, category and indexable walks pages on disk and skips noindex pages", () => {

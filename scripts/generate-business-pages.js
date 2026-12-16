@@ -24,6 +24,8 @@ const path = require("node:path");
 const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
+const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
+const { nearestTileHtml } = require("../js/shared.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
@@ -206,12 +208,9 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const anchorHash = entry.lat != null && entry.lon != null
     ? `#near=${entry.lat.toFixed(6)}%2C${entry.lon.toFixed(6)}`
     : "";
-  const cardHtml = (href, icon, name, copy) =>
-    `<li><a class="nearest-item nearby-link" href="${escapeHtml(href)}">` +
-    `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>` +
-    (copy ? `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div>` : "") +
-    `</div></a></li>`;
+  const cardHtml = (href, icon, name, copy) => `<li>${nearestTileHtml({
+    tag: "a", href, classes: "nearby-link", iconHtml: icon, name, metaParts: copy ? [escapeHtml(copy)] : [], escape: escapeHtml,
+  })}</li>`;
 
   // Names only, as the live cards read once they are walk-timed: the static page has no walk time or
   // count to add, so no footer sentence either.
@@ -236,7 +235,10 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     ? `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${nearby
         .map((n) => {
           const sub = rulesSubfilter(n.key);
-          return cardHtml(`/find/${n.slug}/`, sub ? iconFor(sub.icon) : "", n.name, `${formatMetres(n.metres)} away`);
+          // The live "Places close by" tile: walk chip, category and direction arrow too (bearing from the Forest centre, as the other static cards).
+          return `<li>${staticNearestTileHtml(rules, `/find/${n.slug}/`, sub ? iconFor(sub.icon) : "", n.name, n.metres, {
+            typeLabel: sub ? sub.label : "", latitude: n.lat, longitude: n.lon
+          })}</li>`;
         })
         .join("")}</ul>`
     : "";

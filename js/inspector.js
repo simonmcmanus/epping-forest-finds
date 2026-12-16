@@ -631,7 +631,10 @@ function showLandmarkDetails(place, distance) {
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
   // Without a shared location there is no walking distance to work out, so the slot stays empty.
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : ""}</span>`;
+  // Off the map (a real fix far away) there is no route to wait for: the straight-line walking time shows at once.
+  // With no location at all the slot stays empty.
+  const offMapChip = !canGuideToPlaces() && hasRealLocation() && Number.isFinite(distance) ? walkInfoExpandableHtml(distance) : "";
+  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : offMapChip}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -657,7 +660,7 @@ function showLandmarkDetails(place, distance) {
   // the bottom of the location details.
   // The place's own details (address, website, phone, hours) come straight under the action row, so
   // they are read before the community check card asks anything of the visitor.
-  // Place screen: "Part of <Town>" and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
+  // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows at the foot of the screen.
@@ -1291,8 +1294,10 @@ function selectOverview(animate = false) {
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
     armTownListMore();
+    if (forestView) syncTownHoverRows();
   } else {
     transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+      if (forestView) syncTownHoverRows();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
       armTownListMore();
@@ -2825,7 +2830,15 @@ function arrivedPillHtml() {
 }
 
 function walkInfoExpandableHtml(distance) {
+  // A visitor with a real fix off the map is too far for any walking time to mean something.
+  if (typeof visitorOffMap === "function" && visitorOffMap()) return walkTooFarHtml();
   return walkInfoHtml(distance);
+}
+
+// Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
+// time (hours for a visitor in another town) would describe a walk nobody plans.
+function walkTooFarHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
 }
 
 // Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
@@ -2883,11 +2896,12 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   const copy = state.userLocation
     ? `${where}. A view of every category; your saved filters stay as they are`
     : `${where}. Use your location to list them`;
-  return `<li><button class="nearest-item" type="button" data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}>` +
-    `<span class="nearest-icon" aria-hidden="true">${appIconHtml("walking")}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">Everything</span></div>` +
-    `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div></div>` +
-    `</button></li>`;
+  return `<li>${nearestTileHtml({
+    attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
+    iconHtml: appIconHtml("walking"),
+    name: "Everything",
+    metaParts: [escapeHtml(copy)],
+  })}</li>`;
 }
 
 
@@ -2896,7 +2910,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
 // same .nearest-item card the Nearby list itself uses, rather than mixing that card style with
 // the unrelated .detail-map-link pill the way an earlier version of this did: one visual
 // language, not two. Food/locations places only (findSlug) -- the same scope the static
-// /find/<slug>/ page's own "Nearby"/"Part of" content already covers before JS boots; this is
+// /find/<slug>/ page's own "Nearby" and town content already covers before JS boots; this is
 // that content's live continuation once the business is actually selected on screen, using the
 // app's own real nearest-neighbour distance (nearestTreeTo/nearestCowTo, js/app.js) rather than a
 // second approximation of "how far" the static page had no way to compute at build time -- no
@@ -2969,14 +2983,12 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
     .sort((a, b) => a.metres - b.metres)
     .slice(0, NEARBY_PLACES_MAX);
   if (!places.length) return "";
+  // Real entries, drawn by the same tile as the Nearby rows (nearestEntryTileHtml, js/app.js): icon, community state, walk chip from this
+  // place, category, direction arrow. An anchor, so a neighbour opens in place with no location fix, as it always did.
   const cards = places
     .map(({ place, metres }) => {
-      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placeLabelFilterKey(place));
-      const icon = subfilter ? appIconHtml(subfilter.icon) : "";
-      return `<li><a class="nearest-item nearby-link" href="/find/${escapeHtml(place.findSlug)}/">` +
-        `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
-        `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(place.name || "Local place")}</span></div>` +
-        `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(formatDistance(Math.round(metres)))} away</span></div></div></a></li>`;
+      const entry = { type: "landmark", kind: placeLabelFilterKey(place), item: place, metres };
+      return `<li>${nearestEntryTileHtml(entry, { href: `/find/${place.findSlug}/`, cues: false })}</li>`;
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
@@ -2991,12 +3003,9 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
   // <button data-overview-type> it's usually paired with, which is safe (every handler keyed to
   // that class also requires the data-overview-type attribute in its own selector, per js/nav.js)
   // and gets the same hover lift and arrow-key list navigation for free.
-  const cardHtml = (href, icon, cardName, copy) =>
-    `<li><a class="nearest-item nearby-link" href="${escapeHtml(href)}">` +
-    `<span class="nearest-icon" aria-hidden="true">${appIconHtml(icon)}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(cardName)}</span></div>` +
-    (copy ? `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div>` : "") +
-    `</div></a></li>`;
+  const cardHtml = (href, icon, cardName, copy) => `<li>${nearestTileHtml({
+    tag: "a", href, classes: "nearby-link", iconHtml: appIconHtml(icon), name: cardName, metaParts: copy ? [escapeHtml(copy)] : [],
+  })}</li>`;
 
   // Links carry this point's own position as the target page's existing "near=<lat>,<lon>" anchor
   // route (nearbyAnchorRouteValue, js/app.js), plus its name so the target can say whose

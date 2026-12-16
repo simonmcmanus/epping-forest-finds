@@ -115,7 +115,8 @@ test("a royal fact needs a sentence and a monarch; its portrait icon must exist"
   assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = { ...good, icon: null }; })));
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, fact: " " }; })), /royal must have a fact/);
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, monarch: "" }; })), /name the monarch/);
-  assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: "1062", reign: "1042-1066" }; })));
+  assert.doesNotThrow(() => validateTowns(mutated((t) => { t.royal = { ...good, fact: "Mentioned in a charter of 1062.", figure: "1062" }; })));
+  assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: "1062" }; })), /royal figure must appear in the fact/);
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: " " }; })), /royal figure must be a non-empty string/);
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, figure: 1062 }; })), /royal figure must be a non-empty string/);
   assert.throws(() => validateTowns(mutated((t) => { t.royal = { ...good, icon: "nope" }; }), { iconExists: () => false }), /royal icon/);
@@ -383,7 +384,7 @@ test("the About tab shows one count tile per category, each linking to its categ
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
   assert.match(html, />In the parish</);
-  assert.match(html, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.doesNotMatch(html, /sits at the edge of Epping Forest/, "the opening line was dropped");
   assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
   assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
 });
@@ -517,7 +518,8 @@ test("a pin's name is never placed over the reader's dot or its You chip", () =>
   assert.ok(free.loughton.y > 200, "with nothing there the name goes under the pin");
   const spot = placeTownPinNames([pin], view, { icon: 36, gap: 2, avoid: [dot] }).loughton;
   const name = spot && { x: spot.x, y: spot.y, w: 60, h: 15 };
-  assert.ok(!name || name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
+  assert.ok(name, "a clear spot exists, so the name is still placed");
+  assert.ok(name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
 });
 
 test("a pin that would cover the reader's dot is nudged just clear of it", () => {
@@ -578,4 +580,14 @@ test("the town tagline is the tagline field, else the first sentence of the stor
   assert.equal(townSheetLineMarkup({ tagline: "Forest-edge market town" }, esc), '<span class="town-sheet-tagline">Forest-edge market town</span>');
   assert.equal(townSheetLineMarkup({ story: null }, esc), "");
   assert.match(townRowMarkup({ slug: "x", name: "X", tagline: townTagline({ tagline: "Short line" }) }, esc), /<span class="nearest-meta">Short line<\/span>/);
+});
+
+test("the list footer CTA is one link with its label and a trailing arrow, and no hint line", () => {
+  const { listCtaMarkup } = require("../js/towns.js");
+  const cta = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });
+  assert.equal((cta.match(/<a /g) || []).length, 1);
+  assert.match(cta, /href="\/walks"[^>]*data-all-walks/);
+  assert.match(cta, /See all &lt;walks&gt;<\/span><span class="list-cta-arrow" aria-hidden="true">\u2192</);
+  assert.doesNotMatch(cta, /hint|Every route|chevron/);
+  assert.match(listCtaMarkup({ href: "/places/", label: "Explore" }), />Explore</);
 });

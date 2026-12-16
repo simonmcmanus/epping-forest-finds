@@ -411,6 +411,7 @@ const state = {
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
   townChoosing: false,
+  townHover: null,
   townNotFound: false,
   compassHeading: null,
   compassHeadingTarget: null,
@@ -4553,7 +4554,7 @@ function walksSectionHtml() {
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
   }
-  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}<p class="walks-explore-towns"><a href="/places/" data-explore-forest>Explore other places</a></p>`, { search: true });
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", iconHtml: appIconHtml("town-epping-forest-sign", "app-icon"), attrs: "data-explore-forest" })}`, { search: true });
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
@@ -4561,7 +4562,7 @@ function walksSectionHtml() {
     const name = escapeHtml(sheet.town.name);
     return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
   }
-  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? `<p class="walks-see-all"><a class="walks-see-all-link" href="/walks" data-all-walks>See all walks <span aria-hidden="true">\u2192</span></a></p>` : ""}`, { link: true, search: true });
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`, { link: true, search: true });
 }
 
 // The walks search filters the walk cards already on screen by title (case-insensitive, partial); groups left with no card hide too.
@@ -4670,12 +4671,12 @@ function townSheetTitleHtml(context) {
   return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
 }
 
-// "Part of <Town>" on a place that lies inside a town (the first town in file order whose border holds it).
+// "Located in" (the town row) on a place that lies inside a town (the first town in file order whose border holds it).
 function placePartOfHtml(place) {
   const towns = loadedTowns();
   if (!towns || !place) return "";
   const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
-  return town ? townPartOfMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
+  return town ? townLocatedInMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
 }
 
 // "On the <walk>" rows for a place that is a stop of one or more walks.
@@ -5458,6 +5459,7 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
   townPickerState.onEscape = null;
   if (state.townChoosing) {
     state.townChoosing = false;
+    setTownHover(null);
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
     // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
@@ -5559,6 +5561,36 @@ function townAtScreenPoint(screen) {
   const world = screenToWorld(screen.x, screen.y);
   const at = unprojectPoint(world);
   return townForPoint(loadedTowns() || [], at.longitude, at.latitude);
+}
+
+// Hover on the places map (mouse-like pointers only): the town under the pointer, or whose list row is under it, is drawn highlighted
+// and its row takes the row's hover look (.is-map-hover). Redraws only when the town changes.
+function townHoverEnabled() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+function setTownHover(slug) {
+  const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
+  if (state.townHover === next) return;
+  state.townHover = next;
+  syncTownHoverRows();
+  requestDraw();
+}
+// The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
+function syncTownHoverRows() {
+  for (const row of document.querySelectorAll("[data-forest-town].town-row")) row.classList.toggle("is-map-hover", Boolean(state.townHover) && row.dataset.forestTown === state.townHover);
+}
+function setupTownHoverRows() {
+  const rowOf = (event) => (event.target.closest ? event.target.closest(".forest-about [data-forest-town]") : null);
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row) setTownHover(row.dataset.forestTown);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row && !row.contains(event.relatedTarget)) setTownHover(null);
+  });
 }
 
 // The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
@@ -5800,44 +5832,51 @@ function renderNearestItemsHtml(entries) {
   // On a single town category page ("Pubs in Loughton") the heading already names the category, so rows do not repeat it.
   const scope = townCategoryScope();
   const hideTypeLabel = Boolean(scope && !scope.def.synthetic);
-  return entries.map((entry, index) => {
-    const name = entry.type === "tree"
-      ? treeDisplayName(entry.item)
-      : entry.type === "cow"
-        ? "Cow"
-        : entry.type === "path"
-          ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
-      : entry.type === "water"
-        ? entry.item.name
-      : placeTitle(entry.item);
-    // A place takes its icon from landmarkEmoji (placeIconSlug), the same
-    // resolver the map pin uses, so the two always agree. Only the types with
-    // no per-place artwork -- cows, trails, water -- are drawn from the kind.
-    const emoji = entry.type === "tree"
-      ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
-      : entry.type === "landmark"
-        ? landmarkEmoji(entry.item)
-        : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-    const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
-    const walkChip = walkInfoHtml(entry.metres);
-    const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
-    const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
-    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
-    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
-      <span class="nearest-icon" aria-hidden="true">${emoji}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${[walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`].filter(Boolean).join(" · ")}</span>
-          <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>${cue ? cue.html : ""}
-      </div>
-    </button></li>`;
-  }).join("");
+  return entries.map((entry, index) => `<li>${nearestEntryTileHtml(entry, { index, hideTypeLabel })}</li>`).join("");
+}
+
+// One entry ({ type, kind, item, metres, ... }) as the shared place tile (nearestTileHtml, js/shared.js). The Nearby rows and a
+// place's "Places close by" both draw through here, so a place reads the same wherever it is listed. `href` makes it a link (the
+// place panel's neighbours open in place with no location needed); `cues: false` leaves out the Nearby-only first-row cue.
+function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
+  const name = entry.type === "tree"
+    ? treeDisplayName(entry.item)
+    : entry.type === "cow"
+      ? "Cow"
+      : entry.type === "path"
+        ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
+    : entry.type === "water"
+      ? entry.item.name
+    : placeTitle(entry.item);
+  // A place takes its icon from landmarkEmoji (placeIconSlug), the same
+  // resolver the map pin uses, so the two always agree. Only the types with
+  // no per-place artwork -- cows, trails, water -- are drawn from the kind.
+  const emoji = entry.type === "tree"
+    ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
+    : entry.type === "landmark"
+      ? landmarkEmoji(entry.item)
+      : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
+  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+  const walkChip = walkInfoHtml(entry.metres);
+  const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
+  const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
+  const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+  const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
+  const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
+  const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";
+  const located = entry.reportedHere || entry.item;
+  return nearestTileHtml({
+    tag: href ? "a" : "button",
+    href,
+    classes: `${outOfRadiusClass}${cue ? cue.cls : ""}${rowState}`,
+    attrs: `data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}"`,
+    iconHtml: emoji,
+    name,
+    nameExtraHtml: typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : "",
+    metaParts: [walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
+    arrow: { lat: located.latitude, lon: located.longitude, hidden: isFarFromForest() },
+    tailHtml: cue ? cue.html : "",
+  });
 }
 
 // The Nearby list's rows, with the out-of-radius fallbacks (the nearest match for a selected type that
@@ -10759,7 +10798,8 @@ function updateCompassOverlay() {
 }
 
 function updateOverviewDirectionArrows() {
-  if (state.selected || !state.userLocation || isFarFromForest() || !els.inspectorBody) return;
+  // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
+  if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
   if (!arrows.length) return;
   const { latitude, longitude } = state.userLocation;
@@ -11123,9 +11163,10 @@ function expandBounds(bounds, point) {
   };
 }
 
-// null while far from the forest: no walking distance to a place the visitor cannot walk to.
+// Straight-line distance whenever there is a user location, null without one. Off the map the chip shows
+// "Too far to walk" instead of a time (see walkInfoExpandableHtml).
 function distanceFromUser(item) {
-  if (!state.userLocation || visitorOffMap()) return null;
+  if (!state.userLocation) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
 }
 
@@ -11740,7 +11781,11 @@ function updateSelectedDetailFields() {
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
-  if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
+  if (distancePill && !hasRealLocation()) distancePill.innerHTML = "";
+  // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
+  if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
+    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+  }
   // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {

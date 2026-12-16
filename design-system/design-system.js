@@ -79,7 +79,14 @@
   function spacing() {
     const live = getComputedStyle(document.documentElement);
     const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
-    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--tile-gap</code> (5px, the gap between tiles), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--stat-chip-h</code> and <code>--tile-padding</code>." });
+    const row = (name, meta) => `<li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">${name}</span></span><span class="nearest-footer"><span class="nearest-meta">${meta}</span></span></span></span></li>`;
+    demo("spacing", {
+      title: "List gap",
+      html: frame(`<ul class="nearest-list">${row("The Crown", "Pub · 120 m")}${row("English Oak", "Tree · 180 m")}${row("Queen Elizabeth's Hunting Lodge", "Museum · 240 m")}</ul>`),
+      classes: ["--list-gap", ".nearest-list", ".nearest-item"], source: "css/base.css :root",
+      note: "<code>--list-gap</code> (12px) is the vertical gap between sibling rows, tiles and cards in every list. Set it on the list container with <code>gap: var(--list-gap)</code>, never on the rows.",
+    });
   }
 
   // Every custom property declared on :root in the app's stylesheets, in file order.
@@ -274,22 +281,37 @@
   }
 
   function nearbyTiles(towns) {
-    const walkChip = `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking", "app-icon walk-icon")}</span>`;
-    const tile = (cls, ico, name, meta, extra = "") => `<li><button class="nearest-item${cls}" type="button"><span class="nearest-icon" aria-hidden="true">${ico}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${esc(name)}</span></div><div class="nearest-footer"><span class="nearest-meta">${meta}</span><span class="nearest-arrow" aria-hidden="true">↑</span></div>${extra}</div></button></li>`;
-    const list = `<ul class="nearest-list overview-list">${tile("", icon("beer"), "The Crown", `${walkChip} · Pub`)}${tile("", fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), "English Oak", `${walkChip} · Tree · #4215`)}${tile(" out-of-radius", icon("cafe"), "Beyond the radius", "1.4 km · Café")}</ul>`;
+    const chip = (values) => `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${values}</span> ${icon("walking", "app-icon walk-icon")}</span>`;
+    const verifiedClue = `<span class="nearest-community-slot"><span class="nearest-community-clue" aria-hidden="true">\u2713</span></span>`;
+    // Every tile is the real shared builder (nearestTileHtml, js/shared.js), the one the Nearby list, Search and a place's Places close by draw with.
+    const tile = (opts) => `<li>${nearestTileHtml({ iconHtml: icon("beer"), name: "The Crown", arrow: { lat: 51.65, lon: 0.05 }, ...opts })}</li>`;
+    const states = [
+      ["Default: walk chip, category, arrow", tile({ metaParts: [chip("120 m · 2 min"), "Pub"] })],
+      ["Verified (is-verified)", tile({ classes: "is-verified", nameExtraHtml: verifiedClue, metaParts: [chip("120 m · 2 min"), "Pub"] })],
+      ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [chip("120 m · 2 min"), "Pub"] })],
+      ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [chip("1.4 km · 17 min"), "Café"] })],
+      ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [chip("120 m · 2 min"), "Tree · #4215"] })],
+    ];
     demo("nearby-tile", {
-      title: "Row tile",
-      html: frame(list),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.out-of-radius", ".walk-chip"],
-      source: "js/app.js renderNearestItemsHtml() (markup written here with the real classes; the function needs the live map state)",
-      note: "Hover, press and focus states are the real ones: try them. The third tile is a beyond-radius row.",
+      title: "Row tile: every state",
+      html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
+      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".walk-chip"],
+      source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
+      note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
+    });
+    demo("nearby-tile", {
+      title: "Places close by (a place's neighbour)",
+      html: frame(`<ul class="nearest-list related-cards">${tile({ tag: "a", href: "#nearby-tile", iconHtml: icon("cafe"), name: "The Neighbour", nameExtraHtml: verifiedClue, classes: "is-verified", metaParts: [chip("340 m · 5 min"), "Cafés"] })}</ul>`),
+      classes: [".nearest-item", ".nearest-arrow", ".walk-chip"], source: "js/inspector.js nearbyPlacesSectionHtml() through js/app.js nearestEntryTileHtml()",
+      note: "The same tile as a Nearby row, as a link, with the walk chip measured from the selected place.",
     });
     if (towns && towns.length) {
       const rows = towns.slice(0, 3).map((t) => `<li>${townRowMarkup({ slug: t.slug, name: t.name, tagline: townTagline(t), iconHtml: icon(townButtonIconName(t.signpost) || t.icon || "nearby") }, esc)}</li>`).join("");
       demo("nearby-tile", {
         title: "Town row (Places list)",
         html: frame(`<ul class="nearest-list related-cards">${rows}</ul>`),
-        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()",
+        classes: [".nearest-item.town-row", ".nearby-link"], source: "js/towns.js townRowMarkup()", note: "The crest sits in a 56px slot and fills it to within 2px (52px image); the slot and row height are unchanged.",
       });
     }
   }
@@ -326,13 +348,30 @@
       note: "Ready, pending (working out the walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
     if (towns && towns.length) {
-      const defs = TOWN_CATEGORY_DEFS.slice(0, 4);
-      const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21][i], iconHtml: "" })));
+      // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
+      const art = { pubs: "beer", cafes: "cafe", restaurants: "restaurant", shops: "shop", history: "blue-plaques" };
+      const tiles = (count, walks) => {
+        const defs = TOWN_CATEGORY_DEFS.slice(0, count);
+        const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21, 76][i], iconHtml: icon(art[def.key] || "pin") })));
+        const frameHtml = townStatsMarkup(towns[0], { stats: entries }, walks, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
+        return frame(`<div class="town-about" style="max-width:390px;margin:0 auto">${frameHtml}</div>`);
+      };
+      const classes = [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-icon", ".town-stat-count", ".town-stat-label"];
+      const source = "js/towns.js townStatsMarkup(), townStatEntries()";
       demo("stats", {
-        title: "Town count boxes",
-        html: frame(`<div class="town-about">${townStatsMarkup(towns[0], { stats: entries }, 2, "parish", esc)}</div>`),
-        classes: [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-count", ".town-stat-label"], source: "js/towns.js townStatsMarkup(), townStatEntries()",
-        note: "Counts are sample numbers; each box links to a category page.",
+        title: "Count tiles: even number",
+        html: tiles(4, 0), classes, source,
+        note: "Two tiles to a row, each linking to that category's list. The count sits over its label, both right-aligned so they sit against the category's own art at the right, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
+      });
+      demo("stats", {
+        title: "Count tiles: with a walks tile",
+        html: tiles(5, 3), classes, source,
+        note: "Five categories and a walks tile make six, three even rows. The walks tile appears only when walks start in the town.",
+      });
+      demo("stats", {
+        title: "Count tiles: odd number, last tile full width",
+        html: tiles(5, 0), classes, source,
+        note: "With an odd number the short last row stretches across the full width, so no cell is left empty.",
       });
     }
   }
@@ -357,6 +396,16 @@
     });
   }
 
+  function listCta() {
+    const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
+    const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
+    const sign = icon("town-epping-forest-sign", "app-icon");
+    demo("list-cta", {
+      html: frame(`${list}<div class="ds-stretch">${listCtaMarkup({ href: "/places/", label: "Explore the forest", iconHtml: sign })}</div>`),
+      classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
+    });
+  }
+
   function buttons() {
     const items = [
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
@@ -365,7 +414,6 @@
       ["Settings action", ".settings-btn", `<button class="settings-btn" type="button">Map setup</button>`],
       ["Walk primary", ".walk-btn.walk-btn-primary", `<div class="walk-actions"><button class="walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
       ["Walk secondary", ".walk-btn", `<button class="walk-btn" type="button">Back to walks</button>`],
-      ["Explore the forest", ".town-explore-btn", `<p class="town-about-explore" style="margin:0"><a class="town-explore-btn" href="/places/">${icon("town-epping-forest-sign", "app-icon")}<span>Explore the forest</span></a></p>`],
       ["Retry (notice)", ".walks-retry", `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
@@ -413,7 +461,7 @@
       demo("shields-badges", {
         title: "Town signs (shields)",
         html: `<div class="ds-row" style="gap:var(--space-4)">${signs}</div>`,
-        classes: [".town-sheet-icon", ".title-sign", ".place-part-of-icon", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
+        classes: [".town-sheet-icon", ".title-sign", ".walk-place-shield"], source: "data/icons/town-*-sign.png via js/categories.js appIconHtml()",
         note: "The sign with its post heads a panel; the <code>-no-post</code> variant sits in rows and buttons (<code>townButtonIconName()</code>).",
       });
       demo("shields-badges", {
@@ -487,13 +535,25 @@
     });
   }
 
+  function freeText(towns) {
+    const town = towns && towns.find((t) => t.story && t.story.text);
+    const text = town ? townStoryHtml(town.story, esc) : "A short passage of prose sits here, set in the panel's reading type, with room at each side.";
+    const figure = town ? townFigureMarkup(town, esc, icon) : "";
+    demo("free-text", {
+      title: "With a picture set in, and without",
+      html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${figure}<p class="free-text">${text}</p></div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
+      classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats right with a <code>--space-3</code> gap so the words run close to it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+    });
+  }
+
   function monarch(towns) {
     const town = towns && towns.find((t) => t.royal);
     if (!town) { placeholder("monarch", "Monarch box", [".town-royal", ".tree-history-badge"], "js/towns.js townRoyalMarkup()", "data/towns.json could not be loaded."); return; }
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
-      classes: [".town-royal", ".town-royal-year", ".town-royal-aside", ".tree-history-badge", ".town-royal-fact"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: the year, the monarch's portrait on its round badge, and the sentence.`,
+      classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
+      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom right, the text wrapping around it.`,
     });
   }
 
@@ -532,9 +592,9 @@
       note: `Real neighbours of ${esc(town.name)} from data/towns.json.`,
     });
     demo("neighbours", {
-      title: "Part of (place to town)",
-      html: frame(townPartOfMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
-      classes: [".place-part-of", ".place-part-of-icon", ".place-part-of-name"], source: "js/towns.js townPartOfMarkup()",
+      title: "Located in (place to town)",
+      html: frame(townLocatedInMarkup(town, icon(townButtonIconName(town.signpost) || town.icon || "nearby"), esc)),
+      classes: [".detail-section-heading", ".nearest-list", ".nearest-item.town-row"], source: "js/towns.js townLocatedInMarkup(), townRowMarkup()",
     });
   }
 
@@ -590,6 +650,83 @@
     document.querySelectorAll(".ds-main > section").forEach((s) => observer.observe(s));
   }
 
+  // ---- Collapsible sections ---------------------------------------------------------------------------------------
+  // Pattern for a new component: add a <section id="x"> with a <div class="ds-host" data-ds="x"> to index.html, a contents
+  // link, and call demo("x", ...) once per variant. This pass runs after every demo is drawn: the FIRST demo is the
+  // representative one and stays visible; a section with more demos gets a toggle that reveals the rest. Nothing to wire.
+
+  function collapsible() {
+    const sections = [...document.querySelectorAll(".ds-main > section[id]")];
+    const items = [];
+    const setOpen = (section, open, { silent = false } = {}) => {
+      section.classList.toggle("is-open", open);
+      const btn = section.querySelector(".ds-toggle");
+      if (btn) btn.setAttribute("aria-expanded", String(open));
+      const more = section.querySelector(".ds-more");
+      if (more) { more.textContent = open ? "Show fewer variants" : more.dataset.label; more.removeAttribute("aria-expanded"); }
+      if (!silent && section.id) {
+        if (open) history.replaceState(null, "", `#${section.id}`);
+        else if (location.hash === `#${section.id}`) history.replaceState(null, "", location.pathname + location.search);
+      }
+    };
+    sections.forEach((section) => {
+      const host = section.querySelector(".ds-host");
+      const demos = host ? [...host.children].filter((el) => el.classList.contains("ds-demo")) : [];
+      const heading = section.querySelector("h2.ds-h2");
+      const extra = demos.length - 1;
+      items.push({ section, heading, extra });
+      if (extra < 1 || !heading) return;
+      host.id = host.id || `ds-host-${section.id}`;
+      section.classList.add("ds-collapsible");
+      const title = heading.textContent;
+      heading.innerHTML = `<button type="button" class="ds-toggle" aria-expanded="false" aria-controls="${host.id}"></button>`;
+      heading.firstChild.textContent = title;
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "ds-more";
+      more.dataset.label = `Show all ${demos.length} variants`;
+      more.setAttribute("aria-controls", host.id);
+      host.after(more);
+      const flip = () => setOpen(section, !section.classList.contains("is-open"));
+      heading.firstChild.addEventListener("click", flip);
+      more.addEventListener("click", flip);
+      setOpen(section, false, { silent: true });
+    });
+
+    const main = document.querySelector(".ds-main");
+    const bar = document.createElement("div");
+    bar.className = "ds-overview";
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "Overview");
+    bar.innerHTML = `<div class="ds-overview-head"><p class="ds-cap">Each section shows one representative example. Open it to see every variant.</p>` +
+      `<div class="ds-overview-actions"><button type="button" class="ds-play" data-ds-all="open">Expand all</button><button type="button" class="ds-play" data-ds-all="close">Collapse all</button></div></div>` +
+      `<ul class="ds-overview-grid">${items.map(({ section, heading, extra }) => {
+        const name = (heading && heading.textContent) || section.id;
+        return `<li><a href="#${esc(section.id)}"><strong>${esc(name)}</strong><span>${extra > 0 ? `${extra + 1} variants` : "1 example"}</span></a></li>`;
+      }).join("")}</ul>`;
+    const lead = main.querySelector("noscript");
+    if (lead) lead.after(bar); else main.prepend(bar);
+    const all = (open) => { sections.forEach((s) => s.classList.contains("ds-collapsible") && setOpen(s, open, { silent: true })); if (!open) history.replaceState(null, "", location.pathname + location.search); };
+    bar.querySelector('[data-ds-all="open"]').addEventListener("click", () => all(true));
+    bar.querySelector('[data-ds-all="close"]').addEventListener("click", () => all(false));
+
+    const reveal = () => {
+      let id = location.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* keep the raw text */ }
+      const target = id && document.getElementById(id);
+      if (!target) return;
+      const section = target.closest(".ds-main > section");
+      if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
+      requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+    };
+    window.addEventListener("hashchange", reveal);
+    document.querySelectorAll(".ds-toc a, .ds-overview-grid a").forEach((a) => a.addEventListener("click", () => {
+      const section = document.getElementById(a.getAttribute("href").slice(1));
+      if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
+    }));
+    reveal();
+  }
+
   async function load(url) {
     try {
       const response = await fetch(url);
@@ -612,16 +749,19 @@
     stats(towns, walks);
     filters();
     buttons();
+    listCta();
     sheetsModals(towns);
     headings();
     shieldsBadges(towns, walks);
     states();
+    freeText(towns);
     monarch(towns);
     sources(towns);
     neighbours(towns);
     onboarding();
     structures();
     tocHighlight();
+    collapsible();
     document.documentElement.setAttribute("data-ds-ready", "true");
   }
 
