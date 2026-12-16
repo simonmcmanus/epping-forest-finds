@@ -1158,10 +1158,13 @@ test.describe("the town About tab's content", () => {
     await link.scrollIntoViewIfNeeded();
     const m = await link.evaluate((el) => {
       const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".list-cta-icon img");
-      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24 };
+      return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24, centreOffset: Math.abs((b.left + b.width / 2) - (parent.left + parent.width / 2)), iconBg: getComputedStyle(el.querySelector(".list-cta-icon")).backgroundColor, iconRadius: getComputedStyle(el.querySelector(".list-cta-icon")).borderTopLeftRadius };
     });
     expect(m.width, "a link, not a full-width button").toBeLessThan(m.parentWidth - 40);
     expect(m.height).toBeGreaterThanOrEqual(44);
+    expect(m.centreOffset, "centred in its container").toBeLessThanOrEqual(2);
+    expect(m.iconBg, "no circle behind the sign").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(m.iconRadius, "no circle behind the sign").toBe("0px");
     expect(m.hasIcon, "the sign shows").toBe(true);
     await expect(link).toHaveAccessibleName("Explore the forest");
   });
