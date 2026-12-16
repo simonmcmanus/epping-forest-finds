@@ -182,8 +182,8 @@ test.describe("town sheet and walks", () => {
     await context.setGeolocation({ latitude: 51.6572, longitude: 0.0556, accuracy: 10 });
     await open(page, "/places/loughton/");
     await expect(page.locator("#inspectorType [data-town-away]")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .town-about .town-explore-btn")).toBeVisible();
-    await expect(page.locator("#inspectorType .town-explore-btn")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]")).toBeVisible();
+    await expect(page.locator("#inspectorType .list-cta-link[data-explore-forest]")).toHaveCount(0);
     // Outside the area there is still no distance in the header.
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await open(page, "/places/epping/");
@@ -573,7 +573,7 @@ test.describe("town sheet and walks", () => {
 
   test("a town's Walks tab ends with a See all walks link to /walks, not a list of further walks", async ({ page }) => {
     await open(page, "/places/epping/walks/");
-    const link = page.locator("#inspectorBody a.walks-see-all-link");
+    const link = page.locator("#inspectorBody a.list-cta-link[data-all-walks]");
     await expect(link).toHaveCount(1);
     await expect(link).toContainText("See all walks");
     await expect(link).toHaveAttribute("href", "/walks");

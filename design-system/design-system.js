@@ -357,6 +357,16 @@
     });
   }
 
+  function listCta() {
+    const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
+    const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
+    const sign = icon("town-epping-forest-sign", "app-icon");
+    demo("list-cta", {
+      html: frame(`<div class="ds-cols"><div class="ds-pair"><span class="ds-cap">With a hint</span>${list}${listCtaMarkup({ href: "/places/", label: "Explore the forest", hint: "See every town on the map", iconHtml: sign })}</div><div class="ds-pair"><span class="ds-cap">Without a hint</span>${list}${listCtaMarkup({ href: "/places/", label: "See all places", iconHtml: sign })}</div></div>`),
+      classes: [".list-cta", ".list-cta-link"], source: "css/inspector.css .list-cta; listCtaMarkup() in js/towns.js",
+    });
+  }
+
   function buttons() {
     const items = [
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
@@ -365,7 +375,6 @@
       ["Settings action", ".settings-btn", `<button class="settings-btn" type="button">Map setup</button>`],
       ["Walk primary", ".walk-btn.walk-btn-primary", `<div class="walk-actions"><button class="walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
       ["Walk secondary", ".walk-btn", `<button class="walk-btn" type="button">Back to walks</button>`],
-      ["Explore the forest", ".town-explore-btn", `<p class="town-about-explore" style="margin:0"><a class="town-explore-btn" href="/places/">${icon("town-epping-forest-sign", "app-icon")}<span>Explore the forest</span></a></p>`],
       ["Retry (notice)", ".walks-retry", `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
@@ -612,6 +621,7 @@
     stats(towns, walks);
     filters();
     buttons();
+    listCta();
     sheetsModals(towns);
     headings();
     shieldsBadges(towns, walks);

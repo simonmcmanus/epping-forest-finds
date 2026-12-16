@@ -762,7 +762,7 @@ test.describe("the /walks page", () => {
     const headingBox = await page.locator("#inspectorBody .nearby-walks h3").boundingBox();
     expect(headingBox.height, "the town's Walks tab shows no visible title: the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first|walks through/i);
-    await expect(page.locator("#inspectorType .town-explore-btn, #inspectorType [data-town-away]")).toHaveCount(0);
+    await expect(page.locator("#inspectorType .list-cta-link[data-explore-forest], #inspectorType [data-town-away]")).toHaveCount(0);
     const drawn = await page.evaluate(() => { const real = hasRealLocation(); return { real, shown: walksPageShowing() }; });
     expect(drawn.shown, "the walks page is on and does not draw the reader").toBe(true);
   });
