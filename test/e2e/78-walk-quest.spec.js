@@ -155,16 +155,18 @@ test.describe("walks as quests", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Loughton");
   });
 
-  test("the walk page lists its places under 'Stops along the way', each linking to its town, with Nearby underneath", async ({ page }) => {
+  test("the walk page lists its stops under 'Stops along the way' with no town link on a row, Nearby underneath and a town shield link at the foot", async ({ page }) => {
     await openForestWalk(page);
     const body = page.locator("#inspectorBody");
     await expect(body.getByRole("heading", { name: "Stops along the way" })).toBeVisible();
     await expect(body.getByRole("heading", { name: /^Checkpoints?$/ })).toHaveCount(0);
-    const loughton = body.locator(".walk-stop-item").first().getByRole("link", { name: "Loughton" });
+    await expect(body.locator(".walk-stop-item a")).toHaveCount(0);
+    const loughton = body.locator(".walk-places").getByRole("link", { name: "Loughton" });
     await expect(loughton).toHaveAttribute("href", /\/places\/loughton\/?$/);
     const stops = await body.getByRole("heading", { name: "Stops along the way" }).boundingBox();
     const nearest = await body.getByRole("heading", { name: "Nearest", exact: true }).boundingBox();
     expect(nearest.y, "Nearby sits underneath the stops").toBeGreaterThan(stops.y);
+    expect((await loughton.boundingBox()).y, "the town shield is last, under Nearby").toBeGreaterThan(nearest.y);
   });
 
   test("walk stop plaques load at compact dimensions and announce the stop state", async ({ page }) => {
