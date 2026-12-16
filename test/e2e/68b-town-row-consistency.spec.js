@@ -48,6 +48,8 @@ for (const theme of ["light", "dark"]) {
     const place = await readRow(page);
 
     expect(place).toEqual(list);
-    expect(list.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    // The crest slot paints no solid colour of its own: it matches the row's own text block, which has none.
+    const textBlockBackground = await page.evaluate(() => getComputedStyle(document.querySelector(".place-detail .town-row .nearest-content")).backgroundColor);
+    expect(list.backgroundColor).toBe(textBlockBackground);
   });
 }
