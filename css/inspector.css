@@ -111,7 +111,7 @@
 }
 /* Same box as the real rail (.filter-rail): the one strip row of icons and chevron, so the swap does not shift the layout. */
 .nearby-skel-rail {
-  margin: calc(-1 * var(--panel-pad-top)) -16px 6px;
+  margin: calc(-1 * var(--panel-pad-top)) -16px var(--space-4);
   padding: 0;
   border-top: 1px solid var(--border-soft);
   border-bottom: 1px solid var(--border-soft);
@@ -1675,7 +1675,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   top: var(--grab-overhang);
   box-shadow: 0 calc(-1 * var(--grab-overhang)) 0 var(--surface-soft);
   z-index: 2;
-  margin: calc(-1 * var(--panel-pad-top)) -16px 6px;
+  margin: calc(-1 * var(--panel-pad-top)) -16px var(--space-4);
   padding: 0;
   border-top: 1px solid var(--border-soft);
   /* The bottom rule is ::after, not a border: a move clips the rail to the card's current extent and translates the
