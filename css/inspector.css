@@ -5323,7 +5323,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-btn-icon .detail-map-icon-glyph { width: 20px; height: 20px; }
 .walk-stop-heading { flex: 1; min-width: 0; }
 .walk-stop-title { margin: 0; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
-.walk-stop-sub { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.walk-stop-sub { margin: var(--space-1) 0 0; color: var(--muted); font-size: 0.9rem; }
 .walk-end { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .walk-end-back { font-size: 1.4rem; line-height: 1; }
 .walk-end-own-line { justify-self: start; } /* the checkpoint panel's "All checkpoints": a line of its own, so the title keeps the full width */
@@ -5599,6 +5599,7 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 }
 .walk-here { flex: 1; display: flex; }
 .walk-here > .walk-btn { flex: 1; }
+.walk-here:has(> .walk-btn) { margin-block: var(--space-2); } /* the check-in button sits clear of the fact above and the shields below, on top of the body gap */
 .walk-away { align-self: center; color: var(--muted); font-size: 0.9rem; font-weight: 700; line-height: 1.3; }
 
 .search-town .town-link { width: 100%; padding: 4px 12px; color: inherit; text-decoration: none; }

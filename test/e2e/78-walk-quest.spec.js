@@ -395,6 +395,25 @@ test.describe("walks as quests", () => {
   });
   }
 
+  test("a stop panel gives the Stop N of M line and the check-in button room to breathe", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.locator('[data-walk-zone="nolocation"]')).toBeVisible();
+    const gaps = await page.evaluate(() => {
+      const rect = (el) => el.getBoundingClientRect();
+      const title = rect(document.querySelector(".walk-stop-title"));
+      const sub = rect(document.querySelector(".walk-stop-sub"));
+      const here = document.querySelector("[data-walk-here]");
+      const button = rect(here.querySelector(".walk-btn"));
+      const row = here.parentElement; // the action row the button sits in
+      const prev = row.previousElementSibling, next = row.nextElementSibling;
+      return { titleToSub: sub.top - title.bottom, above: prev ? button.top - rect(prev).bottom : null, below: next ? rect(next).top - button.bottom : null };
+    });
+    expect(gaps.titleToSub, "gap between the stop title and Stop N of M").toBeGreaterThanOrEqual(4);
+    expect(gaps.above, "gap above the check-in button").toBeGreaterThanOrEqual(18);
+    if (gaps.below !== null) expect(gaps.below, "gap below the check-in button").toBeGreaterThanOrEqual(18);
+  });
+
   test("I'm here is offered only within range of the stop; further away it says how far", async ({ page }) => {
     await openForestWalk(page);
     await page.getByRole("button", { name: "Start the walk" }).click();
