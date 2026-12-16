@@ -1581,6 +1581,12 @@ Every write to `state.viewport` (scale, `tx`, `ty`), grouped by how it moves the
 
 ---
 
+## Panel scroll on arrival
+
+Following a link inside the app (`navigateInApp`: a town's About into one of its category pages, a tab, a neighbouring town) starts the
+panel at its top, whether the new view replaces the old one or is patched into it (`resetInspectorScrollPosition`, js/inspector.js).
+Live refreshes of the open view (GPS, radius, late data) keep the reader's place. Covered by `test/e2e/73-panel-scroll-to-top.spec.js`.
+
 ## Town category pages (live app)
 
 `/places/<town>/<category>/` boots the app into a **town category** (the generated page, `spec/spec-marketing.md` 6.8, is
