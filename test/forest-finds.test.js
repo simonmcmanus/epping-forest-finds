@@ -25695,14 +25695,14 @@ test("a browse anchor still wins over the High Beach stand-in while far away", (
   app.state.nearbyAnchor = null;
 });
 
-test("far from the forest, a place has no walking distance, route or walk-time figure", () => {
+test("far from the forest, a place has a straight-line distance but no route", () => {
   resetData(app);
   useSmallForest(app);
   const place = { name: "Pub", ...makePoint(app, 51.6676, 0.0375) };
   withRealFix(app, 51.6675, 0.0375);
   assert.ok(app.distanceFromUser(place) > 0, "near the forest the distance is shown");
   withRealFix(app, 51.508, -0.1281);
-  assert.equal(app.distanceFromUser(place), null);
+  assert.ok(app.distanceFromUser(place) > 1000, "far away the straight-line distance still shows");
   assert.equal(app.selectedRouteMetres(place), null);
 });
 
