@@ -4912,10 +4912,17 @@ function renderWalkScreen({ inPlace = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
-  setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
+  // Moving between stages of the same walk keeps its header (the title, its icon and back control) as it is: only the outgoing
+  // screen is captured for the slide. Rebuilding it each stage made the title flash at its overview size before the compact one.
+  if (walkChromeId === walk.id) captureScreenSnapshot();
+  else {
+    setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
+    walkChromeId = walk.id;
+  }
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = walk.title;
-  els.inspectorType.textContent = walkKickerText(walk, walkTownName(walk));
+  const kicker = walkKickerText(walk, walkTownName(walk));
+  if (els.inspectorTitle.textContent !== walk.title) els.inspectorTitle.textContent = walk.title;
+  if (els.inspectorType.textContent !== kicker) els.inspectorType.textContent = kicker;
   // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);

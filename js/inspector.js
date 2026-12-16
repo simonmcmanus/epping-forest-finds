@@ -2467,31 +2467,44 @@ function townBackLabel() {
   return canGoBackInApp() ? "Back" : "Back to Epping Forest";
 }
 
-function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
-  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
-  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
-  // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
+// Cancels any in-flight slide and clones the outgoing screen as the ghost for the next transition. Called before the DOM changes.
+function captureScreenSnapshot() {
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
     _transitionAnimation = null;
     _cleanupTransition();
   }
-  if (captureSnapshot) {
-    const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
-    const screen = scroll && scroll.querySelector(".inspector-screen");
-    // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
-    if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
-    _transitionSnapshot = screen ? screen.cloneNode(true) : null;
-    // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
-    // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
-    // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
-    // during a transition could answer with the frozen outgoing copy instead of the real
-    // element. The ghost is aria-hidden and pointer-events:none; nothing needs to address it.
-    if (_transitionSnapshot) {
-      _transitionSnapshot.removeAttribute("id");
-      _transitionSnapshot.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  const screen = scroll && scroll.querySelector(".inspector-screen");
+  // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
+  if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
+  _transitionSnapshot = screen ? screen.cloneNode(true) : null;
+  // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
+  // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
+  // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
+  // during a transition could answer with the frozen outgoing copy instead of the real
+  // element. The ghost is aria-hidden and pointer-events:none; nothing needs to address it.
+  if (_transitionSnapshot) {
+    _transitionSnapshot.removeAttribute("id");
+    _transitionSnapshot.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  }
+}
+
+// The walk whose header is on screen (js/app.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
+let walkChromeId = null;
+
+function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
+  // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
+  if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
+  walkChromeId = null;
+  // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
+  if (captureSnapshot) captureScreenSnapshot();
+  else {
+    if (_transitionAnimation) {
+      _transitionAnimation.cancel();
+      _transitionAnimation = null;
+      _cleanupTransition();
     }
-  } else {
     _transitionSnapshot = null;
   }
 
