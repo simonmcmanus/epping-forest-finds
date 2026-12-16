@@ -62,7 +62,7 @@ async function expectHeaderUnclipped(page, label) {
       tabsBottomFromSheet: strip.bottom - frame.top, headerHeight: header.height,
       headerToStrip: strip.top - header.bottom,
       stripLeft: strip.left - frame.left, stripRight: frame.right - strip.right,
-      hasExplore: Boolean(document.querySelector("#inspectorType .town-explore-btn")),
+      hasExplore: Boolean(document.querySelector("#inspectorType .list-cta-link[data-explore-forest]")),
       typeShown: getComputedStyle(typeLine).display !== "none" && typeLine.getBoundingClientRect().height > 0,
     };
   });
@@ -594,6 +594,17 @@ test.describe("the town About tab's royal box", () => {
   });
 
   for (const scheme of ["light", "dark"]) {
+    test(`snapshot: town About tab bottom with the Explore the forest row, Loughton, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.clock.setFixedTime(FIXED_NOW);
+      await open(page, "/places/loughton/");
+      await page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]").scrollIntoViewIfNeeded();
+      await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 1e6; });
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`town-about-explore-row-loughton-${scheme}.png`);
+    });
+  }
+  for (const scheme of ["light", "dark"]) {
     test(`snapshot: town About tab with the royal box, Loughton, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
@@ -984,9 +995,9 @@ test.describe("the town About tab's content", () => {
     await expect(page.locator("#inspectorBody .town-about-figure figcaption")).toHaveCount(0);
     const order = await page.evaluate(() => {
       const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
-      return { royal: top("[data-town-royal]"), facts: top(".town-about-facts"), neighbours: top(".town-neighbours") };
+      return { royal: top("[data-town-royal]"), facts: top(".town-stats"), neighbours: top(".town-neighbours") };
     });
-    expect(order.facts, "a plain paragraph sits between the royal box and the neighbouring places").toBeGreaterThan(order.royal);
+    expect(order.facts, "the count tiles sit between the royal box and the neighbouring places").toBeGreaterThan(order.royal);
     expect(order.neighbours).toBeGreaterThan(order.facts);
   });
 
@@ -1030,7 +1041,7 @@ test.describe("the town About tab's content", () => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const top = (selector) => box(selector).top;
       const sources = [...document.querySelectorAll(".sources-block")];
-      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about-explore .town-explore-btn"), sources: top(".sources-block"), sourcesCount: sources.length, exploreHeight: box(".town-about-explore .town-explore-btn").height, exploreGap: top(".town-about-explore .town-explore-btn") - box(".town-neighbours").bottom, neighboursBox: parseFloat(getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth), headingFont: getComputedStyle(document.querySelector(".town-neighbours h2, .town-neighbours h3")).fontWeight, rowIsNearbyTile: document.querySelectorAll(".town-neighbours .nearest-list > li > a.nearest-item").length };
+      return { story: top(".town-about > p"), neighbours: top(".town-neighbours"), explore: top(".town-about .list-cta-link[data-explore-forest]"), sources: top(".sources-block"), sourcesCount: sources.length, exploreHeight: box(".town-about .list-cta-link[data-explore-forest]").height, exploreGap: top(".town-about .list-cta-link[data-explore-forest]") - box(".town-neighbours").bottom, neighboursBox: parseFloat(getComputedStyle(document.querySelector(".town-neighbours")).borderTopWidth), headingFont: getComputedStyle(document.querySelector(".town-neighbours h2, .town-neighbours h3")).fontWeight, rowIsNearbyTile: document.querySelectorAll(".town-neighbours .nearest-list > li > a.nearest-item").length };
     });
     expect(order.sourcesCount).toBe(1);
     expect(order.explore).toBeGreaterThan(order.neighbours);
@@ -1061,13 +1072,13 @@ test.describe("the town About tab's content", () => {
     }
   });
 
-  test("Explore the forest is a full-width button with the Epping Forest sign", async ({ page }) => {
+  test("the About tab ends with a full-width Explore the forest row showing the Epping Forest sign", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/loughton/");
-    const link = page.locator("#inspectorBody .town-about .town-explore-btn");
+    const link = page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
     await link.scrollIntoViewIfNeeded();
     const m = await link.evaluate((el) => {
-      const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".town-explore-btn-icon img");
+      const b = el.getBoundingClientRect(), parent = el.parentElement.getBoundingClientRect(), icon = el.querySelector(".list-cta-icon img");
       return { width: b.width, parentWidth: parent.width, height: b.height, hasIcon: !!icon && icon.getBoundingClientRect().width >= 24 };
     });
     expect(m.width, "full width").toBeGreaterThanOrEqual(m.parentWidth - 1);
@@ -1081,13 +1092,13 @@ test.describe("the town About tab's content", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ colorScheme: scheme });
       await open(page, "/places/loughton/");
-      const link = page.locator("#inspectorBody .town-about .town-explore-btn");
+      const link = page.locator("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
       await link.scrollIntoViewIfNeeded();
       const m = await page.evaluate(() => {
         // Resolve any CSS colour to sRGB through a canvas pixel, so lab()/color-mix() values are measured as drawn.
         const rgb = (css) => { const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); c.fillStyle = "#000"; c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
         const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-        const el = document.querySelector("#inspectorBody .town-about .town-explore-btn");
+        const el = document.querySelector("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
         const cs = getComputedStyle(el), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
         const a = lum(rgb(cs.color)), b = lum(rgb(cs.backgroundColor));
         return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, tileRadius: tile.borderTopLeftRadius, height: el.getBoundingClientRect().height };
@@ -1145,7 +1156,7 @@ test.describe("the town About tab's content", () => {
       const refRadius = getComputedStyle(refTile).borderTopLeftRadius; const refIcon = refTile.querySelector(".nearest-icon").getBoundingClientRect(); refTile.remove();
       const lead = document.querySelector(".town-about > p"), body = getComputedStyle(document.querySelectorAll(".town-about > p")[1] || lead);
       return {
-        edges: [lead, document.querySelector(".town-royal"), document.querySelector(".town-neighbours .detail-section-heading"), tile, document.querySelector(".town-explore-btn")].map(left),
+        edges: [lead, document.querySelector(".town-royal"), document.querySelector(".town-neighbours .detail-section-heading"), tile, document.querySelector(".list-cta-link[data-explore-forest]")].map(left),
         radius: tcs.borderTopLeftRadius, refRadius, iconW: Math.round(icon.width), refIconW: Math.round(refIcon.width),
         metaLines: Math.round(meta.getBoundingClientRect().height / parseFloat(getComputedStyle(meta).lineHeight)),
         leadSize: parseFloat(getComputedStyle(lead).fontSize), bodySize: parseFloat(body.fontSize),

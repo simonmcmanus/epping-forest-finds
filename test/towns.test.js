@@ -382,7 +382,7 @@ test("the About tab shows one count tile per category, each linking to its categ
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/pubs\/"><strong class="town-stat-count">10<\/strong> <span class="town-stat-label">pubs<\/span><\/a>/);
   assert.match(html, /<a class="town-stat" href="\/places\/loughton\/cafes\/"><strong class="town-stat-count">1<\/strong> <span class="town-stat-label">café<\/span><\/a>/);
   assert.match(html, />In the parish</);
-  assert.match(html, /<p class="town-about-facts">Loughton sits at the edge of Epping Forest\.<\/p>/);
+  assert.doesNotMatch(html, /sits at the edge of Epping Forest/, "the opening line was dropped");
   assert.match(townAboutMarkup({ ...town, borderQuality: "approximate" }, [], 0, escape, null, { stats }), />In the area</);
   assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
 });
@@ -551,4 +551,16 @@ test("the plaque tier is offered only once the map is zoomed well past the towns
   assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
   assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
   assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+});
+
+test("the list footer CTA is one link with its label, and a hint only when given", () => {
+  const { listCtaMarkup } = require("../js/towns.js");
+  const withHint = listCtaMarkup({ href: "/walks", label: "See all <walks>", hint: "Every route", iconHtml: "<svg></svg>", attrs: "data-all-walks" });
+  assert.equal((withHint.match(/<a /g) || []).length, 1);
+  assert.match(withHint, /href="\/walks"[^>]*data-all-walks/);
+  assert.match(withHint, /See all &lt;walks&gt;/);
+  assert.match(withHint, /class="list-cta-hint">Every route</);
+  const bare = listCtaMarkup({ href: "/places/", label: "Explore" });
+  assert.doesNotMatch(bare, /list-cta-hint/);
+  assert.match(bare, />Explore</);
 });
