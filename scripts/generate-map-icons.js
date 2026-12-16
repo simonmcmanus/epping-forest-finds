@@ -31,7 +31,7 @@ const SIZE = 256;
 // Illustrated masters are fitted consistently while preserving their proportions.
 const RASTER_RADIUS = 0.48;
 
-// Town badges fill this much of the 256 canvas on their longer side (uniform scale, centred on the artwork).
+// Town badges fill this much of a 256 canvas on their longer side (uniform scale), then are trimmed to the artwork.
 const BADGE_BOX = 248;
 
 function isTownBadgeSource(file) {
@@ -93,6 +93,7 @@ async function main() {
     const source = fs.readFileSync(path.join(SRC_DIR, file));
     const raster = file.endsWith(".png");
     let artwork;
+    let clip = null;
     if (raster) {
       const sourceRadius = pngContentRadius(source);
       if (!sourceRadius) throw new Error(`${file} has no visible artwork`);
@@ -106,6 +107,10 @@ async function main() {
         width = srcWidth * scale;
         left = SIZE / 2 - ((box.left + box.right + 1) / 2) * scale;
         top = SIZE / 2 - ((box.top + box.bottom + 1) / 2) * scale;
+        // Trim to the artwork so the file has no hidden padding; the image is then non-square.
+        const cw = Math.min(SIZE, Math.ceil((box.right - box.left + 1) * scale) + 2);
+        const ch = Math.min(SIZE, Math.ceil((box.bottom - box.top + 1) * scale) + 2);
+        clip = { x: Math.max(0, Math.round((SIZE - cw) / 2)), y: Math.max(0, Math.round((SIZE - ch) / 2)), width: cw, height: ch };
       }
       const height = width * srcHeight / srcWidth;
       artwork = `<img src="data:image/png;base64,${source.toString("base64")}" ` +
@@ -118,7 +123,7 @@ async function main() {
       `svg{display:block;width:${SIZE}px;height:${SIZE}px}</style>${artwork}`
     );
     if (raster) await page.locator("img").evaluate((img) => img.decode());
-    const png = await page.screenshot({ omitBackground: true });
+    const png = await page.screenshot(clip ? { omitBackground: true, clip } : { omitBackground: true });
     const radius = pngContentRadius(png);
     const name = badge ? file.replace(/-sign-no-post\.png$/, "-badge") : file.replace(/\.(svg|png)$/, "");
     const spills = !badge && radius > FIT_LIMIT;
