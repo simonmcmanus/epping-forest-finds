@@ -30,14 +30,14 @@ function sectionTabKeyIn(root) {
 }
 
 /**
- * Whether replacing the screen `before` with `after` is a switch between two tabs of the shared strip. Such a switch (within the same place: the header title is the same) moves only the
- * content below the strip (installSectionTabSlide); the screen-level slide (the whole panel, header and strip included) must not
- * also run, so every tab set gets the content-only motion from here and none opts in.
+ * Whether replacing the screen `before` with `after` is a swap between two screens of the same place that both show the shared strip.
+ * Such a swap never moves the whole panel (header and strip included); the content slide (installSectionTabSlide) handles real tab
+ * changes. The strip may already mark the new tab in `before` (the content slide fires on the body mutation first), so the keys are not compared.
  */
 function isSectionTabSwitch(before, after) {
   const from = sectionTabKeyIn(before);
   const to = sectionTabKeyIn(after);
-  if (!(from && to && from !== to)) return false;
+  if (!(from && to)) return false;
   // Only within one place: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
   const titleOf = (root) => {
     // The h2 alone: the header also holds chips and buttons (the Nearby "5 min" chip, Sign out) that differ per tab.

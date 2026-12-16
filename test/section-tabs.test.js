@@ -132,7 +132,7 @@ test("a switch between two tabs of the strip is told apart from any other screen
   const places = () => screen(["places", true], ["nearby", false]);
   const nearby = () => screen(["places", false], ["nearby", true]);
   assert.equal(isSectionTabSwitch(places(), nearby()), true);
-  assert.equal(isSectionTabSwitch(places(), places()), false, "the same tab redrawn");
+  assert.equal(isSectionTabSwitch(places(), places()), true, "the strip already marks the new tab (the content slide ran first): still no whole-panel slide");
   assert.equal(isSectionTabSwitch(places(), screen()), false, "the new screen has no strip");
   assert.equal(isSectionTabSwitch(screen(), nearby()), false, "the old screen has no strip");
   assert.equal(isSectionTabSwitch(null, nearby()), false);
@@ -144,6 +144,10 @@ test("a switch between two tabs of the strip is told apart from any other screen
   const forest = places();
   title = "Loughton";
   assert.equal(isSectionTabSwitch(nearby(), forest), false, "different title, different tab: a screen change");
+  title = "Epping Forest";
+  const forest2 = places();
+  title = "Loughton";
+  assert.equal(isSectionTabSwitch(forest2, places()), false, "same tab, different place title: a screen change");
   title = "Epping Forest";
   extra = "5 min";
   const forestNearby = nearby();
