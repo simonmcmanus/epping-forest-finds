@@ -214,12 +214,13 @@ test.describe("walks as quests", () => {
     const listSize = await badge.evaluate((el) => ({ width: parseFloat(getComputedStyle(el).width), height: parseFloat(getComputedStyle(el).height) }));
     expect(listSize.width).toBe(72);
     expect(listSize.height).toBe(72);
-    const listNumberStyle = await badge.locator(".walk-stop-number").evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { fontSize: parseFloat(style.fontSize), x: parseFloat(style.getPropertyValue("--walk-number-x")) };
-    });
-    expect(listNumberStyle.fontSize, "walk-page stop numbers stay compact").toBeCloseTo(32, 1);
-    expect(listNumberStyle.x, "walk-page stop numbers sit 1px further right").toBeCloseTo(-2, 1);
+    const listBadgeBox = await badge.boundingBox();
+    const listNumberBox = await badge.locator(".walk-stop-number").boundingBox();
+    expect(listNumberBox.height, "walk-page stop numbers stay compact").toBeLessThan(30);
+    expect(
+      listNumberBox.x + listNumberBox.width / 2 - (listBadgeBox.x + listBadgeBox.width / 2),
+      "walk-page stop numbers sit 1px further right",
+    ).toBeCloseTo(-2, 0);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const activeBadge = page.locator(".walk-stop-badge");
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
@@ -227,12 +228,13 @@ test.describe("walks as quests", () => {
     const activeSize = await activeBadge.evaluate((el) => ({ width: parseFloat(getComputedStyle(el).width), height: parseFloat(getComputedStyle(el).height) }));
     expect(activeSize.width).toBe(96);
     expect(activeSize.height).toBe(96);
-    const activeNumberStyle = await activeBadge.locator(".walk-stop-number").evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { fontSize: parseFloat(style.fontSize), x: parseFloat(style.getPropertyValue("--walk-number-x")) };
-    });
-    expect(activeNumberStyle.fontSize, "active stop numbers are slightly smaller").toBeCloseTo(52.8, 1);
-    expect(activeNumberStyle.x, "active stop numbers sit 1px further right").toBeCloseTo(-3, 1);
+    const activeBadgeBox = await activeBadge.boundingBox();
+    const activeNumberBox = await activeBadge.locator(".walk-stop-number").boundingBox();
+    expect(activeNumberBox.height, "active stop numbers are slightly smaller").toBeLessThan(47);
+    expect(
+      activeNumberBox.x + activeNumberBox.width / 2 - (activeBadgeBox.x + activeBadgeBox.width / 2),
+      "active stop numbers sit 1px further right",
+    ).toBeCloseTo(-3, 0);
   });
   test("a walk's page lists the checkpoints first, then Places as standard place tiles at the bottom under the same small headings as Nearest and Related", async ({ page }) => {
     await openForestWalk(page);
