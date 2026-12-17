@@ -5318,7 +5318,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-num, .walk-stop-badge {
   --walk-marker-rotation: 0deg;
   --walk-number-rotation: 0deg;
-  --walk-number-x: -3px;
+  --walk-number-x: -2px;
   --walk-number-y: 7px;
   --walk-ground-size: 100%;
   --walk-ground-position: 50%;
@@ -5331,13 +5331,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-number {
   position: absolute; z-index: 1; left: 50%; top: 50%; display: block;
   color: #2c6d3f; font-family: Rockwell, "Roboto Slab", "DejaVu Serif", Georgia, serif;
-  font-size: 2.2rem; font-weight: 900; line-height: .86; letter-spacing: -.08em; text-align: center;
+  font-size: 2rem; font-weight: 900; line-height: .86; letter-spacing: -.08em; text-align: center;
   text-shadow: 0 1px 0 rgba(255, 255, 255, .52), 0 0 1px rgba(255, 255, 255, .28);
   font-variant-numeric: lining-nums; white-space: nowrap; pointer-events: none;
   transform: translate(calc(-50% + var(--walk-number-x)), calc(-50% + var(--walk-number-y))) rotate(var(--walk-number-rotation));
 }
 .walk-stop-num.is-double-digit { --walk-number-y: 6px; }
-.walk-stop-num.is-double-digit .walk-stop-number { font-size: 1.65rem; letter-spacing: -.12em; }
+.walk-stop-num.is-double-digit .walk-stop-number { font-size: 1.5rem; letter-spacing: -.12em; }
 .walk-stop-ground {
   position: absolute; z-index: 4; left: 10%; right: 10%; bottom: -1%; height: 14%;
   pointer-events: none;
@@ -5398,10 +5398,10 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   18% { opacity: 1; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--spark-x)), calc(-50% + var(--spark-y))) scale(.8) rotate(var(--spark-rotate)); }
 }
-.walk-stop-badge { --walk-number-x: -4px; --walk-number-y: 9px; width: 96px; height: 96px; }
+.walk-stop-badge { --walk-number-x: -3px; --walk-number-y: 9px; width: 96px; height: 96px; }
 .walk-stop-badge.is-double-digit { --walk-number-y: 8px; }
-.walk-stop-badge .walk-stop-number { font-size: 3.55rem; letter-spacing: -.08em; }
-.walk-stop-badge.is-double-digit .walk-stop-number { font-size: 2.75rem; letter-spacing: -.1em; }
+.walk-stop-badge .walk-stop-number { font-size: 3.3rem; letter-spacing: -.08em; }
+.walk-stop-badge.is-double-digit .walk-stop-number { font-size: 2.55rem; letter-spacing: -.1em; }
 .walk-stop-badge .walk-stop-check { top: 7px; right: 5px; width: 22px; height: 22px; font-size: .88rem; }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-name { font-weight: 800; }
@@ -5513,8 +5513,8 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
    this narrow-phone pass preserves the 44px actions while giving the fact and town row breathing room. */
 @media (max-width: 380px) {
   .walk-stop-badge, .walk-stop-head .walk-stop-badge { width: 48px; height: 48px; }
-  .walk-stop-badge .walk-stop-number { font-size: 1.8rem; }
-  .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.35rem; }
+  .walk-stop-badge .walk-stop-number { font-size: 1.7rem; }
+  .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.25rem; }
   .walk-stop-badge .walk-stop-check { top: 3px; right: 1px; width: 16px; height: 16px; font-size: .64rem; }
   .walk-stop-panel, .walk-stop-body { gap: var(--space-1); }
   .walk-stop-body > .walk-places { padding-top: 0; }
