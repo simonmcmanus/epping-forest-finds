@@ -2320,6 +2320,7 @@ On the Community screen the map draws only what the user has marked, grouped by 
 
 - **Walk stop waymark artwork is shared.** `data/icons/walk-stops/round-waymark.png` supplies the high-resolution weathered post and blank plaque, while `data/icons/walk-stops/waymark-ground-grass.png` supplies the subtle ground treatment; `walkStopBadgeMarkup` overlays the escaped live stop number so single and double digits remain generated, proportionally sized and optically centred in both the walk list and active stop panel.
 - **Town sheet header and tab strip.** The header is compact (the 84px town sign and the name centred on it, one row, nothing under the name) and the tab strip meets it with no gap and runs edge to edge of the panel. The header and strip keep one height and place on Places, Nearby and Walks (test `79-town-tabs.spec.js`); the strip scrolls away with the list rather than sticking (`81-section-tabs.spec.js`).
+- **Town badge on the map.** While a town page is framing a town, including when a place inside that town is open, a large square `town-<slug>-badge.png` is shown in a quiet card in the upper-left of the map. It is decorative and non-interactive, uses the same badge artwork as town rows and headers, stays within the map stage's safe area, and is hidden for the forest-wide town picker and an individual walk screen so it never covers the town's boundary, pins or route artwork.
 
 ### Walk screen: stops, step bars and layout
 

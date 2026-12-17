@@ -494,6 +494,7 @@ function draw() {
   try {
     drawFrame();
     if (typeof updateTownUserArrow === "function") updateTownUserArrow();
+    if (typeof updateTownMapBadge === "function") updateTownMapBadge();
   } finally {
     _frameFade = null;
     _frameViewScope = false;

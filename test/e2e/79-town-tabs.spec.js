@@ -956,6 +956,70 @@ test.describe("town page tabs", () => {
 
 });
 
+test.describe("town map badge", () => {
+  test("shows the town badge large in the map corner without covering the town frame", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+
+    const badge = page.locator("#townMapBadge");
+    await expect(badge).toBeVisible();
+    await expect(badge.locator("img")).toHaveAttribute("src", /town-loughton-badge\.png$/);
+
+    const report = await page.evaluate(() => {
+      const rect = (selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+      };
+      const stage = rect(".map-stage");
+      const crest = rect("#townMapBadge");
+      const town = loadedTownBySlug("loughton");
+      const centre = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+      const townPoints = town.border.map(([longitude, latitude]) => worldToScreen(projectLonLat(longitude, latitude)));
+      const canvas = document.querySelector("#mapCanvas").getBoundingClientRect();
+      const toCss = state.canvasLogicalWidth ? canvas.width / state.canvasLogicalWidth : 1;
+      const centreOnStage = { x: centre.x * toCss + stage.left, y: centre.y * toCss + stage.top };
+      const townBox = {
+        left: Math.min(...townPoints.map((point) => point.x)) * toCss + stage.left,
+        top: Math.min(...townPoints.map((point) => point.y)) * toCss + stage.top,
+        right: Math.max(...townPoints.map((point) => point.x)) * toCss + stage.left,
+        bottom: Math.max(...townPoints.map((point) => point.y)) * toCss + stage.top,
+      };
+      return {
+        stage,
+        crest,
+        centreOnStage,
+        townBox,
+        pointerEvents: getComputedStyle(document.querySelector("#townMapBadge")).pointerEvents,
+      };
+    });
+
+    expect(report.crest.width, "the map badge is large enough to read").toBeGreaterThanOrEqual(120);
+    expect(report.crest.height, "the map badge stays square").toBeCloseTo(report.crest.width, 0);
+    expect(report.crest.left - report.stage.left, "the map badge is in the upper-left corner").toBeLessThanOrEqual(20);
+    expect(report.crest.top - report.stage.top, "the map badge is in the upper-left corner").toBeLessThanOrEqual(24);
+    expect(report.crest.right, "the badge stays inside the map stage").toBeLessThanOrEqual(report.stage.right);
+    expect(report.crest.bottom, "the badge stays inside the map stage").toBeLessThanOrEqual(report.stage.bottom);
+    expect(report.pointerEvents, "the badge never steals map gestures").toBe("none");
+    const overlapsTown = report.crest.left < report.townBox.right
+      && report.crest.right > report.townBox.left
+      && report.crest.top < report.townBox.bottom
+      && report.crest.bottom > report.townBox.top;
+    expect(overlapsTown, "the badge does not cover the fitted town").toBe(false);
+    expect(Math.hypot(report.crest.left + report.crest.width / 2 - report.centreOnStage.x, report.crest.top + report.crest.height / 2 - report.centreOnStage.y), "the badge stays clear of the town centre").toBeGreaterThan(report.crest.width * 0.8);
+  });
+
+  test("keeps the town badge when a place inside the town is open", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    await page.evaluate(() => {
+      const place = state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms");
+      focusOverviewItem("landmark", placeHashKey(place));
+    });
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect(page.locator("#townMapBadge")).toBeVisible();
+    await expect(page.locator("#townMapBadge img")).toHaveAttribute("src", /town-loughton-badge\.png$/);
+    await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
+  });
+});
+
 test.describe("the town About tab's layout and stability", () => {
   const ABOUT_BLOCK_MAX_GAP = 28; // the largest empty band between two neighbouring About blocks (a heading, a paragraph, the royal box, a row)
 
