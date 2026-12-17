@@ -116,6 +116,7 @@ const VARIANTS = [
 const ICON_MODES = [
   { key: "quiet", label: "Line", note: "Open, monoline symbols with no icon container." },
   { key: "soft", label: "Soft fill", note: "A restrained two-tone symbol with one recessed well." },
+  { key: "generated", label: "PNG artwork", note: "Generated two-tone artwork at the same compact scale." },
   { key: "bright", label: "Illustrated", note: "Uses the app artwork where a clear match exists." },
 ];
 
@@ -159,6 +160,13 @@ const POLISHED_SIMPLE_ICONS = {
   rail: '<svg class="fact-art fact-art--simple" viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="5" width="30" height="30" rx="11" fill="#667f8c"/><rect x="7.5" y="7.5" width="25" height="25" rx="9" fill="#d6e4e5"/><path d="M12 10h16v14H12zM14 29l2-5m8 5-2-5M15 15h10M15 20h10" fill="none" stroke="#667f8c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
+const GENERATED_DETAIL_ICONS = {
+  address: "address-v1.png",
+  hours: "hours-v1.png",
+  phone: "phone-v1.png",
+  website: "website-v1.png",
+};
+
 const COLOUR_MARK_ICONS = {
   address: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28S6.5 19.6 6.5 12.6a9.5 9.5 0 1 1 19 0C25.5 19.6 16 28 16 28Z" fill="#e77d68"/><circle cx="16" cy="12.3" r="3.5" fill="#fff1d2"/><path d="M16 3.5c2.2 0 4.2.8 5.8 2.2" fill="none" stroke="#f3b563" stroke-width="2" stroke-linecap="round"/></svg>',
   hours: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#e5ad4c"/><circle cx="16" cy="16" r="8.1" fill="#fff4cf"/><path d="M16 10.8v5.6l4 2.4" fill="none" stroke="#294437" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -189,6 +197,7 @@ function factIcon(kind) {
   const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
   if (currentIconMode === "quiet") return `<span class="fact-icon fact-icon--quiet fact-icon--${kind}">${POLISHED_SIMPLE_ICONS[kind] || uiIcon(iconName)}</span>`;
   if (currentIconMode === "soft") return `<span class="fact-icon fact-icon--soft fact-icon--${kind}">${POLISHED_SIMPLE_ICONS[kind] || uiIcon(iconName)}</span>`;
+  if (currentIconMode === "generated" && GENERATED_DETAIL_ICONS[kind]) return `<span class="fact-icon fact-icon--generated fact-icon--${kind}"><img src="/data/icons/detail/${GENERATED_DETAIL_ICONS[kind]}" alt=""></span>`;
   if (currentIconMode === "marks") return `<span class="fact-icon fact-icon--soft fact-icon--${kind}">${POLISHED_SIMPLE_ICONS[kind] || uiIcon(iconName)}</span>`;
   if (BRIGHT_DETAIL_ICONS[kind]) return `<span class="fact-icon fact-icon--bright fact-icon--${kind}">${BRIGHT_DETAIL_ICONS[kind]}</span>`;
   const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "distance.png", record: "history.png", status: "tick.png", source: "landmark-information.png", access: "walking.png", surface: "road.png", rail: "railway.png" }[kind];
