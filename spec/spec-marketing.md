@@ -701,8 +701,8 @@ branches.
   `LANDING_PAGE_WALKING_DISTANCE_MINUTES` (30 min) radius a landing-page
   arrival widens to live — falling back to the nearest 3 overall when
   nothing falls inside that radius, so the list is never empty. Each card
-  gets the matching `.nearest-footer`/`.walk-chip` distance-and-walk-time
-  label (same `formatDistance`/walk-time formulas as the live Nearby list,
+  gets the matching `.nearest-footer`/`.nearest-walk` passive distance-and-
+  walk-time label (same `formatDistance`/walk-time formulas as the live Nearby list,
   replicated here since this script cannot load `js/app.js` into its `vm`
   sandbox — see `loadAppRules()`, `scripts/report/map-inventory.js`). Before
   this, a crawler or no-JS visitor saw every shop or pub in the dataset in
