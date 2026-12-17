@@ -1460,23 +1460,30 @@ const registeredTests = [];
 
 // TEST_FILTER runs only the tests whose name contains the given text
 // (case-insensitive), so a change to one area can be checked without waiting on
-// -- or reading the output of -- all 251. It is a development aid only, never a
+// -- or reading the output of -- the whole suite. It is a development aid only, never a
 // substitute for the full run: every test here shares the one `app` instance
 // below, so a filtered subset starts from whatever state the skipped tests would
 // have left behind. The full suite stays the gate for finishing a task.
 const TEST_FILTER = (process.env.TEST_FILTER || "").toLowerCase();
 
 // Passing tests print a dot rather than a line each, because the full names of
-// 251 passing tests are ~250 lines of output nobody reads (and, under
-// `node --test`, ~270 lines of captured diagnostics). Failures still print in
+// every passing test are over a thousand lines of output nobody reads. Failures still print in
 // full, and TEST_VERBOSE=1 restores the per-test lines.
 const TEST_VERBOSE = process.env.TEST_VERBOSE === "1";
 
+let runnerStarted = false;
+
 function test(name, fn) {
+  // A test registered once the runner has started is not guaranteed to run
+  // (a TEST_FILTER run has already copied the list), so fail loudly instead.
+  if (runnerStarted) {
+    throw new Error(`test("${name}") was registered after runRegisteredTests() started; move runRegisteredTests() to the end of the file`);
+  }
   registeredTests.push({ name, fn });
 }
 
 async function runRegisteredTests() {
+  runnerStarted = true;
   const selected = TEST_FILTER
     ? registeredTests.filter(({ name }) => name.toLowerCase().includes(TEST_FILTER))
     : registeredTests;
@@ -27480,10 +27487,6 @@ test("a footprint's outline skips the edges cut along a cell seam or a neighbour
   assert.deepEqual(Array.from(app.footprintCutEdges(piece, [])), [false, false, false, false], "nothing cut leaves every edge outlined");
 });
 
-runRegisteredTests().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
 
 // Footprints of different clusters of one kind never overlap, never run under another such cluster's face, and hold every
 // member's point. (Clusters of different kinds share ground: their footprints overlap, tinted apart.)
@@ -27723,4 +27726,10 @@ test("on a secondary screen the highlighted nearest match and the camera fit sta
   } finally {
     reachApp.swapGlobalFunction("nearestOverviewEntryForFilter", real);
   }
+});
+
+// Keep this call last: a test() registered below it would be too late to run.
+runRegisteredTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });
