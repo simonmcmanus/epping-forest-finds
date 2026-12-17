@@ -219,7 +219,7 @@ test.describe("walks as quests", () => {
     expect(listNumberBox.height, "walk-page stop numbers stay compact").toBeLessThan(30);
     expect(
       listNumberBox.x + listNumberBox.width / 2 - (listBadgeBox.x + listBadgeBox.width / 2),
-      "walk-page stop numbers sit further right",
+      "walk-page stop numbers sit 1px further right",
     ).toBeCloseTo(-2, 0);
     const listBoxes = await Promise.all((await page.locator(".walk-stop-num").all()).map((element) => element.boundingBox()));
     const listWidths = listBoxes.map((box) => box.width);
@@ -236,7 +236,7 @@ test.describe("walks as quests", () => {
     expect(activeNumberBox.height, "active stop numbers are slightly smaller").toBeLessThan(47);
     expect(
       activeNumberBox.x + activeNumberBox.width / 2 - (activeBadgeBox.x + activeBadgeBox.width / 2),
-      "active stop numbers sit further right",
+      "active stop numbers sit 1px further right",
     ).toBeCloseTo(-3, 0);
   });
   test("a walk's page lists the checkpoints first, then Places as standard place tiles at the bottom under the same small headings as Nearest and Related", async ({ page }) => {

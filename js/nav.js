@@ -4221,14 +4221,10 @@ function setInspectorMinimized(minimized, options = {}) {
 // data bounds when there is no location yet. It changes nothing else, so the Nearby button's own
 // re-tap can use it without the rest of goToInitialView()'s resets.
 function refitNearbyRingView() {
-  // Leaving a selected place for its town page is already a large enough change in scale. Keep
-  // that handoff to one ordinary eased fit: the cinematic zoom-out arc is useful for a deliberate
-  // return from a far pan, but here it makes the reader watch the town pull away and then settle.
-  const deliberate = !state.townSlug;
   if (state.userLocation) {
-    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate, assumeInspectorOpen: true });
+    ensureOverviewTargetsVisible({ animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, force: true, deliberate: true, assumeInspectorOpen: true });
   } else {
-    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate, assumeInspectorOpen: true });
+    fitToBounds(false, { animate: true, durationMs: HEADING_UP_NAV_ANIMATION_MS, deliberate: true, assumeInspectorOpen: true });
   }
 }
 
