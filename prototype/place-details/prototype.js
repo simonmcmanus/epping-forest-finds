@@ -1,172 +1,285 @@
 /*
  * Three variants of the place detail page, switchable via ?variant=a|b|c.
- * This is a throwaway UI prototype for deciding how a restaurant / shop / pub
- * detail should feel before the production inspector is changed.
+ * The example strip applies the same pattern to the data shapes already used
+ * by the app: businesses, trees, paths, transport and historic places.
+ * Throwaway prototype only; this is not production rendering code.
  */
 
-const PLACE = {
-  name: "Miller & Carter",
-  type: "Restaurant",
-  category: "Food & drink",
-  icon: "/data/icons/restaurant.png",
-  address: "High Road, Epping CM16 5HW",
-  hours: "Mo–Su 12:00–23:00",
-  website: "millerandcarter.co.uk",
-  phone: "+44 199 281 4807",
-  walk: "4 min walk",
-  forest: "120m from Epping Forest",
-  status: "Open now",
-  summary: "A dependable stop for a proper meal after a walk through the forest.",
-  verified: "Checked 17 Dec 2026",
+const EXAMPLES = {
+  restaurant: {
+    kind: "Restaurant", group: "Food & drink", name: "Miller & Carter", icon: "restaurant.png",
+    facts: [
+      ["address", "Address", "High Road, Epping CM16 5HW"],
+      ["hours", "Opening hours", "Mo–Su 12:00–23:00"],
+      ["phone", "Phone", "+44 199 281 4807", "tel:+441992814807"],
+      ["website", "Website", "millerandcarter.co.uk", "https://www.millerandcarter.co.uk/restaurants/east-of-england/millerandcartereppingforest"],
+    ],
+    context: {
+      order: ["help", "locatedIn", "placesCloseBy"],
+      help: { title: "Help check this place", subtitle: "Turn on location to see how far it is" },
+      locatedIn: { title: "Leytonstone", subtitle: "Hollow Pond and Leyton Flats", icon: "pin", href: "/nearby/" },
+      placesCloseBy: [
+        { title: "Solaris Juice Bar", distance: "9m · < 1 min", type: "Restaurants", image: "restaurant.png" },
+        { title: "Uzbegim", distance: "17m · < 1 min", type: "Restaurants", image: "restaurant.png" },
+        { title: "Marrakech Delight", distance: "19m · < 1 min", type: "Restaurants", image: "restaurant.png" },
+        { title: "Sainsbury's Local", distance: "26m · < 1 min", type: "Shops", image: "shop.png" },
+        { title: "Subway", distance: "31m · < 1 min", type: "Restaurants", image: "restaurant.png" },
+      ],
+    },
+  },
+  pub: {
+    kind: "Pub", group: "Food & drink", name: "King William IV", icon: "beer.png",
+    facts: [
+      ["address", "Address", "816 High Road Leyton, London E10 6AE"],
+      ["hours", "Opening hours", "12:00–23:00"],
+      ["phone", "Phone", "+44 20 8556 2460", "tel:+442085562460"],
+      ["website", "Website", "williamthefourth.co.uk", "https://williamthefourth.co.uk/"],
+    ],
+    context: {
+      order: ["locatedIn", "nearest", "related"],
+      locatedIn: { title: "Leytonstone", subtitle: "Hollow Pond and Leyton Flats", icon: "pin", href: "/nearby/" },
+      nearest: [
+        { title: "Pubs & bars", subtitle: "51 pubs & bars within 30 min walk of this spot.", image: "beer.png" },
+        { title: "Everything", subtitle: "1,315 locations within 30 min walk of this spot. A view of every category; your saved filters stay as they are", image: "walking.png" },
+      ],
+      related: [
+        { title: "Food", subtitle: "552 food within 30 min walk of this spot.", image: "food.png" },
+      ],
+    },
+  },
+  cafe: {
+    kind: "Café", group: "Food & drink", name: "8 Rocks", icon: "cafe.png",
+    facts: [
+      ["address", "Address", "238 High Road IG10 1RB"],
+      ["website", "Website", "8rocks.co.uk", "https://8rocks.co.uk/"],
+    ],
+  },
+  shop: {
+    kind: "Shop", group: "Food & drink", name: "7 to Eleven Offy", icon: "shop.png",
+    facts: [["address", "Address", "29 High Street, London E11 2AA"]],
+  },
+  tree: {
+    kind: "Veteran tree", group: "Nature", name: "Bedford’s Oak", icon: "tree.png",
+    facts: [
+      ["record", "Record number", "23941"],
+      ["status", "Register match", "Named in the register"],
+      ["source", "Source", "Epping Forest Heritage Trust"],
+    ],
+    context: {
+      order: ["locatedIn", "help", "nearest"],
+      locatedIn: { title: "Epping", subtitle: "Historic Monday market town", icon: "historic", href: "/nearby/" },
+      help: { title: "Help check this tree", subtitle: "4.7km away", detail: "Walk within 10m to verify", reward: "up to +3 coins", href: "/nearby/" },
+      nearest: [
+        { title: "Trees", subtitle: "3 trees within 5 min walk of English Oak.", image: "tree.png" },
+        { title: "Everything", subtitle: "11 locations within 5 min walk of English Oak. A view of every category; your saved filters stay as they are", image: "walking.png" },
+      ],
+    },
+  },
+  trail: {
+    kind: "Waymarked trail", group: "Paths & trails", name: "Waltons Walk", icon: "waymarked.png",
+    facts: [
+      ["type", "Type", "Cycleway"],
+      ["access", "Foot", "Designated"],
+      ["surface", "Surface", "Asphalt"],
+    ],
+  },
+  transport: {
+    kind: "Train station", group: "Transport", name: "Epping", icon: "railway.png",
+    facts: [
+      ["type", "Type", "Train Station"],
+      ["rail", "Railway", "Station"],
+      ["source", "Source", "OpenStreetMap"],
+    ],
+  },
+  historic: {
+    kind: "Historic site", group: "History", name: "Loughton Camp", icon: "historic.png",
+    facts: [
+      ["type", "Type", "Historic site"],
+      ["source", "Source", "OpenStreetMap"],
+    ],
+  },
 };
 
-const VARIANTS = [
-  { key: "a", name: "Story-led", note: "Make the place feel like a destination." },
-  { key: "b", name: "At-a-glance", note: "Make the useful facts scannable first." },
-  { key: "c", name: "Field guide", note: "Make it feel like a local recommendation." },
+const EXAMPLE_GROUPS = [
+  ["Business", ["restaurant", "pub", "cafe", "shop"]],
+  ["Forest features", ["tree", "trail"]],
+  ["Other locations", ["transport", "historic"]],
 ];
 
-const uiIcon = (name, label = "") => {
-  if (name === "walking") return '<img class="ui-icon ui-icon-img" src="/data/icons/walking.png" alt="">';
-  const paths = {
-    back: '<path d="m15 5-7 7 7 7"/><path d="M8 12h11"/>',
-    pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
-    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
-    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.2 2.3 3.3 5.1 3.3 8.5s-1.1 6.2-3.3 8.5c-2.2-2.3-3.3-5.1-3.3-8.5S9.8 5.8 12 3.5Z"/>',
-    phone: '<path d="M7.2 4.2 9.5 3l2 4.2-2 1.3c1 2.1 2.6 3.7 4.7 4.7l1.3-2 4.2 2-1.2 2.3c-.5 1-1.6 1.5-2.7 1.2C10.8 15.5 8.5 13.2 7.3 8.2c-.3-1.1.2-2.2 1.2-2.7Z"/>',
-    check: '<path d="m5 12 4.2 4.2L19 6.5"/>',
-    share: '<path d="M12 16V3M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
-    arrow: '<path d="M5 12h13M13 6l6 6-6 6"/>',
-    sparkle: '<path d="m12 3 1.2 5.8L19 10l-5.8 1.2L12 17l-1.2-5.8L5 10l5.8-1.2L12 3ZM19 16l.5 2.5L22 19l-2.5.5L19 22l-.5-2.5L16 19l2.5-.5L19 16Z"/>',
-    plate: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/><path d="M4 5v6M2.5 5v6M5.5 5v6M4 11v8M20 5v14"/>',
-  };
-  const hidden = label ? "" : ' aria-hidden="true"';
-  return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${hidden} focusable="false"${label ? ` aria-label="${label}"` : ""}>${paths[name] || paths.sparkle}</svg>`;
+const VARIANTS = [
+  { key: "a", name: "Story-led", note: "A warmer hierarchy for places with a real description." },
+  { key: "b", name: "At-a-glance", note: "Compact reusable fact boxes for every location type." },
+  { key: "c", name: "Field guide", note: "A quieter editorial frame for local context." },
+];
+
+const ICON_PATHS = {
+  back: '<path d="m15 5-7 7 7 7"/><path d="M8 12h11"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.2 2.3 3.3 5.1 3.3 8.5s-1.1 6.2-3.3 8.5c-2.2-2.3-3.3-5.1-3.3-8.5S9.8 5.8 12 3.5Z"/>',
+  phone: '<path d="M7.2 4.2 9.5 3l2 4.2-2 1.3c1 2.1 2.6 3.7 4.7 4.7l1.3-2 4.2 2-1.2 2.3c-.5 1-1.6 1.5-2.7 1.2C10.8 15.5 8.5 13.2 7.3 8.2c-.3-1.1.2-2.2 1.2-2.7Z"/>',
+  check: '<path d="m5 12 4.2 4.2L19 6.5"/>',
+  share: '<path d="M12 16V3M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+  arrow: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+  record: '<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
+  status: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12 2.5 2.5L16.5 9"/>',
+  source: '<path d="M5 4.5h14v15H5zM8 8h8M8 12h8M8 16h5"/>',
+  shield: '<path d="M12 3 20 6v5.5c0 4.4-3.2 7.8-8 9.5-4.8-1.7-8-5.1-8-9.5V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/>',
+  type: '<path d="M4 7h16M7 4v16M17 4v16M4 17h16"/>',
+  access: '<circle cx="12" cy="5" r="2"/><path d="M7 9h10M12 7v6m0 0-4 6m4-6 4 6"/>',
+  surface: '<path d="m4 18 5-12 5 12 5-12"/>',
+  rail: '<path d="M6 4h12v11H6zM8 19l2-4M16 19l-2-4M8 8h8M8 12h8"/>',
+  sparkle: '<path d="m12 3 1.2 5.8L19 10l-5.8 1.2L12 17l-1.2-5.8L5 10l5.8-1.2L12 3Z"/>',
 };
 
-const categoryIcon = (className = "") => `<span class="category-icon ${className}"><img src="${PLACE.icon}" alt=""></span>`;
+let currentVariant = "b";
+let currentExample = "restaurant";
 
-const actionRow = (kind = "full") => `<div class="action-row">
-  <span class="walk-pill">${uiIcon("walking")} ${PLACE.walk}</span>
-  ${kind === "full" ? `<button class="action action--primary" type="button">${uiIcon("check")} Check</button>` : ""}
-  <button class="action" type="button" aria-label="Open in Maps">${uiIcon("pin")}</button>
-  <button class="action" type="button" aria-label="Share place">${uiIcon("share")}</button>
-</div>`;
+function uiIcon(name) {
+  return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ICON_PATHS.sparkle}</svg>`;
+}
 
-const detailLink = (icon, label, value, href = "#") => `<a class="detail-link" href="${href}">
-  <span class="detail-link-icon">${uiIcon(icon)}</span><span><small>${label}</small><strong>${value}</strong></span>${uiIcon("arrow")}
-</a>`;
+function exampleIcon(example, className = "") {
+  return `<span class="category-icon ${className}"><img src="/data/icons/${example.icon}" alt=""></span>`;
+}
 
-const dataNeeds = (present, future) => `<aside class="data-needs" aria-label="Prototype data notes">
-  <div class="data-needs-heading"><span>${uiIcon("sparkle")}</span><div><strong>Data this direction would want</strong><small>What is already available, and what could make it richer</small></div></div>
-  <div class="data-tags"><span class="data-tag data-tag--present">✓ ${present}</span>${future.map((item) => `<span class="data-tag">+ ${item}</span>`).join("")}</div>
-</aside>`;
+function factIcon(kind) {
+  const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
+  return `<span class="fact-icon fact-icon--${kind}">${uiIcon(iconName)}</span>`;
+}
 
-const nearby = `<section class="nearby-strip">
-  <div class="section-label"><span>Keep exploring</span><a href="#">See all nearby ${uiIcon("arrow")}</a></div>
-  <div class="nearby-items">
-    <a href="#" class="nearby-item"><img src="/data/icons/tree.png" alt=""><span><strong>Veteran trees</strong><small>3 within 10 min</small></span></a>
-    <a href="#" class="nearby-item"><img src="/data/icons/walking.png" alt=""><span><strong>Forest paths</strong><small>From 2 min away</small></span></a>
-    <a href="#" class="nearby-item"><img src="/data/icons/beer.png" alt=""><span><strong>More food & drink</strong><small>8 close by</small></span></a>
-  </div>
-</section>`;
+function panelNav(example) {
+  return `<div class="panel-nav"><button type="button">${uiIcon("back")}<span>Back to ${example.group}</span></button><span>Location details</span></div>`;
+}
+
+function actionRow() {
+  const check = ["restaurant", "pub", "cafe", "shop", "tree", "historic"].includes(currentExample)
+    ? `<button class="action action--primary" type="button">${uiIcon("check")} Check</button>` : "";
+  return `<div class="action-row">${check}<button class="action" type="button" aria-label="Open in Maps">${uiIcon("pin")}</button><button class="action" type="button" aria-label="Share place">${uiIcon("share")}</button></div>`;
+}
+
+function factItem([kind, label, value, href]) {
+  const content = `<span class="detail-link-icon">${factIcon(kind)}</span><span><small>${label}</small><strong>${value}</strong></span>`;
+  return href
+    ? `<a class="clickable-tile" href="${href}">${content}<span class="tile-arrow">${uiIcon("arrow")}</span></a>`
+    : `<div class="fact-row">${content}</div>`;
+}
+
+function infoBoxes(facts) {
+  return `<div class="info-boxes" aria-label="Key facts">${facts.slice(0, 3).map(([kind, label, value]) => `<div class="info-box info-box--${kind}">${factIcon(kind)}<span><small>${label}</small><strong>${value}</strong></span></div>`).join("")}</div><p class="pattern-caption">Same compact info-box component · only fields present in this record are shown</p>`;
+}
+
+function remainingDetails(facts) {
+  const rest = facts.slice(3);
+  return rest.length ? `<section class="fact-stack"><div class="section-label"><span>More details</span><span class="source-chip">Existing record fields</span></div>${rest.map(factItem).join("")}</section>` : "";
+}
+
+function sectionHeading(label, href = "") {
+  return `<div class="section-label"><span>${label}</span>${href ? `<a class="see-all-link" href="${href}">See all ${uiIcon("arrow")}</a>` : ""}</div>`;
+}
+
+function locationIcon(item) {
+  if (item.image) return `<img class="location-tile-icon" src="/data/icons/${item.image}" alt="">`;
+  return `<span class="location-tile-glyph">${uiIcon(item.icon || "pin")}</span>`;
+}
+
+function locationTile(item) {
+  const meta = item.distance ? `<div class="location-tile-meta"><span class="distance-chip">${item.distance}<img src="/data/icons/walking.png" alt=""></span><span class="location-type">· ${item.type}</span></div>` : (item.subtitle ? `<span class="location-tile-subtitle">${item.subtitle}</span>` : "");
+  return `<a class="clickable-tile location-tile${item.className ? ` ${item.className}` : ""}" href="${item.href || "/nearby/"}">${locationIcon(item)}<span class="location-tile-copy"><strong>${item.title}</strong>${meta}</span><span class="tile-arrow">${uiIcon("arrow")}</span></a>`;
+}
+
+function helpCheckCard(help, isTree = false) {
+  return `<a class="clickable-tile help-check-card${isTree ? " help-check-card--tree" : ""}" href="${help.href || "/nearby/"}"><span class="help-check-icon">${uiIcon("shield")}</span><span class="help-check-copy"><strong>${help.title}</strong><small>${help.subtitle}</small>${help.detail ? `<span class="help-check-detail">${uiIcon("sparkle")}${help.detail}</span>` : ""}</span>${help.reward ? `<span class="help-reward">${help.reward}</span>` : ""}<span class="tile-arrow">${uiIcon("arrow")}</span></a>`;
+}
+
+function locationSections(example) {
+  const context = example.context;
+  if (!context) return "";
+  const renderers = {
+    help: () => context.help ? helpCheckCard(context.help, currentExample === "tree") : "",
+    locatedIn: () => context.locatedIn ? `<section class="location-section">${sectionHeading("Located in")}${locationTile(context.locatedIn)}</section>` : "",
+    placesCloseBy: () => context.placesCloseBy?.length ? `<section class="location-section"><div class="section-label"><span>Places close by</span></div><div class="location-list">${context.placesCloseBy.map(locationTile).join("")}</div></section>` : "",
+    nearest: () => context.nearest?.length ? `<section class="location-section"><div class="section-label"><span>Nearest</span></div><div class="location-list">${context.nearest.map(locationTile).join("")}</div></section>` : "",
+    related: () => context.related?.length ? `<section class="location-section"><div class="section-label"><span>Related</span></div><div class="location-list">${context.related.map(locationTile).join("")}</div></section>` : "",
+  };
+  return (context.order || Object.keys(renderers)).map((key) => renderers[key]?.() || "").join("");
+}
+
+function exploreSection() {
+  return `<section class="explore-section"><div class="section-label"><span>Explore other finds</span><a class="see-all-link" href="/nearby/">See all nearby ${uiIcon("arrow")}</a></div><div class="explore-list"><a class="clickable-tile explore-tile" href="/nearby/trees/"><img src="/data/icons/tree.png" alt=""><span><small>Nature</small><strong>Veteran trees</strong></span><span class="tile-arrow">${uiIcon("arrow")}</span></a><a class="clickable-tile explore-tile" href="/nearby/paths/"><img src="/data/icons/waymarked.png" alt=""><span><small>Paths &amp; trails</small><strong>Forest paths</strong></span><span class="tile-arrow">${uiIcon("arrow")}</span></a><a class="clickable-tile explore-tile" href="/nearby/food/"><img src="/data/icons/food.png" alt=""><span><small>Food &amp; drink</small><strong>More places to eat</strong></span><span class="tile-arrow">${uiIcon("arrow")}</span></a></div></section>`;
+}
+
+function header(example, intro = "") {
+  return `<header class="place-header"><div class="header-top"><span class="header-eyebrow">${example.kind}</span><span class="header-spacer"></span></div><div class="header-identity">${exampleIcon(example)}<div><h1>${example.name}</h1><p>${example.kind}</p>${intro ? `<span class="header-intro">${intro}</span>` : ""}</div></div></header>`;
+}
 
 function shell(content, className) {
-  return `<section class="detail-demo ${className}">${content}</section>`;
+  return `<section class="detail-demo ${className}" data-example="${currentExample}">${content}${className === "concept-glance" ? `<p class="applies-note">Pattern examples above: business details, veteran trees, trails, transport and historic places all use the same box rhythm with different facts.</p>` : ""}</section>`;
 }
 
-function header({ eyebrow = PLACE.category, intro = "" } = {}) {
-  return `<header class="place-header">
-    <div class="header-top"><button class="back-button" type="button" aria-label="Back">${uiIcon("back")}</button><span class="header-eyebrow">${eyebrow}</span><span class="header-spacer"></span></div>
-    <div class="header-identity">${categoryIcon()}<div><h1>${PLACE.name}</h1><p>${PLACE.type}</p>${intro ? `<span class="header-intro">${intro}</span>` : ""}</div></div>
-  </header>`;
+function variantA(example) {
+  return shell(`${header(example, "The detail page stays grounded in what the record knows")}<div class="story-body">${panelNav(example)}${actionRow()}<section class="story-facts"><div class="section-label"><span>Useful details</span><span class="source-chip">Existing record fields</span></div><div class="story-fact-grid">${example.facts.map(factItem).join("")}</div></section>${locationSections(example)}${exploreSection()}</div>`, "concept-story");
 }
 
-function variantA() {
-  return shell(`${header({ eyebrow: "A place to pause", intro: "A good stop after the trees" })}
-    <div class="story-body">
-      ${actionRow()}
-      <div class="story-callout"><span class="callout-mark">${uiIcon("plate")}</span><div><strong>${PLACE.summary}</strong><span>${PLACE.forest} · ${PLACE.status}</span></div></div>
-      <section class="story-facts" aria-label="Useful details">
-        <div class="section-label"><span>Useful details</span><span class="verified">${uiIcon("check")} ${PLACE.verified}</span></div>
-        <div class="story-fact-grid">
-          ${detailLink("pin", "Find it", PLACE.address)}
-          ${detailLink("clock", "Hours", PLACE.hours)}
-          ${detailLink("globe", "Website", PLACE.website)}
-          ${detailLink("phone", "Call", PLACE.phone, "tel:+441992814807")}
-        </div>
-      </section>
-      <div class="soft-prompt"><span>${uiIcon("sparkle")}</span><span><strong>Make it yours</strong><small>Save a favourite or tell the community what you found here.</small></span><button type="button">Save</button></div>
-      ${nearby}
-      ${dataNeeds("address · hours · website · phone", ["price band", "cuisine", "booking link", "accessibility", "local story"])}
-    </div>`, "concept-story");
+function variantB(example) {
+  return shell(`${header(example)}<div class="glance-body">${panelNav(example)}${actionRow()}${infoBoxes(example.facts)}${remainingDetails(example.facts)}${locationSections(example)}${exploreSection()}</div>`, "concept-glance");
 }
 
-function variantB() {
-  return shell(`${header({ eyebrow: "Restaurant · Food & drink" })}
-    <div class="glance-body">
-      ${actionRow()}
-      <div class="glance-highlights"><div><span class="highlight-icon highlight-icon--open">${uiIcon("check")}</span><strong>${PLACE.status}</strong><small>Today until 23:00</small></div><div><span class="highlight-icon">${uiIcon("walking")}</span><strong>${PLACE.walk}</strong><small>From your location</small></div><div><span class="highlight-icon">${uiIcon("pin")}</span><strong>120m</strong><small>From forest edge</small></div></div>
-      <section class="fact-stack" aria-label="Place details">
-        <div class="section-label"><span>At a glance</span><span class="source-chip">OpenStreetMap + community</span></div>
-        ${detailLink("pin", "Address", PLACE.address)}
-        ${detailLink("clock", "Opening hours", PLACE.hours)}
-        ${detailLink("globe", "Website", PLACE.website)}
-        ${detailLink("phone", "Phone", PLACE.phone, "tel:+441992814807")}
-      </section>
-      <section class="quick-profile"><div class="section-label"><span>Could be useful</span></div><div class="profile-chips"><span>🍽️ Full meals</span><span>💷 Price to add</span><span>♿ Access to add</span><span>🐕 Dogs to add</span></div></section>
-      ${nearby}
-      ${dataNeeds("scannable contact facts · walk time", ["open now calculation", "price band", "dietary options", "wheelchair access", "parking / toilets"])}
-    </div>`, "concept-glance");
-}
-
-function variantC() {
-  return shell(`${header({ eyebrow: "Local field guide", intro: "A useful stop on your forest day" })}
-    <div class="guide-body">
-      <div class="guide-ribbon"><span>${uiIcon("sparkle")} LOCAL FIND</span><span>${PLACE.verified}</span></div>
-      <div class="guide-hero"><div class="guide-hero-icon">${categoryIcon()}</div><div><strong>Worth knowing</strong><p>${PLACE.summary}</p></div></div>
-      ${actionRow("compact")}
-      <section class="guide-section"><div class="section-label"><span>Plan your stop</span></div><div class="plan-grid"><div><span>${uiIcon("clock")}</span><strong>${PLACE.hours}</strong><small>Opening hours</small></div><div><span>${uiIcon("walking")}</span><strong>${PLACE.walk}</strong><small>From you</small></div><div><span>${uiIcon("pin")}</span><strong>${PLACE.forest}</strong><small>Forest context</small></div></div></section>
-      <section class="guide-section"><div class="section-label"><span>Get there & get in touch</span></div><div class="guide-links">${detailLink("pin", "Address", PLACE.address)}${detailLink("globe", "Website", PLACE.website)}${detailLink("phone", "Phone", PLACE.phone, "tel:+441992814807")}</div></section>
-      <div class="guide-question"><span>?</span><div><strong>Help build the picture</strong><small>Is this still right? Add a check, correction or a useful local note.</small></div><button type="button">Check place</button></div>
-      ${nearby}
-      ${dataNeeds("local story · verification · community check", ["photos", "cuisine / price", "amenities", "booking", "step-free access"])}
-    </div>`, "concept-guide");
+function variantC(example) {
+  return shell(`${header(example, "A quieter frame for local context")}<div class="guide-body">${panelNav(example)}<div class="guide-ribbon"><span>${uiIcon("sparkle")} RECORD VIEW</span><span>Only known details</span></div><div class="guide-hero"><div class="guide-hero-icon">${exampleIcon(example)}</div><div><strong>${example.kind}</strong><p>${example.name}</p></div></div>${actionRow()}<section class="guide-section"><div class="section-label"><span>At a glance</span></div>${infoBoxes(example.facts)}</section>${remainingDetails(example.facts)}${locationSections(example)}${exploreSection()}</div>`, "concept-guide");
 }
 
 const renderers = { a: variantA, b: variantB, c: variantC };
-let current = "a";
 
-function setVariant(next, updateUrl = true) {
-  current = VARIANTS.some((variant) => variant.key === next) ? next : "a";
-  if (updateUrl) {
-    const url = new URL(window.location.href);
-    url.searchParams.set("variant", current);
-    window.history.replaceState({}, "", url);
-  }
-  const variant = VARIANTS.find((item) => item.key === current);
-  document.getElementById("prototypeRoot").innerHTML = renderers[current]();
-  document.getElementById("variantLabel").innerHTML = `<strong>${variant.key.toUpperCase()}</strong><span>${variant.name}</span><small>${variant.note}</small>`;
-  document.body.dataset.variant = current;
-  document.title = `${variant.name} place details prototype | Epping Forest Finds`;
+function renderExamples() {
+  document.getElementById("exampleControls").innerHTML = EXAMPLE_GROUPS.map(([group, keys]) => `<div class="example-group"><span>${group}</span><div>${keys.map((key) => `<button type="button" class="example-button${key === currentExample ? " is-selected" : ""}" data-example="${key}">${EXAMPLES[key].kind}</button>`).join("")}</div></div>`).join("");
+  document.querySelectorAll(".example-button").forEach((button) => button.addEventListener("click", () => setExample(button.dataset.example)));
 }
 
-document.querySelectorAll(".prototype-switcher button").forEach((button) => {
-  button.addEventListener("click", () => {
-    const index = VARIANTS.findIndex((variant) => variant.key === current);
-    const next = VARIANTS[(index + Number(button.dataset.step) + VARIANTS.length) % VARIANTS.length].key;
-    setVariant(next);
-  });
-});
+function setExample(next, updateUrl = true) {
+  if (!EXAMPLES[next]) return;
+  currentExample = next;
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("example", currentExample);
+    window.history.replaceState({}, "", url);
+  }
+  renderExamples();
+  renderVariant(false);
+}
+
+function renderVariant(updateUrl = true) {
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("variant", currentVariant);
+    window.history.replaceState({}, "", url);
+  }
+  const variant = VARIANTS.find((item) => item.key === currentVariant);
+  const example = EXAMPLES[currentExample];
+  document.getElementById("prototypeRoot").innerHTML = renderers[currentVariant](example);
+  document.getElementById("variantLabel").innerHTML = `<strong>${variant.key.toUpperCase()}</strong><span>${variant.name}</span><small>${variant.note}</small>`;
+  document.body.dataset.variant = currentVariant;
+  document.title = `${variant.name} ${example.kind} prototype | Epping Forest Finds`;
+}
+
+document.querySelectorAll(".prototype-switcher button").forEach((button) => button.addEventListener("click", () => {
+  const index = VARIANTS.findIndex((variant) => variant.key === currentVariant);
+  currentVariant = VARIANTS[(index + Number(button.dataset.step) + VARIANTS.length) % VARIANTS.length].key;
+  renderVariant();
+}));
 
 document.addEventListener("keydown", (event) => {
   if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
-  const index = VARIANTS.findIndex((variant) => variant.key === current);
+  const index = VARIANTS.findIndex((variant) => variant.key === currentVariant);
   const step = event.key === "ArrowRight" ? 1 : -1;
-  setVariant(VARIANTS[(index + step + VARIANTS.length) % VARIANTS.length].key);
+  currentVariant = VARIANTS[(index + step + VARIANTS.length) % VARIANTS.length].key;
+  renderVariant();
 });
 
-const requested = new URLSearchParams(window.location.search).get("variant");
-setVariant(requested || "a", false);
+const params = new URLSearchParams(window.location.search);
+currentVariant = VARIANTS.some((variant) => variant.key === params.get("variant")) ? params.get("variant") : "b";
+currentExample = EXAMPLES[params.get("example")] ? params.get("example") : "restaurant";
+renderExamples();
+renderVariant(false);
