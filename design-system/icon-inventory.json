@@ -3355,12 +3355,15 @@
       "file": "data/icons/walk-stops",
       "slugs": [],
       "sizes": [
-        "48x48"
+        "48x48",
+        "256x256",
+        "512x171"
       ],
-      "count": 21,
+      "count": 23,
       "gallery": true,
       "preview": "data/icons/walk-stops/blank.png",
       "usedIn": [
+        "css/inspector.css",
         "js/walks.js"
       ],
       "members": [
@@ -3369,6 +3372,12 @@
           "slug": null,
           "width": 48,
           "height": 48
+        },
+        {
+          "file": "data/icons/walk-stops/round-waymark.png",
+          "slug": null,
+          "width": 256,
+          "height": 256
         },
         {
           "file": "data/icons/walk-stops/stop-01.png",
@@ -3489,6 +3498,12 @@
           "slug": null,
           "width": 48,
           "height": 48
+        },
+        {
+          "file": "data/icons/walk-stops/waymark-ground-grass.png",
+          "slug": null,
+          "width": 512,
+          "height": 171
         }
       ]
     },

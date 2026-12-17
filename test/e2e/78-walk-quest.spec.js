@@ -200,7 +200,7 @@ test.describe("walks as quests", () => {
     expect((await loughton.boundingBox()).y, "the town shield is last, under Nearby").toBeGreaterThan(nearest.y);
   });
 
-  test("round waymarks load at compact dimensions and announce the stop state", async ({ page }) => {
+  test("round waymarks load at the polished dimensions and announce the stop state", async ({ page }) => {
     await openForestWalk(page);
     const badge = page.locator(".walk-stop-row").first().locator(".walk-stop-num");
     await expect(badge).toHaveAttribute("role", "img");
@@ -208,12 +208,19 @@ test.describe("walks as quests", () => {
     await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/round-waymark.png");
     await expect(badge.locator(".walk-stop-number")).toHaveText("1");
     await expect(badge.locator("img")).toHaveAttribute("loading", "lazy");
-    await expect(badge.locator("img")).toHaveAttribute("width", "48");
-    await expect(badge.locator("img")).toHaveAttribute("height", "48");
+    await expect(badge.locator("img")).toHaveAttribute("width", "256");
+    await expect(badge.locator("img")).toHaveAttribute("height", "256");
+    await expect(badge.locator(".walk-stop-ground")).toBeVisible();
+    const listSize = await badge.evaluate((el) => ({ width: parseFloat(getComputedStyle(el).width), height: parseFloat(getComputedStyle(el).height) }));
+    expect(listSize.width).toBe(72);
+    expect(listSize.height).toBe(72);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const activeBadge = page.locator(".walk-stop-badge");
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
     await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
+    const activeSize = await activeBadge.evaluate((el) => ({ width: parseFloat(getComputedStyle(el).width), height: parseFloat(getComputedStyle(el).height) }));
+    expect(activeSize.width).toBe(96);
+    expect(activeSize.height).toBe(96);
   });
   test("a walk's page lists the checkpoints first, then Places as standard place tiles at the bottom under the same small headings as Nearest and Related", async ({ page }) => {
     await openForestWalk(page);

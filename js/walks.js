@@ -482,7 +482,15 @@ function walkCoinIconMarkup(coinIconHtml) {
 /** A compact weathered round waymark. The plaque is image-led; the number stays live text so every stop can be generated. */
 function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy", justReached = false) {
   const number = String(stopNumber);
-  const tilt = ((Math.max(1, Number.parseInt(number, 10) || 1) - 1) % 7) + 1;
+  const stopIndex = Math.max(1, Number.parseInt(number, 10) || 1) - 1;
+  const tilt = (stopIndex % 7) + 1;
+  const groundVariants = [
+    "--walk-ground-size: 96%; --walk-ground-position: 8%; --walk-ground-offset: -1%; --walk-ground-rotation: -1deg",
+    "--walk-ground-size: 104%; --walk-ground-position: 100%; --walk-ground-offset: 1%; --walk-ground-rotation: .7deg",
+    "--walk-ground-size: 98%; --walk-ground-position: 50%; --walk-ground-offset: 0%; --walk-ground-rotation: 0deg",
+    "--walk-ground-size: 94%; --walk-ground-position: 76%; --walk-ground-offset: 1%; --walk-ground-rotation: -1.2deg",
+  ];
+  const ground = groundVariants[stopIndex % groundVariants.length];
   const classes = [
     className,
     number.length > 1 ? "is-double-digit" : "",
@@ -494,9 +502,10 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
   const rewardBurst = justReached
     ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
     : "";
-  return `<span class="${classes}" role="img" aria-label="${escape(label)}">` +
-    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="48" height="48" loading="${loading}" decoding="async">` +
+  return `<span class="${classes}" style="${ground}" role="img" aria-label="${escape(label)}">` +
+    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="async">` +
     `<span class="walk-stop-number" aria-hidden="true">${escape(number)}</span>` +
+    `<span class="walk-stop-ground" aria-hidden="true"></span>` +
     (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + rewardBurst + "</span>";
 }
 

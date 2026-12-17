@@ -136,6 +136,7 @@ const GUIDE_PHOTO_URLS = [
 // Walk stop waymarks are small, optional assets: cache them after boot so offline walk screens keep their markers without blocking install.
 const WALK_STOP_BADGE_URLS = [
   "./data/icons/walk-stops/round-waymark.png",
+  "./data/icons/walk-stops/waymark-ground-grass.png",
   "./data/icons/walk-stops/blank.png",
   "./data/icons/walk-stops/stop-01.png",
   "./data/icons/walk-stops/stop-02.png",
