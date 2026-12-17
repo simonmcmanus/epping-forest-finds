@@ -114,8 +114,9 @@ const VARIANTS = [
 ];
 
 const ICON_MODES = [
+  { key: "quiet", label: "Simple", note: "Larger line icons with one calm visual voice." },
+  { key: "marks", label: "Colour marks", note: "Bolder, colour-coded symbols without tiny image chips." },
   { key: "bright", label: "Illustrated", note: "Uses the app artwork where a clear match exists." },
-  { key: "quiet", label: "Simple", note: "One restrained line-icon language throughout." },
 ];
 
 const ICON_PATHS = {
@@ -144,6 +145,20 @@ const BRIGHT_DETAIL_ICONS = {
   website: '<svg class="fact-art fact-art--website" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#6bc7bd"/><path d="M3.5 12h17M12 3.2c2.4 2.3 3.6 5.2 3.6 8.8S14.4 18.5 12 20.8C9.6 18.5 8.4 15.6 8.4 12S9.6 5.5 12 3.2ZM5.8 6.7c1.8 1.1 3.9 1.7 6.2 1.7s4.4-.6 6.2-1.7M5.8 17.3c1.8-1.1 3.9-1.7 6.2-1.7s4.4.6 6.2 1.7" fill="none" stroke="#163e3a" stroke-width="1.25" stroke-linecap="round"/></svg>',
 };
 
+const COLOUR_MARK_ICONS = {
+  address: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28S6.5 19.6 6.5 12.6a9.5 9.5 0 1 1 19 0C25.5 19.6 16 28 16 28Z" fill="#e77d68"/><circle cx="16" cy="12.3" r="3.5" fill="#fff1d2"/><path d="M16 3.5c2.2 0 4.2.8 5.8 2.2" fill="none" stroke="#f3b563" stroke-width="2" stroke-linecap="round"/></svg>',
+  hours: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#e5ad4c"/><circle cx="16" cy="16" r="8.1" fill="#fff4cf"/><path d="M16 10.8v5.6l4 2.4" fill="none" stroke="#294437" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  phone: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#9aaee5"/><path d="m10.4 9 3 5-2.2 1.6c1.2 2.4 2.8 4 5.2 5.2l1.6-2.2 5 3c-.8 2.1-2.1 3.1-3.9 2.7-5.8-1.4-10.1-5.7-11.5-11.5-.4-1.8.6-3.1 2.8-3.8Z" fill="#263b57"/></svg>',
+  website: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#6bc7bd"/><path d="M4.8 16h22.4M16 4.2c3 2.8 4.4 6.8 4.4 11.8S19 25 16 27.8C13 25 11.6 21 11.6 16S13 7 16 4.2ZM8 8.4c2.3 1.3 5 2 8 2s5.7-.7 8-2M8 23.6c2.3-1.3 5-2 8-2s5.7.7 8 2" fill="none" stroke="#163e3a" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  record: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 5h16v22H8z" fill="#f0d49b"/><path d="M12 10h8M12 15h8M12 20h5" fill="none" stroke="#705735" stroke-width="1.8" stroke-linecap="round"/><path d="M8 8h16" stroke="#e5ad4c" stroke-width="3"/></svg>',
+  status: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#8fc99e"/><path d="m9.5 16 4.1 4.1 8.9-9" fill="none" stroke="#1f503c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  source: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 5h18v22H7z" fill="#a8c6dc"/><path d="M11 10h10M11 15h10M11 20h6" fill="none" stroke="#2b4859" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  type: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#b3c7dc"/><path d="M9 10h14M16 10v13" fill="none" stroke="#31465d" stroke-width="2.5" stroke-linecap="round"/></svg>',
+  access: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#a7d5aa"/><circle cx="17" cy="9.5" r="2.3" fill="#31563d"/><path d="M11 14h10M16 12v7m0 0-4.5 7m4.5-7 4.5 7" fill="none" stroke="#31563d" stroke-width="2" stroke-linecap="round"/></svg>',
+  surface: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#d3ae76"/><path d="m8 23 5-14 5 14 5-14" fill="none" stroke="#5f4930" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  rail: '<svg class="fact-art fact-art--marks" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="#b4c4dd"/><path d="M9 7h14v13H9zM11 25l2-5m8 5-2-5M12 11h8M12 16h8" fill="none" stroke="#354a66" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
 let currentVariant = "a";
 let currentExample = "restaurant";
 let currentIconMode = "bright";
@@ -159,6 +174,7 @@ function exampleIcon(example, className = "") {
 function factIcon(kind) {
   const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
   if (currentIconMode === "quiet") return `<span class="fact-icon fact-icon--quiet fact-icon--${kind}">${uiIcon(iconName)}</span>`;
+  if (currentIconMode === "marks") return `<span class="fact-icon fact-icon--marks fact-icon--${kind}">${COLOUR_MARK_ICONS[kind] || uiIcon(iconName)}</span>`;
   if (BRIGHT_DETAIL_ICONS[kind]) return `<span class="fact-icon fact-icon--bright fact-icon--${kind}">${BRIGHT_DETAIL_ICONS[kind]}</span>`;
   const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "distance.png", record: "history.png", status: "tick.png", source: "landmark-information.png", access: "walking.png", surface: "road.png", rail: "railway.png" }[kind];
   if (art) return `<span class="fact-icon fact-icon--${kind}"><img src="/data/icons/${art}" alt=""></span>`;
@@ -266,7 +282,7 @@ function renderExamples() {
 }
 
 function renderIconControls() {
-  document.getElementById("iconControls").innerHTML = `<div class="icon-controls-copy"><strong>Useful details icons</strong><small>Compare the same facts in two visual languages</small></div><div class="icon-mode-buttons">${ICON_MODES.map((mode) => `<button type="button" class="icon-mode-button${mode.key === currentIconMode ? " is-selected" : ""}" data-icon-mode="${mode.key}">${mode.label}</button>`).join("")}</div>`;
+  document.getElementById("iconControls").innerHTML = `<div class="icon-controls-copy"><strong>Story-led useful details</strong><small>Compare three icon treatments at the same scale</small></div><div class="icon-mode-buttons">${ICON_MODES.map((mode) => `<button type="button" class="icon-mode-button${mode.key === currentIconMode ? " is-selected" : ""}" data-icon-mode="${mode.key}">${mode.label}</button>`).join("")}</div>`;
   document.querySelectorAll(".icon-mode-button").forEach((button) => button.addEventListener("click", () => setIconMode(button.dataset.iconMode)));
 }
 
@@ -327,7 +343,7 @@ document.addEventListener("keydown", (event) => {
 const params = new URLSearchParams(window.location.search);
 currentVariant = VARIANTS.some((variant) => variant.key === params.get("variant")) ? params.get("variant") : "a";
 currentExample = EXAMPLES[params.get("example")] ? params.get("example") : "restaurant";
-currentIconMode = ICON_MODES.some((mode) => mode.key === params.get("iconStyle")) ? params.get("iconStyle") : "bright";
+currentIconMode = ICON_MODES.some((mode) => mode.key === params.get("iconStyle")) ? params.get("iconStyle") : "quiet";
 renderExamples();
 renderIconControls();
 renderVariant(false);

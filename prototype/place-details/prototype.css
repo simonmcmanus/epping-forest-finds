@@ -149,6 +149,30 @@ a { color: inherit; }
   .distance-chip { font-size: .75rem; }
 }
 
+/* Story-led icon comparison: all three treatments use a legible visual anchor.
+   This keeps the icon choice visible without turning static facts into controls. */
+.concept-story .story-fact-grid .fact-row,
+.concept-story .story-fact-grid .clickable-tile { min-height: 78px; }
+.concept-story .story-fact-grid .detail-link-icon { width: 48px; height: 48px; flex-basis: 48px; }
+.concept-story .story-fact-grid .detail-link-icon .fact-icon,
+.concept-story .story-fact-grid .fact-row > .detail-link-icon .fact-icon { width: 44px; height: 44px; border-radius: 14px; }
+.concept-story .story-fact-grid .detail-link-icon .fact-icon .ui-icon { width: 26px; height: 26px; }
+.concept-story .story-fact-grid .detail-link-icon .fact-icon img { width: 38px; height: 38px; }
+.concept-story .story-fact-grid .fact-art { width: 38px; height: 38px; }
+.concept-story .story-fact-grid .fact-icon--quiet { border-color: color-mix(in srgb, var(--box-accent, #9fb9c4) 64%, transparent); background: color-mix(in srgb, var(--box-accent, #9fb9c4) 16%, #20272d); }
+.concept-story .story-fact-grid .fact-icon--marks { border: 0; background: rgba(34, 41, 48, .42); }
+.concept-story .story-fact-grid .fact-icon--bright { border: 0; background: rgba(34, 41, 48, .32); box-shadow: none; }
+.concept-story .story-fact-grid .fact-row > span:nth-child(2),
+.concept-story .story-fact-grid .clickable-tile > span:nth-child(2) { display: grid; align-content: center; }
+
+@media (max-width: 600px) {
+  .concept-story .story-fact-grid .fact-row,
+  .concept-story .story-fact-grid .clickable-tile { min-height: 76px; }
+  .concept-story .story-fact-grid .detail-link-icon { width: 46px; height: 46px; flex-basis: 46px; }
+  .concept-story .story-fact-grid .detail-link-icon .fact-icon,
+  .concept-story .story-fact-grid .fact-row > .detail-link-icon .fact-icon { width: 42px; height: 42px; }
+}
+
 /* Story-led emphasis: the map-derived walk facts sit above the actions when the record has them. */
 .walk-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 2px 0 12px; }
 .walk-stat { display: flex; align-items: center; gap: 11px; min-height: 82px; padding: 13px 14px; border: 1px solid rgba(141, 181, 160, .5); border-radius: 15px; background: linear-gradient(135deg, rgba(50, 87, 68, .6), rgba(31, 49, 45, .82)); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
