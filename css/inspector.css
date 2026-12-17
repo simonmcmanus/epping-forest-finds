@@ -5352,13 +5352,20 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   color: var(--ok-ink); background: var(--ok-bg); font-size: .72rem; font-weight: 900; line-height: 1;
   text-shadow: 0 1px 1px rgba(10, 20, 13, .35);
 }
-.walk-stop-num.walk-stop-tilt-1, .walk-stop-badge.walk-stop-tilt-1 { --walk-marker-rotation: -1.4deg; --walk-number-rotation: -.8deg; }
-.walk-stop-num.walk-stop-tilt-2, .walk-stop-badge.walk-stop-tilt-2 { --walk-marker-rotation: .6deg; --walk-number-rotation: 1.2deg; }
-.walk-stop-num.walk-stop-tilt-3, .walk-stop-badge.walk-stop-tilt-3 { --walk-marker-rotation: -.8deg; --walk-number-rotation: -.3deg; }
-.walk-stop-num.walk-stop-tilt-4, .walk-stop-badge.walk-stop-tilt-4 { --walk-marker-rotation: 1.2deg; --walk-number-rotation: 1.8deg; }
-.walk-stop-num.walk-stop-tilt-5, .walk-stop-badge.walk-stop-tilt-5 { --walk-marker-rotation: 0deg; --walk-number-rotation: -.6deg; }
-.walk-stop-num.walk-stop-tilt-6, .walk-stop-badge.walk-stop-tilt-6 { --walk-marker-rotation: -1.7deg; --walk-number-rotation: .4deg; }
-.walk-stop-num.walk-stop-tilt-7, .walk-stop-badge.walk-stop-tilt-7 { --walk-marker-rotation: .9deg; --walk-number-rotation: -1.8deg; }
+.walk-stop-num.walk-stop-tilt-1 { --walk-marker-rotation: -3deg; --walk-number-rotation: -.8deg; }
+.walk-stop-num.walk-stop-tilt-2 { --walk-marker-rotation: 1.4deg; --walk-number-rotation: 1.2deg; }
+.walk-stop-num.walk-stop-tilt-3 { --walk-marker-rotation: -1.8deg; --walk-number-rotation: -.3deg; }
+.walk-stop-num.walk-stop-tilt-4 { --walk-marker-rotation: 2.4deg; --walk-number-rotation: 1.8deg; }
+.walk-stop-num.walk-stop-tilt-5 { --walk-marker-rotation: 0deg; --walk-number-rotation: -.6deg; }
+.walk-stop-num.walk-stop-tilt-6 { --walk-marker-rotation: -2.6deg; --walk-number-rotation: .4deg; }
+.walk-stop-num.walk-stop-tilt-7 { --walk-marker-rotation: 3deg; --walk-number-rotation: -1.8deg; }
+.walk-stop-badge.walk-stop-tilt-1 { --walk-marker-rotation: -1.4deg; --walk-number-rotation: -.8deg; }
+.walk-stop-badge.walk-stop-tilt-2 { --walk-marker-rotation: .6deg; --walk-number-rotation: 1.2deg; }
+.walk-stop-badge.walk-stop-tilt-3 { --walk-marker-rotation: -.8deg; --walk-number-rotation: -.3deg; }
+.walk-stop-badge.walk-stop-tilt-4 { --walk-marker-rotation: 1.2deg; --walk-number-rotation: 1.8deg; }
+.walk-stop-badge.walk-stop-tilt-5 { --walk-marker-rotation: 0deg; --walk-number-rotation: -.6deg; }
+.walk-stop-badge.walk-stop-tilt-6 { --walk-marker-rotation: -1.7deg; --walk-number-rotation: .4deg; }
+.walk-stop-badge.walk-stop-tilt-7 { --walk-marker-rotation: .9deg; --walk-number-rotation: -1.8deg; }
 .walk-stop-num.is-just-reached, .walk-stop-badge.is-just-reached { animation: walk-marker-reward 760ms cubic-bezier(.18, 1.25, .28, 1) both; }
 .walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before {
   content: ""; position: absolute; z-index: 0; inset: 13%; border: 2px solid rgba(133, 188, 141, .8); border-radius: 50%; opacity: 0; pointer-events: none;
