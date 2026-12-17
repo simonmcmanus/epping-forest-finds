@@ -66,5 +66,33 @@
   {
     "name": "detail-distance",
     "prompt": "Use case: stylized-concept. Create one production app icon for a small detail row. Subject: a simple horizontal measuring line with a round endpoint at each side and a broad double-headed arrow in the middle. Style: flat, crisp, restrained two-tone artwork only; slate-blue contour and pale-blue face, matching a premium illustrated UI icon. Hard-edge silhouette, no atmospheric effects. Centered on a 256px square with transparent alpha, about 70% coverage, readable at 24px. Absolutely no glow, bloom, halo, aura, light spill, soft outer edge, cast shadow, backdrop, checkerboard, map pins, numbers, text or extra objects."
+  },
+  {
+    "name": "place-check",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: a simple shield outline containing a check mark. Match the attached place-check screen’s compact rounded line-art language and the approved phone and clock references’ restrained finish. Slate-blue two-tone artwork, crisp even strokes, generous transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
+  },
+  {
+    "name": "place-check-confirm",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: a simple circular outline containing a check mark for Confirm. Match the attached place-check screen’s compact rounded line-art language. Use calm mint-green strokes, crisp even weight and rounded joins, centered with transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
+  },
+  {
+    "name": "place-check-closed",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: a simple circular outline containing a small rounded x for Closed. Match the attached place-check screen’s compact rounded line-art language. Use slate-blue strokes, crisp even weight and rounded joins, centered with transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
+  },
+  {
+    "name": "place-check-moved",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: a compact location crosshair with a central ring and four short directional ticks for Moved. Match the attached place-check screen’s compact rounded line-art language. Use slate-blue strokes, crisp even weight and rounded joins, centered with transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
+  },
+  {
+    "name": "place-check-name-changed",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: a simple slate-blue label-tag outline with one small circular hole for Name changed. Match the attached place-check screen’s compact rounded line-art language. Hard clean alpha edges, flat two-tone line art, centered with transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
+  },
+  {
+    "name": "place-check-wrong-details",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: a simple diagonal slate-blue pencil outline with a pointed tip for Wrong details. Match the attached place-check screen’s compact rounded line-art language. Hard clean alpha edges, flat two-tone line art, centered with transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
+  },
+  {
+    "name": "place-check-wrong-type",
+    "prompt": "Use case: place-check action glyph. Create one standalone transparent-background UI glyph: two opposing rounded horizontal arrows, one pointing left and one pointing right, for Wrong type. Match the attached place-check screen’s compact rounded line-art language. Hard clean alpha edges, flat slate-blue two-tone line art, centered with transparent padding, readable at 20px. No dark tile, background, text, shadow, glow or extra symbols."
   }
 ]
