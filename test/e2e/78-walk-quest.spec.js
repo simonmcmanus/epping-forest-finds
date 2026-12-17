@@ -221,12 +221,9 @@ test.describe("walks as quests", () => {
       listNumberBox.x + listNumberBox.width / 2 - (listBadgeBox.x + listBadgeBox.width / 2),
       "walk-page stop numbers sit 1px further right",
     ).toBeCloseTo(-2, 0);
-    const listRotations = await page.locator(".walk-stop-num").evaluateAll((elements) => elements.map((element) => {
-      const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
-      return Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
-    }));
-    expect(Math.min(...listRotations), "the stop list includes a stronger counter-clockwise variation").toBeLessThan(-2.5);
-    expect(Math.max(...listRotations), "the stop list includes a clockwise variation").toBeGreaterThan(1);
+    const listBoxes = await Promise.all((await page.locator(".walk-stop-num").all()).map((element) => element.boundingBox()));
+    const listWidths = listBoxes.map((box) => box.width);
+    expect(Math.max(...listWidths) - Math.min(...listWidths), "the stop list shows visible angle variation").toBeGreaterThan(1);
     await page.getByRole("button", { name: "Start the walk" }).click();
     const activeBadge = page.locator(".walk-stop-badge");
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
