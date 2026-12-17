@@ -59,6 +59,7 @@ a { color: inherit; }
    small, structured visual language. These overrides deliberately sit at the end while the prototype
    is being explored so the first-pass concepts above remain easy to compare. */
 .example-controls { width: min(100%, 780px); margin: 0 auto 12px; padding: 10px 12px; border: 1px solid rgba(148, 176, 183, .38); border-radius: 15px; background: rgba(17, 25, 28, .82); }
+.icon-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: min(100%, 780px); margin: 0 auto 12px; padding: 9px 12px; border: 1px solid rgba(148, 176, 183, .28); border-radius: 15px; background: rgba(17, 25, 28, .72); }.icon-controls-copy { display: grid; gap: 2px; min-width: 0; }.icon-controls-copy strong { color: #dbe8e2; font-size: .7rem; }.icon-controls-copy small { color: #8fa09e; font-size: .62rem; }.icon-mode-buttons { display: flex; gap: 5px; flex: 0 0 auto; }.icon-mode-button { padding: 6px 9px; border: 1px solid #43545a; border-radius: 999px; color: #b9c8c8; background: rgba(35, 47, 51, .7); font-size: .65rem; }.icon-mode-button:hover, .icon-mode-button.is-selected { border-color: #9bc0b1; color: #f0f6f1; background: rgba(70, 112, 91, .45); }
 .example-group { display: flex; align-items: center; gap: 10px; min-width: 0; }.example-group + .example-group { margin-top: 8px; }.example-group > span { flex: 0 0 86px; color: #91aea7; font-size: .62rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }.example-group > div { display: flex; min-width: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }.example-group > div::-webkit-scrollbar { display: none; }.example-button { flex: 0 0 auto; padding: 7px 9px; border: 1px solid #43545a; border-radius: 999px; color: #c4d0d1; background: rgba(35, 47, 51, .7); font-size: .69rem; }.example-button:hover, .example-button.is-selected { border-color: #9bc0b1; color: #f0f6f1; background: rgba(70, 112, 91, .45); }
 .category-icon { width: 56px; height: 56px; border-radius: 12px; background: transparent; box-shadow: none; }.category-icon img { width: 54px; height: 54px; }.place-header { padding-top: 16px; }.header-top { margin-bottom: 13px; }.header-eyebrow { color: #b7cbd0; }.header-identity { gap: 14px; }.header-identity p { margin-top: 4px; font-size: .9rem; }.header-intro { color: #a8c6b2; }
 .panel-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 17px; padding-bottom: 10px; border-bottom: 1px solid rgba(125, 148, 155, .32); }.panel-nav button { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; color: #b5d3df; background: transparent; font-size: .74rem; font-weight: 700; }.panel-nav button:hover { color: #ecf5f8; }.panel-nav button .ui-icon { width: 17px; height: 17px; }.panel-nav > span { color: #7f9096; font-size: .64rem; letter-spacing: .05em; text-transform: uppercase; }
@@ -97,6 +98,8 @@ a { color: inherit; }
 .clickable-tile:focus-visible, .see-all-link:focus-visible { outline: 2px solid #9db8d3; outline-offset: 2px; }
 .fact-row:hover, .fact-row:active { background: var(--surface-soft); border-color: rgba(255, 255, 255, .08); transform: none; box-shadow: none; }
 .fact-icon img { width: 29px; height: 29px; object-fit: contain; }
+.fact-art { width: 29px; height: 29px; display: block; }
+.fact-icon--bright { box-shadow: 0 2px 7px rgba(0, 0, 0, .16); }.fact-icon--quiet { color: var(--box-accent, #b9d2dc); }
 .art-icon { width: 28px; height: 28px; object-fit: contain; }
 .action .art-icon { width: 24px; height: 24px; }
 .action--primary .ui-icon { width: 21px; height: 21px; color: #c6d7df; }
@@ -133,6 +136,7 @@ a { color: inherit; }
 .location-section + .location-section { margin-top: 28px; }
 
 @media (max-width: 600px) {
+  .icon-controls { align-items: flex-start; flex-direction: column; gap: 7px; }.icon-mode-buttons { width: 100%; }.icon-mode-button { flex: 1; }
   .location-tile { min-height: 70px; }
   .location-tile-icon, .location-tile-glyph { width: 39px; height: 39px; flex-basis: 39px; }
   .help-check-card { align-items: flex-start; min-height: 82px; }

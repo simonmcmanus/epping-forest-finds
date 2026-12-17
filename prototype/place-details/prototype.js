@@ -113,6 +113,11 @@ const VARIANTS = [
   { key: "c", name: "Field guide", note: "A quieter editorial frame for local context." },
 ];
 
+const ICON_MODES = [
+  { key: "bright", label: "Illustrated", note: "Uses the app artwork where a clear match exists." },
+  { key: "quiet", label: "Simple", note: "One restrained line-icon language throughout." },
+];
+
 const ICON_PATHS = {
   back: '<path d="m15 5-7 7 7 7"/>',
   pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -134,8 +139,14 @@ const ICON_PATHS = {
   sparkle: '<path d="m12 3 1.2 5.8L19 10l-5.8 1.2L12 17l-1.2-5.8L5 10l5.8-1.2L12 3Z"/>',
 };
 
+const BRIGHT_DETAIL_ICONS = {
+  hours: '<svg class="fact-art fact-art--hours" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#e5ad4c"/><circle cx="12" cy="12" r="6.2" fill="#fff4cf"/><path d="M12 8.2v4.2l2.8 1.7" fill="none" stroke="#294437" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  website: '<svg class="fact-art fact-art--website" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#6bc7bd"/><path d="M3.5 12h17M12 3.2c2.4 2.3 3.6 5.2 3.6 8.8S14.4 18.5 12 20.8C9.6 18.5 8.4 15.6 8.4 12S9.6 5.5 12 3.2ZM5.8 6.7c1.8 1.1 3.9 1.7 6.2 1.7s4.4-.6 6.2-1.7M5.8 17.3c1.8-1.1 3.9-1.7 6.2-1.7s4.4.6 6.2 1.7" fill="none" stroke="#163e3a" stroke-width="1.25" stroke-linecap="round"/></svg>',
+};
+
 let currentVariant = "a";
 let currentExample = "restaurant";
+let currentIconMode = "bright";
 
 function uiIcon(name) {
   return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ICON_PATHS.sparkle}</svg>`;
@@ -146,9 +157,11 @@ function exampleIcon(example, className = "") {
 }
 
 function factIcon(kind) {
+  const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
+  if (currentIconMode === "quiet") return `<span class="fact-icon fact-icon--quiet fact-icon--${kind}">${uiIcon(iconName)}</span>`;
+  if (BRIGHT_DETAIL_ICONS[kind]) return `<span class="fact-icon fact-icon--bright fact-icon--${kind}">${BRIGHT_DETAIL_ICONS[kind]}</span>`;
   const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "distance.png", record: "history.png", status: "tick.png", source: "landmark-information.png", access: "walking.png", surface: "road.png", rail: "railway.png" }[kind];
   if (art) return `<span class="fact-icon fact-icon--${kind}"><img src="/data/icons/${art}" alt=""></span>`;
-  const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
   return `<span class="fact-icon fact-icon--${kind}">${uiIcon(iconName)}</span>`;
 }
 
@@ -230,7 +243,7 @@ function header(example, intro = "") {
 }
 
 function shell(content, className) {
-  return `<section class="detail-demo ${className}" data-example="${currentExample}">${content}${className === "concept-glance" ? `<p class="applies-note">Pattern examples above: business details, veteran trees, trails, transport and historic places all use the same box rhythm with different facts.</p>` : ""}</section>`;
+  return `<section class="detail-demo ${className}" data-example="${currentExample}" data-icon-style="${currentIconMode}">${content}${className === "concept-glance" ? `<p class="applies-note">Pattern examples above: business details, veteran trees, trails, transport and historic places all use the same box rhythm with different facts.</p>` : ""}</section>`;
 }
 
 function variantA(example) {
@@ -250,6 +263,23 @@ const renderers = { a: variantA, b: variantB, c: variantC };
 function renderExamples() {
   document.getElementById("exampleControls").innerHTML = EXAMPLE_GROUPS.map(([group, keys]) => `<div class="example-group"><span>${group}</span><div>${keys.map((key) => `<button type="button" class="example-button${key === currentExample ? " is-selected" : ""}" data-example="${key}">${EXAMPLES[key].kind}</button>`).join("")}</div></div>`).join("");
   document.querySelectorAll(".example-button").forEach((button) => button.addEventListener("click", () => setExample(button.dataset.example)));
+}
+
+function renderIconControls() {
+  document.getElementById("iconControls").innerHTML = `<div class="icon-controls-copy"><strong>Useful details icons</strong><small>Compare the same facts in two visual languages</small></div><div class="icon-mode-buttons">${ICON_MODES.map((mode) => `<button type="button" class="icon-mode-button${mode.key === currentIconMode ? " is-selected" : ""}" data-icon-mode="${mode.key}">${mode.label}</button>`).join("")}</div>`;
+  document.querySelectorAll(".icon-mode-button").forEach((button) => button.addEventListener("click", () => setIconMode(button.dataset.iconMode)));
+}
+
+function setIconMode(next, updateUrl = true) {
+  if (!ICON_MODES.some((mode) => mode.key === next)) return;
+  currentIconMode = next;
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("iconStyle", currentIconMode);
+    window.history.replaceState({}, "", url);
+  }
+  renderIconControls();
+  renderVariant(false);
 }
 
 function setExample(next, updateUrl = true) {
@@ -297,5 +327,7 @@ document.addEventListener("keydown", (event) => {
 const params = new URLSearchParams(window.location.search);
 currentVariant = VARIANTS.some((variant) => variant.key === params.get("variant")) ? params.get("variant") : "a";
 currentExample = EXAMPLES[params.get("example")] ? params.get("example") : "restaurant";
+currentIconMode = ICON_MODES.some((mode) => mode.key === params.get("iconStyle")) ? params.get("iconStyle") : "bright";
 renderExamples();
+renderIconControls();
 renderVariant(false);
