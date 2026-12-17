@@ -250,9 +250,9 @@
     // ONE component. The icon (sign size or the small icon), a title and a subtitle; only the optional top-right slot differs.
     const base = { emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "A line under the title" };
     const variants = [
-      { title: "No action", html: header(base), note: "The icon, a title and a subtitle. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
+      { title: "No action", html: header(base), note: "The icon, a title and a subtitle. The title and subtitle sit at the foot of the icon: the subtitle's last line ends at the icon's bottom edge. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "Small icon", html: header({ ...base, emojiHtml: icon("ui-search", "app-icon title-icon title-icon-sm"), title: "Search", sub: "Search, Community and Settings" }), note: "Half the sign size (--panel-icon-sm, 42px), centred in the same icon box. Add title-icon-sm to the icon; the title column and header height (84px plus --space-2 above and below) do not change." },
+      { title: "Small icon", html: header({ ...base, emojiHtml: icon("ui-search", "app-icon title-icon title-icon-sm"), title: "Search", sub: "Search, Community and Settings" }), note: "Half the sign size (--panel-icon-sm, 42px), centred in the same icon box, and the title and subtitle end at the small icon's foot, not the box's. Add title-icon-sm to the icon; the title column and header height (84px plus --space-2 above and below) do not change." },
     ];
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
@@ -621,7 +621,7 @@
       title: "With a picture set in, and without",
       html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${withPicture}</div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture sits at the bottom right with a <code>--space-2</code> gap so the words wrap close round it. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top left with a <code>--space-3</code> gap to the words, which wrap on its right; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 

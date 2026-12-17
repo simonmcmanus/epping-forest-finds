@@ -5061,13 +5061,17 @@ body.nearby-missing-open { overflow: hidden; }
    a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
    one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
    optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
-   (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon, title, subtitle and action are all centred on one line. */
+   (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon and the action are centred on one line; the title and subtitle sit at the picture's foot (below). */
 .panel-header {
   --panel-icon: 84px;
   --panel-icon-sm: calc(var(--panel-icon) / 2);
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  /* One row as tall as its tallest part, centred in the header's min-height. The icon is centred in it and the copy ends at its foot, so
+     whatever the icon's own height (the sign, the small icon box, a town badge) the copy ends where the icon does, and a long title only makes the row taller. */
+  grid-template-rows: auto;
+  align-content: center;
   align-items: center;
   column-gap: 0;
   row-gap: 0;
@@ -5088,7 +5092,13 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header > .inspector-title-emoji .app-icon.title-icon-sm { width: var(--panel-icon-sm); height: var(--panel-icon-sm); }
 /* The black Epping Forest sign vanishes on the dark panel: a thin light edge and a soft glow lift it without changing its size. */
 :root[data-theme="dark"] .panel-header .app-icon.title-sign { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 8px rgba(255, 255, 255, 0.12)); }
-.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
+/* The title and subtitle block sits at the foot of the picture: the subtitle's last line ends where the icon ends (the bottom of the subtitle's line box meets the icon's bottom edge, so the baseline sits a few pixels above it and descenders reach it).
+   The small icon is centred in the icon box, so the block rises by the gap under it. With no subtitle the title stays centred on the icon. */
+.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: end; min-width: 0; }
+.panel-header > .inspector-title-copy:has(.type:empty) { align-self: center; }
+.panel-header:has(> .inspector-title-emoji .title-icon-sm) > .inspector-title-copy:not(:has(.type:empty)) { padding-bottom: calc((var(--panel-icon) - var(--panel-icon-sm)) / 2); }
+/* Exception: signed-in Community. Its subtitle ("Signed in as <name>") can wrap to two lines, and at the foot of the icon its first line would run under the Sign out tap box (44px, top right), so the block stays centred there. */
+.panel-header:has(> .inspector-title-emoji .title-icon-sm):has(> .community-signout:not([hidden])) > .inspector-title-copy:not(:has(.type:empty)), .panel-header:has(> .community-signout:not([hidden])) > .inspector-title-copy { align-self: center; padding-bottom: 0; }
 .panel-header #inspectorTitle { margin: 0; min-width: 0; font-size: 1.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
@@ -5105,6 +5115,7 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
 /* The category page's crumb is the first row of the header, above the icon, title and action. */
+.panel-header:has(> .town-crumb) { grid-template-rows: auto auto; align-content: start; }
 .panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
 .panel-header:has(> .town-crumb) > :is(.inspector-title-emoji, .inspector-title-copy, .inspector-header-action) { grid-row: 2; }
 /* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
@@ -5304,10 +5315,78 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-item { position: relative; }
 .walk-stop-item .walk-stop-row { cursor: pointer; min-height: 56px; align-items: center; }
 .walk-stops-section, .walk-checkpoints { display: block; }
-.walk-stop-num, .walk-stop-badge { position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; }
+.walk-stop-num, .walk-stop-badge {
+  --walk-marker-rotation: 0deg;
+  --walk-number-x: 0px;
+  --walk-number-y: 0px;
+  position: relative; flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px;
+  transform: rotate(var(--walk-marker-rotation)); transform-origin: center;
+}
 .walk-stop-num > img, .walk-stop-badge > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.walk-stop-number {
+  position: absolute; z-index: 1; left: 50%; top: 50%; display: block;
+  color: #2c6d3f; font-family: Rockwell, "Roboto Slab", "DejaVu Serif", Georgia, serif;
+  font-size: 1.1rem; font-weight: 900; line-height: .86; letter-spacing: -.08em; text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .52), 0 0 1px rgba(255, 255, 255, .28);
+  font-variant-numeric: lining-nums; white-space: nowrap; pointer-events: none;
+  transform: translate(calc(-50% + var(--walk-number-x)), calc(-50% + var(--walk-number-y)));
+}
+.walk-stop-num { --walk-number-x: -1px; --walk-number-y: 4px; }
+.walk-stop-num.is-double-digit { --walk-number-y: 3px; }
+.walk-stop-num.is-double-digit .walk-stop-number { font-size: .9rem; letter-spacing: -.12em; }
 .walk-stop-check { position: absolute; inset: 0; display: grid; place-items: center; color: #1f6b43; font-size: 1rem; font-weight: 900; line-height: 1; text-shadow: 0 0 2px rgba(255, 255, 255, 0.9); }
 :root[data-theme="dark"] .walk-stop-check { color: #7fd6a3; text-shadow: 0 0 2px rgba(17, 22, 27, 0.9); }
+.walk-stop-num.walk-stop-tilt-1, .walk-stop-badge.walk-stop-tilt-1 { --walk-marker-rotation: -1.4deg; }
+.walk-stop-num.walk-stop-tilt-2, .walk-stop-badge.walk-stop-tilt-2 { --walk-marker-rotation: .6deg; }
+.walk-stop-num.walk-stop-tilt-3, .walk-stop-badge.walk-stop-tilt-3 { --walk-marker-rotation: -.8deg; }
+.walk-stop-num.walk-stop-tilt-4, .walk-stop-badge.walk-stop-tilt-4 { --walk-marker-rotation: 1.2deg; }
+.walk-stop-num.walk-stop-tilt-5, .walk-stop-badge.walk-stop-tilt-5 { --walk-marker-rotation: 0deg; }
+.walk-stop-num.walk-stop-tilt-6, .walk-stop-badge.walk-stop-tilt-6 { --walk-marker-rotation: -1.7deg; }
+.walk-stop-num.walk-stop-tilt-7, .walk-stop-badge.walk-stop-tilt-7 { --walk-marker-rotation: .9deg; }
+.walk-stop-num.is-just-reached, .walk-stop-badge.is-just-reached { animation: walk-marker-reward 760ms cubic-bezier(.18, 1.25, .28, 1) both; }
+.walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before {
+  content: ""; position: absolute; z-index: 0; inset: 13%; border: 2px solid rgba(133, 188, 141, .8); border-radius: 50%; opacity: 0; pointer-events: none;
+  animation: walk-marker-halo 760ms ease-out both;
+}
+.walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check {
+  animation: walk-tick-pop 640ms cubic-bezier(.18, 1.25, .28, 1) both;
+}
+.walk-stop-reward-burst { position: absolute; z-index: 3; inset: -7px; pointer-events: none; }
+.walk-stop-reward-burst i {
+  position: absolute; left: 50%; top: 50%; width: 3px; height: 6px; border-radius: 2px;
+  background: #d8b44a; opacity: 0; animation: walk-reward-spark 720ms cubic-bezier(.2, .75, .25, 1) both;
+}
+.walk-stop-reward-burst i:nth-child(1) { --spark-x: -13px; --spark-y: -12px; --spark-rotate: -30deg; }
+.walk-stop-reward-burst i:nth-child(2) { --spark-x: 0px; --spark-y: -16px; --spark-rotate: 4deg; background: #6aa678; }
+.walk-stop-reward-burst i:nth-child(3) { --spark-x: 13px; --spark-y: -10px; --spark-rotate: 28deg; }
+.walk-stop-reward-burst i:nth-child(4) { --spark-x: 15px; --spark-y: 6px; --spark-rotate: 64deg; background: #6aa678; }
+.walk-stop-reward-burst i:nth-child(5) { --spark-x: -14px; --spark-y: 7px; --spark-rotate: -58deg; }
+.walk-stop-reward-burst i:nth-child(6) { --spark-x: 1px; --spark-y: 14px; --spark-rotate: 8deg; background: #6aa678; }
+@keyframes walk-marker-reward {
+  0% { opacity: .72; transform: rotate(var(--walk-marker-rotation)) scale(.84); }
+  42% { opacity: 1; transform: rotate(var(--walk-marker-rotation)) scale(1.08); }
+  100% { opacity: 1; transform: rotate(var(--walk-marker-rotation)) scale(1); }
+}
+@keyframes walk-marker-halo {
+  0% { opacity: 0; transform: scale(.55); }
+  24% { opacity: .9; }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes walk-tick-pop {
+  0% { opacity: 0; transform: scale(.45); }
+  58% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes walk-reward-spark {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(var(--spark-rotate)); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--spark-x)), calc(-50% + var(--spark-y))) scale(.8) rotate(var(--spark-rotate)); }
+}
+.walk-stop-badge { --walk-number-x: -2px; --walk-number-y: 6px; }
+.walk-stop-badge.is-double-digit { --walk-number-y: 5px; }
+/* The active plaque is still only 48px wide; keep its live number inside the painted face. */
+.walk-stop-badge .walk-stop-number { font-size: 1.75rem; letter-spacing: -.08em; }
+.walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.3rem; letter-spacing: -.1em; }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-name { font-weight: 800; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
@@ -5323,7 +5402,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-btn-icon .detail-map-icon-glyph { width: 20px; height: 20px; }
 .walk-stop-heading { flex: 1; min-width: 0; }
 .walk-stop-title { margin: 0; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
-.walk-stop-sub { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.walk-stop-sub { margin: var(--space-1) 0 0; color: var(--muted); font-size: 0.9rem; }
 .walk-end { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .walk-end-back { font-size: 1.4rem; line-height: 1; }
 .walk-end-own-line { justify-self: start; } /* the checkpoint panel's "All checkpoints": a line of its own, so the title keeps the full width */
@@ -5412,6 +5491,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-stop-num.is-just-reached, .walk-stop-badge.is-just-reached { animation: none; transform: rotate(var(--walk-marker-rotation)); }
+  .walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before,
+  .walk-stop-reward-burst { display: none; }
+  .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
+}
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
 :root[data-theme="dark"] .walk-btn-primary { color: #11161b; background: var(--walk-colour-dark, var(--accent, #2e3a46)); border-color: var(--walk-colour-dark, var(--accent, #2e3a46)); }
@@ -5537,15 +5623,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
-/* The landmark picture is an illustration set into the story: no frame, floated right, and the story wraps beside its box. */
-/* The landmark picture is an unframed illustration set into the story at its bottom right, the words wrapping round it. */
-.town-about-figure { float: right; clear: right; box-sizing: border-box; width: var(--town-figure); margin: 0 0 0 var(--space-2); padding: 0; border: 0; background: none; box-shadow: none; }
+/* The landmark picture is an unframed illustration set into the story at its top left, the words wrapping on its right. The story's own padding keeps the text inset. */
+.town-about-figure { float: left; clear: left; box-sizing: border-box; width: 112px; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
-.free-text-wrap { --town-figure: 112px; display: grid; margin: 0 0 var(--space-2); }
-.free-text-wrap > .free-text { margin: 0; text-wrap: wrap; }
-.free-text-spacer { float: right; width: 0; height: calc(100% - var(--town-figure)); }
 /* A very narrow screen has no room beside it: the picture stands on its own above the words. */
-@media (max-width: 339px) { .free-text-spacer { display: none; } .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
+@media (max-width: 339px) { .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
@@ -5597,7 +5679,7 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
   .place-walk-row { animation: place-card-rise 0.35s ease-out both; }
   .place-walk-row { animation-delay: 0.06s; }
 }
-.walk-here { flex: 1; display: flex; }
+.walk-here { flex: 1; display: flex; margin-block: var(--space-2); } /* the check-in button and the away text sit clear of the fact above and the shields below in every zone state, so the panel never jumps height when the zone flips */
 .walk-here > .walk-btn { flex: 1; }
 .walk-away { align-self: center; color: var(--muted); font-size: 0.9rem; font-weight: 700; line-height: 1.3; }
 
@@ -5672,9 +5754,10 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 :root { --panel-text-inset: calc(var(--space-4) + 1px); }
 /* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
    every panel reads the same: the panel's own 16px edge plus --panel-text-inset each side, --space-3 above and below, comfortable leading, and the type settings below
-   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it sits at its bottom right (.free-text-figure inside .free-text-wrap)
-   and the words run close to it. See /design-system/ "Free text". */
+   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it (.free-text-figure, first inside the paragraph) floats at its top left
+   with the words wrapping on its right. See /design-system/ "Free text". */
 .free-text {
+  display: flow-root; /* contains the floated picture, so the next block starts below it */
   margin: 0 0 var(--space-2);
   padding: var(--space-3) var(--panel-text-inset);
   max-width: 60ch;
@@ -5701,3 +5784,5 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .panel-header { --town-badge-w: 56px; }
 .town-crumb-link, .town-link-icon { --town-badge-w: 18px; }
 .panel-header > .inspector-title-emoji:has(img.app-icon[src$="-badge.png"]) { width: auto; height: auto; }
+/* Every picture but the small icon (which keeps its 84px box) takes its own height, so the copy can end at the picture's foot: the sign is 84px tall anyway, a walk badge a little less. */
+.panel-header > .inspector-title-emoji:not([hidden]):not(:has(.title-icon-sm)) { height: auto; display: flex; align-items: center; }
