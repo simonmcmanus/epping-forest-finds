@@ -120,6 +120,11 @@ const ICON_MODES = [
   { key: "bright", label: "Illustrated", note: "Uses the app artwork where a clear match exists." },
 ];
 
+const THEMES = [
+  { key: "dark", label: "Dark" },
+  { key: "light", label: "Light" },
+];
+
 const ICON_PATHS = {
   back: '<path d="m15 5-7 7 7 7"/>',
   pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -184,6 +189,7 @@ const COLOUR_MARK_ICONS = {
 let currentVariant = "a";
 let currentExample = "restaurant";
 let currentIconMode = "bright";
+let currentTheme = "dark";
 
 function uiIcon(name) {
   return `<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ICON_PATHS.sparkle}</svg>`;
@@ -310,6 +316,11 @@ function renderIconControls() {
   document.querySelectorAll(".icon-mode-button").forEach((button) => button.addEventListener("click", () => setIconMode(button.dataset.iconMode)));
 }
 
+function renderThemeControls() {
+  document.getElementById("themeControls").innerHTML = `<div class="theme-controls-copy"><strong>Preview surface</strong><small>Check the same Story-led treatment in both themes</small></div><div class="theme-mode-buttons">${THEMES.map((theme) => `<button type="button" class="theme-mode-button${theme.key === currentTheme ? " is-selected" : ""}" data-theme-mode="${theme.key}">${theme.label}</button>`).join("")}</div>`;
+  document.querySelectorAll(".theme-mode-button").forEach((button) => button.addEventListener("click", () => setTheme(button.dataset.themeMode)));
+}
+
 function setIconMode(next, updateUrl = true) {
   if (!ICON_MODES.some((mode) => mode.key === next)) return;
   currentIconMode = next;
@@ -319,6 +330,18 @@ function setIconMode(next, updateUrl = true) {
     window.history.replaceState({}, "", url);
   }
   renderIconControls();
+  renderVariant(false);
+}
+
+function setTheme(next, updateUrl = true) {
+  if (!THEMES.some((theme) => theme.key === next)) return;
+  currentTheme = next;
+  if (updateUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("theme", currentTheme);
+    window.history.replaceState({}, "", url);
+  }
+  renderThemeControls();
   renderVariant(false);
 }
 
@@ -345,6 +368,7 @@ function renderVariant(updateUrl = true) {
   document.getElementById("prototypeRoot").innerHTML = renderers[currentVariant](example);
   document.getElementById("variantLabel").innerHTML = `<strong>${variant.key.toUpperCase()}</strong><span>${variant.name}</span><small>${variant.note}</small>`;
   document.body.dataset.variant = currentVariant;
+  document.body.dataset.theme = currentTheme;
   document.title = `${variant.name} ${example.kind} prototype | Epping Forest Finds`;
 }
 
@@ -368,6 +392,8 @@ const params = new URLSearchParams(window.location.search);
 currentVariant = VARIANTS.some((variant) => variant.key === params.get("variant")) ? params.get("variant") : "a";
 currentExample = EXAMPLES[params.get("example")] ? params.get("example") : "restaurant";
 currentIconMode = ICON_MODES.some((mode) => mode.key === params.get("iconStyle")) ? params.get("iconStyle") : "quiet";
+currentTheme = THEMES.some((theme) => theme.key === params.get("theme")) ? params.get("theme") : "dark";
 renderExamples();
 renderIconControls();
+renderThemeControls();
 renderVariant(false);
