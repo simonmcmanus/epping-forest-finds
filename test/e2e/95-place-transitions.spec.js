@@ -90,6 +90,32 @@ test.describe("with motion", () => {
     await settled(page);
   });
 
+  test("a place's town row uses one direct camera ease without a cinematic zoom-out arc", async ({ page }) => {
+    await OPEN(page, "/nearby");
+    await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((place) => placeTitle(place) === "Carpenters Arms"))));
+    await expect(page.locator(".place-detail .town-row").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      window.__townCameraScales = [];
+      const sample = () => {
+        window.__townCameraScales.push(state.viewport.scale);
+        window.__townCameraFrame = requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await page.locator(".place-detail .town-row").first().click();
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && state.viewportAnimationFrame == null)).toBe(true);
+    const scales = await page.evaluate(() => {
+      cancelAnimationFrame(window.__townCameraFrame);
+      return window.__townCameraScales;
+    });
+    const start = scales[0];
+    const end = scales[scales.length - 1];
+    const dip = 1 - Math.min(...scales) / Math.min(start, end);
+    expect(dip, "opening the town should not pull the camera past either endpoint").toBeLessThan(0.01);
+  });
+
   test("a neighbouring town slides in, and one Back returns to the town it was opened from", async ({ page }) => {
     await OPEN(page, "/places/loughton/");
     await watchSlides(page);
