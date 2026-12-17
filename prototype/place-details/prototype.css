@@ -152,14 +152,14 @@ a { color: inherit; }
 /* Story-led icon comparison: all three treatments use a legible visual anchor.
    This keeps the icon choice visible without turning static facts into controls. */
 .concept-story .story-fact-grid .fact-row,
-.concept-story .story-fact-grid .clickable-tile { min-height: 78px; }
-.concept-story .story-fact-grid .detail-link-icon { width: 48px; height: 48px; flex-basis: 48px; }
+.concept-story .story-fact-grid .clickable-tile { min-height: 86px; }
+.concept-story .story-fact-grid .detail-link-icon { width: 54px; height: 54px; flex-basis: 54px; }
 .concept-story .story-fact-grid .detail-link-icon .fact-icon,
-.concept-story .story-fact-grid .fact-row > .detail-link-icon .fact-icon { width: 44px; height: 44px; border-radius: 14px; }
-.concept-story .story-fact-grid .detail-link-icon .fact-icon .ui-icon { width: 26px; height: 26px; }
-.concept-story .story-fact-grid .detail-link-icon .fact-icon img { width: 38px; height: 38px; }
-.concept-story .story-fact-grid .fact-art { width: 38px; height: 38px; }
-.concept-story .story-fact-grid .fact-icon--quiet { border-color: color-mix(in srgb, var(--box-accent, #9fb9c4) 64%, transparent); background: color-mix(in srgb, var(--box-accent, #9fb9c4) 16%, #20272d); }
+.concept-story .story-fact-grid .fact-row > .detail-link-icon .fact-icon { width: 50px; height: 50px; border-radius: 16px; }
+.concept-story .story-fact-grid .detail-link-icon .fact-icon .ui-icon { width: 29px; height: 29px; }
+.concept-story .story-fact-grid .detail-link-icon .fact-icon img { width: 43px; height: 43px; image-rendering: auto; }
+.concept-story .story-fact-grid .fact-art { width: 43px; height: 43px; }
+.concept-story .story-fact-grid .fact-icon--quiet { border-color: color-mix(in srgb, var(--box-accent, #9fb9c4) 66%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--box-accent, #9fb9c4) 25%, #29343b), color-mix(in srgb, var(--box-accent, #9fb9c4) 8%, #1f282e)); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 5px 12px rgba(0,0,0,.22); }
 .concept-story .story-fact-grid .fact-icon--marks { border: 0; background: rgba(34, 41, 48, .42); }
 .concept-story .story-fact-grid .fact-icon--bright { border: 0; background: rgba(34, 41, 48, .32); box-shadow: none; }
 .concept-story .story-fact-grid .fact-row > span:nth-child(2),
@@ -167,10 +167,10 @@ a { color: inherit; }
 
 @media (max-width: 600px) {
   .concept-story .story-fact-grid .fact-row,
-  .concept-story .story-fact-grid .clickable-tile { min-height: 76px; }
-  .concept-story .story-fact-grid .detail-link-icon { width: 46px; height: 46px; flex-basis: 46px; }
+  .concept-story .story-fact-grid .clickable-tile { min-height: 82px; }
+  .concept-story .story-fact-grid .detail-link-icon { width: 52px; height: 52px; flex-basis: 52px; }
   .concept-story .story-fact-grid .detail-link-icon .fact-icon,
-  .concept-story .story-fact-grid .fact-row > .detail-link-icon .fact-icon { width: 42px; height: 42px; }
+  .concept-story .story-fact-grid .fact-row > .detail-link-icon .fact-icon { width: 48px; height: 48px; }
 }
 
 /* Story-led emphasis: the map-derived walk facts sit above the actions when the record has them. */
