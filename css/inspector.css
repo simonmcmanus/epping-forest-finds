@@ -4840,8 +4840,9 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
 @media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }
 
-/* Community, signed in: the provider picture fills the title slot and Sign out takes the top-right corner. */
-.inspector-title-emoji .title-avatar { width: 100%; height: 100%; margin: 0; }
+/* Community, signed in: the provider picture uses the same 72px artwork cap as other large header art,
+   centred inside the 84px slot, while Sign out takes the top-right corner. */
+.inspector-title-emoji .title-avatar { width: var(--panel-art); height: var(--panel-art); margin: auto; }
 .community-signout {
   /* The header's action slot: the same top-right corner as Nearby's radius pill (see "Panel header"). */
   position: absolute;
@@ -5172,7 +5173,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .panel-header .app-icon.title-sign { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 8px rgba(255, 255, 255, 0.12)); }
 /* The title and subtitle block is centred against the fixed icon slot. This keeps the line of text balanced when the
    artwork has transparent margins, and avoids per-icon exceptions for small icons and signed-in Community. */
-.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
+.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; justify-self: stretch; min-width: 0; }
 .panel-header #inspectorTitle { margin: 0; min-width: 0; font-size: 1.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;

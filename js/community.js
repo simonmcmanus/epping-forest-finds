@@ -5029,7 +5029,7 @@ function communityApplyHeader(account) {
   const signedIn = Boolean(account && account.signedIn);
   const url = signedIn ? communityAvatarUrl(account) : "";
   const iconHtml = url
-    ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
+    ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="72" height="72" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
     : appIconHtml("ui-community", "app-icon title-icon title-icon-sm");
   // Redrawn only when it differs: replacing an identical icon detaches the node the screen (and a tap on it) holds.
   if (!(communityHeaderIcon && communityHeaderIcon.html === iconHtml && communityHeaderIcon.node.parentNode === els.inspectorTitleEmoji)) {

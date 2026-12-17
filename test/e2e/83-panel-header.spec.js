@@ -141,13 +141,16 @@ test.describe("panel header", () => {
 
   test("at 360px the Community title and subtitle clear the Sign out box", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
-    await page.route("**/api/auth/me", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Simon McManus-Wellington", account: "acct-aaaa" }) }));
+    await page.route("https://example.test/avatar.jpg", (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><circle cx=\".5\" cy=\".5\" r=\".5\" fill=\"#789\"/></svg>" }));
+    await page.route("**/api/auth/me", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Simon McManus-Wellington", account: "acct-aaaa", picture: "https://example.test/avatar.jpg" }) }));
     await page.route("**/api/auth/link", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await open(page, "/community");
     const title = page.locator(".inspector-title-section");
     const signOut = title.getByRole("link", { name: "Sign out" });
     await expect(signOut).toBeVisible();
     await expect(page.locator("#inspectorType")).toContainText("Signed in as");
+    const avatar = await page.locator(".title-avatar").boundingBox();
+    expect([Math.round(avatar.width), Math.round(avatar.height)], "the signed-in avatar uses the large-art cap").toEqual([72, 72]);
     await page.screenshot({ path: "/tmp/panel-header-360-community.png" });
     const out = await signOut.boundingBox();
     for (const sel of ["#inspectorTitle", "#inspectorType"]) {
