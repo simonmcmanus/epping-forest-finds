@@ -20,7 +20,7 @@
     {
       id: "navigation", title: "Navigation and header",
       purpose: "The icons that frame every screen: the bottom bar, the Back button and the panel header pictures.",
-      whereUsed: "The bottom navigation bar and Back button (app.html), and the 84px picture in the title band of Search, Settings, Community, Nearby and Places panels (the panel header, js/app.js, js/inspector.js, js/map-search.js).",
+      whereUsed: "The bottom navigation bar and Back button (app.html), and the shared picture slot in the title band of Search, Settings, Community, Nearby and Places panels (the panel header, js/app.js, js/inspector.js, js/map-search.js). Large artwork is capped inside the 84px slot.",
     },
     {
       id: "categories", title: "Place categories and filters",

@@ -1,6 +1,6 @@
 // @ts-check
 // Every inspector panel wears the same header: Nearby, Places, Walks, a town sheet, a walk and a place share one set of
-// paddings, the icon is centred in the header and the title and subtitle end at the icon's foot (spec/spec-data-rendering.md "Panel header").
+// paddings, the icon slot is stable, artwork is optically capped and the title copy is centred (spec/spec-data-rendering.md "Panel header").
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
@@ -51,8 +51,6 @@ function measureHeader() {
     iconCentre: icon ? icon.top + icon.height / 2 : null,
     textCentre: (title.top + (subtitle ? subtitle.bottom : title.bottom)) / 2,
     hasSignOut: Boolean(header.querySelector(".community-signout:not([hidden])")),
-    subtitleBottom: subtitle ? subtitle.bottom : null,
-    pictureBottom: (() => { const pic = header.querySelector(".inspector-title-emoji:not([hidden]) .app-icon, .inspector-title-emoji:not([hidden]) img"); return pic ? pic.getBoundingClientRect().bottom : null; })(),
     iconLeft: icon ? icon.left - head.left : null,
     titleLeftGap: icon ? title.left - icon.right : null,
   };
@@ -60,7 +58,7 @@ function measureHeader() {
 
 test.describe("panel header", () => {
   for (const [label, path, act, shown] of PANELS) {
-    test(`${label} uses the shared header spacing and ends its subtitle at the foot of its icon`, async ({ page }) => {
+    test(`${label} uses the shared header spacing and centres its title copy`, async ({ page }) => {
       await open(page, path);
       if (act) {
         await page.evaluate(act);
@@ -69,17 +67,13 @@ test.describe("panel header", () => {
       }
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const m = await page.evaluate(measureHeader);
-      if (m.subtitleText && !m.hasSignOut) {
-        expect(Math.abs(m.subtitleBottom - m.pictureBottom), "the subtitle's bottom (its last line's box) meets the picture's bottom edge").toBeLessThanOrEqual(1);
-      } else {
-        expect(Math.abs(m.iconCentre - m.textCentre), "with no subtitle the title is centred on the icon").toBeLessThanOrEqual(1.5);
-      }
+      expect(Math.abs(m.iconCentre - m.textCentre), "the title copy is centred on the shared icon slot").toBeLessThanOrEqual(1.5);
       expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
       expect(m.paddingTop, "top padding is the small spacing step").toBe(8);
       expect(m.paddingBottom, "bottom padding is the small spacing step").toBe(8);
       expect(m.iconLeft, "the icon sits at the left padding").toBe(8);
       expect(m.titleLeftGap, "the title sits half a medium step from the icon").toBe(6);
-      if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
+      if (m.signSize != null) expect(m.signSize, "large header artwork is optically capped").toBeLessThanOrEqual(72);
       if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
       expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
     });
@@ -99,7 +93,7 @@ test.describe("panel header", () => {
       return { height: head.height, copyHeight: copy.height, iconCentre: icon.top + icon.height / 2 - head.top, copyBottom: copy.bottom - head.top, iconBottom: icon.bottom - head.top };
     });
     expect(m.height, "the header is only the text's height plus its padding").toBeLessThanOrEqual(m.copyHeight + 17);
-    expect(Math.abs(m.copyBottom - m.iconBottom) <= 1 || m.copyHeight > 84, "the copy still ends at the icon's foot unless the text is taller than the icon").toBe(true);
+    expect(Math.abs((m.copyBottom - m.copyHeight / 2) - m.iconCentre) <= 1.5, "the copy remains centred while the header grows").toBe(true);
   });
 
   test("every header has the same icon size and height", async ({ page }) => {
@@ -121,8 +115,8 @@ test.describe("panel header", () => {
       await open(page, path);
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
-      expect(head.height, `${label} header is taller than the picture`).toBeGreaterThan(84);
-      expect(head.height, `${label} header is only slightly taller than the picture`).toBeLessThan(84 + 24);
+      expect(head.height, `${label} header is taller than the icon slot`).toBeGreaterThan(84);
+      expect(head.height, `${label} header is only slightly taller than the icon slot`).toBeLessThan(84 + 24);
     }
   });
   test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {
