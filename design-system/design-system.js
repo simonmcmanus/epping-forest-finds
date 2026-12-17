@@ -251,8 +251,9 @@
     const base = { emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "Epping Forest", sub: "A line under the title" };
     const variants = [
       { title: "No action", html: header(base), note: "The icon, a title and a subtitle. Artwork is capped at 72px inside the fixed 84px slot, and the copy is centred against that slot so transparent artwork does not make the text look low. The header is the 84px slot plus --space-2 above and below." },
+      { title: "Different artwork", html: header({ emojiHtml: icon("blue-plaques", "app-icon title-icon"), title: "Blue Plaque", sub: "Folklore · Plaque" }), note: "A circular category icon uses the same large-artwork cap and the same fixed copy column as the forest sign; the source image cannot move the title." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "Small icon", html: header({ ...base, emojiHtml: icon("ui-search", "app-icon title-icon title-icon-sm"), title: "Search", sub: "Search, Community and Settings" }), note: "Half the slot size (--panel-icon-sm, 42px), centred in the same 84px slot; the copy stays centred with it. Add title-icon-sm to the icon; the title column and header height do not change." },
+      { title: "Small icon", html: header({ ...base, emojiHtml: icon("ui-settings-heritage", "app-icon title-icon title-icon-sm"), title: "Settings", sub: "App preferences" }), note: "Half the slot size (--panel-icon-sm, 42px), centred in the same 84px slot; the copy stays centred with it. Add title-icon-sm to the icon; the title column and header height do not change." },
     ];
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,

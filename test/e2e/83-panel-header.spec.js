@@ -53,6 +53,7 @@ function measureHeader() {
     hasSignOut: Boolean(header.querySelector(".community-signout:not([hidden])")),
     iconLeft: icon ? icon.left - head.left : null,
     titleLeftGap: icon ? title.left - icon.right : null,
+    titleLeft: title ? title.left - head.left : null,
   };
 }
 
@@ -103,11 +104,13 @@ test.describe("panel header", () => {
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const box = await page.locator("#inspectorTitleEmoji").boundingBox();
       const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
-      sizes.push({ label, icon: [Math.round(box.width), Math.round(box.height)], height: Math.round(head.height) });
+      const title = await page.locator(".inspector-screen:not(.inspector-screen-ghost) #inspectorTitle").first().boundingBox();
+      sizes.push({ label, icon: [Math.round(box.width), Math.round(box.height)], height: Math.round(head.height), titleLeft: Math.round(title.x - head.x) });
     }
     for (const s of sizes) {
       expect(s.icon, `${s.label} icon box`).toEqual([84, 84]);
       expect(s.height, `${s.label} header height`).toBe(sizes[0].height);
+      expect(s.titleLeft, `${s.label} title column`).toBe(sizes[0].titleLeft);
     }
   });
   test("the header is only just taller than its picture on Search, Settings and a town", async ({ page }) => {

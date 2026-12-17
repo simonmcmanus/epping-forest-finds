@@ -5139,9 +5139,13 @@ body.nearby-missing-open { overflow: hidden; }
   --panel-icon: 84px;
   --panel-art: calc(var(--panel-icon) - var(--space-3));
   --panel-icon-sm: calc(var(--panel-icon) / 2);
+  --panel-icon-gap: calc(var(--space-3) / 2);
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* Keep the copy column independent of the source image's intrinsic dimensions. The image slot
+     is a fixed track; artwork is centred inside it, so signs, badges and small UI icons all put
+     their title at the same x position. */
+  grid-template-columns: calc(var(--panel-icon) + var(--panel-icon-gap)) minmax(0, 1fr) auto;
   /* One row as tall as its tallest part, centred in the header's min-height. The icon is centred in it and the copy ends at its foot, so
      whatever the icon's own height (the sign, the small icon box, a town badge) the copy ends where the icon does, and a long title only makes the row taller. */
   grid-template-rows: auto;
@@ -5157,7 +5161,7 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header:has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
 .panel-header > .inspector-title-emoji {
   grid-column: 1; grid-row: 1; align-self: center;
-  width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0 calc(var(--space-3) / 2) 0 0;
+  width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0;
   flex: none; overflow: visible;
 }
 .panel-header > .inspector-title-emoji[hidden] { display: none; }
