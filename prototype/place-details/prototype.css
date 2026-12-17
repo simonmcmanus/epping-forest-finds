@@ -133,3 +133,16 @@ a { color: inherit; }
   .location-tile-meta { flex-wrap: wrap; gap: 5px; }
   .distance-chip { font-size: .75rem; }
 }
+
+/* Story-led emphasis: the map-derived walk facts sit above the actions when the record has them. */
+.walk-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 2px 0 12px; }
+.walk-stat { display: flex; align-items: center; gap: 11px; min-height: 82px; padding: 13px 14px; border: 1px solid rgba(141, 181, 160, .5); border-radius: 15px; background: linear-gradient(135deg, rgba(50, 87, 68, .6), rgba(31, 49, 45, .82)); box-shadow: 0 2px 8px rgba(0, 0, 0, .22); }
+.walk-stat:nth-child(2) { border-color: rgba(151, 173, 203, .5); background: linear-gradient(135deg, rgba(56, 66, 88, .62), rgba(31, 39, 51, .84)); }
+.walk-stat-icon { display: grid; place-items: center; width: 37px; height: 37px; flex: 0 0 37px; border-radius: 12px; color: #a9dbb7; background: rgba(142, 202, 157, .16); }
+.walk-stat-icon--time { color: #b7c9eb; background: rgba(145, 167, 210, .16); }
+.walk-stat-icon .ui-icon { width: 21px; height: 21px; }
+.walk-stat small, .walk-stat strong { display: block; }
+.walk-stat small { margin-bottom: 5px; color: #a9b9bb; font-size: .67rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.walk-stat strong { color: #edf4ef; font-size: 1.2rem; line-height: 1; }
+.concept-story .walk-summary + .action-row { margin-bottom: 22px; }
+@media (max-width: 600px) { .walk-stat { min-height: 76px; padding: 11px; }.walk-stat strong { font-size: 1.05rem; }.walk-stat-icon { width: 33px; height: 33px; flex-basis: 33px; } }

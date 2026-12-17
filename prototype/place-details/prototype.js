@@ -67,6 +67,7 @@ const EXAMPLES = {
     ],
     context: {
       order: ["locatedIn", "help", "nearest"],
+      walk: { distance: "6km", time: "1h 12min" },
       locatedIn: { title: "Epping", subtitle: "Historic Monday market town", icon: "historic", href: "/nearby/" },
       help: { title: "Help check this tree", subtitle: "4.7km away", detail: "Walk within 10m to verify", reward: "up to +3 coins", href: "/nearby/" },
       nearest: [
@@ -132,7 +133,7 @@ const ICON_PATHS = {
   sparkle: '<path d="m12 3 1.2 5.8L19 10l-5.8 1.2L12 17l-1.2-5.8L5 10l5.8-1.2L12 3Z"/>',
 };
 
-let currentVariant = "b";
+let currentVariant = "a";
 let currentExample = "restaurant";
 
 function uiIcon(name) {
@@ -192,6 +193,12 @@ function helpCheckCard(help, isTree = false) {
   return `<a class="clickable-tile help-check-card${isTree ? " help-check-card--tree" : ""}" href="${help.href || "/nearby/"}"><span class="help-check-icon">${uiIcon("shield")}</span><span class="help-check-copy"><strong>${help.title}</strong><small>${help.subtitle}</small>${help.detail ? `<span class="help-check-detail">${uiIcon("sparkle")}${help.detail}</span>` : ""}</span>${help.reward ? `<span class="help-reward">${help.reward}</span>` : ""}<span class="tile-arrow">${uiIcon("arrow")}</span></a>`;
 }
 
+function walkSummary(example) {
+  const walk = example.context?.walk;
+  if (!walk) return "";
+  return `<section class="walk-summary" aria-label="Walk from your location"><div class="walk-stat"><span class="walk-stat-icon">${uiIcon("pin")}</span><span><small>Distance</small><strong>${walk.distance}</strong></span></div><div class="walk-stat"><span class="walk-stat-icon walk-stat-icon--time">${uiIcon("clock")}</span><span><small>Walk time</small><strong>${walk.time}</strong></span></div></section>`;
+}
+
 function locationSections(example) {
   const context = example.context;
   if (!context) return "";
@@ -218,7 +225,7 @@ function shell(content, className) {
 }
 
 function variantA(example) {
-  return shell(`${header(example, "The detail page stays grounded in what the record knows")}<div class="story-body">${panelNav(example)}${actionRow()}<section class="story-facts"><div class="section-label"><span>Useful details</span><span class="source-chip">Existing record fields</span></div><div class="story-fact-grid">${example.facts.map(factItem).join("")}</div></section>${locationSections(example)}${exploreSection()}</div>`, "concept-story");
+  return shell(`${header(example)}<div class="story-body">${panelNav(example)}${walkSummary(example)}${actionRow()}<section class="story-facts"><div class="section-label"><span>Useful details</span><span class="source-chip">Existing record fields</span></div><div class="story-fact-grid">${example.facts.map(factItem).join("")}</div></section>${locationSections(example)}${exploreSection()}</div>`, "concept-story");
 }
 
 function variantB(example) {
@@ -279,7 +286,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 const params = new URLSearchParams(window.location.search);
-currentVariant = VARIANTS.some((variant) => variant.key === params.get("variant")) ? params.get("variant") : "b";
+currentVariant = VARIANTS.some((variant) => variant.key === params.get("variant")) ? params.get("variant") : "a";
 currentExample = EXAMPLES[params.get("example")] ? params.get("example") : "restaurant";
 renderExamples();
 renderVariant(false);
