@@ -546,6 +546,10 @@ test.describe("Location and GPS — happy path", () => {
             const gap = Math.hypot(other.world.x - candidate.world.x, other.world.y - candidate.world.y);
             if (gap > 0 && gap < nearestOther) nearestOther = gap;
           }
+          // Never past the zoom the app itself allows (its tap-to-expand ceiling, the furthest it zooms in): a
+          // tree that needs more than that to stand clear of its neighbour is not one a user could reach.
+          const wanted = Math.max(state.viewport.scale, (CLEAR_CSS_PX * dpr) / nearestOther);
+          if (wanted > clusterTapScaleCeiling()) continue;
           stopViewportAnimation();
           // Where the map itself is reached (not under the sheet, the notice or the nav), nearest the middle
           // of the visible map. Canvas pixels, as the viewport is.
@@ -562,7 +566,7 @@ test.describe("Location and GPS — happy path", () => {
           }
           if (!reached.length) continue;
           const centre = reached.sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y))[0];
-          state.viewport.scale = Math.max(state.viewport.scale, (CLEAR_CSS_PX * dpr) / nearestOther);
+          state.viewport.scale = wanted;
           for (let i = 0; i < 2; i++) {
             const now = worldToScreen(candidate.world);
             state.viewport.tx += centre.x - now.x;
