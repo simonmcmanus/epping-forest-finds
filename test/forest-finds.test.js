@@ -8957,7 +8957,7 @@ test("nearby summary uses the generated walking icon asset", () => {
   const html = app.overviewNearestHtml();
 
   assertShowsImage(html, "data/icons/walking.png");
-  assert.match(visibleTextOf(html), /\d+\s*m\s*·\s*(?:<\s*1|\d+)\s*min/, "the walk chip reads distance, then walk time");
+  assert.match(visibleTextOf(html), /\d+\s*m\s*·\s*(?:<\s*1|\d+)\s*min/, "the walking metadata reads distance, then walk time");
   assertShowsImage(app.appIconHtml("nearby", "app-icon title-icon"), "data/icons/nearby.png");
 });
 
@@ -9439,7 +9439,7 @@ test("equally good matches are ordered by how far away they are", () => {
   assert.equal(results[1].item.id, "oak-far");
 });
 
-test("search results carry the same walk chip and type label the nearby list uses", () => {
+test("search results carry the same walking metadata and type label the nearby list uses", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
@@ -9452,7 +9452,7 @@ test("search results carry the same walk chip and type label the nearby list use
   assertShowsText(html, "The Royal Forest");
   assertHasElement(html, ".nearest-item .nearest-icon", "results use the Nearby row's icon column");
   assertHasElement(html, ".nearest-item .nearest-content", "results use the Nearby row's content column");
-  assertHasElement(html, ".walk-chip", "with the distance and walk time");
+  assertHasElement(html, ".nearest-walk", "with the distance and walk time");
   assertShowsText(html, "Pubs & bars", "and the filter label the place is listed under");
 });
 
@@ -9498,7 +9498,7 @@ test("search works with no location fix, listing matches without distances", () 
 
   assert.equal(results.length, 1);
   assert.equal(results[0].metres, null, "no origin means no distance to report");
-  assertLacksElement(app.searchResultsHtml("royal forest"), ".walk-chip");
+  assertLacksElement(app.searchResultsHtml("royal forest"), ".nearest-walk");
 });
 
 test("the map shows only the search matches, drawn with their normal pins -- nothing else in those categories", () => {
@@ -19376,7 +19376,7 @@ test("blue plaque rows in Places close by show the plaque icon", () => {
   assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
 });
 
-test("Places close by draws each neighbour as the full Nearby tile: walk chip, category, arrow and the walker's verified ring", () => {
+test("Places close by draws each neighbour as the full Nearby tile: walking metadata, category, arrow and the walker's verified ring", () => {
   resetData(app);
   const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
   const neighbour = { id: "node/21", name: "The Neighbour", findSlug: "the-neighbour", latitude: 51.652, longitude: 0.05, category: "shop", categoryTags: ["shop"] };
@@ -19390,8 +19390,9 @@ test("Places close by draws each neighbour as the full Nearby tile: walk chip, c
     assertHasElement(html, tile, "the neighbour is a Nearby tile that opens its own page");
     assertHasElement(html, `${tile}.is-verified`, "a place the walker verified wears the green ring, as in Nearby");
     assertHasElement(html, `${tile} .nearest-community-slot`, "the community clue slot is there");
-    assertHasElement(html, `${tile} .nearest-footer .walk-chip`, "the walk chip, measured from the selected place");
-    assert.match(htmlNodeText(queryHtmlAll(html, `${tile} .walk-chip`)[0]), /\d+ ?m.*min/, "it names a distance and a walking time, not 'away'");
+    assertHasElement(html, `${tile} .nearest-footer .nearest-walk`, "the passive walking metadata, measured from the selected place");
+    assert.doesNotMatch(html, /nearest-footer[^]*?walk-chip/, "the passive walking metadata is not a button-like chip");
+    assert.match(htmlNodeText(queryHtmlAll(html, `${tile} .nearest-walk`)[0]), /\d+ ?m.*min/, "it names a distance and a walking time, not 'away'");
     assertHasElement(html, `${tile} .nearest-footer .nearest-arrow[data-item-lat="51.652"][data-item-lon="0.05"]`, "the direction arrow points at the neighbour");
     assert.ok(/Shops?/.test(htmlNodeText(queryHtmlAll(html, `${tile} .nearest-meta`)[0])), "the category label is shown");
     assertHasElement(html, `${tile}[data-overview-type="landmark"][data-overview-key="id:node/21"]`, "keyed like a Nearby row so the list code treats it alike");
@@ -19413,8 +19414,8 @@ test("a Nearby row and a Places close by tile for the same place share one marku
   assert.ok(nearbyInner.includes('class="nearest-name">Shared Cafe'), "sanity: the Nearby row renders the place");
   assert.ok(inner(close).includes('class="nearest-name">Shared Cafe'));
   assert.deepEqual(
-    Array.from(queryHtmlAll(close, ".nearest-footer > *")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
-    Array.from(queryHtmlAll(nearby, ".nearest-footer > *")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
+    Array.from(queryHtmlAll(close, ".nearest-footer > span")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
+    Array.from(queryHtmlAll(nearby, ".nearest-footer > span")).map((node) => `${node.tag}.${node.attrs.get("class")}`),
     "same footer parts in the same order",
   );
 });
@@ -20432,8 +20433,8 @@ test("a cue brings its row into view on a fresh list but never moves a list the 
   const hadBodyQuery = Object.getOwnPropertyDescriptor(body, "querySelector");
   const scroller = { scrollTop: 180 };
   const hadInspectorQuery = Object.getOwnPropertyDescriptor(app.els.inspector, "querySelector");
-  body.querySelector = () => row;
-  app.els.inspector.querySelector = () => scroller;
+  body.querySelector = (selector) => selector === ".nearest-item.is-cue" ? row : null;
+  app.els.inspector.querySelector = (selector) => selector === ".inspector-scroll" ? scroller : null;
   try {
     assert.equal(request(), true);
     assert.equal(scrolls.length, 0, "a scrolled list stays where the reader left it");

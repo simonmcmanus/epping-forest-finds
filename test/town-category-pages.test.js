@@ -46,7 +46,7 @@ function expectedPlaces(town, category) {
   });
 }
 
-// The cards of the list: { name, address, chip, lat, lon } in page order.
+// The cards of the list: { name, address, distance, lat, lon } in page order.
 function cards(html) {
   const section = html.slice(html.indexOf('<section class="nearby-category-results"'));
   return [...section.matchAll(/<li>(<(?:a|div) class="nearest-item[\s\S]*?)<\/li>/g)].map((match) => {
@@ -55,7 +55,7 @@ function cards(html) {
     return {
       name: text(/class="nearest-name">([^<]*)</),
       address: text(/class="nearest-address">([^<]*)</),
-      chip: text(/class="walk-chip">([^<·]*)·/),
+      distance: text(/class="nearest-walk-values">([^<·]*)·/),
       lat: Number(text(/data-item-lat="([^"]+)"/)),
       lon: Number(text(/data-item-lon="([^"]+)"/)),
     };
@@ -102,7 +102,7 @@ test("a place's distance is measured from the town centre, in the app's own dist
     const listed = cards(readPage(town, category));
     for (const card of listed) {
       const metres = RULES.distanceMetres(town.centre.lat, town.centre.lon, card.lat, card.lon);
-      assert.equal(card.chip.trim(), RULES.formatDistance(metres), `${town.slug}/${category.slug}: ${card.name}`);
+      assert.equal(card.distance.trim(), RULES.formatDistance(metres), `${town.slug}/${category.slug}: ${card.name}`);
     }
   }
 });
@@ -328,5 +328,5 @@ test("category page rows do not repeat the category label after the distance", (
   const html = readPage(town, category);
   const metas = [...html.matchAll(/<span class="nearest-meta">([\s\S]*?)<\/span>(?=\s*<span class="nearest-arrow"|\s*<\/div>)/g)].map((m) => m[1]);
   assert.ok(metas.length > 0);
-  for (const meta of metas) assert.ok(!/·[^<]*$/.test(meta.replace(/<span class="walk-chip">[\s\S]*?<\/span>/, "")), `meta has only the walk chip: ${meta}`);
+  for (const meta of metas) assert.ok(!/·[^<]*$/.test(meta.replace(/<span class="nearest-walk">[\s\S]*?<\/span>/, "")), `meta has only the walking metadata: ${meta}`);
 });

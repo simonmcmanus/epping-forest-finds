@@ -5854,7 +5854,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
       ? landmarkEmoji(entry.item)
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
   const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
-  const walkChip = walkInfoHtml(entry.metres);
+  const walkInfo = nearestWalkInfoHtml(entry.metres);
   const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
   const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
   const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
@@ -5870,7 +5870,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
     iconHtml: emoji,
     name,
     nameExtraHtml: typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : "",
-    metaParts: [walkChip, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
+    metaParts: [walkInfo, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
     arrow: { lat: located.latitude, lon: located.longitude, hidden: isFarFromForest() },
     tailHtml: cue ? cue.html : "",
   });

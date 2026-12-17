@@ -282,30 +282,30 @@
   }
 
   function nearbyTiles(towns) {
-    const chip = (values) => `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${values}</span> ${icon("walking", "app-icon walk-icon")}</span>`;
+    const walkInfo = (values) => `<span class="nearest-walk"><span class="nearest-walk-values">${values}</span> ${icon("walking", "app-icon walk-icon")}</span>`;
     const verifiedClue = `<span class="nearest-community-slot"><span class="nearest-community-clue" aria-hidden="true">\u2713</span></span>`;
     // Every tile is the real shared builder (nearestTileHtml, js/shared.js), the one the Nearby list, Search and a place's Places close by draw with.
     const tile = (opts) => `<li>${nearestTileHtml({ iconHtml: icon("beer"), name: "The Crown", arrow: { lat: 51.65, lon: 0.05 }, ...opts })}</li>`;
     const states = [
-      ["Default: walk chip, category, arrow", tile({ metaParts: [chip("120 m · 2 min"), "Pub"] })],
-      ["Verified (is-verified)", tile({ classes: "is-verified", nameExtraHtml: verifiedClue, metaParts: [chip("120 m · 2 min"), "Pub"] })],
-      ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [chip("120 m · 2 min"), "Pub"] })],
-      ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [chip("1.4 km · 17 min"), "Café"] })],
+      ["Default: passive walk metadata, category, arrow", tile({ metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
+      ["Verified (is-verified)", tile({ classes: "is-verified", nameExtraHtml: verifiedClue, metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
+      ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
+      ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [walkInfo("1.4 km · 17 min"), "Café"] })],
       ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
-      ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [chip("120 m · 2 min"), "Tree · #4215"] })],
+      ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [walkInfo("120 m · 2 min"), "Tree · #4215"] })],
     ];
     demo("nearby-tile", {
       title: "Row tile: every state",
       html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".walk-chip"],
+      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
       source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
       note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
     });
     demo("nearby-tile", {
       title: "Places close by (a place's neighbour)",
-      html: frame(`<ul class="nearest-list related-cards">${tile({ tag: "a", href: "#nearby-tile", iconHtml: icon("cafe"), name: "The Neighbour", nameExtraHtml: verifiedClue, classes: "is-verified", metaParts: [chip("340 m · 5 min"), "Cafés"] })}</ul>`),
-      classes: [".nearest-item", ".nearest-arrow", ".walk-chip"], source: "js/inspector.js nearbyPlacesSectionHtml() through js/app.js nearestEntryTileHtml()",
-      note: "The same tile as a Nearby row, as a link, with the walk chip measured from the selected place.",
+      html: frame(`<ul class="nearest-list related-cards">${tile({ tag: "a", href: "#nearby-tile", iconHtml: icon("cafe"), name: "The Neighbour", nameExtraHtml: verifiedClue, classes: "is-verified", metaParts: [walkInfo("340 m · 5 min"), "Cafés"] })}</ul>`),
+      classes: [".nearest-item", ".nearest-arrow", ".nearest-walk"], source: "js/inspector.js nearbyPlacesSectionHtml() through js/app.js nearestEntryTileHtml()",
+      note: "The same tile as a Nearby row, as a link, with passive walking metadata measured from the selected place.",
     });
     if (towns && towns.length) {
       const rows = towns.slice(0, 3).map((t) => `<li>${townRowMarkup({ slug: t.slug, name: t.name, tagline: townTagline(t), iconHtml: icon(townButtonIconName(t.signpost) || t.icon || "nearby") }, esc)}</li>`).join("");

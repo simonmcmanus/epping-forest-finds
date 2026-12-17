@@ -431,7 +431,7 @@ function searchExamplesHtml() {
 function searchResultItemsHtml(results) {
   return results.map((result) => {
     const position = searchResultLatLon(result.type, result.item);
-    const walkChip = walkInfoHtml(result.metres);
+    const walkInfo = nearestWalkInfoHtml(result.metres);
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
@@ -439,7 +439,7 @@ function searchResultItemsHtml(results) {
       attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
       iconHtml: searchResultIconHtml(result.type, result.item),
       name: searchResultName(result.type, result.item),
-      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkChip, `${escapeHtml(typeLabel)}${treeTagChip}`],
+      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}`],
       arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
     })}</li>`;
   }).join("");

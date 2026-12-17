@@ -145,7 +145,7 @@ a.nearest-item {
 }
 
 /* Wraps rather than truncating: a count sentence ("10 ponds & streams within 30 min walk of
-   Onestop...") is information the reader needs in full, and a short distance chip still sits on
+   Onestop...") is information the reader needs in full, and short walking metadata still sits on
    one line because it never reaches the card's edge. */
 .nearest-meta {
   flex: 1;
@@ -265,8 +265,14 @@ a.nearest-item {
 .nearest-walk {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  color: var(--nearest-walk-ink);
+  font-weight: 750;
   white-space: nowrap;
+}
+
+.nearest-walk .walk-icon {
+  flex: 0 0 auto;
 }
 
 @media (min-width: 761px) {

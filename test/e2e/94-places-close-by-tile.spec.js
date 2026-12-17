@@ -1,5 +1,5 @@
 // @ts-check
-// A place's "Places close by" lists its neighbours as the same tile the Nearby list uses: walk chip, category and
+// A place's "Places close by" lists its neighbours as the same tile the Nearby list uses: passive walking metadata, category and
 // direction arrow, not a bare name and "51m away". See spec/spec-data-rendering.md "Place tile".
 const { test, expect } = require("@playwright/test");
 const { loadAppRules } = require("../../scripts/report/map-inventory.js");
@@ -18,11 +18,11 @@ async function openHost(page) {
 }
 
 test.describe("Places close by", () => {
-  test("a neighbour is the full Nearby tile: walk chip, category and a direction arrow", async ({ page }) => {
+  test("a neighbour is the full Nearby tile: passive walking metadata, category and a direction arrow", async ({ page }) => {
     await openHost(page);
     const tile = page.locator("#inspectorBody .related-cards .nearest-item[data-overview-type='landmark']").first();
     await expect(tile).toBeVisible();
-    await expect(tile.locator(".nearest-footer .walk-chip")).toContainText(/\d.*min/);
+    await expect(tile.locator(".nearest-footer .nearest-walk")).toContainText(/\d.*min/);
     await expect(tile.locator(".nearest-footer .nearest-meta")).not.toHaveText(/away$/);
     await expect(tile.locator(".nearest-footer .nearest-arrow")).toHaveAttribute("data-item-lat", /\d/);
     await expect(tile.locator(".nearest-icon")).toBeVisible();

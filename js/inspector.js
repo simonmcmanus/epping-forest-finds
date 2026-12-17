@@ -2872,6 +2872,14 @@ function walkInfoHtml(distance) {
   return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
 }
 
+// Nearby, Search and place-neighbour rows carry walking distance as passive metadata, not as the
+// selected-place detail chip: it sits under the name with no container or action styling.
+function nearestWalkInfoHtml(distance) {
+  if (distance == null || !Number.isFinite(distance)) return "";
+  const walkTime = walkTimeStr(distance).replace(/~/g, "");
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+}
+
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
 // is worked out. It expands into the ready chip (walkInfoHtml) once there is a figure to show.
 const WALK_CHIP_MIN_LOADING_MS = 450;

@@ -108,7 +108,7 @@ function sourcesSectionHtml(items, { heading = "Sources", kind = "sources", leve
 //   attrs      trusted extra attributes ("data-overview-type=... data-overview-key=..."); classes adds to .nearest-item
 //   iconHtml   trusted icon markup (omit it for no icon slot at all); name is plain text, escaped here
 //   nameExtraHtml  trusted markup after the name (the community clue slot)
-//   metaParts  already-escaped html pieces (walk chip, category, tag...) joined with " · " in the footer
+//   metaParts  already-escaped html pieces (passive walking metadata, category, tag...) joined with " · " in the footer
 //   arrow      { lat, lon, angle?, hidden? } for the direction arrow, or null; angle is a static page's bearing
 //   tailHtml   trusted markup after the footer (the cue); chevron adds the town row's trailing "›"
 function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", iconHtml, name = "", nameExtraHtml = "", metaParts = [], arrow = null, tailHtml = "", chevron = false, escape = escapeHtml } = {}) {

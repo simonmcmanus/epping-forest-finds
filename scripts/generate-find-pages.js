@@ -198,7 +198,7 @@ function nearestWithinWalkingRadius(items, getLatLon) {
 // instant JS replaced it with the live Nearby list; now the static page already looks like the
 // screen it's showing. metres is optional -- omitted entirely (no footer) rather than shown as
 // 0/blank when a caller has no distance to give.
-// Footer matches renderNearestItemsHtml (js/app.js) part for part -- walk chip with its walking
+// Footer matches renderNearestItemsHtml (js/app.js) part for part -- passive walking metadata with its walking
 // icon, then the type and tree tag, then the direction arrow JS rotates once it knows the bearing
 // -- so the live list replaces these cards without any of them changing shape.
 function nearestItemCardHtml(href, iconHtml, name, metres, options = {}) {

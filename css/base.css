@@ -56,6 +56,7 @@
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;
   --forest-deep: #205b3c; /* dark green for small text and glyphs on pale cards (at least 4.5:1) */
+  --nearest-walk-ink: #205b3c; /* passive walking metadata in nearby rows */
   /* Deliberately NOT the map's verified marker green (#2f8a4f): the owner asked for a calmer sage than that brighter
      green, so the Nearby ring (and the clue) sit a shade quieter than the marker. The amber below does equal the marker's. */
   --verified-green: rgb(var(--tile-accent-rgb));
@@ -175,6 +176,7 @@
   --paper: #111417;
   --panel: #1c2025;
   --tile-accent-rgb: 96, 184, 129;
+  --nearest-walk-ink: #9fd3b3;
   --tile-name-ink: #e1e7e3;
   --tile-border: rgba(255, 255, 255, 0.1);
   --tile-shadow: 0 2px 7px rgba(0, 0, 0, 0.35);

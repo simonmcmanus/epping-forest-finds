@@ -1,7 +1,7 @@
 "use strict";
 // The generated pages' place card: the shared tile (nearestTileHtml, js/shared.js) the live Nearby list and a place's "Places close by"
 // draw, so a static page already has the live shape and nothing reflows when the app boots. There is no reader position at build time, so
-// the walk chip and arrow appear only where the card is given a distance and a point (the bearing is from `origin`, the Forest centre).
+// the passive walking metadata and arrow appear only where the card is given a distance and a point (the bearing is from `origin`, the Forest centre).
 const { nearestTileHtml } = require("../../js/shared.js");
 const { escapeHtml } = require("./html-template.js");
 
@@ -14,7 +14,7 @@ function walkTimeLabel(metres) {
   return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
 }
 
-// metres is optional: omitted, the card has no walk chip rather than a 0 or a blank. A card with no href is a plain card, not a link to nowhere.
+// metres is optional: omitted, the card has no walking metadata rather than a 0 or a blank. A card with no href is a plain card, not a link to nowhere.
 // `rules` is the app's own rule set (loadAppRules): formatDistance, bearingDegrees, appIconHtml.
 function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel = "", tag = null, latitude = null, longitude = null, origin = rules.DEFAULT_LOCATION, classes = "" } = {}) {
   const walkingIcon = rules.appIconHtml("walking", "app-icon walk-icon");
@@ -29,7 +29,7 @@ function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel 
     iconHtml: iconHtml || "",
     name,
     metaParts: [
-      Number.isFinite(metres) ? `<span class="walk-chip">${rules.formatDistance(metres)} · ${walkTimeLabel(metres)}${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
+      Number.isFinite(metres) ? `<span class="nearest-walk"><span class="nearest-walk-values">${rules.formatDistance(metres)} · ${walkTimeLabel(metres)}</span>${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
       escapeHtml(typeLabel),
       tag ? `#${escapeHtml(tag)}` : "",
     ],

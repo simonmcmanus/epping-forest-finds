@@ -21,7 +21,7 @@
   },
   "map-ui.css": {
     "colour": 13,
-    "spacing": 14,
+    "spacing": 13,
     "motion": 9
   },
   "onboarding.css": {

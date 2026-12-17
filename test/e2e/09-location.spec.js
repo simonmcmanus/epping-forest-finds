@@ -56,7 +56,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody")).not.toContainText("Showing things near High Beach");
     });
 
-    test("distance info appears as an always-visible combined distance and walk chip after a GPS fix", async ({ page }) => {
+    test("distance info appears as an always-visible combined walking figure after a GPS fix", async ({ page }) => {
       // Navigate to a tree via URL hash (tree search toggle is hidden on desktop viewports)
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(
@@ -1085,9 +1085,9 @@ expect(pin, "a tree is drawn where it can be tapped (the map is framed on High B
       expect(isDefault).toBe(true);
       const firstItem = page.locator("#inspectorBody .nearest-list li").first();
       await expect(firstItem).toBeVisible();
-      // A walk-time chip only renders when the list has a real origin to measure from -- the
+      // Passive walking metadata only renders when the list has a real origin to measure from -- the
       // old "list the whole category" fallback for landing pages rendered no distance at all.
-      await expect(firstItem.locator(".walk-chip")).toBeVisible();
+      await expect(firstItem.locator(".nearest-walk")).toBeVisible();
     });
   });
 

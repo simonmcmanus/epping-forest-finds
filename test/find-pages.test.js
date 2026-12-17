@@ -325,7 +325,7 @@ test("renderPage's trees/ponds-streams/nature pages show a real nearest-item lis
   const waterHtml = renderPage(waterPage, APP_HTML, enrichment);
   assert.match(waterHtml, /class="nearest-item" href="\/nearby\/ponds-streams\/#water=way%2F1"/);
   assert.match(waterHtml, /<span class="nearest-name">Aldersbrook<\/span>/);
-  assert.match(waterHtml, /class="walk-chip">\d+m · < 1 min/, "the live walk chip's distance and time");
+  assert.match(waterHtml, /class="nearest-walk-values">\d+m · < 1 min/, "the passive walking metadata's distance and time");
   assert.match(waterHtml, /<span class="nearest-meta">.*Ponds &amp; streams/, "the footer names the place's type, as the live row does");
   assert.ok(!waterHtml.includes("/nearby/trees/#tree="), "the water-only page never pulls in trees");
 
@@ -358,7 +358,7 @@ test("a nearest card's footer names its type and carries a direction arrow point
   const { natureNearestListHtml } = require("../scripts/generate-find-pages.js");
   const tree = treeFixture({ recordNumber: 1, commonName: "English Oak", tagNumber: "42", latitude: 51.67, longitude: 0.04 });
   const html = natureNearestListHtml(["trees"], { trees: [tree], waterFeatures: [] }, loadAppRules());
-  assert.match(html, /class="walk-chip">[^<]+ · [^<]+/, "a walk chip with distance and time");
+  assert.match(html, /class="nearest-walk-values">[^<]+ · [^<]+/, "passive walking metadata with distance and time");
   assert.match(html, /· Tree · #42/, "then the type label and tag");
   assert.match(html, /class="nearest-arrow"[^>]*data-item-lat="51\.67"[^>]*data-item-lon="0\.04"/, "an arrow the live app can keep pointing at the place");
 });

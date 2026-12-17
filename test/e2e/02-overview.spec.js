@@ -275,11 +275,12 @@ test.describe("Overview / Nearby screen", () => {
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });
     });
 
-    test("nearby entries show a combined distance and walk-time chip", async ({ page }) => {
+    test("nearby entries show passive distance and walk-time metadata", async ({ page }) => {
       await setup(page);
-      const walkChip = page.locator("#inspectorBody .nearest-item .walk-chip").first();
-      await expect(walkChip).toBeVisible();
-      await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
+      const walkInfo = page.locator("#inspectorBody .nearest-item .nearest-walk").first();
+      await expect(walkInfo).toBeVisible();
+      await expect(walkInfo).not.toHaveClass(/walk-chip/);
+      await expect(walkInfo).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
     test("the walking-radius pill in the Nearby body switches between the walk time and All", async ({ page }) => {

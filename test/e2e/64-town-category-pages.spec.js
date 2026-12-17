@@ -41,10 +41,10 @@ async function openEarly(page, urlPath, options = {}) {
   await page.goto(urlPath);
 }
 
-// The distance a row's walk chip states, in metres ("153m" or "1.2km").
+// The distance a row's passive walking metadata states, in metres ("153m" or "1.2km").
 async function listedMetres(page) {
-  return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .walk-chip")].map((chip) => {
-    const match = /([\d.]+)\s*(km|m)\b/.exec(chip.textContent);
+  return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-walk")].map((walkInfo) => {
+    const match = /([\d.]+)\s*(km|m)\b/.exec(walkInfo.textContent);
     return match ? Number(match[1]) * (match[2] === "km" ? 1000 : 1) : NaN;
   }));
 }
@@ -79,7 +79,7 @@ test.describe("town category pages", () => {
       expect(names).toHaveLength(count);
       // A way back to the town page, and the distances are from the town centre (no location was asked for).
       await expect(page.getByRole("link", { name: /‹ Loughton/ })).toHaveAttribute("href", "/places/loughton/");
-      await expect(page.locator(".nearest-item .walk-chip").first()).toBeVisible();
+      await expect(page.locator(".nearest-item .nearest-walk").first()).toBeVisible();
     } finally {
       await context.close();
     }
