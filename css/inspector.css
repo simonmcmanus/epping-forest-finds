@@ -5508,6 +5508,20 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
 
+/* A 360px phone has just enough room for the full stop flow when the active waymark is a little
+   tighter than the desktop 96px treatment. Keep the list marker and larger stop panel unchanged;
+   this narrow-phone pass preserves the 44px actions while giving the fact and town row breathing room. */
+@media (max-width: 380px) {
+  .walk-stop-badge, .walk-stop-head .walk-stop-badge { width: 48px; height: 48px; }
+  .walk-stop-badge .walk-stop-number { font-size: 1.8rem; }
+  .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.35rem; }
+  .walk-stop-badge .walk-stop-check { top: 3px; right: 1px; width: 16px; height: 16px; font-size: .64rem; }
+  .walk-stop-panel, .walk-stop-body { gap: var(--space-1); }
+  .walk-stop-body > .walk-places { padding-top: 0; }
+  .walk-stop-panel .walk-fact { padding: var(--space-1) var(--space-3); }
+  .inspector-body:has(> .walk-stop-panel) { padding-top: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .walk-stop-num.is-just-reached, .walk-stop-badge.is-just-reached { animation: none; transform: rotate(var(--walk-marker-rotation)); }
   .walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before,
