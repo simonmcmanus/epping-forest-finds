@@ -2849,8 +2849,8 @@ test.describe("Nearby radius pill in the panel body", () => {
     const cx = box.x + box.width / 2;
     const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
     const mid = box.y + box.height / 2;
-    expect(await isPill(cx, mid - 21), "a point 21px above the pill's centre is the pill").toBe(true);
-    expect(await isPill(cx, mid + 21), "a point 21px below the pill's centre is the pill").toBe(true);
+    expect(await isPill(cx, mid - 21), "a point above the pill's centre is the pill").toBe(true);
+    expect(await isPill(cx, mid + 21), "a point below the pill's centre is the pill").toBe(true);
   });
 
   test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {

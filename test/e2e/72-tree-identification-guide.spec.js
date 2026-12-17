@@ -2827,16 +2827,23 @@ test.describe("How to identify card", () => {
   };
 
   test("dark: the photo borders (closed stack, row thumbnails, viewer photo) are white,", async ({ page }) => {
-    const WHITE = "rgb(255, 255, 255)";
     const borderOf = (loc) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
     const guide = await openBeechInDark(page);
-    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(WHITE);
+    const surfaceColour = await guide.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.borderTopColor = "var(--surface)";
+      document.body.appendChild(probe);
+      const colour = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return colour;
+    });
+    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(surfaceColour);
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    expect(await borderOf(rowButton(guide, "bark"))).toBe(WHITE);
+    expect(await borderOf(rowButton(guide, "bark"))).toBe(surfaceColour);
     await openViewerOnPhoto(guide, "bark");
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(WHITE);
+    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(surfaceColour);
   });
 
   test("light: the row thumbnail border is not white", async ({ page }) => {
@@ -2845,7 +2852,15 @@ test.describe("How to identify card", () => {
     const guide = page.locator(".tree-detail .tree-guide");
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    expect(await rowButton(guide, "bark").evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe("rgb(255, 255, 255)");
+    const surfaceColour = await guide.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.borderTopColor = "var(--surface)";
+      document.body.appendChild(probe);
+      const colour = getComputedStyle(probe).borderTopColor;
+      probe.remove();
+      return colour;
+    });
+    expect(await rowButton(guide, "bark").evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe(surfaceColour);
   });
 
   test("snapshot: tree detail, how to identify card, dark (closed)", async ({ page }) => {

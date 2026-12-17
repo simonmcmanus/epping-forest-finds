@@ -476,7 +476,8 @@ The homepage also ends its `<main>` with a "Browse places" block (`.town-links`,
 category page with JS disabled, then forces the live Nearby renderer on the same
 page, and asserts the heading, type line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
 each card's name and footer text, and each arrow's starting angle match.
-Nearest-card footers carry the same parts as the live row: walk chip with its
+Nearest-card footers carry the same parts as the live row: passive `.nearest-walk`
+distance-and-walk-time metadata with its
 walking icon, type label, optional tree tag, and direction arrow. The static
 business list is capped at the same 10-item display limit as the live list, while
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
@@ -937,7 +938,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   and **Related** (this place's own subfilter and group, only when they have in-radius matches) — so the reader
   always knows which kind of link they're looking at. Both sections render
   the exact same `.nearest-item` card the Nearby list itself uses (icon,
-  name, and — Nearby only — a walk-time chip; Related has no distance of
+  name, and — Nearby only — passive walking metadata; Related has no distance of
   its own to show), not the mismatched pill-chip/card pairing an earlier
   version of this had: one visual language throughout, not two.
   `a.nearest-item` gets a small `text-decoration: none; color: inherit;`

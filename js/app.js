@@ -5851,9 +5851,9 @@ function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
 
-// One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, distance
-// chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
-// walkInfoHtml(undefined) already renders as "") paths below.
+// One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, passive
+// walking metadata) and the no-location /nearby/<slug> fallback (no origin, dataset order,
+// no walking metadata) paths below.
 function renderNearestItemsHtml(entries) {
   // On a single town category page ("Pubs in Loughton") the heading already names the category, so rows do not repeat it.
   const scope = townCategoryScope();
@@ -11970,5 +11970,3 @@ function parseLooseDate(value) {
 function pixelRatio() {
   return Number(els.canvas.dataset.dpr || cappedDevicePixelRatio());
 }
-
-

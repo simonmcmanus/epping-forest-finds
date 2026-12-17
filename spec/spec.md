@@ -637,7 +637,7 @@ The field's outline (a 2px border on the field wrapper, `--border-accent`) keeps
   a location even when its name is unknown. Roads and railway lines are only in reach this way —
   the Nearby list does not carry them.
 - **Results use the Nearby list's exact row layout** (`.nearest-item`): its icon column and
-  name/meta content column, walk chip, type label and direction arrow. A find therefore looks
+  name/meta content column, passive `.nearest-walk` metadata, type label and direction arrow. A find therefore looks
   the same whether it was searched for or walked past. Choosing one opens exactly the screen a
   map tap or a deep link would, through the same `SELECTION_ROUTES` table, and the map animates
   to it.

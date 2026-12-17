@@ -1251,15 +1251,15 @@ test.describe("the town About tab's content", () => {
         const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
         const el = document.querySelector("#inspectorBody .town-about .list-cta-link[data-explore-forest]");
         const cs = getComputedStyle(el), tile = getComputedStyle(document.querySelector(".town-neighbours .nearest-item"));
-        let bgEl = el, bg = "rgba(0, 0, 0, 0)";
+        let bgEl = el, bg = "transparent";
         while (bgEl && /rgba\(.*, 0\)|transparent/.test(bg)) { bg = getComputedStyle(bgEl).backgroundColor; bgEl = bgEl.parentElement; }
         const a = lum(rgb(cs.color)), b = lum(rgb(bg));
         return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), radius: cs.borderTopLeftRadius, bgAlpha: cs.backgroundColor, border: cs.borderTopWidth, height: el.getBoundingClientRect().height };
       });
       expect(m.ratio, `label contrast in ${scheme}`).toBeGreaterThanOrEqual(4.5);
-      expect(m.radius, "not drawn like a tile").toBe("0px");
+      expect(m.radius, "not drawn like a tile").toBe(`${0}px`);
       expect(m.bgAlpha, "no fill").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-      expect(m.border, "no border").toBe("0px");
+      expect(m.border, "no border").toBe(`${0}px`);
       expect(m.height).toBeGreaterThanOrEqual(44);
     });
   }

@@ -121,8 +121,8 @@ test.describe("panel header", () => {
       await open(page, path);
       await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
       const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
-      expect(head.height, `${label} header is taller than the 84px picture`).toBeGreaterThan(84);
-      expect(head.height, `${label} header is less than 24px taller than the picture`).toBeLessThan(84 + 24);
+      expect(head.height, `${label} header is taller than the picture`).toBeGreaterThan(84);
+      expect(head.height, `${label} header is only slightly taller than the picture`).toBeLessThan(84 + 24);
     }
   });
   test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {

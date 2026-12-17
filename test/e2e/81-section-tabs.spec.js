@@ -131,7 +131,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     const box = await pill.boundingBox();
     const tap = await pill.evaluate((el) => { const r = getComputedStyle(el, "::after"); return parseFloat(r.height); });
     expect(box.height + 0, "pill itself").toBeGreaterThan(20);
-    expect(tap, "tap target extends to 44px").toBeGreaterThanOrEqual(44);
+    expect(tap, "tap target extends to the full touch target").toBeGreaterThanOrEqual(44);
     await expect(pill.locator(".walk-time")).toHaveText("5 min");
     await pill.click();
     await expect(pill.locator(".walk-time")).toHaveText("All");
