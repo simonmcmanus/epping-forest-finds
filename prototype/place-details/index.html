@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#182026">
+  <title>Place details prototype | Epping Forest Finds</title>
+  <link rel="stylesheet" href="/prototype/place-details/prototype.css">
+</head>
+<body>
+  <div class="prototype-map" aria-hidden="true">
+    <span class="map-road map-road--one"></span>
+    <span class="map-road map-road--two"></span>
+    <span class="map-road map-road--three"></span>
+    <span class="map-forest map-forest--one"></span>
+    <span class="map-forest map-forest--two"></span>
+    <span class="map-pin map-pin--one"></span>
+    <span class="map-pin map-pin--two"></span>
+  </div>
+
+  <main class="prototype-page">
+    <div class="prototype-note">
+      <span class="prototype-kicker">Throwaway prototype</span>
+      <span>Place details ideas · read-only sample data</span>
+      <a href="/nearby/">Back to map</a>
+    </div>
+    <div id="prototypeRoot"></div>
+  </main>
+
+  <nav class="prototype-switcher" aria-label="Place details prototype variants">
+    <button type="button" data-step="-1" aria-label="Previous idea">←</button>
+    <span id="variantLabel"></span>
+    <button type="button" data-step="1" aria-label="Next idea">→</button>
+  </nav>
+
+  <script src="/prototype/place-details/prototype.js"></script>
+</body>
+</html>
