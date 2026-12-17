@@ -114,7 +114,7 @@ const VARIANTS = [
 ];
 
 const ICON_PATHS = {
-  back: '<path d="m15 5-7 7 7 7"/><path d="M8 12h11"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
   pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.2 2.3 3.3 5.1 3.3 8.5s-1.1 6.2-3.3 8.5c-2.2-2.3-3.3-5.1-3.3-8.5S9.8 5.8 12 3.5Z"/>',
@@ -146,10 +146,14 @@ function exampleIcon(example, className = "") {
 }
 
 function factIcon(kind) {
-  const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "walking.png", access: "walking.png", surface: "road.png" }[kind];
+  const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "distance.png", record: "history.png", status: "tick.png", source: "landmark-information.png", access: "walking.png", surface: "road.png", rail: "railway.png" }[kind];
   if (art) return `<span class="fact-icon fact-icon--${kind}"><img src="/data/icons/${art}" alt=""></span>`;
   const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
   return `<span class="fact-icon fact-icon--${kind}">${uiIcon(iconName)}</span>`;
+}
+
+function artIcon(name, className = "") {
+  return `<img class="art-icon ${className}" src="/data/icons/${name}.png" alt="">`;
 }
 
 function panelNav(example) {
@@ -159,7 +163,7 @@ function panelNav(example) {
 function actionRow() {
   const check = ["restaurant", "pub", "cafe", "shop", "tree", "historic"].includes(currentExample)
     ? `<button class="action action--primary" type="button">${uiIcon("shield")} Check</button>` : "";
-  return `<div class="action-row">${check}<button class="action" type="button" aria-label="Open in Maps">${uiIcon("pin")}</button><button class="action" type="button" aria-label="Share place">${uiIcon("share")}</button></div>`;
+  return `<div class="action-row">${check}<button class="action action--map" type="button" aria-label="Open in Maps">${artIcon("pin")}</button><button class="action action--share" type="button" aria-label="Share place">${uiIcon("share")}</button></div>`;
 }
 
 function factItem([kind, label, value, href]) {
@@ -201,7 +205,7 @@ function helpCheckCard(help, isTree = false) {
 function walkSummary(example) {
   const walk = example.context?.walk;
   if (!walk) return "";
-  return `<section class="walk-summary" aria-label="Walk from your location"><div class="walk-stat"><span class="walk-stat-icon">${uiIcon("pin")}</span><span><small>Distance</small><strong>${walk.distance}</strong></span></div><div class="walk-stat"><span class="walk-stat-icon walk-stat-icon--time">${uiIcon("clock")}</span><span><small>Walk time</small><strong>${walk.time}</strong></span></div></section>`;
+  return `<section class="walk-summary" aria-label="Walk from your location"><div class="walk-stat"><span class="walk-stat-icon">${artIcon("distance")}</span><span><small>Distance</small><strong>${walk.distance}</strong></span></div><div class="walk-stat"><span class="walk-stat-icon walk-stat-icon--time">${uiIcon("clock")}</span><span><small>Walk time</small><strong>${walk.time}</strong></span></div></section>`;
 }
 
 function locationSections(example) {
