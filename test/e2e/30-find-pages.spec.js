@@ -50,6 +50,26 @@ const EXAMPLE_WITH_HOURS = businessIndex.entries.find(
   (e) => e.openingHours && e.phone && e.lat != null
 );
 
+const ROYAL_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.royal && e.lat != null);
+
+test("a pub royal history uses the shared monarch box and portrait before and after boot", async ({ browser, baseURL, page }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const staticPage = await context.newPage();
+  await staticPage.goto("/find/" + ROYAL_PUB.slug + "/");
+  const staticRoyal = staticPage.locator("#inspectorBody [data-town-royal]");
+  await expect(staticRoyal).toContainText(ROYAL_PUB.royal.fact);
+  await expect(staticRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\\\.png$"));
+  await context.close();
+
+  await skipOnboarding(page);
+  await gotoAndWaitForMap(page, "/find/" + ROYAL_PUB.slug + "/");
+  await expect.poll(() => page.evaluate(() => state.selected != null)).toBe(true);
+  const liveRoyal = page.locator("#inspectorBody [data-town-royal]");
+  await expect(liveRoyal).toContainText(ROYAL_PUB.royal.fact);
+  await expect(liveRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  await expect(liveRoyal.locator(".tree-history-badge")).toBeVisible();
+});
 test.describe("generated find/nearby pages", () => {
   // The category and business pages are gitignored build output, written once by global-setup.js.
 

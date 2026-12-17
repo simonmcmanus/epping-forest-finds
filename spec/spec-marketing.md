@@ -893,6 +893,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   no coordinates, no "Nearby" list of its own, never appearing in anyone
   else's either. `scripts/regenerate-business-slugs.js` now remaps this
   explicitly.
+- **Curated pub history is static and live.** A pub record with a sourced royal fact carries that fact and its monarch portrait into the generated `/find/<slug>/` page and the live place inspector through the shared `royalFactMarkup` card; pubs without the curated field do not show an empty card.
 - **Opening hours and a tappable phone number are not static-page-only —
   the live view shows the same thing.** Once JS boots and a place is
   selected (on `/find/<slug>/` itself, or anywhere else in the app),

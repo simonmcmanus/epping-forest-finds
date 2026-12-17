@@ -26,6 +26,7 @@ const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
 const { nearestTileHtml } = require("../js/shared.js");
+const { royalFactMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
@@ -198,6 +199,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   // same name/address/category fields every other page already shows. Only ~1% of entries have
   // one, so this is additive, never a gap on the other 99%.
   const summaryHtml = entry.summary ? `<p class="details-description">${escapeHtml(entry.summary)}</p>` : "";
+  const royalHtml = royalFactMarkup(entry, escapeHtml, iconFor);
 
   // Walk times are not computed here (the reader's position is unknown without JS, and cattle move),
   // so these cards name each category without a distance. Once JS boots, the live inspector swaps
@@ -255,6 +257,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     (mapsHtml ? `<div class="detail-top-row"><span class="detail-top-actions">${mapsHtml}<button class="detail-map-link detail-map-link--icon" type="button" data-action="share-location" aria-label="Share link" title="Share link">${SHARE_ICON_SVG}</button></span></div>` : "") +
     summaryHtml +
     (detailRowsHtml ? `<dl>${detailRowsHtml}</dl>` : "") +
+    royalHtml +
     nearbyHtml +
     nearestHtml +
     relatedHtml;

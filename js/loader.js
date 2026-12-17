@@ -446,7 +446,7 @@ async function loadMapData() {
     state.landmarks = state.landmarks.map((place) => {
       const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null } : place;
+      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null } : place;
     });
     if (state.selected?.type === "landmark") {
       const updated = state.landmarks.find((place) => place.id === state.selected.item.id);
@@ -501,6 +501,7 @@ async function loadMapData() {
         findSlug: business?.slug || null,
         verifiedAt: business?.verifiedAt || null,
         businessAddress: business?.address || null,
+        royal: business?.royal || properties.royal || null,
       };
     });
 

@@ -198,6 +198,7 @@ function buildIndex(root = APP_ROOT) {
           // other place in the index shares, not a second description computed from the same
           // fields every other page already shows.
           summary: place.folkloreSummary || null,
+          ...(place.royal ? { royal: place.royal } : {}),
           verifiedAt: (place.id && verifiedDates.get(place.id)) || null,
         });
         break; // same first-match-wins rule as the app's own classification priority
@@ -206,7 +207,7 @@ function buildIndex(root = APP_ROOT) {
   }
 
   const withSlugs = dedupeSlugs(classified)
-    .map(({ key, groupKey, slug, name, address, phone, website, lat, lon, distanceToForestBoundaryMetres, openingHours, summary, verifiedAt, id }) => ({
+    .map(({ key, groupKey, slug, name, address, phone, website, lat, lon, distanceToForestBoundaryMetres, openingHours, summary, royal, verifiedAt, id }) => ({
       slug,
       key,
       groupKey,
@@ -219,6 +220,7 @@ function buildIndex(root = APP_ROOT) {
       distanceToForestBoundaryMetres,
       openingHours,
       summary,
+      ...(royal ? { royal } : {}),
       verifiedAt,
       id,
     }))

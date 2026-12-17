@@ -362,12 +362,12 @@ function townFreeTextMarkup(textHtml, figureHtml) {
 }
 
 /**
- * The town's royal fact, as a compact card in the tree detail's colours: the sentence (it names the monarch), with the year inside it as slightly larger
+ * A place or town's royal fact, as a compact card in the tree detail's colours: the sentence (it names the monarch), with the year inside it as slightly larger
  * bold text, and the monarch's portrait on its badge (the crown where there is no portrait) at the bottom right, the sentence wrapping around it.
  * `iconHtml(name, className)` draws a registry icon; the live app and the generated page pass their own, so the page and the booted app read the same.
  */
-function townRoyalMarkup(town, escape, iconHtml) {
-  const royal = town.royal;
+function royalFactMarkup(subject, escape, iconHtml) {
+  const royal = subject && subject.royal;
   if (!royal || !royal.fact) return "";
   const draw = typeof iconHtml === "function" ? iconHtml : () => "";
   const picture = royal.icon && String(royal.icon).startsWith("monarch-")
@@ -379,6 +379,11 @@ function townRoyalMarkup(town, escape, iconHtml) {
     : `${escape(royal.fact.slice(0, at))}<span class="town-royal-year">${escape(royal.figure)}</span>${escape(royal.fact.slice(at + royal.figure.length))}`;
   // .town-royal-fact is a flow root (css/inspector.css): the spacer pushes the floated badge to the bottom right, and the text wraps beside it.
   return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
+}
+
+/** Town pages and individual place pages use the same monarch card and the same design-system classes. */
+function townRoyalMarkup(town, escape, iconHtml) {
+  return royalFactMarkup(town, escape, iconHtml);
 }
 
 /** "Located in": the place and tree screens' link to the town page. A standard section heading over one shared Places row (the town's
@@ -648,6 +653,7 @@ if (typeof module !== "undefined" && module.exports) {
     townStatEntries,
     townExploreMarkup,
     townNeighbours,
+    royalFactMarkup,
     townRoyalMarkup,
     townLocatedInMarkup,
     townRowMarkup,

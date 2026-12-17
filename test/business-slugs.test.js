@@ -99,3 +99,13 @@ test("openingHours, summary and verifiedAt are carried through when the source d
   assert.ok(entries.some((e) => e.summary), "at least one real entry has a folklore summary");
   assert.ok(entries.some((e) => e.verifiedAt), "at least one real entry has a verification date");
 });
+
+test("curated pub history facts carry their monarch and portrait metadata", () => {
+  const pubs = buildIndex().entries.filter((entry) => entry.key === "pubs" && entry.royal);
+  assert.ok(pubs.length >= 10);
+  for (const entry of pubs) {
+    assert.ok(entry.royal.fact.includes(entry.royal.figure), entry.name);
+    assert.match(entry.royal.icon, /^monarch-/);
+    assert.ok(entry.royal.monarch);
+  }
+});

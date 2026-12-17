@@ -991,7 +991,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/239894549"
+      "id": "way/239894549",
+      "royal": {
+        "fact": "The Bald Faced Stag was established by 1725 and appears in records by 1752, during the reign of George II.",
+        "monarch": "George II",
+        "icon": "monarch-george-ii",
+        "figure": "1752"
+      }
     },
     {
       "slug": "bamboo-mat",
@@ -2879,7 +2885,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/105606091"
+      "id": "way/105606091",
+      "royal": {
+        "fact": "A beer house stood on the Carpenters Arms site by 1866, during Queen Victoria's reign.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1866"
+      }
     },
     {
       "slug": "carpino-lounge",
@@ -6719,7 +6731,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/804578435"
+      "id": "way/804578435",
+      "royal": {
+        "fact": "The Gardeners Arms occupies a late-17th-century cottage, built during the reign of William III and Mary II.",
+        "monarch": "William III and Mary II",
+        "icon": "monarch-william-iii-mary-ii",
+        "figure": "late-17th-century"
+      }
     },
     {
       "slug": "gem-of-essex",
@@ -6751,7 +6769,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "node/533981744"
+      "id": "node/533981744",
+      "royal": {
+        "fact": "A keeper of the George & Dragon was recorded in 1769, during the reign of George III.",
+        "monarch": "George III",
+        "icon": "monarch-george-iii",
+        "figure": "1769"
+      }
     },
     {
       "slug": "george-s-cafe",
@@ -18655,7 +18679,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "node/533979239"
+      "id": "node/533979239",
+      "royal": {
+        "fact": "The Black Lion was recorded by name in 1755, during the reign of George II.",
+        "monarch": "George II",
+        "icon": "monarch-george-ii",
+        "figure": "1755"
+      }
     },
     {
       "slug": "the-box",
@@ -18687,7 +18717,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/885138737"
+      "id": "way/885138737",
+      "royal": {
+        "fact": "The Bull was known as an inn by 1719, during the reign of George I.",
+        "monarch": "George I",
+        "icon": "monarch-george-i",
+        "figure": "1719"
+      }
     },
     {
       "slug": "the-bull-e11",
@@ -19103,7 +19139,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/626162189"
+      "id": "way/626162189",
+      "royal": {
+        "fact": "The pub opened as Little Friday Hill House in May 1952, at the start of Elizabeth II's reign.",
+        "monarch": "Elizabeth II",
+        "icon": "monarch-elizabeth-ii",
+        "figure": "1952"
+      }
     },
     {
       "slug": "the-duke",
@@ -19279,7 +19321,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/816156003"
+      "id": "way/816156003",
+      "royal": {
+        "fact": "The present Foresters Arms was built soon after 1865, during Queen Victoria's reign.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1865"
+      }
     },
     {
       "slug": "the-front-room",
@@ -19519,7 +19567,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "node/1216069730"
+      "id": "node/1216069730",
+      "royal": {
+        "fact": "The Hollybush has been associated with McMullen since 1898, during Queen Victoria's reign.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1898"
+      }
     },
     {
       "slug": "the-horse-and-well",
@@ -19535,7 +19589,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/163409311"
+      "id": "way/163409311",
+      "royal": {
+        "fact": "The Horse and Groom was trading here by the early 1770s, during the reign of George III; it became the Horse & Well in 1784.",
+        "monarch": "George III",
+        "icon": "monarch-george-iii",
+        "figure": "1770s"
+      }
     },
     {
       "slug": "the-horseshoes",
@@ -19791,7 +19851,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/201014945"
+      "id": "way/201014945",
+      "royal": {
+        "fact": "The Monkhams was operating by 1939, during the reign of George VI.",
+        "monarch": "George VI",
+        "icon": "monarch-george-vi",
+        "figure": "1939"
+      }
     },
     {
       "slug": "the-naked-sausage",
@@ -19903,7 +19969,13 @@
       "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/431712124"
+      "id": "way/431712124",
+      "royal": {
+        "fact": "The Owl has been associated with McMullen since 1898, during Queen Victoria's reign.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1898"
+      }
     },
     {
       "slug": "the-paddock",
@@ -19967,7 +20039,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/449901479"
+      "id": "way/449901479",
+      "royal": {
+        "fact": "The present Plume of Feathers was established here in 1859, during Queen Victoria's reign.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1859"
+      }
     },
     {
       "slug": "the-queen-elizabeth",
@@ -19983,7 +20061,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/626162208"
+      "id": "way/626162208",
+      "royal": {
+        "fact": "The present Queen Elizabeth was designed in 1899, during Queen Victoria's reign, replacing an earlier 1860s pub.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1899"
+      }
     },
     {
       "slug": "the-queen-s-head",
@@ -20111,7 +20195,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "node/3077522360"
+      "id": "node/3077522360",
+      "royal": {
+        "fact": "The Forest Hotel opened in 1880 and became the Royal Forest Hotel after Queen Victoria's 1882 visit.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1880"
+      }
     },
     {
       "slug": "the-royal-oak-e4",
@@ -20143,7 +20233,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "way/240823308"
+      "id": "way/240823308",
+      "royal": {
+        "fact": "A beer-house keeper was recorded at the Royal Oak by 1861; the present building dates from 1906, during Queen Victoria's reign.",
+        "monarch": "Queen Victoria",
+        "icon": "monarch-queen-victoria",
+        "figure": "1861"
+      }
     },
     {
       "slug": "the-salvation-army",
@@ -20383,7 +20479,13 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": "2026-12-12",
-      "id": "node/2109642493"
+      "id": "node/2109642493",
+      "royal": {
+        "fact": "The Travellers Friend was licensed for beer and port by 1832, during the reign of William IV.",
+        "monarch": "William IV",
+        "icon": "monarch-william-iv",
+        "figure": "1832"
+      }
     },
     {
       "slug": "the-urban-chocoaltier",

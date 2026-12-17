@@ -19,11 +19,19 @@ const REPO_ROOT = path.join(__dirname, "..");
 const APP_HTML = fs.readFileSync(path.join(REPO_ROOT, "app.html"), "utf8");
 
 const FAKE_INDEX = [
-  { slug: "the-forresters", key: "pubs", groupKey: "food", name: "The Forresters", address: "1 High St, Loughton", phone: "01234", website: "https://example.com", lat: 51.65, lon: 0.05, distanceToForestBoundaryMetres: 120, openingHours: "Mo-Su 11:00-23:00", summary: "A folklore note about this pub.", verifiedAt: "2026-10-16", id: "node/1" },
+  { slug: "the-forresters", key: "pubs", groupKey: "food", name: "The Forresters", address: "1 High St, Loughton", phone: "01234", website: "https://example.com", lat: 51.65, lon: 0.05, distanceToForestBoundaryMetres: 120, openingHours: "Mo-Su 11:00-23:00", summary: "A folklore note about this pub.", royal: { fact: "The Forresters was recorded by 1899, during Queen Victoria's reign.", monarch: "Queen Victoria", icon: "monarch-queen-victoria", figure: "1899" }, verifiedAt: "2026-10-16", id: "node/1" },
   { slug: "the-oak-cafe", key: "cafes", groupKey: "food", name: "The Oak Café", address: null, phone: null, website: null, lat: 51.6501, lon: 0.0501, distanceToForestBoundaryMetres: 80, openingHours: null, summary: null, verifiedAt: null, id: "node/2" },
   { slug: "far-away-shop", key: "shops", groupKey: "food", name: "Far Away Shop", address: null, phone: null, website: null, lat: 52.0, lon: 1.0, distanceToForestBoundaryMetres: 5000, openingHours: null, summary: null, verifiedAt: null, id: "node/3" },
 ];
 
+test("renderBusinessPage uses the shared monarch box for a pub history fact", () => {
+  const rules = loadAppRules();
+  const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
+  assert.match(html, /data-town-royal/);
+  assert.match(html, /class="town-royal-year">1899<\/span>/);
+  assert.match(html, /data\/icons\/monarchs\/queen-victoria\.png/);
+  assert.match(html, /The Forresters was recorded by [\s\S]*Queen Victoria&#39;s reign\./);
+});
 test("haversineMetres returns a small distance for nearby points and a large one for far ones", () => {
   assert.ok(haversineMetres(FAKE_INDEX[0], FAKE_INDEX[1]) < 100);
   assert.ok(haversineMetres(FAKE_INDEX[0], FAKE_INDEX[2]) > 10000);

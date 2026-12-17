@@ -1231,6 +1231,7 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
   place's page; the redirects are listed in `netlify.toml`.
 - Opening hours (when known) and a `tel:`-linked phone number — see `spec-marketing.md` § 6.7,
   "Opening hours and a tappable phone number are not static-page-only".
+- A pub with a curated royal fact renders the shared `royalFactMarkup` monarch card immediately after its own description/details and before town/nearby sections. The static `/find/<slug>/` page and the booted inspector use the same `.town-royal` design-system markup; pubs without a fact render no card.
 - A `findSlug` place also shows a headed **Nearest** section (one card per category the reader has
   chosen -- `nearbyCardFilterKeys()`, js/inspector.js -- falling back to trees and cows when none are
   set, capped at six). Each card's line is a plain count from this place within the reader's walking
