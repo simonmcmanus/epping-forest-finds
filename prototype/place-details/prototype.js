@@ -114,8 +114,8 @@ const VARIANTS = [
 ];
 
 const ICON_MODES = [
-  { key: "quiet", label: "Simple", note: "Larger line icons with one calm visual voice." },
-  { key: "marks", label: "Colour marks", note: "Bolder, colour-coded symbols without tiny image chips." },
+  { key: "quiet", label: "Line", note: "Open, monoline symbols with no icon container." },
+  { key: "soft", label: "Soft fill", note: "A restrained two-tone symbol with one recessed well." },
   { key: "bright", label: "Illustrated", note: "Uses the app artwork where a clear match exists." },
 ];
 
@@ -188,7 +188,8 @@ function exampleIcon(example, className = "") {
 function factIcon(kind) {
   const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
   if (currentIconMode === "quiet") return `<span class="fact-icon fact-icon--quiet fact-icon--${kind}">${POLISHED_SIMPLE_ICONS[kind] || uiIcon(iconName)}</span>`;
-  if (currentIconMode === "marks") return `<span class="fact-icon fact-icon--marks fact-icon--${kind}">${COLOUR_MARK_ICONS[kind] || uiIcon(iconName)}</span>`;
+  if (currentIconMode === "soft") return `<span class="fact-icon fact-icon--soft fact-icon--${kind}">${POLISHED_SIMPLE_ICONS[kind] || uiIcon(iconName)}</span>`;
+  if (currentIconMode === "marks") return `<span class="fact-icon fact-icon--soft fact-icon--${kind}">${POLISHED_SIMPLE_ICONS[kind] || uiIcon(iconName)}</span>`;
   if (BRIGHT_DETAIL_ICONS[kind]) return `<span class="fact-icon fact-icon--bright fact-icon--${kind}">${BRIGHT_DETAIL_ICONS[kind]}</span>`;
   const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "distance.png", record: "history.png", status: "tick.png", source: "landmark-information.png", access: "walking.png", surface: "road.png", rail: "railway.png" }[kind];
   if (art) return `<span class="fact-icon fact-icon--${kind}"><img src="/data/icons/${art}" alt=""></span>`;
@@ -296,7 +297,7 @@ function renderExamples() {
 }
 
 function renderIconControls() {
-  document.getElementById("iconControls").innerHTML = `<div class="icon-controls-copy"><strong>Story-led useful details</strong><small>Compare three icon treatments at the same scale</small></div><div class="icon-mode-buttons">${ICON_MODES.map((mode) => `<button type="button" class="icon-mode-button${mode.key === currentIconMode ? " is-selected" : ""}" data-icon-mode="${mode.key}">${mode.label}</button>`).join("")}</div>`;
+  document.getElementById("iconControls").innerHTML = `<div class="icon-controls-copy"><strong>Story-led useful details</strong><small>Compare simple icon drawing styles at the same scale</small></div><div class="icon-mode-buttons">${ICON_MODES.map((mode) => `<button type="button" class="icon-mode-button${mode.key === currentIconMode ? " is-selected" : ""}" data-icon-mode="${mode.key}">${mode.label}</button>`).join("")}</div>`;
   document.querySelectorAll(".icon-mode-button").forEach((button) => button.addEventListener("click", () => setIconMode(button.dataset.iconMode)));
 }
 
