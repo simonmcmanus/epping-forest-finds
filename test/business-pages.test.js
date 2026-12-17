@@ -99,7 +99,9 @@ test("renderBusinessPage's trees and cows links fall back to a plain /nearby/<sl
 test("renderBusinessPage shows opening hours and a folklore summary when present, and omits them when absent", () => {
   const rules = loadAppRules();
   const withExtras = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
-  assert.match(withExtras, /<div class="row row--value-only row--has-icon">[\s\S]*<dd>Mo-Su 11:00-23:00<\/dd><\/div>/);
+  assert.match(withExtras, /<div class="detail-field-row">[\s\S]*<span class="detail-field-label">Opening hours<\/span>[\s\S]*<span class="detail-field-value">Mo-Su 11:00-23:00<\/span>[\s\S]*<\/div>/);
+  assert.match(withExtras, /<a class="detail-field-row detail-field-row--clickable" href="tel:01234"/);
+  assert.match(withExtras, /<a class="detail-field-row detail-field-row--clickable" href="https:\/\/example\.com"/);
   assert.match(withExtras, /A folklore note about this pub\./);
   // Distances (the Nearby list, the trees/cows links) are computed from the site's own data, not
   // fetched from OpenStreetMap, so nothing on the page credits it as a source for them.

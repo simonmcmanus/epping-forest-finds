@@ -30,8 +30,13 @@ const DETAIL_FIELD_ICON_PATHS = Object.freeze({
   address: "data/icons/detail/address-v1.png",
   "opening hours": "data/icons/detail/hours-v1.png",
   hours: "data/icons/detail/hours-v1.png",
+  when: "data/icons/detail/hours-v1.png",
   phone: "data/icons/detail/phone-professional.png",
   website: "data/icons/detail/website-v1.png",
+  type: "data/icons/detail/type-v1.png",
+  area: "data/icons/detail/type-v1.png",
+  confidence: "data/icons/detail/source-v1.png",
+  "more info": "data/icons/detail/source-v1.png",
   "record number": "data/icons/detail/record-v1.png",
   "match status": "data/icons/detail/register-match-v1.png",
   "register match": "data/icons/detail/register-match-v1.png",
@@ -50,6 +55,13 @@ function detailFieldIconHtml(label) {
 }
 
 const DETAIL_SECTION_CHEVRON_SVG = '<svg class="detail-section-heading-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5"/></svg>';
+const DETAIL_CARD_CHEVRON_SVG = '<svg class="detail-card-chevron-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5"/></svg>';
+
+function detailFieldRowHtml({ label = "", valueHtml = "", iconHtml = "", href = "", hrefAttrs = "" } = {}) {
+  const content = `${iconHtml}<span class="detail-field-copy"><span class="detail-field-label">${escapeHtml(label)}</span><span class="detail-field-value">${valueHtml}</span></span>${href ? `<span class="detail-card-chevron" aria-hidden="true">${DETAIL_CARD_CHEVRON_SVG}</span>` : ""}`;
+  if (href) return `<a class="detail-field-row detail-field-row--clickable" href="${escapeHtml(href)}"${hrefAttrs}>${content}</a>`;
+  return `<div class="detail-field-row">${content}</div>`;
+}
 
 function detailSectionHeadingHtml(label, { href = "", linkLabel = "", level = 3 } = {}) {
   const safeLevel = Math.min(6, Math.max(1, Number(level) || 3));
@@ -168,4 +180,4 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
   return `${head}${icon}\n      <div class="nearest-content">\n        <div class="nearest-header">\n          <span class="nearest-name">${escape(name)}</span>${nameExtraHtml}\n        </div>${footer}${tailHtml}\n      </div>${trailing}</${tag === "a" ? "a" : tag === "div" ? "div" : "button"}>`;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { detailFieldIconHtml, detailSectionHeadingHtml, sourcesSectionHtml, nearestTileHtml };
+if (typeof module !== "undefined" && module.exports) module.exports = { detailFieldIconHtml, detailFieldRowHtml, detailSectionHeadingHtml, sourcesSectionHtml, nearestTileHtml };

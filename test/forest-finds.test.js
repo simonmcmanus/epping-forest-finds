@@ -19588,9 +19588,10 @@ test("useful detail rows can opt into the shared heading, PNG field art and a he
   ], { icons: true, heading: "Useful details", headingHref: "/nearby/food/", headingLinkLabel: "See all" });
   assertHasElement(html, 'h3.detail-section-heading > .detail-section-heading-label', "shared heading");
   assertHasElement(html, 'h3.detail-section-heading > a.detail-section-heading-link[href="/nearby/food/"]', "optional heading link");
-  assertHasElement(html, '.row.row--has-icon .detail-field-icon img[src="data/icons/detail/address-v1.png"]', "address artwork");
-  assertHasElement(html, '.row.row--has-icon .detail-field-icon img[src="data/icons/detail/hours-v1.png"]', "hours artwork");
-  assertHasElement(html, '.row.row--has-icon .detail-field-icon img[src="data/icons/detail/phone-professional.png"]', "phone artwork");
+  assertHasElement(html, '.detail-field-row .detail-field-icon img[src="data/icons/detail/address-v1.png"]', "address artwork");
+  assertHasElement(html, '.detail-field-row .detail-field-icon img[src="data/icons/detail/hours-v1.png"]', "hours artwork");
+  assertHasElement(html, '.detail-field-row.detail-field-row--clickable .detail-field-icon img[src="data/icons/detail/phone-professional.png"]', "phone artwork");
+  assertHasElement(html, '.detail-field-row.detail-field-row--clickable .detail-card-chevron', "clickable detail affordance");
 });
 
 test("generic linked tiles use a chevron distinct from the directional compass arrow", () => {

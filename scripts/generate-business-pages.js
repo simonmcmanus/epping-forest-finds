@@ -25,7 +25,7 @@ const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { detailFieldIconHtml, detailSectionHeadingHtml, nearestTileHtml } = require("../js/shared.js");
+const { detailFieldIconHtml, detailFieldRowHtml, detailSectionHeadingHtml, nearestTileHtml } = require("../js/shared.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
@@ -180,11 +180,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
       return value;
     }
   };
-  const detailValue = (label, value) => {
-    if (label === "Website") return `<a href="${escapeHtml(value)}" target="_blank" rel="noreferrer">${escapeHtml(websiteLabel(value))}</a>`;
-    if (label === "Phone") return `<a href="tel:${escapeHtml(value)}">${escapeHtml(value)}</a>`;
-    return escapeHtml(value);
-  };
+  const detailValue = (label, value) => label === "Website" ? escapeHtml(websiteLabel(value)) : escapeHtml(value);
   const detailRows = [
     ["Address", entry.address],
     ["Website", entry.website],
@@ -194,7 +190,9 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const detailRowsHtml = detailRows
     .map(([label, value]) => {
       const icon = detailFieldIconHtml(label);
-      return `<div class="row row--value-only${icon ? " row--has-icon" : ""}">${icon}<dd>${detailValue(label, value)}</dd></div>`;
+      const href = label === "Website" ? value : label === "Phone" ? `tel:${value}` : "";
+      const hrefAttrs = label === "Website" ? ' target="_blank" rel="noopener noreferrer"' : "";
+      return detailFieldRowHtml({ label, valueHtml: detailValue(label, value), iconHtml: icon, href, hrefAttrs });
     })
     .join("");
   const detailFieldsHtml = detailRowsHtml

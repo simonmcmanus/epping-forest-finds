@@ -3214,22 +3214,34 @@ function detailsHtml(rows, { labels = true, icons = false, heading = "", heading
     const shown = displayValue(value);
     const liveAttr = liveKey ? ` data-live-field="${escapeHtml(liveKey)}"` : "";
     const icon = icons ? detailFieldIconHtml(label) : "";
-    const rowClass = `${icon ? " row--has-icon" : ""}${!labels ? " row--value-only" : ""}`;
+    const showLabel = icons || labels;
     let ddContent;
+    let href = "";
+    let hrefAttrs = "";
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
-      ddContent = externalLinkHtml(value, linkLabel(value));
+      href = value;
+      hrefAttrs = ' target="_blank" rel="noopener noreferrer"';
+      ddContent = escapeHtml(linkLabel(value));
     } else if (label === "Phone" && typeof value === "string" && value.trim()) {
       // A tel: link is the one piece of contact detail worth a direct tap on a phone --
       // the static /find/<slug>/ page already does this (scripts/generate-business-pages.js);
       // this brings the live detail view to the same place rather than leaving it as inert text.
-      ddContent = `<a href="tel:${escapeHtml(value)}">${escapeHtml(shown)}</a>`;
+      href = `tel:${value}`;
+      ddContent = escapeHtml(shown);
     } else {
       ddContent = escapeHtml(shown);
     }
+    if (!icons && href) {
+      ddContent = label === "Website"
+        ? externalLinkHtml(value, linkLabel(value))
+        : `<a href="${escapeHtml(href)}">${ddContent}</a>`;
+    }
+    if (icons) return detailFieldRowHtml({ label: showLabel ? label : "", valueHtml: `${ddContent}${liveAttr}`, iconHtml: icon, href, hrefAttrs });
+    const rowClass = `${icon ? " row--has-icon" : ""}${!showLabel ? " row--value-only" : ""}`;
     if (!labels) return `<div class="row${rowClass}">${icon}<dd${liveAttr}>${ddContent}</dd></div>`;
     return `<div class="row${rowClass}">${icon}<dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
   }).join("");
-  const details = `<dl>${content}</dl>`;
+  const details = `<dl class="${icons ? "detail-field-list" : ""}">${content}</dl>`;
   return heading ? `<section class="detail-fields">${detailSectionHeadingHtml(heading, { href: headingHref, linkLabel: headingLinkLabel })}${details}</section>` : details;
 }
 
