@@ -122,6 +122,7 @@ const ICON_PATHS = {
   check: '<path d="m5 12 4.2 4.2L19 6.5"/>',
   share: '<path d="M12 16V3M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   arrow: '<path d="M5 12h13M13 6l6 6-6 6"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
   record: '<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
   status: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12 2.5 2.5L16.5 9"/>',
   source: '<path d="M5 4.5h14v15H5zM8 8h8M8 12h8M8 16h5"/>',
@@ -157,14 +158,14 @@ function panelNav(example) {
 
 function actionRow() {
   const check = ["restaurant", "pub", "cafe", "shop", "tree", "historic"].includes(currentExample)
-    ? `<button class="action action--primary" type="button">${uiIcon("check")} Check</button>` : "";
+    ? `<button class="action action--primary" type="button">${uiIcon("shield")} Check</button>` : "";
   return `<div class="action-row">${check}<button class="action" type="button" aria-label="Open in Maps">${uiIcon("pin")}</button><button class="action" type="button" aria-label="Share place">${uiIcon("share")}</button></div>`;
 }
 
 function factItem([kind, label, value, href]) {
   const content = `<span class="detail-link-icon">${factIcon(kind)}</span><span><small>${label}</small><strong>${value}</strong></span>`;
   return href
-    ? `<a class="clickable-tile" href="${href}">${content}<span class="tile-arrow">${uiIcon("arrow")}</span></a>`
+    ? `<a class="clickable-tile" href="${href}">${content}<span class="tile-arrow">${uiIcon("chevron")}</span></a>`
     : `<div class="fact-row">${content}</div>`;
 }
 
@@ -178,7 +179,7 @@ function remainingDetails(facts) {
 }
 
 function sectionHeading(label, href = "") {
-  return `<div class="section-label"><span>${label}</span>${href ? `<a class="see-all-link" href="${href}">See all ${uiIcon("arrow")}</a>` : ""}</div>`;
+  return `<div class="section-label"><span>${label}</span>${href ? `<a class="see-all-link" href="${href}">See all ${uiIcon("chevron")}</a>` : ""}</div>`;
 }
 
 function locationIcon(item) {
@@ -190,11 +191,11 @@ function locationIcon(item) {
 
 function locationTile(item) {
   const meta = item.distance ? `<div class="location-tile-meta"><span class="distance-chip">${item.distance}<img src="/data/icons/walking.png" alt=""></span><span class="location-type">· ${item.type}</span></div>` : (item.subtitle ? `<span class="location-tile-subtitle">${item.subtitle}</span>` : "");
-  return `<a class="clickable-tile location-tile${item.className ? ` ${item.className}` : ""}" href="${item.href || "/nearby/"}">${locationIcon(item)}<span class="location-tile-copy"><strong>${item.title}</strong>${meta}</span><span class="tile-arrow">${uiIcon("arrow")}</span></a>`;
+  return `<a class="clickable-tile location-tile${item.className ? ` ${item.className}` : ""}" href="${item.href || "/nearby/"}">${locationIcon(item)}<span class="location-tile-copy"><strong>${item.title}</strong>${meta}</span><span class="tile-arrow">${uiIcon("chevron")}</span></a>`;
 }
 
 function helpCheckCard(help, isTree = false) {
-  return `<a class="clickable-tile help-check-card${isTree ? " help-check-card--tree" : ""}" href="${help.href || "/nearby/"}"><span class="help-check-icon">${uiIcon("shield")}</span><span class="help-check-copy"><strong>${help.title}</strong><small>${help.subtitle}</small>${help.detail ? `<span class="help-check-detail">${uiIcon("sparkle")}${help.detail}</span>` : ""}</span>${help.reward ? `<span class="help-reward">${help.reward}</span>` : ""}<span class="tile-arrow">${uiIcon("arrow")}</span></a>`;
+  return `<a class="clickable-tile help-check-card${isTree ? " help-check-card--tree" : ""}" href="${help.href || "/nearby/"}"><span class="help-check-icon">${uiIcon("shield")}</span><span class="help-check-copy"><strong>${help.title}</strong><small>${help.subtitle}</small>${help.detail ? `<span class="help-check-detail">${uiIcon("sparkle")}${help.detail}</span>` : ""}</span>${help.reward ? `<span class="help-reward">${help.reward}</span>` : ""}<span class="tile-arrow">${uiIcon("chevron")}</span></a>`;
 }
 
 function walkSummary(example) {
@@ -217,7 +218,7 @@ function locationSections(example) {
 }
 
 function exploreSection() {
-  return `<section class="explore-section"><div class="section-label"><span>Explore other finds</span><a class="see-all-link" href="/nearby/">See all nearby ${uiIcon("arrow")}</a></div><div class="explore-list"><a class="clickable-tile explore-tile" href="/nearby/trees/"><img src="/data/icons/tree.png" alt=""><span><small>Nature</small><strong>Veteran trees</strong></span><span class="tile-arrow">${uiIcon("arrow")}</span></a><a class="clickable-tile explore-tile" href="/nearby/paths/"><img src="/data/icons/waymarked.png" alt=""><span><small>Paths &amp; trails</small><strong>Forest paths</strong></span><span class="tile-arrow">${uiIcon("arrow")}</span></a><a class="clickable-tile explore-tile" href="/nearby/food/"><img src="/data/icons/food.png" alt=""><span><small>Food &amp; drink</small><strong>More places to eat</strong></span><span class="tile-arrow">${uiIcon("arrow")}</span></a></div></section>`;
+  return `<section class="explore-section"><div class="section-label"><span>Explore other finds</span><a class="see-all-link" href="/nearby/">See all nearby ${uiIcon("chevron")}</a></div><div class="explore-list"><a class="clickable-tile explore-tile" href="/nearby/trees/"><img src="/data/icons/tree.png" alt=""><span><small>Nature</small><strong>Veteran trees</strong></span><span class="tile-arrow">${uiIcon("chevron")}</span></a><a class="clickable-tile explore-tile" href="/nearby/paths/"><img src="/data/icons/waymarked.png" alt=""><span><small>Paths &amp; trails</small><strong>Forest paths</strong></span><span class="tile-arrow">${uiIcon("chevron")}</span></a><a class="clickable-tile explore-tile" href="/nearby/food/"><img src="/data/icons/food.png" alt=""><span><small>Food &amp; drink</small><strong>More places to eat</strong></span><span class="tile-arrow">${uiIcon("chevron")}</span></a></div></section>`;
 }
 
 function header(example, intro = "") {
