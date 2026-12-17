@@ -25,7 +25,7 @@ const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { nearestTileHtml } = require("../js/shared.js");
+const { detailFieldIconHtml, detailSectionHeadingHtml, nearestTileHtml } = require("../js/shared.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
@@ -57,6 +57,7 @@ const APP_EMPTY_STATE =
 // so the first render and the live render draw identical icon buttons.
 const SHARE_ICON_SVG = '<svg class="detail-map-icon-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MAP_PIN_ICON_SVG = '<svg class="detail-map-icon-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const DETAIL_BACK_ICON_SVG = '<svg class="detail-back-link-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 3-5 5 5 5"/></svg>';
 const APP_INSPECTOR_TOOLS = '<div class="inspector-tools tools-empty">';
 const APP_INSPECTOR_TITLE ='<h2 id="inspectorTitle">Epping Forest Finds</h2>';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
@@ -184,20 +185,30 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     if (label === "Phone") return `<a href="tel:${escapeHtml(value)}">${escapeHtml(value)}</a>`;
     return escapeHtml(value);
   };
-  const detailRowsHtml = [
+  const detailRows = [
     ["Address", entry.address],
     ["Website", entry.website],
     ["Phone", entry.phone],
     ["Opening hours", entry.openingHours],
-  ]
-    .filter(([, value]) => value)
-    .map(([label, value]) => `<div class="row row--value-only"><dd>${detailValue(label, value)}</dd></div>`)
+  ].filter(([, value]) => value);
+  const detailRowsHtml = detailRows
+    .map(([label, value]) => {
+      const icon = detailFieldIconHtml(label);
+      return `<div class="row row--value-only${icon ? " row--has-icon" : ""}">${icon}<dd>${detailValue(label, value)}</dd></div>`;
+    })
     .join("");
+  const detailFieldsHtml = detailRowsHtml
+    ? `<section class="detail-fields">${detailSectionHeadingHtml("Useful details")}<dl>${detailRowsHtml}</dl></section>`
+    : "";
 
   // A folklore-sourced record's own narrative -- genuinely unique text, not computed from the
   // same name/address/category fields every other page already shows. Only ~1% of entries have
   // one, so this is additive, never a gap on the other 99%.
   const summaryHtml = entry.summary ? `<p class="details-description">${escapeHtml(entry.summary)}</p>` : "";
+  const backLabel = group ? (group.key === "food" ? "Food & drink" : group.label) : "";
+  const detailBackLinkHtml = group
+    ? `<a class="detail-back-link" href="/nearby/${groupSlug}/">${DETAIL_BACK_ICON_SVG}<span>Back to ${escapeHtml(backLabel)}</span></a>`
+    : "";
 
   // Walk times are not computed here (the reader's position is unknown without JS, and cattle move),
   // so these cards name each category without a distance. Once JS boots, the live inspector swaps
@@ -209,7 +220,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     ? `#near=${entry.lat.toFixed(6)}%2C${entry.lon.toFixed(6)}`
     : "";
   const cardHtml = (href, icon, name, copy) => `<li>${nearestTileHtml({
-    tag: "a", href, classes: "nearby-link", iconHtml: icon, name, metaParts: copy ? [escapeHtml(copy)] : [], escape: escapeHtml,
+    tag: "a", href, classes: "nearby-link", iconHtml: icon, name, metaParts: copy ? [escapeHtml(copy)] : [], tileChevron: true, escape: escapeHtml,
   })}</li>`;
 
   // Names only, as the live cards read once they are walk-timed: the static page has no walk time or
@@ -217,14 +228,14 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const treesSub = rulesSubfilter("trees");
   const cowsSub = rulesSubfilter("cows");
   const nearestHtml =
-    `<h3 class="detail-section-heading">Nearby</h3><ul class="nearest-list related-cards">` +
+    `${detailSectionHeadingHtml("Nearby")}<ul class="nearest-list related-cards">` +
     (treesSub ? cardHtml(`/nearby/trees/${anchorHash}`, iconFor(treesSub.icon), "Nearest veteran tree", "") : "") +
     (cowsSub ? cardHtml(`/nearby/cows/${anchorHash}`, iconFor(cowsSub.icon), "The grazing cattle", "") : "") +
     cardHtml(`/nearby/${anchorHash}`, iconFor("walking"), "Everything nearby", "") +
     `</ul>`;
 
   const relatedHtml = subfilter && group
-    ? `<h3 class="detail-section-heading">Related</h3><ul class="nearest-list related-cards">` +
+    ? `${detailSectionHeadingHtml("Related")}<ul class="nearest-list related-cards">` +
       cardHtml(`/nearby/${subfilterSlug}/`, iconFor(subfilter.icon), subfilter.label, "") +
       cardHtml(`/nearby/${groupSlug}/`, iconFor(group.icon), group.label, "") +
       `</ul>`
@@ -232,7 +243,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
 
   const nearby = nearestBusinesses(entry, index).filter((n) => n.metres <= 1000);
   const nearbyHtml = nearby.length
-    ? `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${nearby
+    ? `${detailSectionHeadingHtml("Places close by")}<ul class="nearest-list related-cards">${nearby
         .map((n) => {
           const sub = rulesSubfilter(n.key);
           // The live "Places close by" tile: walk chip, category and direction arrow too (bearing from the Forest centre, as the other static cards).
@@ -252,9 +263,10 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const seoContent =
     // The live top row's Share button needs JS, so on first render it is inert until the live panel
     // boots. The walking-time pill needs the reader's own position, so it appears only with JS too.
+    detailBackLinkHtml +
     (mapsHtml ? `<div class="detail-top-row"><span class="detail-top-actions">${mapsHtml}<button class="detail-map-link detail-map-link--icon" type="button" data-action="share-location" aria-label="Share link" title="Share link">${SHARE_ICON_SVG}</button></span></div>` : "") +
     summaryHtml +
-    (detailRowsHtml ? `<dl>${detailRowsHtml}</dl>` : "") +
+    detailFieldsHtml +
     nearbyHtml +
     nearestHtml +
     relatedHtml;

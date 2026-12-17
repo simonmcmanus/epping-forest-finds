@@ -23,6 +23,43 @@ function externalLinkHtml(url, label, { className = "", ariaLabel = "" } = {}) {
   return `<a class="${escapeHtml(classes)}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"${aria}><span class="ext-link-label">${escapeHtml(label)}</span>${EXTERNAL_LINK_ICON_SVG}${hint}</a>`;
 }
 
+// Detail-page field art is deliberately a small, shared registry: the same useful-detail row can
+// be rendered by the live inspector and the crawlable pages without either surface inventing its
+// own icon treatment. The PNGs are generated artwork, while this mapping stays semantic.
+const DETAIL_FIELD_ICON_PATHS = Object.freeze({
+  address: "data/icons/detail/address-v1.png",
+  "opening hours": "data/icons/detail/hours-v1.png",
+  hours: "data/icons/detail/hours-v1.png",
+  phone: "data/icons/detail/phone-professional.png",
+  website: "data/icons/detail/website-v1.png",
+  "record number": "data/icons/detail/record-v1.png",
+  "match status": "data/icons/detail/register-match-v1.png",
+  "register match": "data/icons/detail/register-match-v1.png",
+  source: "data/icons/detail/source-v1.png",
+  type: "data/icons/detail/type-v1.png",
+  access: "data/icons/detail/access-v1.png",
+  surface: "data/icons/detail/surface-v1.png",
+  railway: "data/icons/detail/railway-v1.png",
+});
+
+function detailFieldIconHtml(label) {
+  const src = DETAIL_FIELD_ICON_PATHS[String(label || "").trim().toLowerCase()];
+  return src
+    ? `<span class="detail-field-icon" aria-hidden="true"><img src="${src}" alt="" width="40" height="40"></span>`
+    : "";
+}
+
+const DETAIL_SECTION_CHEVRON_SVG = '<svg class="detail-section-heading-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5"/></svg>';
+
+function detailSectionHeadingHtml(label, { href = "", linkLabel = "", level = 3 } = {}) {
+  const safeLevel = Math.min(6, Math.max(1, Number(level) || 3));
+  if (!href) return `<h${safeLevel} class="detail-section-heading">${escapeHtml(label)}</h${safeLevel}>`;
+  const link = href
+    ? `<a class="detail-section-heading-link" href="${escapeHtml(href)}">${escapeHtml(linkLabel || "See all")}${DETAIL_SECTION_CHEVRON_SVG}</a>`
+    : "";
+  return `<h${safeLevel} class="detail-section-heading"><span class="detail-section-heading-label">${escapeHtml(label)}</span>${link}</h${safeLevel}>`;
+}
+
 // What a link reads as: the page's title when we have one, else the tidy hostname ("example.org").
 function linkLabel(url, title) {
   if (typeof title === "string" && title.trim()) return title.trim();
@@ -111,7 +148,7 @@ function sourcesSectionHtml(items, { heading = "Sources", kind = "sources", leve
 //   metaParts  already-escaped html pieces (passive walking metadata, category, tag...) joined with " · " in the footer
 //   arrow      { lat, lon, angle?, hidden? } for the direction arrow, or null; angle is a static page's bearing
 //   tailHtml   trusted markup after the footer (the cue); chevron adds the town row's trailing "›"
-function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", iconHtml, name = "", nameExtraHtml = "", metaParts = [], arrow = null, tailHtml = "", chevron = false, escape = escapeHtml } = {}) {
+function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", iconHtml, name = "", nameExtraHtml = "", metaParts = [], arrow = null, tailHtml = "", chevron = false, tileChevron = false, escape = escapeHtml } = {}) {
   const cls = ["nearest-item", ...String(classes).split(/\s+/)].filter(Boolean).join(" ");
   const extra = attrs ? ` ${String(attrs).trim()}` : "";
   const head = tag === "a" ? `<a class="${cls}" href="${escape(href)}"${extra}>`
@@ -125,7 +162,10 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
   const footer = parts.length || arrow
     ? `\n        <div class="nearest-footer">\n          <span class="nearest-meta">${parts.join(" \u00b7 ")}</span>${arrowHtml}\n        </div>`
     : "";
-  return `${head}${icon}\n      <div class="nearest-content">\n        <div class="nearest-header">\n          <span class="nearest-name">${escape(name)}</span>${nameExtraHtml}\n        </div>${footer}${tailHtml}\n      </div>${chevron ? '<span class="town-row-chevron" aria-hidden="true">\u203a</span>' : "\n    "}</${tag === "a" ? "a" : tag === "div" ? "div" : "button"}>`;
+  const trailing = tileChevron
+    ? `<span class="nearest-chevron" aria-hidden="true">${DETAIL_SECTION_CHEVRON_SVG}</span>`
+    : chevron ? '<span class="town-row-chevron" aria-hidden="true">\u203a</span>' : "\n    ";
+  return `${head}${icon}\n      <div class="nearest-content">\n        <div class="nearest-header">\n          <span class="nearest-name">${escape(name)}</span>${nameExtraHtml}\n        </div>${footer}${tailHtml}\n      </div>${trailing}</${tag === "a" ? "a" : tag === "div" ? "div" : "button"}>`;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { sourcesSectionHtml, nearestTileHtml };
+if (typeof module !== "undefined" && module.exports) module.exports = { detailFieldIconHtml, detailSectionHeadingHtml, sourcesSectionHtml, nearestTileHtml };
