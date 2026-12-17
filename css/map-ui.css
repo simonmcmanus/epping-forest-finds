@@ -267,7 +267,7 @@ a.nearest-item {
   align-items: center;
   gap: 4px;
   color: var(--nearest-walk-ink);
-  font-weight: 750;
+  font-weight: 600;
   white-space: nowrap;
 }
 
