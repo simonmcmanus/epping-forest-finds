@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Community icon direction prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #151b1f;
+      --card: #20272d;
+      --card-edge: #3a454c;
+      --ink: #f2f5f6;
+      --muted: #aab4bc;
+      --quiet: #80909c;
+      --blue: #a9c8e5;
+      --gold: #e4ab27;
+      --gold-soft: #f4d57d;
+      --green: #9cc8a6;
+      --green-deep: #335e4b;
+      --line: rgba(240, 246, 248, .14);
+      font-family: ui-rounded, "Avenir Next", system-ui, sans-serif;
+      background: var(--page);
+      color: var(--ink);
+    }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 28px 18px 98px; background: radial-gradient(circle at 50% -8%, #303b42, var(--page) 56%); }
+    main { width: min(720px, 100%); }
+    .prototype-note { margin: 0 0 14px 4px; color: var(--muted); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; }
+    .card { position: relative; overflow: hidden; padding: 32px 32px 26px; border: 1px solid var(--card-edge); border-radius: 28px; background: linear-gradient(145deg, #242c32, var(--card) 62%); box-shadow: 0 22px 58px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .04); }
+    .card::after { content: ""; position: absolute; inset: auto -15% -65% 12%; height: 65%; background: radial-gradient(ellipse, rgb(142 196 164 / .06), transparent 68%); pointer-events: none; }
+    .top { position: relative; z-index: 1; display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 28px; }
+    .rank-mark { position: relative; width: 112px; height: 112px; display: grid; place-items: center; overflow: visible; }
+    .rank-glyph { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 8px rgb(0 0 0 / .26)); }
+    .rank-copy { min-width: 0; }
+    .eyebrow { margin: 0 0 4px; color: var(--green); font-size: .7rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 2.7rem); line-height: .98; letter-spacing: -.045em; }
+    .next { margin: 10px 0 0; color: var(--muted); font-size: 1.18rem; }
+    .score { display: grid; justify-items: end; gap: 4px; color: var(--gold-soft); }
+    .score-line { display: flex; align-items: center; gap: 8px; }
+    .score strong { font-size: clamp(3.5rem, 8vw, 5rem); line-height: .8; letter-spacing: -.08em; }
+    .score-label { color: var(--muted); font-size: .95rem; font-weight: 800; letter-spacing: .1em; }
+    .coin { width: 30px; height: 30px; display: block; object-fit: contain; filter: drop-shadow(0 2px 2px rgb(0 0 0 / .32)); }
+    .progress { position: relative; z-index: 1; height: 12px; margin: 34px 0 32px; overflow: hidden; border-radius: 999px; background: #35414a; }
+    .progress span { display: block; width: 80%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #52728b, #648aa6); }
+    .stats { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); }
+    .stat { display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; min-width: 0; padding: 4px 16px; }
+    .stat + .stat { border-left: 1px solid var(--line); }
+    .stat-icon { grid-row: 1 / span 2; width: 30px; height: 30px; color: var(--blue); }
+    .stat strong { font-size: 2.25rem; line-height: .95; letter-spacing: -.05em; }
+    .stat span { margin-top: 5px; color: var(--muted); font-size: .86rem; line-height: 1.15; }
+    .legend { position: relative; z-index: 1; display: flex; gap: 9px; margin-top: 28px; }
+    .legend-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 11px; border: 1px solid rgb(228 171 39 / .5); border-radius: 999px; color: var(--gold-soft); background: rgb(228 171 39 / .09); font-size: .78rem; font-weight: 700; }
+    .legend-pill svg, .legend-pill img { width: 17px; height: 17px; object-fit: contain; }
+    .tiny-coin { display: block; object-fit: contain; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .25)); }
+    .variant-caption { margin: 18px 4px 0; color: var(--muted); font-size: .88rem; line-height: 1.45; }
+    .bottom-bar { position: fixed; z-index: 5; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(24 31 36 / .9); box-shadow: 0 12px 30px rgb(0 0 0 / .28); backdrop-filter: blur(14px); }
+    .bottom-bar button { border: 0; border-radius: 999px; padding: 9px 13px; color: var(--muted); background: transparent; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+    .bottom-bar button[aria-pressed="true"] { color: #1e271e; background: var(--gold-soft); }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .filled { fill: currentColor; stroke: none; }
+    .variant-b .eyebrow { color: var(--gold-soft); }
+    .variant-b .progress span { background: linear-gradient(90deg, #a77821, #d8ad48); }
+    .variant-b .stat-icon { color: var(--gold-soft); }
+    .variant-c .card { background: linear-gradient(145deg, #223129, #202a2d 66%); }
+    .variant-c .progress span { background: linear-gradient(90deg, #5e9470, #9dcf9e); }
+    .variant-c .stat-icon { color: var(--green); }
+    .variant-c .legend-pill { border-color: rgb(156 200 166 / .45); color: #b9dfbd; background: rgb(156 200 166 / .08); }
+    @media (max-width: 560px) {
+      body { padding-inline: 10px; }
+      .card { padding: 22px 18px 20px; border-radius: 22px; }
+      .top { grid-template-columns: 72px 1fr auto; gap: 14px; }
+      .rank-mark, .variant-c .rank-mark { width: 72px; height: 72px; }
+      h1 { font-size: 1.65rem; }
+      .next { margin-top: 6px; font-size: .88rem; }
+      .score strong { font-size: 3rem; }
+      .coin { width: 22px; height: 22px; }
+      .score-label { font-size: .7rem; }
+      .progress { margin: 28px 0 20px; }
+      .stats { margin-inline: -8px; }
+      .stat { grid-template-columns: 26px 1fr; column-gap: 6px; padding: 3px 8px; }
+      .stat-icon { width: 23px; height: 23px; }
+      .stat strong { font-size: 1.7rem; }
+      .stat span { font-size: .69rem; }
+      .bottom-bar button { padding-inline: 9px; font-size: .7rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="prototype-note">Local prototype · community rank card icon direction</p>
+    <section class="card" id="card" aria-label="Community rank card">
+      <div class="top">
+        <div class="rank-mark" id="rankMark" aria-hidden="true"></div>
+        <div class="rank-copy">
+          <p class="eyebrow" id="eyebrow">Your forest progress</p>
+          <h1 id="rankName">Seedling</h1>
+          <p class="next" id="nextRank">4 coins · 1 to Sapling</p>
+        </div>
+        <div class="score" aria-label="4 coins">
+          <div class="score-line"><img class="coin" id="coinMark" src="community-icon-assets/coin-front-shimmer-32.png" alt=""><strong>4</strong></div>
+          <span class="score-label">Coins</span>
+        </div>
+      </div>
+      <div class="progress" aria-label="Progress to Sapling"><span></span></div>
+      <div class="stats" id="stats"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <p class="variant-caption" id="caption"></p>
+  </main>
+  <nav class="bottom-bar" aria-label="Prototype variants">
+    <button type="button" data-variant="a" aria-pressed="true">Quiet grove</button>
+    <button type="button" data-variant="b" aria-pressed="false">Trail tokens</button>
+    <button type="button" data-variant="c" aria-pressed="false">Forest marks</button>
+  </nav>
+  <script>
+    const icons = {
+      seedling: '<path d="M33 82V43"/><path d="M33 46C31 26 17 18 5 19c0 17 11 28 28 27Z"/><path d="M33 61c2-16 13-23 28-23 0 15-10 24-28 23Z"/>',
+      trail: '<path d="M33 78V42"/><path d="M33 50 18 35"/><path d="M33 57 48 42"/><path d="M33 39 39 25"/><path d="M10 20c7-5 15-4 20 1-2 7-10 10-20 8Z"/><path d="M44 20c7-5 15-4 20 1-2 7-10 10-20 8Z"/>',
+      canopy: '<path d="M33 77V55"/><path d="M15 55c-4-11 3-21 13-21 0-11 9-18 19-14 10 3 14 13 10 22 9 1 14 9 11 18Z"/><path d="M21 55h25"/>',
+      warden: '<path d="M33 10 58 20v18c0 17-10 28-25 34C18 66 8 55 8 38V20Z"/><path d="M22 39c4-10 10-14 22-15-1 12-8 18-22 15Z"/><path d="m22 39 10-9"/>',
+      verify: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+      confirm: '<path d="M5 8h13"/><path d="m15 4 4 4-4 4"/><path d="M19 16H6"/><path d="m9 12-4 4 4 4"/>',
+      finds: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
+      leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
+      spark: '<path d="M12 3v18M3 12h18"/><path d="m6 6 12 12M18 6 6 18"/>',
+    };
+    const svg = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 66 66" aria-hidden="true">${icons[name]}</svg>`;
+    const lineIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || ""}</svg>`;
+    const coinImage = (file, className = "tiny-coin") => `<img class="${className}" src="community-icon-assets/${file}" alt="">`;
+    const rankImage = (id) => `<img class="rank-glyph" src="community-icon-assets/rendered/ranks/${id}.png" alt="">`;
+    const variants = {
+      a: { rank: "seedling", name: "Seedling", next: "4 coins · 1 to Sapling", eyebrow: "Your forest progress", stats: [["verify", "2", "Verified"], ["confirm", "0", "Confirmed by others"], ["finds", "23", "Your Finds"]], caption: "A quiet rank mark with no competing overlay; the rendered coin remains reserved for the reward currency.", legend: [["coin", "Coins"], ["leaf", "Growing"]] },
+      b: { rank: "sapling", name: "Sapling", next: "12 coins · 8 to Woodward", eyebrow: "Your trail through the forest", stats: [["verify", "2", "Checks made"], ["confirm", "0", "Agreements"], ["finds", "23", "Finds shared"]], caption: "The same medal system carries a brighter young-tree level, while reward marks stay compact and readable.", legend: [["coin", "Reward"], ["spark", "Milestone"]] },
+      c: { rank: "warden", name: "Warden", next: "96 coins · Canopy guardian", eyebrow: "Your place in the canopy", stats: [["verify", "2", "Verified"], ["confirm", "0", "Backed by others"], ["finds", "23", "Finds shared"]], caption: "The peak rank gets the richest shield art; the generated coin render stays only where value is earned.", legend: [["coin", "Coins"], ["leaf", "Forest level"]] },
+    };
+    function render(key) {
+      const v = variants[key];
+      document.body.className = `variant-${key}`;
+      document.getElementById("rankMark").innerHTML = rankImage(v.rank);
+      document.getElementById("rankName").textContent = v.name;
+      document.getElementById("nextRank").textContent = v.next;
+      document.getElementById("eyebrow").textContent = v.eyebrow;
+      document.getElementById("stats").innerHTML = v.stats.map(([icon, n, label]) => `<div class="stat">${lineIcon(icon).replace("<svg", '<svg class="stat-icon"')}<strong>${n}</strong><span>${label}</span></div>`).join("");
+      document.getElementById("legend").innerHTML = v.legend.map(([icon, label]) => `<span class="legend-pill">${icon === "coin" ? coinImage("coin-front-32.png") : lineIcon(icon)}${label}</span>`).join("");
+      document.getElementById("caption").textContent = v.caption;
+      document.querySelectorAll("[data-variant]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.variant === key)));
+      history.replaceState(null, "", `?variant=${key}`);
+    }
+    const initial = new URLSearchParams(location.search).get("variant");
+    render(variants[initial] ? initial : "a");
+    document.querySelectorAll("[data-variant]").forEach((button) => button.addEventListener("click", () => render(button.dataset.variant)));
+  </script>
+</body>
+</html>

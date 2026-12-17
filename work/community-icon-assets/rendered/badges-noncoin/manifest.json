@@ -1,0 +1,28 @@
+{
+  "styleReference": "Epping Forest treasure coin render",
+  "silhouetteLogic": {
+    "shield": "progression, check-count milestones, and the final completist achievement",
+    "rosette": "friendly growth and streak milestones",
+    "hex-enamel": "social, place, and utility badges",
+    "ribbon-crest": "heritage and plaque-hunting achievements"
+  },
+  "transparent": true,
+  "displaySizes": {
+    "chip": 22,
+    "badge": 40,
+    "celebration": 80
+  },
+  "badges": [
+    { "id": "first-check", "shape": "shield", "file": "first-check.png" },
+    { "id": "ten-checks", "shape": "rosette", "file": "ten-checks.png" },
+    { "id": "fifty-checks", "shape": "shield", "file": "fifty-checks.png" },
+    { "id": "second-opinion", "shape": "hex-enamel", "file": "second-opinion.png" },
+    { "id": "tree-finder", "shape": "rosette", "file": "tree-finder.png" },
+    { "id": "place-spotter", "shape": "hex-enamel", "file": "place-spotter.png" },
+    { "id": "week-streak", "shape": "rosette", "file": "week-streak.png" },
+    { "id": "loughton-plaque-hunter", "shape": "ribbon-crest", "file": "loughton-plaque-hunter.png" },
+    { "id": "epping-plaque-hunter", "shape": "ribbon-crest", "file": "epping-plaque-hunter.png" },
+    { "id": "plaque-completist", "shape": "shield", "file": "plaque-completist.png" }
+  ],
+  "locked": "Use the same PNG with grayscale(1) saturate(.15) opacity(.72)."
+}
