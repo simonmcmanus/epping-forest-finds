@@ -5625,6 +5625,29 @@ function townFitPoints(context) {
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
+// The crest occupies the map's upper-left corner, so reserve that horizontal strip for the town frame. Keeping the full
+// vertical map area available matters on a short phone, where taking the badge's height out of the fit would clip the town
+// behind the sheet.
+function townMapBadgeFocusRect() {
+  const focus = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const badge = document.getElementById("townMapBadge");
+  const canvas = (els.canvas || els.mapStage);
+  if (!badge || badge.hidden || !canvas) return focus;
+  const badgeRect = badge.getBoundingClientRect();
+  const canvasRect = canvas.getBoundingClientRect();
+  if (!(badgeRect.width > 0) || !(badgeRect.height > 0) || !(canvasRect.width > 0) || !(state.canvasLogicalWidth > 0)) return focus;
+  const toCanvas = state.canvasLogicalWidth / canvasRect.width;
+  const gap = 8 * toCanvas;
+  const right = (badgeRect.right - canvasRect.left) * toCanvas + gap;
+  const x = Math.max(focus.x, right);
+  return {
+    x,
+    y: focus.y,
+    width: Math.max(1, focus.x + focus.width - x),
+    height: focus.height,
+  };
+}
+
 // On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
 // the way from the town to them (the bearing, on the map as drawn); inside the town, or with no real fix, there is none.
 function updateTownUserArrow() {
@@ -5660,6 +5683,32 @@ function updateTownUserArrow() {
   arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
   arrow.hidden = false;
+}
+
+// A large, square town crest sits in the map's quiet upper-left corner while a town page or a place inside that town is open.
+// The town camera fits the whole boundary with breathing room, so the corner remains clear of the town itself; individual walk
+// screens own that corner for their route artwork and do not show the town crest.
+function updateTownMapBadge() {
+  const badge = document.getElementById("townMapBadge");
+  const image = document.getElementById("townMapBadgeImage");
+  if (!badge || !image) return;
+  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
+  const show = Boolean(state.dataLoaded && scope && !state.townChoosing && !(typeof walkScreen === "function" && walkScreen()));
+  if (!show) {
+    if (!badge.hidden) badge.hidden = true;
+    return;
+  }
+  const town = scope.town;
+  const icon = typeof townButtonIconName === "function" ? townButtonIconName(town.signpost) : null;
+  const src = icon && typeof iconPath === "function" ? iconPath(icon) : null;
+  if (!src) {
+    badge.hidden = true;
+    return;
+  }
+  if (image.getAttribute("src") !== src) image.src = src;
+  const label = `${town.name} town badge`;
+  if (badge.getAttribute("aria-label") !== label) badge.setAttribute("aria-label", label);
+  badge.hidden = false;
 }
 
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
@@ -10595,6 +10644,7 @@ function ensureOverviewTargetsVisible(options = {}) {
   try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
+    if (townFrameScope() && typeof updateTownMapBadge === "function") updateTownMapBadge();
     fitToPoints(points, false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,
@@ -10604,7 +10654,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
-      customFocusRect: radiusOffSurvey() ? surveyFocusRect() : undefined,
+      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
       minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
