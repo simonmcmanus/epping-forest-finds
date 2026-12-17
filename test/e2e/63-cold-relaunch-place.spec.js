@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForNearbyDataLanded, waitForUiToSettle } = require("./helpers");
 
 // The /find/<slug>/ pages are gitignored build output, written once by global-setup.js.
 
@@ -238,6 +238,7 @@ test.describe("a remembered place and a slow or failed data source", () => {
     await waitForBootToFinish(page);
     await expectNearbyShown(page);
     await expect(page.locator("#placeDataNote")).toBeVisible();
+    await waitForNearbyDataLanded(page); // the camera has taken its one snap onto the five-row frame
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-place-data-note.png", { fullPage: false });

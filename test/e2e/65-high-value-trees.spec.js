@@ -5,7 +5,7 @@
 // overlay has loaded, and a tree the walker has verified stops showing it at once. The map is a canvas, so the
 // pin's cue is read from its pixels; the overlay is mocked at the network boundary.
 const { test, expect } = require("@playwright/test");
-const { expectDimmedPinHeads, waitForCameraStill, setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
+const { expectDimmedPinHeads, waitForCameraStill, holdRingFraming, setup, settleMapIconsAndDraw, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent } = require("./helpers");
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
@@ -54,6 +54,8 @@ async function frameThreeLoneTrees(page) {
   // (a pick merging into a group, or the camera moving under a reading). Frame after it has landed and the camera rests.
   await page.waitForFunction(() => state.lastLocationUpdateAt != null);
   await waitForCameraStill(page);
+  // The glow is on lone PINS: start from the zoomed-out view where the framed trees are pins.
+  await holdRingFraming(page);
   const picks = await page.evaluate(() => {
     setOverviewFilters(["trees"]);
     selectOverview();
@@ -465,6 +467,7 @@ test.describe("High-value trees on the map", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-no-glow-before-overlay.png", { fullPage: false });
   });
+
 });
 
 test.describe("High-value trees in the Nearby list", () => {

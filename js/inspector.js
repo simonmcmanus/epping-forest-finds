@@ -1172,6 +1172,8 @@ function selectOverview(animate = false) {
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
   const nearestSummary = `${listHtml}${sunsetHtml}${nearbyMissingToggleHtml()}`;
+  // Keeps the frame's rows warm for a zoom gesture, which must not scan (nearbyFrameRows). A read only.
+  if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) nearbyFrameRows();
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = overviewListKeyOf(listHtml + sunsetHtml);
 

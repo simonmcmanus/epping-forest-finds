@@ -33,6 +33,8 @@ function resumeWalkingRadiusGrowBackAfterTrees() {
 
 function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
+  // The last data step finishing is the moment the camera takes the five-row frame (once; see app.js).
+  if (status !== "loading" && status !== "pending" && typeof maybeAdoptInitialNearbyFrame === "function") maybeAdoptInitialNearbyFrame();
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places") && status !== "loading") refreshOpenSearchResults();
   const el = document.querySelector(`[data-load-step="${key}"]`);
@@ -237,7 +239,8 @@ async function loadMapData() {
   // Trees are the largest download by a wide margin. Keep that work in flight, but do not
   // make places (and their deep links) wait for every tree chunk to arrive. The map's other
   // layers below are sufficient to open and use a places-only view; when trees finish they
-  // join the already interactive map without moving the user's camera.
+  // join the already interactive map; the one move they cause is the camera's single snap onto the five-row frame
+  // when the whole initial load has finished (maybeAdoptInitialNearbyFrame, js/app.js).
   // Named-tree stories are a small optional extra: a failed or offline fetch resolves to no registry
   // and the trees load exactly as before.
   const namedTreesPromise = fetchMapData(NAMED_TREES_URL, undefined, 2500)
@@ -291,6 +294,14 @@ async function loadMapData() {
       refitCategorySurveyAfterData();
     }
   });
+  // Whatever the handler above did (a throw included), the trees step has finished: the camera's one snap onto the five-row
+  // frame must not be left waiting for it for the whole page load. If every other data step is already done this completes the
+  // initial load, and the one-shot is spent, so a later cow refresh can never move the camera.
+  const markTreesAssigned = () => {
+    loadStepStatus.set("treesAssigned", "done");
+    maybeAdoptInitialNearbyFrame();
+  };
+  treesAppliedPromise.then(markTreesAssigned, markTreesAssigned);
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
   // large environment file or a slow road request held back a shop-only view even though the
@@ -495,6 +506,14 @@ async function loadMapData() {
 
   const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
   const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  // Landmarks, folklore and events are all assigned once placesPromise settles (a failed load settles it too, so it can
+  // never hold the camera). The camera's one snap onto the five-row frame waits for this mark, not for the user-visible
+  // "places" step below, which also waits for roads, paths, the environment file and the forest layers.
+  const markLandmarksAssigned = () => {
+    loadStepStatus.set("landmarksAssigned", "done");
+    maybeAdoptInitialNearbyFrame();
+  };
+  placesPromise.then(markLandmarksAssigned, markLandmarksAssigned);
   // The Places step finishes with the place sources alone, not with trees, paths or roads.
   placesPromise.then(() => {
     setLoadStep("places", "done", state.landmarks.length);

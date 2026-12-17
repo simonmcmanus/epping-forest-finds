@@ -303,7 +303,7 @@ function tiltAvailableAheadCssPx(useFinalBrowseState = false, targetBasis = fals
 }
 
 function tiltAvailableAheadCssPxFor(isSelected, useFinalBrowseState) {
-  const focusRect = bestVisibleCanvasRect();
+  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: tiltFitAssumesInspectorOpen });
   const anchor = headingUpAnchorFraction(isSelected, useFinalBrowseState);
   // max(anchor, 1 - anchor) alone still dips as low as 0.5 for a destination
   // directly to a side (offset ~= +-pi/2, where headingUpAnchorFraction's

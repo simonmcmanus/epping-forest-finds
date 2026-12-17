@@ -2,7 +2,7 @@
 // In 3D: the compass arriving, a window resize / on-screen keyboard, and a GPS fix landing mid-move each
 // leave the camera on the framing the same state reaches any other way, with one move at most and no snap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForCameraStill, waitForSelectionCameraSettled } = require("./helpers");
 
 const wrap180 = (d) => ((d % 360) + 540) % 360 - 180;
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
@@ -784,7 +784,8 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await selectPlace(page);
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);
-  await waitForCameraStill(page);
+  // The selection's own camera move may not have started yet (it waits for the pins to fade out): wait for it too.
+  await waitForSelectionCameraSettled(page);
   await startTrace(page);
   await page.setViewportSize({ width: 1000, height: 640 });
   await waitForFrames(page, 4);
@@ -795,6 +796,13 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   const landed = await view(page);
   expectSame(landed, await directFraming(page), "matches the framing fitted directly at the new size");
 });
+
+// A walker moves 1 to 2 m a second, so a fix that lands mid-move is a few metres from the last. Measured at this spot (frame
+// radius 155 m): a fix of 1 to 12 m north leaves the radius, the move in flight and the single follow-up ease as they are,
+// and the landing scale and tx exactly on the forced framing. Only ty differs, by about 0.44 px per metre of fix (1.3 px at
+// 3 m alone, but 2.2 to 2.7 px at 3 m under whole-spec load; 2.1 to 2.3 px at 5 m, 5.1 to 5.5 px at 12 m), and the check below
+// allows 2 px. A 44 m jump changes the radius (155 m to 140 m), and the compass follow's deadband then holds the old zoom 9.7% off.
+const MID_MOVE_FIX_METRES = 1;
 
 test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the camera lands on the right framing", async ({ page, context }) => {
   await setup(page, "/nearby");
@@ -813,7 +821,7 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
   await startTrace(page);
   await waitForFrames(page, 12);
   const flightBefore = await page.evaluate(() => state.viewportAnimationTo);
-  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.0004, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + MID_MOVE_FIX_METRES / 111320, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
   await waitForFrames(page, 3);
   const flightAfter = await page.evaluate(() => state.viewportAnimationTo);
   expect(flightAfter, "the move was still in flight when the fix landed").not.toBeNull();

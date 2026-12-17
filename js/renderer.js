@@ -476,6 +476,9 @@ function draw() {
 }
 
 function drawFrame() {
+  // Keeps the Nearby "Zoom to nearest" button in step with the screen (and starts a fresh Nearby
+  // visit with auto zoom on once a secondary screen has been open).
+  if (typeof syncNearbyZoomButton === "function") syncNearbyZoomButton();
   // Cancel any *other* frame already queued, rather than only clearing the flag. requestDraw's
   // guard (index.html) assumes a queued draw stays queued until it runs, but a direct draw()
   // call -- there are several, from boot, the location gate and the compass loop -- clears the
@@ -2660,6 +2663,7 @@ function tapLandsOnFrozenPaintedMarker(screen) {
   if (!(programmaticMarkerPauseActive() || (tapStartedWhileMarkersPaused() && !markerGroupingPaused())) || !_frozenPaintView) return false;
   if (_frozenPaintView.source !== _lastMarkerBuild || mapPinFadeOpacity() < PIN_ALPHA_VISIBLE_MIN) return false;
   const dpr = pixelRatio();
+  if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) return false;
   const box = markerCollisionBox(dpr, 1);
   for (const marker of _frozenPaintView.markers) {
     const { x, y } = marker.screenPt;
@@ -3268,7 +3272,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
     const set = lookup && lookup[type];
     if (!set) continue;
     for (const item of set) {
-      if (!item.point) continue;
+      if (!item.point || isBehindNearbyFront(item.point)) continue; // tilted on plain Nearby: nothing behind you is drawn
       const sp = toScreen(item.point);
       if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
       const loneUnit = dpr * (hasTiltScale ? markerLoneScale(item, tilted) : flatLoneScale);
@@ -5328,13 +5332,11 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
     _selectionExitCache = { lookup, key, markers };
   }
   const now = performance.now();
+  const startOpacity = state.selectionTransition.outgoingStartOpacity ?? 1;
   drawMapMarkers(ctx, markers, toScreen, tilted, {
     allowSelectionExit: true,
     // Pins caught mid-reveal leave from the opacity they were last seen at, never jumping up to 1.
-    markerOpacity: (index) => Math.min(
-      state.selectionTransition.outgoingStartOpacity ?? 1,
-      selectionOutgoingMarkerOpacity(index, now),
-    ),
+    markerOpacity: (index) => Math.min(startOpacity, selectionOutgoingMarkerOpacity(index, now)),
   });
 }
 
@@ -5464,7 +5466,13 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}`;
+  // Whether plain Nearby frames its five rows is part of the key: those rows join the tree sample only then, or, drawn as
+  // dots, leave the pins altogether.
+  // Tilted with a heading the rows are the five in front of you, which change as you turn: refreshed first, and their version is part of the key.
+  if (typeof nearbyFrontFramingApplies === "function" && nearbyFrontFramingApplies()) nearbyFrameRows();
+  const framing = typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()
+    ? "framed" + nearbyFrontVersion() : "open";
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}|${framing}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
@@ -5725,6 +5733,10 @@ function buildFullNearbyIconLookup() {
   // gets, so no place is ever left out of a cluster's count or coverage.
   const tree = new Set(treeCandidates);
   const result = { tree, landmark, cow, path, water, outOfRadius };
+  if (typeof nearbyPlainFramingApplies === "function" && nearbyPlainFramingApplies()) {
+    // The rows plain Nearby frames are the pins the camera is zoomed on: the sample must not drop them.
+    for (const entry of nearbyFrameRows()) if (entry.type === "tree") tree.add(entry.item);
+  }
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
     key: cacheKey,
@@ -6117,6 +6129,10 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
   const descent = metrics && metrics.actualBoundingBoxDescent >= 0 ? metrics.actualBoundingBoxDescent : fontSize * 0.2;
   const rects = [];
   for (const spec of _drawnMarkerSpecs.concat(_drawnTransitionSpecs)) {
+    if (spec.rect) { // a dot, already in canvas px
+      rects.push({ left: spec.rect.left - dpr, right: spec.rect.right + dpr, top: spec.rect.top - dpr, bottom: spec.rect.bottom + dpr });
+      continue;
+    }
     const p = toScreen(spec.worldPt);
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     // A 1 CSS px margin around what is painted (2 px left the default Nearby view's right-hand

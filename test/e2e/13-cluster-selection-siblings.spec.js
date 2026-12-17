@@ -3,13 +3,14 @@
 // members: only the picked place stays on the map.
 // Places picked from outside a group are unchanged (the move still waits for the pins' exit fade).
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { setup, holdRingFraming, tapCanvasPoint, waitForUiToSettle, installBadgeTappableProbe } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
 // A place's identity on the page. `id` alone is not it: thousands of untagged trees carry id "0" (see treeHashKey),
 // so two different trees share one, and a check by id mistakes one for the other. Trees go by record number.
 test.beforeEach(async ({ page }) => {
+  await installBadgeTappableProbe(page);
   await page.addInitScript(() => {
     window.__itemKey = (item) => (item == null ? undefined
       : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name
@@ -17,6 +18,10 @@ test.beforeEach(async ({ page }) => {
         ?? SELECTION_ROUTES.map((route) => { try { return route.toKey(item); } catch { return undefined; } }).find((key) => key != null));
   });
 });
+
+// These specs are about groups. The default Nearby frame draws the nearest five as numbered dots, never in a badge, so
+// each starts from the zoomed-out view where group members collide into badges (holdRingFraming).
+const setupOnRing = async (page) => { await setup(page); await holdRingFraming(page); };
 
 const FIND_SMALL_GROUP = `(() => {
   // Pointers merge only where they overlap, so the default view is one big cluster. Zoom in about the
@@ -37,6 +42,7 @@ const FIND_SMALL_GROUP = `(() => {
     for (let y = box.top + box.height / 2; y < box.top + box.height && !point; y += 2 * dpr) {
       for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
         const spot = { x, y };
+        if (!window.__badgeIsTappable(box, spot)) continue; // a badge under the sheet or off the visible map takes no tap
         const hit = findClusterHit(spot);
         if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]
           && findHit(spot, screenToWorld(x, y)).type === "none") { point = spot; break; }
@@ -132,7 +138,7 @@ async function startTrace(page, { control = true } = {}) {
 
 test.describe("A place picked from an expanded group", () => {
   test("starts its camera move at once, where a place picked from outside a group still waits", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -164,7 +170,7 @@ test.describe("A place picked from an expanded group", () => {
 
   for (const motion of ["no-preference", "reduce"]) {
     test(`the group's other members are not drawn, and the group returns with Back (${motion} motion)`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
       const count = await expandSmallGroup(page);
       // Positive control while the group's pins are on the map: the hook must record them, so the empty
@@ -211,7 +217,7 @@ test.describe("A place picked from an expanded group", () => {
   }
 
   test("History: each pick from the group pushes one entry; Back from a sibling returns to the previous place (group context gone), Back again to the group", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await expandSmallGroup(page);
     const depth = () => page.evaluate(() => history.length);
     const start = await depth();
@@ -243,7 +249,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("Back straight after a pick from the group redirects to the group in one move, with nothing held", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const count = await expandSmallGroup(page);
     await startTrace(page);
@@ -272,7 +278,7 @@ test.describe("A place picked from an expanded group", () => {
   });
 
   test("the inspector's back arrow, with the panel minimised first, restores the group and leaves nothing stale drawn", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await expandSmallGroup(page);
     await page.locator("#inspectorBody .nearest-item").first().click();
     await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
@@ -288,6 +294,7 @@ test.describe("A place picked from an expanded group", () => {
     // The restored group's pins fade back in on the wall clock after Back; sample once that has finished,
     // so a pin still fading in is not mistaken for a leftover.
     await expect.poll(() => page.evaluate(() => mapPinFadeOpacity())).toBe(1);
+    await page.waitForFunction(() => !markerGroupingPaused()); // and Back's refit has stopped pausing the pins
     await startTrace(page);
     await page.evaluate(() => { requestDraw(); });
     await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);
@@ -305,7 +312,8 @@ test.describe("A place picked from an expanded group", () => {
 /** Expands the smallest group, picks its first listed place and waits until the group context is live. */
 async function pickFromGroup(page, options) {
   const count = await expandSmallGroup(page, options);
-  await page.locator("#inspectorBody .nearest-item").first().click();
+  const rows = page.locator("#inspectorBody .nearest-item");
+  await (options && options.lastRow ? rows.last() : rows.first()).click();
   await expect.poll(() => page.evaluate(() => selectionClusterGroup() != null)).toBe(true);
   await waitForUiToSettle(page);
   return count;
@@ -327,7 +335,7 @@ test.describe("The group record ends with the selection", () => {
   };
   for (const [how, leave] of Object.entries(LEAVES)) {
     test(`${how} leaves no group record behind`, async ({ page }) => {
-      await setup(page);
+      await setupOnRing(page);
       await pickFromGroup(page);
       expect(await rawRecord(page), "the record exists while the place is selected").not.toBeNull();
       await leave(page);
@@ -338,7 +346,7 @@ test.describe("The group record ends with the selection", () => {
   }
 
   test("the place's own 'everything within a walk' button leaves no group record behind", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await pickFromGroup(page);
     const button = page.locator("#inspectorBody [data-nearby-walk-minutes], #inspectorBody button:has-text('min walk')").first();
     await expect(button, "the selected place offers its walk-radius button").toBeVisible();
@@ -349,7 +357,7 @@ test.describe("The group record ends with the selection", () => {
   });
 
   test("zooming out while a group place is selected draws no group badge, and Back leaves no group record behind", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const count = await expandSmallGroup(page, { largest: true });
     expect(count, "the picked group has other members that would regroup into a badge").toBeGreaterThan(1);
     // Positive control: with the group expanded and nothing selected, the same zoom factors (1, 0.5, 0.25, 0.12 of the starting scale) do draw markers.
@@ -398,7 +406,7 @@ test.describe("The group record ends with the selection", () => {
   });
 
   test("the group context is validated on every read: it follows the selection, not the record", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     await pickFromGroup(page);
     const result = await page.evaluate(() => {
       const group = state.selectionCluster;
@@ -422,7 +430,7 @@ test.describe("Back onto a group that changed", () => {
   test("a group that lost a member falls back to the plain anchor view, with nothing hidden left over", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
-    await setup(page);
+    await setupOnRing(page);
     await pickFromGroup(page);
     // One of the group's other members stops existing in the loaded data (what a data refresh can do).
     const gone = await page.evaluate(() => {
@@ -462,7 +470,7 @@ test.describe("Back onto a group that changed", () => {
 
 test.describe("Hidden group members are not results", () => {
   test("neither the Nearby list nor search results change for the group's hidden members", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const count = await pickFromGroup(page);
     const members = await page.evaluate(() => Object.entries(clusterItemsByType(selectionClusterGroup()))
       .flatMap(([type, items]) => items.map((item) => `${type}:${SELECTION_ROUTES.find((r) => r.type === type).toKey(item)}`)));
@@ -493,7 +501,7 @@ test.describe("Hidden group members are not results", () => {
   });
 
   test("the Nearby list after Back is exactly the group", async ({ page }) => {
-    await setup(page);
+    await setupOnRing(page);
     const count = await pickFromGroup(page);
     await page.goBack();
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
