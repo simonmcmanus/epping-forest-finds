@@ -19580,6 +19580,25 @@ test("detailsHtml renders Opening hours as plain text like any other detail row"
   assertElementText(html, "dd", "Mo-Su 09:00-17:00");
 });
 
+test("useful detail rows can opt into the shared heading, PNG field art and a heading link", () => {
+  const html = app.detailsHtml([
+    ["Address", "High Road"],
+    ["Opening hours", "Mo-Su 09:00-17:00"],
+    ["Phone", "01234 567890"],
+  ], { icons: true, heading: "Useful details", headingHref: "/nearby/food/", headingLinkLabel: "See all" });
+  assertHasElement(html, 'h3.detail-section-heading > .detail-section-heading-label', "shared heading");
+  assertHasElement(html, 'h3.detail-section-heading > a.detail-section-heading-link[href="/nearby/food/"]', "optional heading link");
+  assertHasElement(html, '.row.row--has-icon .detail-field-icon img[src="data/icons/detail/address-v1.png"]', "address artwork");
+  assertHasElement(html, '.row.row--has-icon .detail-field-icon img[src="data/icons/detail/hours-v1.png"]', "hours artwork");
+  assertHasElement(html, '.row.row--has-icon .detail-field-icon img[src="data/icons/detail/phone-professional.png"]', "phone artwork");
+});
+
+test("generic linked tiles use a chevron distinct from the directional compass arrow", () => {
+  const html = app.nearestTileHtml({ tag: "a", href: "/nearby/food/", name: "Food", tileChevron: true });
+  assertHasElement(html, '.nearest-chevron svg.detail-section-heading-chevron', "generic link chevron");
+  assert.ok(!html.includes("nearest-arrow"), "generic links do not reuse the compass pointer");
+});
+
 // --- First visit: the page hands its map downloads to the service worker's data cache (js/loader.js) ---
 
 function withHandOverEnvironment({ controller = null, registration = {}, response = { ok: true } } = {}, run) {

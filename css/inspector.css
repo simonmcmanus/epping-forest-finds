@@ -2930,6 +2930,28 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   background: var(--divider-soft);
 }
 
+.detail-section-heading-label { flex: 0 1 auto; }
+.detail-section-heading-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  min-height: 32px;
+  margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-1)) auto;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  color: var(--tree);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.detail-section-heading-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.detail-section-heading-link:focus-visible,
+.detail-back-link:focus-visible { outline: 2px solid var(--tree); outline-offset: 3px; border-radius: 5px; }
+.detail-section-heading-chevron { flex: none; }
+
 details.technical-details {
   margin-top: 4px;
 }
@@ -4313,6 +4335,20 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --place-ink: var(--accent-ink);
 }
 
+.detail-back-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  min-height: 32px;
+  color: var(--place-ink, var(--accent-ink));
+  font-size: 0.84rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.detail-back-link:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.detail-back-link-icon { width: 16px; height: 16px; flex: none; }
+
 .inspector-screen:has(.place-detail) .inspector-title-section {
   background: transparent;
 }
@@ -4374,11 +4410,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   height: calc(20px * var(--icon-scale));
 }
 
-.place-detail > dl {
+.place-detail > dl,
+.place-detail > .detail-fields > dl {
   gap: 7px;
 }
 
-.place-detail > dl > .row {
+.place-detail > dl > .row,
+.place-detail > .detail-fields > dl > .row {
   grid-template-columns: minmax(92px, 0.7fr) minmax(0, 1.3fr);
   gap: 10px;
   min-width: 0;
@@ -4388,30 +4426,62 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   background: var(--place-card);
 }
 
-.place-detail > dl > .row.row--value-only {
+.place-detail > dl > .row.row--value-only,
+.place-detail > .detail-fields > dl > .row.row--value-only {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.place-detail > dl > .row.row--has-icon,
+.place-detail > .detail-fields > dl > .row.row--has-icon {
+  grid-template-columns: 36px minmax(76px, 0.7fr) minmax(0, 1.3fr);
+}
+
+.place-detail > dl > .row.row--value-only.row--has-icon,
+.place-detail > .detail-fields > dl > .row.row--value-only.row--has-icon {
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+
+.detail-field-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  align-self: center;
+}
+.detail-field-icon img { width: 32px; height: 32px; object-fit: contain; }
+
+.detail-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.detail-fields > .detail-section-heading { margin: 0; }
+
 /* Value-only rows (an address, a website) read as one quiet block: a single soft panel with hairline
    dividers, not a box per line. Rows with field names keep their own cards. */
-.place-detail > dl:has(> .row--value-only) {
+.place-detail > dl:has(> .row--value-only),
+.place-detail > .detail-fields > dl:has(> .row--value-only) {
   gap: 0;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
 }
-.place-detail > dl > .row.row--value-only {
+.place-detail > dl > .row.row--value-only,
+.place-detail > .detail-fields > dl > .row.row--value-only {
   padding: 10px 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
-.place-detail > dl > .row.row--value-only + .row.row--value-only {
+.place-detail > dl > .row.row--value-only + .row.row--value-only,
+.place-detail > .detail-fields > dl > .row.row--value-only + .row.row--value-only {
   border-top: 1px solid var(--line);
 }
 
-.place-detail > dl > .row dt {
+.place-detail > dl > .row dt,
+.place-detail > .detail-fields > dl > .row dt {
   align-self: start;
   color: var(--muted);
   font-size: 0.72rem;
@@ -4420,14 +4490,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   letter-spacing: 0.015em;
 }
 
-.place-detail > dl > .row dd {
+.place-detail > dl > .row dd,
+.place-detail > .detail-fields > dl > .row dd {
   min-width: 0;
   color: var(--ink);
   font-size: 0.95rem;
   line-height: 1.45;
 }
 
-.place-detail > dl > .row dd a[href^="tel:"] {
+.place-detail > dl > .row dd a[href^="tel:"],
+.place-detail > .detail-fields > dl > .row dd a[href^="tel:"] {
   color: var(--place-ink);
   font-weight: 650;
 }

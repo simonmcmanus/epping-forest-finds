@@ -34,6 +34,7 @@ function staticNearestTileHtml(rules, href, iconHtml, name, metres, { typeLabel 
       tag ? `#${escapeHtml(tag)}` : "",
     ],
     arrow: hasPosition ? { lat: latitude, lon: longitude, angle: bearing } : null,
+    tileChevron: Boolean(href && !hasPosition),
     escape: escapeHtml,
   });
 }

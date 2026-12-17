@@ -99,7 +99,7 @@ test("renderBusinessPage's trees and cows links fall back to a plain /nearby/<sl
 test("renderBusinessPage shows opening hours and a folklore summary when present, and omits them when absent", () => {
   const rules = loadAppRules();
   const withExtras = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
-  assert.match(withExtras, /<div class="row row--value-only"><dd>Mo-Su 11:00-23:00<\/dd><\/div>/);
+  assert.match(withExtras, /<div class="row row--value-only row--has-icon">[\s\S]*<dd>Mo-Su 11:00-23:00<\/dd><\/div>/);
   assert.match(withExtras, /A folklore note about this pub\./);
   // Distances (the Nearby list, the trees/cows links) are computed from the site's own data, not
   // fetched from OpenStreetMap, so nothing on the page credits it as a source for them.
@@ -115,6 +115,7 @@ test("renderBusinessPage's no-JS panel carries the same headings and actions the
 
   assert.match(html, /<h2 id="inspectorTitle">The Forresters<\/h2>/);
   assert.match(html, /id="inspectorType"[^>]*>Pub<\/p>/);
+  assert.match(html, /class="detail-back-link"[^>]*>[\s\S]*<span>Back to (?:Food &amp; drink|Food)<\/span>/);
   assert.match(html, /<a [^>]*href="https:\/\/maps\.google\.com[^"]*"[^>]*aria-label="Open in Maps"/);
   assert.match(html, /<button [^>]*data-action="share-location"[^>]*aria-label="Share link"/);
   assert.match(html, /<h3 class="detail-section-heading">Nearby<\/h3>/);

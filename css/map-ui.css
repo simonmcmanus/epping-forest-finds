@@ -16,7 +16,7 @@
   padding: var(--tile-padding);
   font: inherit;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   transition: var(--tile-transition);
@@ -206,6 +206,40 @@ a.nearest-item {
    (0.1 against 0.16, as its fill and border are): without this the rule above would keep it a grey disc on a green fill. */
 .nearest-item.out-of-radius:active .nearest-arrow {
   background: rgba(var(--tile-accent-rgb), 0.1);
+}
+
+/* A navigation chevron is distinct from .nearest-arrow: the latter is the live compass pointer and
+   must keep its directional meaning. Generic linked tiles use this quiet circular affordance instead. */
+.nearest-chevron {
+  grid-column: 3;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--tree);
+  transition: background var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+}
+
+.nearest-chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.nearest-item:hover .nearest-chevron {
+  background: var(--surface-selected);
+  transform: translateX(2px);
+}
+
+.nearest-item:active .nearest-chevron {
+  background: var(--tile-press-bg);
+  transform: none;
+}
+
+.nearest-item.out-of-radius .nearest-chevron {
+  background: var(--surface-neutral);
+  color: var(--muted);
 }
 
 /* The line above the out-of-radius rows in the Nearby list (renderNearestItemsWithBeyondLabel,

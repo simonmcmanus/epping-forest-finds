@@ -600,7 +600,7 @@ function showTreeDetails(tree, distance, label) {
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${detailBackLinkHtmlForFilterKey("trees")}${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, routeScreenDirection());
 }
 
 function showLandmarkDetails(place, distance) {
@@ -664,8 +664,13 @@ function showLandmarkDetails(place, distance) {
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
-  const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
+  const townWalkRows = walkRowsHtml ? `${detailSectionHeadingHtml("Walks")}${walkRowsHtml}` : "";
+  const detailFieldsHtml = detailsHtml(rows, {
+    labels: isEvent,
+    icons: true,
+    heading: isEvent ? "Event details" : "Useful details",
+  });
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${detailBackLinkHtmlForPlace(place)}${topRow}${communityPlaceTopSlot}${detailFieldsHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
@@ -721,7 +726,7 @@ function showCowDetails(cow, distance) {
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: `Cow ${cow.serialNo}`, subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
-  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--cow">${detailBackLinkHtmlForFilterKey("cows")}${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false, icons: true })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
 
   if (state.cowDetailTimerId != null) clearInterval(state.cowDetailTimerId);
   state.cowDetailTimerId = setInterval(() => {
@@ -752,7 +757,7 @@ function showPathDetails(path, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: path.latitude, longitude: path.longitude, name: path.name || path.ref || "this trail" });
-  transitionInspectorBody(`<article class="place-detail place-detail--path">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--path">${detailBackLinkHtml({ href: "/nearby/paths/", label: "Paths & trails" })}${topRow}${detailsHtml(rows, { icons: true })}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function distanceToSegment(px, py, x1, y1, x2, y2) {
@@ -813,7 +818,7 @@ function showRoadDetails(road, distance) {
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   if (typeof ensureRoadAnchor === "function") ensureRoadAnchor(road);
   const nearbyHtml = nearbySectionsHtml({ latitude: road.latitude, longitude: road.longitude, name: displayName });
-  transitionInspectorBody(`<article class="place-detail place-detail--road">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--road">${topRow}${detailsHtml(rows, { icons: true })}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showRailwayDetails(railway) {
@@ -857,7 +862,7 @@ function showRailwayDetails(railway) {
     ? `<span data-live-field="distance">${walkInfoExpandableHtml(distanceFromUser(railway))}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: railway.latitude, longitude: railway.longitude, name: displayName });
-  transitionInspectorBody(`<article class="place-detail place-detail--railway">${topRow}${detailsHtml(primaryRows)}${technicalHtml}${nearbyHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--railway">${detailBackLinkHtmlForFilterKey("national_rail")}${topRow}${detailsHtml(primaryRows, { icons: true })}${technicalHtml}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showWaterDetails(water, distance) {
@@ -876,7 +881,7 @@ function showWaterDetails(water, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: water.latitude, longitude: water.longitude, name: water.name, subfilterKey: "ponds_streams" });
-  transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--water">${detailBackLinkHtmlForFilterKey("ponds_streams")}${topRow}${detailsHtml(rows, { icons: true })}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showEnvironmentDetails(feature) {
@@ -903,7 +908,7 @@ function showEnvironmentDetails(feature) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: feature.latitude, longitude: feature.longitude, name });
-  transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows, { icons: true })}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 // --- Overview screen ---
@@ -2905,6 +2910,29 @@ function walkInfoExpandableHtml(distance) {
   return walkInfoHtml(distance);
 }
 
+function detailBackLinkHtml({ filterKey = "", href = "", label = "" } = {}) {
+  let destination = href;
+  let text = label;
+  if (!destination && filterKey) {
+    const subfilter = FILTER_SUBFILTERS_BY_KEY.get(filterKey);
+    const group = subfilter ? FILTER_GROUPS_BY_KEY.get(subfilter.groupKey) : FILTER_GROUPS_BY_KEY.get(filterKey);
+    if (group) {
+      destination = `/nearby/${group.key.replace(/_/g, "-")}/`;
+      text = group.key === "food" ? "Food & drink" : group.label;
+    }
+  }
+  if (!destination || !text) return "";
+  return `<a class="detail-back-link" href="${escapeHtml(destination)}"><svg class="detail-back-link-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 3-5 5 5 5"/></svg><span>Back to ${escapeHtml(text)}</span></a>`;
+}
+
+function detailBackLinkHtmlForFilterKey(filterKey) {
+  return detailBackLinkHtml({ filterKey });
+}
+
+function detailBackLinkHtmlForPlace(place) {
+  return detailBackLinkHtml({ filterKey: placeLabelFilterKey(place) });
+}
+
 // Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
 // time (hours for a visitor in another town) would describe a walk nobody plans.
 function walkTooFarHtml() {
@@ -3061,7 +3089,7 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
       return `<li>${nearestEntryTileHtml(entry, { href: `/find/${place.findSlug}/`, cues: false })}</li>`;
     })
     .join("");
-  return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
+  return `${detailSectionHeadingHtml("Places close by")}<ul class="nearest-list related-cards">${cards}</ul>`;
 }
 
 function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, findSlug = null }) {
@@ -3074,7 +3102,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
   // that class also requires the data-overview-type attribute in its own selector, per js/nav.js)
   // and gets the same hover lift and arrow-key list navigation for free.
   const cardHtml = (href, icon, cardName, copy) => `<li>${nearestTileHtml({
-    tag: "a", href, classes: "nearby-link", iconHtml: appIconHtml(icon), name: cardName, metaParts: copy ? [escapeHtml(copy)] : [],
+    tag: "a", href, classes: "nearby-link", iconHtml: appIconHtml(icon), name: cardName, metaParts: copy ? [escapeHtml(copy)] : [], tileChevron: true,
   })}</li>`;
 
   // Links carry this point's own position as the target page's existing "near=<lat>,<lon>" anchor
@@ -3107,7 +3135,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
   const nearestCards = nearestCardsHtml + walkCardHtml;
   const nearestSectionHtml =
     nearestCards ?
-      `<h3 class="detail-section-heading">Nearest</h3><ul class="nearest-list related-cards">${nearestCards}</ul>` : "";
+      `${detailSectionHeadingHtml("Nearest")}<ul class="nearest-list related-cards">${nearestCards}</ul>` : "";
 
   const subfilter = subfilterKey ? FILTER_SUBFILTERS_BY_KEY.get(subfilterKey) : null;
   const group = subfilter ? FILTER_GROUPS_BY_KEY.get(subfilter.groupKey) : null;
@@ -3133,7 +3161,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
     }
   }
   const relatedSectionHtml = relatedCards.length
-    ? `<h3 class="detail-section-heading">Related</h3><ul class="nearest-list related-cards">${relatedCards.join("")}</ul>`
+    ? `${detailSectionHeadingHtml("Related")}<ul class="nearest-list related-cards">${relatedCards.join("")}</ul>`
     : "";
 
   const placesHtml = findSlug ? nearbyPlacesSectionHtml(latitude, longitude, findSlug) : "";
@@ -3180,11 +3208,13 @@ async function shareCurrentLocation() {
 
 // `labels: false` drops each field name, for a table whose values say what they are on their own
 // (a place's address and website, js/inspector.js showLandmarkDetails).
-function detailsHtml(rows, { labels = true } = {}) {
+function detailsHtml(rows, { labels = true, icons = false, heading = "", headingHref = "", headingLinkLabel = "" } = {}) {
   const visibleRows = rows.filter(([, value]) => value !== null && value !== undefined && value !== "");
-  return `<dl>${visibleRows.map(([label, value, liveKey]) => {
+  const content = visibleRows.map(([label, value, liveKey]) => {
     const shown = displayValue(value);
     const liveAttr = liveKey ? ` data-live-field="${escapeHtml(liveKey)}"` : "";
+    const icon = icons ? detailFieldIconHtml(label) : "";
+    const rowClass = `${icon ? " row--has-icon" : ""}${!labels ? " row--value-only" : ""}`;
     let ddContent;
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
       ddContent = externalLinkHtml(value, linkLabel(value));
@@ -3196,9 +3226,11 @@ function detailsHtml(rows, { labels = true } = {}) {
     } else {
       ddContent = escapeHtml(shown);
     }
-    if (!labels) return `<div class="row row--value-only"><dd${liveAttr}>${ddContent}</dd></div>`;
-    return `<div class="row"><dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
-  }).join("")}</dl>`;
+    if (!labels) return `<div class="row${rowClass}">${icon}<dd${liveAttr}>${ddContent}</dd></div>`;
+    return `<div class="row${rowClass}">${icon}<dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
+  }).join("");
+  const details = `<dl>${content}</dl>`;
+  return heading ? `<section class="detail-fields">${detailSectionHeadingHtml(heading, { href: headingHref, linkLabel: headingLinkLabel })}${details}</section>` : details;
 }
 
 function namedTreeDetailsHtml(tree) {
@@ -3237,7 +3269,7 @@ function namedTreeDetailsHtml(tree) {
     return `<section class="named-tree">${detailsHtml(detailRows)}${folkloreHtml}${sourcesHtml}</section>`;
   });
 
-  return `<h3 class="detail-section-heading">Named tree &amp; folklore</h3>${sections.join("")}`;
+  return `${detailSectionHeadingHtml("Named tree & folklore")}${sections.join("")}`;
 }
 
 function buildNamedTreeStoryIndex(historicalNamedTreeEnrichment) {

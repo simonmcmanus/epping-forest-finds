@@ -230,6 +230,18 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/trees/chunk-lat5171_lon14.json",
 
   // Icons
+  "./data/icons/detail/access-v1.png",
+  "./data/icons/detail/address-v1.png",
+  "./data/icons/detail/distance-v1.png",
+  "./data/icons/detail/hours-v1.png",
+  "./data/icons/detail/phone-professional.png",
+  "./data/icons/detail/railway-v1.png",
+  "./data/icons/detail/record-v1.png",
+  "./data/icons/detail/register-match-v1.png",
+  "./data/icons/detail/source-v1.png",
+  "./data/icons/detail/surface-v1.png",
+  "./data/icons/detail/type-v1.png",
+  "./data/icons/detail/website-v1.png",
   "./data/icons/admin-apple-touch-icon.png",
   "./data/icons/admin-favicon.png",
   "./data/icons/apple-touch-icon.png",

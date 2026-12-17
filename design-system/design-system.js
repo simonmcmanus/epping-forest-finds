@@ -292,12 +292,13 @@
       ["Reported (is-reported)", tile({ classes: "is-reported", metaParts: [walkInfo("120 m · 2 min"), "Pub"] })],
       ["Out of radius", tile({ classes: "out-of-radius", iconHtml: icon("cafe"), name: "Beyond the radius", metaParts: [walkInfo("1.4 km · 17 min"), "Café"] })],
       ["No distance: name and category only", tile({ arrow: null, metaParts: ["Pub"] })],
+      ["Generic linked tile: navigation chevron", tile({ tag: "a", href: "#nearby-tile", arrow: null, tileChevron: true, iconHtml: icon("cafe"), name: "A category", metaParts: ["2,026 locations"] })],
       ["A tree, with its tag", tile({ iconHtml: fixUrls(treeSpeciesIconHtml("English Oak", "Quercus robur")), name: "English Oak", metaParts: [walkInfo("120 m · 2 min"), "Tree · #4215"] })],
     ];
     demo("nearby-tile", {
       title: "Row tile: every state",
       html: frame(`<ul class="nearest-list overview-list">${states.map(([, html]) => html).join("")}</ul>`),
-      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
+      classes: [".nearest-item", ".nearest-icon", ".nearest-content", ".nearest-name", ".nearest-meta", ".nearest-arrow", ".nearest-chevron", ".nearest-item.is-verified", ".nearest-item.is-reported", ".nearest-item.out-of-radius", ".nearest-walk"],
       source: "js/shared.js nearestTileHtml(), the builder behind js/app.js renderNearestItemsHtml()",
       note: `Top to bottom: ${states.map(([label]) => label.toLowerCase()).join("; ")}. Hover, press and focus states are the real ones: try them.`,
     });
@@ -470,9 +471,9 @@
 
   function headings() {
     demo("headings", {
-      html: frame(`<h3 class="detail-section-heading">Places close by</h3><h3 class="detail-section-heading">Nearest</h3><h3 class="detail-section-heading">Stops along the way</h3><h3 class="detail-section-heading">Neighbouring places</h3>`),
-      classes: [".detail-section-heading"], source: "css/inspector.css; used by js/towns.js, js/walks.js, js/inspector.js",
-      note: "Small caps ink, a trailing hairline, 20px above and 8px below. The level (h2 or h3) follows the page's outline; the look does not change.",
+      html: frame(`<h3 class="detail-section-heading">Places close by</h3><h3 class="detail-section-heading"><span class="detail-section-heading-label">Related</span><a class="detail-section-heading-link" href="#headings">See all<svg class="detail-section-heading-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5"/></svg></a></h3><h3 class="detail-section-heading">Nearest</h3><h3 class="detail-section-heading">Stops along the way</h3><h3 class="detail-section-heading">Neighbouring places</h3>`),
+      classes: [".detail-section-heading", ".detail-section-heading-link", ".detail-section-heading-chevron"], source: "css/inspector.css; used by js/towns.js, js/walks.js, js/inspector.js",
+      note: "Small caps ink, a trailing hairline, 20px above and 8px below. The level (h2 or h3) follows the page's outline; the look does not change. An optional link uses the same heading row without making the heading itself clickable.",
     });
   }
 
