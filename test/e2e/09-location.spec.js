@@ -523,19 +523,55 @@ test.describe("Location and GPS — happy path", () => {
       // A tree drawn where a tap reaches it (not under the sheet or the notice), found with the tap
       // handler's own hit test. Nothing tappable on screen would be a broken precondition, so the
       // test fails rather than skipping. The outside-the-ring case is covered in forest-finds.test.js.
+      //
+      // Pointers merge only where they overlap, so the framed view may hold groups only. Rather than
+      // zooming in a step at a time and hit-testing every tree after each step, take the trees nearest
+      // the High Beach origin in turn (a bounded few), zoom once to a scale where the tree stands well
+      // clear of its nearest neighbour, centre it in the visible map, and hit-test that one point.
       const pin = await page.evaluate(() => {
-        const find = () => {
-        const canvas = els.canvas;
-        const rect = canvas.getBoundingClientRect();
+        const CANDIDATES = 8;
+        const CLEAR_CSS_PX = 240;
         const origin = nearbyOrigin();
+        const placed = state.trees
+          .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude))
+          .map((tree) => ({ tree, world: projectLonLat(tree.longitude, tree.latitude), d: Math.hypot(tree.latitude - origin.latitude, tree.longitude - origin.longitude) }))
+          .sort((a, b) => a.d - b.d);
+        const canvas = els.canvas;
         // worldToScreen() is in backing-store pixels; the tap and the viewport are CSS pixels.
         const dpr = pixelRatio();
-        const byDistance = state.trees
-          .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude))
-          .map((tree) => ({ tree, d: Math.hypot(tree.latitude - origin.latitude, tree.longitude - origin.longitude) }))
-          .sort((a, b) => a.d - b.d);
-        for (const { tree } of byDistance) {
-          const s = worldToScreen(projectLonLat(tree.longitude, tree.latitude));
+        for (const candidate of placed.slice(0, CANDIDATES)) {
+          let nearestOther = Infinity;
+          for (const other of placed) {
+            if (other === candidate) continue;
+            const gap = Math.hypot(other.world.x - candidate.world.x, other.world.y - candidate.world.y);
+            if (gap > 0 && gap < nearestOther) nearestOther = gap;
+          }
+          stopViewportAnimation();
+          // Where the map itself is reached (not under the sheet, the notice or the nav), nearest the middle
+          // of the visible map. Canvas pixels, as the viewport is.
+          const open = bestVisibleCanvasRect();
+          const rect = canvas.getBoundingClientRect();
+          const middle = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+          const reached = [];
+          for (let row = 1; row < 9; row++) {
+            for (let col = 1; col < 9; col++) {
+              const point = { x: open.x + (open.width * col) / 9, y: open.y + (open.height * row) / 9 };
+              const hit = document.elementFromPoint(point.x / dpr + rect.left, point.y / dpr + rect.top);
+              if (hit === canvas) reached.push(point);
+            }
+          }
+          if (!reached.length) continue;
+          const centre = reached.sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y))[0];
+          state.viewport.scale = Math.max(state.viewport.scale, (CLEAR_CSS_PX * dpr) / nearestOther);
+          for (let i = 0; i < 2; i++) {
+            const now = worldToScreen(candidate.world);
+            state.viewport.tx += centre.x - now.x;
+            state.viewport.ty += centre.y - now.y;
+          }
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+          const s = worldToScreen(candidate.world);
           const x = s.x / dpr + rect.left;
           const y = s.y / dpr + rect.top;
           if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) continue;
@@ -543,35 +579,13 @@ test.describe("Location and GPS — happy path", () => {
           if (!hit || hit.closest("#inspector, nav, .consent-banner")) continue;
           // Ask the tap handler's own hit test what a tap here would land on: a tree, not a road, a
           // label or a cluster badge drawn over it.
-          const screen = { x: s.x, y: s.y };
-          if (findClusterHit(screen)) continue;
-          if (findHit(screen, screenToWorld(screen.x, screen.y)).type !== "tree") continue;
+          if (findClusterHit(s)) continue;
+          if (findHit(s, screenToWorld(s.x, s.y)).type !== "tree") continue;
           return { x, y };
         }
         return null;
-        };
-        // Pointers merge only where they overlap, so the framed view may hold groups only: zoom in about the
-        // centre, a step at a time as a user pinching would, until a tree stands where a tap reaches it.
-        let found = find();
-        for (let step = 0; step < 24 && !found; step++) {
-          stopViewportAnimation();
-          const open = bestVisibleCanvasRect();
-          const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
-          const world = screenToWorld(centre.x, centre.y);
-          state.viewport.scale *= 1.3;
-          for (let i = 0; i < 2; i++) {
-            const now = worldToScreen(world);
-            state.viewport.tx += centre.x - now.x;
-            state.viewport.ty += centre.y - now.y;
-          }
-          state.emojiScaleAnimated = zoomEmojiScaleTarget();
-          settleClusterJoinAnimations();
-          draw();
-          found = find();
-        }
-        return found;
       });
-expect(pin, "a tree is drawn where it can be tapped (the map is framed on High Beach, so one should be in view)").not.toBeNull();
+expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beach, zoomed in on, should be)").not.toBeNull();
       await page.mouse.click(pin.x, pin.y);
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
       await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
