@@ -74,25 +74,31 @@ a { color: inherit; }
 /* Design-system capture: interactive rows follow the app's --tile-* rhythm; static facts do not
    inherit the hover, pressed or directional affordances. */
 .detail-demo {
+  --tile-accent-rgb: 96, 184, 129;
+  --surface: #1c2025;
+  --surface-soft: #242a30;
   --tile-radius: 14px;
   --tile-padding: 9px 12px;
   --tile-transition: all 140ms ease;
   --tile-border: rgba(255, 255, 255, .1);
   --tile-shadow: 0 2px 7px rgba(0, 0, 0, .35);
-  --tile-hover-bg: rgba(44, 67, 56, .72);
-  --tile-hover-border: rgba(96, 184, 129, .42);
+  --tile-hover-bg: var(--surface-soft);
+  --tile-hover-border: rgba(var(--tile-accent-rgb), .32);
   --tile-hover-shadow: 0 7px 16px rgba(0, 0, 0, .45);
   --tile-press-bg: #1f3328;
-  --tile-press-border: rgba(96, 184, 129, .58);
+  --tile-press-border: rgba(var(--tile-accent-rgb), .5);
   --tile-press-shadow: 0 1px 3px rgba(0, 0, 0, .5);
   --tile-press-scale: .985;
 }
-.fact-row { border-color: var(--tile-border); border-radius: var(--tile-radius); }
-.clickable-tile { border-color: var(--tile-border); border-radius: var(--tile-radius); padding: var(--tile-padding); transition: var(--tile-transition); box-shadow: var(--tile-shadow); }
+.fact-row { border-color: rgba(255, 255, 255, .08); border-radius: var(--tile-radius); background: var(--surface-soft); box-shadow: none; }
+.clickable-tile { border-color: var(--tile-border); border-radius: var(--tile-radius); padding: var(--tile-padding); background: var(--surface); transition: var(--tile-transition); box-shadow: var(--tile-shadow); }
 .clickable-tile:hover { background: var(--tile-hover-bg); border-color: var(--tile-hover-border); box-shadow: var(--tile-hover-shadow); transform: translateY(-1px); }
 .clickable-tile:active { background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); transform: scale(var(--tile-press-scale)); }
 .clickable-tile:focus-visible, .see-all-link:focus-visible { outline: 2px solid #9db8d3; outline-offset: 2px; }
-.fact-row:hover, .fact-row:active { background: rgba(34, 41, 48, .72); border-color: var(--tile-border); transform: none; box-shadow: none; }
+.fact-row:hover, .fact-row:active { background: var(--surface-soft); border-color: rgba(255, 255, 255, .08); transform: none; box-shadow: none; }
+.fact-icon img { width: 29px; height: 29px; object-fit: contain; }
+.clickable-tile .tile-arrow { color: #a7d8b7; background: rgba(var(--tile-accent-rgb), .16); border: 1px solid rgba(var(--tile-accent-rgb), .22); }
+.fact-row .fact-icon { opacity: .9; }
 
 .location-section { margin-top: 28px; }
 .location-section .section-label { margin-bottom: 11px; }

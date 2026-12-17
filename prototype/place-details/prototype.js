@@ -145,6 +145,8 @@ function exampleIcon(example, className = "") {
 }
 
 function factIcon(kind) {
+  const art = { address: "pin.png", phone: "landmark-telephone.png", distance: "walking.png", access: "walking.png", surface: "road.png" }[kind];
+  if (art) return `<span class="fact-icon fact-icon--${kind}"><img src="/data/icons/${art}" alt=""></span>`;
   const iconName = { address: "pin", hours: "clock", website: "globe", phone: "phone" }[kind] || kind;
   return `<span class="fact-icon fact-icon--${kind}">${uiIcon(iconName)}</span>`;
 }
@@ -181,6 +183,8 @@ function sectionHeading(label, href = "") {
 
 function locationIcon(item) {
   if (item.image) return `<img class="location-tile-icon" src="/data/icons/${item.image}" alt="">`;
+  const art = { pin: "pin.png", historic: "historic.png" }[item.icon];
+  if (art) return `<img class="location-tile-icon" src="/data/icons/${art}" alt="">`;
   return `<span class="location-tile-glyph">${uiIcon(item.icon || "pin")}</span>`;
 }
 
