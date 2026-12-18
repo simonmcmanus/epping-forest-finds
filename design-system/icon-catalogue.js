@@ -91,7 +91,7 @@
     { group: "source", test: "^data/icons/src/" },
     { group: "monarchs", test: "^data/icons/monarchs/" },
     { group: "trees", test: "^data/icons/(trees/|tree\\.png$|tree-dead\\.png$|oak\\.png$)" },
-    { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
+    { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start(?:-large)?\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking(?:-(?:small|large))?\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
     { group: "detail", test: "^data/icons/detail/" },
     { group: "status", test: "^data/icons/(badges/|coin/|community/warning-v1\\.png$|tick\\.png$|loading\\.png$)" },
     { group: "towns", test: "^data/icons/(town-|epping-forest-sign\\.png$)" },

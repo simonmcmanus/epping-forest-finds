@@ -335,8 +335,8 @@
   function stats(towns, walks) {
     const walk = walks && walks[0];
     const chips = [
-      `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking", "app-icon walk-icon")}</span>`,
-      `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking", "app-icon walk-icon")}</span>`,
+      `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">120 m · 2 min</span> ${icon("walking-large", "app-icon walk-icon")}</span>`,
+      `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking-large", "app-icon walk-icon")}</span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
       walk ? walkStatTiles(walk, undefined, 80).map((tile) => `<span class="walk-chip walk-chip--ready walk-stat" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></span>`).join("") : "",
       walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIcon())}<span class="walk-chip-values"><strong>${esc(walkCoinsPhrase(3))} to earn</strong></span></span>` : "",
@@ -347,6 +347,13 @@
       classes: [".walk-chip", ".walk-chip--ready", ".walk-chip--pending", ".walk-difficulty-chip", ".walk-coins-badge", ".walk-stat", "--stat-chip-h", "--stat-chip-radius"],
       source: "js/inspector.js walkInfoHtml(), walkChipPendingHtml(); js/walks.js walkDetailMarkup(), walkStatTiles()",
       note: "Ready, pending (working out the walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
+    });
+    demo("stats", {
+      title: "Walking artwork sizes",
+      html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-small", "app-icon walk-icon")}</span></div>`, { cls: "" }),
+      classes: [".walk-icon", ".walk-chip .walk-icon", ".nearest-walk .walk-icon"],
+      source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); js/categories.js ICON_PATHS",
+      note: "The large, tightly framed walker is used in the selected-place chip; the compact framing is used for passive walking metadata in location tiles and lists.",
     });
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
@@ -396,6 +403,27 @@
         note: "A lone tile spans the width with its content where a left-column tile has it.",
       });
     }
+  }
+
+  function detailFields() {
+    const fieldIcon = (file, label) => `<img class="detail-field-icon" src="/data/icons/detail/${file}.png" width="36" height="36" alt="" aria-hidden="true">`;
+    const labelledRow = (file, label, value) => `<div class="row row--with-icon">${fieldIcon(file, label)}<dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+    const valueRow = (file, value) => `<div class="row row--value-only row--with-icon">${fieldIcon(file, value)}<dd>${esc(value)}</dd></div>`;
+    const note = `<p class="details-description details-description--note">${fieldIcon("record-v1", "Note")}<span class="details-description-copy">Local notes and useful context sit in the same padded card as the practical facts.</span></p>`;
+    demo("detail-fields", {
+      title: "Location facts",
+      html: frame(`<article class="place-detail place-detail--landmark">${note}<dl>${labelledRow("address-v1", "Address", "Forest Road, Loughton")}${labelledRow("hours-v1", "Opening hours", "Open today · 09:00–17:00")}${labelledRow("website-v1", "Website", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
+      classes: [".place-detail", ".details-description--note", ".detail-field-icon", ".row.row--with-icon"],
+      source: "js/inspector.js showLandmarkDetails(), detailsHtml(); css/inspector.css",
+      note: "The 36px field picture shares one first column with the note and facts. Labels, values and multi-line copy all start on the same text grid.",
+    });
+    demo("detail-fields", {
+      title: "Value-only facts",
+      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("website-v1", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
+      classes: [".row.row--value-only.row--with-icon", ".detail-field-icon"],
+      source: "js/inspector.js detailsHtml(rows, { labels: false })",
+      note: "Value-only rows keep the same icon column and divider treatment when the field label is omitted.",
+    });
   }
 
   function filters() {
@@ -864,6 +892,7 @@
     nearbyTiles(towns);
     walkTiles(walks);
     stats(towns, walks);
+    detailFields();
     filters();
     buttons();
     listCta();

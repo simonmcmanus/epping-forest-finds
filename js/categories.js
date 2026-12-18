@@ -223,6 +223,9 @@ const ICON_PATHS = {
   settings: "data/icons/settings.png",
   tick: "data/icons/tick.png",
   walking: "data/icons/walking.png",
+  "walking-small": "data/icons/walking-small.png",
+  "walking-large": "data/icons/walking-large.png",
+  "walk-start-large": "data/icons/walk-start-large.png",
 
   // Place types
   art: "data/icons/art.png",

@@ -938,6 +938,14 @@ test("every detail-field picture is precached for offline location details", () 
   for (const file of onDisk) assert.ok(urls.includes(`./data/icons/detail/${file}`), `${file} is precached`);
 });
 
+test("the compact and large walking pictures are precached for offline walk UI", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  for (const file of ["walking-small.png", "walking-large.png", "walk-start-large.png"]) {
+    assert.ok(urls.includes(`./data/icons/${file}`), `${file} is precached`);
+  }
+});
+
 test("every level coin picture is precached so each level's coin still shows offline", () => {
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];

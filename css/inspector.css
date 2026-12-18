@@ -4400,23 +4400,27 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .place-detail > dl > .row.row--with-icon {
-  grid-template-columns: 28px minmax(92px, 0.7fr) minmax(0, 1.3fr);
+  grid-template-columns: 36px minmax(92px, 0.7fr) minmax(0, 1.3fr);
   align-items: start;
 }
 
 .place-detail > dl > .row.row--with-icon.row--value-only {
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
 }
 
 .place-detail .detail-field-icon {
   display: block;
   grid-column: 1;
   grid-row: 1;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   object-fit: contain;
 }
 
+.place-detail > dl > .row.row--with-icon dt,
+.place-detail > dl > .row.row--with-icon dd {
+  padding-top: 4px;
+}
 .place-detail > dl > .row.row--with-icon dt { grid-column: 2; }
 .place-detail > dl > .row.row--with-icon dd { grid-column: 3; }
 .place-detail > dl > .row.row--with-icon.row--value-only dd { grid-column: 2; }
@@ -4475,9 +4479,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .place-detail .details-description--note {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
+  gap: 12px;
 }
 
 .place-detail .details-description--note .detail-field-icon {
@@ -4550,11 +4554,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 
   .place-detail > dl > .row.row--with-icon {
-    grid-template-columns: 28px minmax(78px, 0.65fr) minmax(0, 1.35fr);
+    grid-template-columns: 36px minmax(78px, 0.65fr) minmax(0, 1.35fr);
   }
 
   .place-detail > dl > .row.row--with-icon.row--value-only {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 36px minmax(0, 1fr);
   }
 }
 
@@ -5353,8 +5357,8 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-start-card { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-start-heading { margin: 0; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .walk-start-name { margin: 0; font-weight: 800; }
-.walk-btn-icon-slot { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; }
-.walk-btn-icon-slot svg, .walk-btn-icon-slot img { width: 28px; height: 28px; }
+.walk-btn-icon-slot { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; font-size: 1.75rem; line-height: 1; }
+.walk-btn-icon-slot svg, .walk-btn-icon-slot img { width: 32px; height: 32px; }
 .walk-detail-actions { margin-block: var(--space-2) 0; gap: var(--space-3); }
 .walk-detail-actions .walk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 /* The stop's action is one 48px button: the check-in, or Next / Finish once the stop is reached. */

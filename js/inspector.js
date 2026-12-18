@@ -2887,7 +2887,7 @@ function walkTimeStr(distance) {
 function walkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // Nearby, Search and place-neighbour rows carry walking distance as passive metadata, not as the
@@ -2895,20 +2895,20 @@ function walkInfoHtml(distance) {
 function nearestWalkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-small", "app-icon walk-icon")}</span>`;
 }
 
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
 // is worked out. It expands into the ready chip (walkInfoHtml) once there is a figure to show.
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
-  return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // The pill's form while the arrival line is showing (js/arrival.js): the walker is there, so no number that could
 // disagree with the line (the pill's figure follows the walking route, the line the straight distance).
 function walkHereHtml() {
-  return `<span class="walk-chip walk-chip--ready walk-chip--here" role="img" aria-label="You are here"><span class="walk-chip-values">Here</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--ready walk-chip--here" role="img" aria-label="You are here"><span class="walk-chip-values">Here</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
@@ -2926,14 +2926,14 @@ function walkInfoExpandableHtml(distance) {
 // Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
 // time (hours for a visitor in another town) would describe a walk nobody plans.
 function walkTooFarHtml() {
-  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
 // the place (it sits off the mapped paths, or the only way in crosses buildings). No distance or time
 // is given: a straight-line figure would describe a walk nobody can take.
 function walkNoRouteHtml() {
-  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">No walking route</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">No walking route</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 function detailTypeLabel(distance) {
