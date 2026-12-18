@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Location tile explorations</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page: #111518;
+  --panel: #191e24;
+  --panel-raised: #20262d;
+  --line: #303840;
+  --line-soft: rgba(151, 166, 183, .18);
+  --ink: #edf1ee;
+  --muted: #aab2bc;
+  --muted-strong: #c1c8cf;
+  --mint: #9bd9ba;
+  --blue: #9ec2e5;
+  --blue-deep: #263746;
+  --green: #78c69a;
+  --green-deep: #1d4a35;
+  --amber: #e7a42f;
+  --amber-soft: #523a15;
+  --focus: #a8d1f4;
+  --radius: 22px;
+  --shadow: 0 12px 26px rgba(0, 0, 0, .22);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-width: 320px;
+  background: radial-gradient(circle at 50% -10%, #27313a 0, var(--page) 44rem);
+  color: var(--ink);
+  font: 16px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+button, input { font: inherit; }
+button { color: inherit; }
+.shell { width: min(1260px, calc(100% - 40px)); margin: 0 auto; padding: 48px 0 72px; }
+.eyebrow { margin: 0 0 10px; color: var(--mint); font-size: .73rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+h1 { max-width: 760px; margin: 0; font-size: clamp(2rem, 4vw, 3.45rem); line-height: 1.04; letter-spacing: -.055em; }
+.intro { max-width: 760px; margin: 18px 0 32px; color: var(--muted); font-size: 1.05rem; }
+.lab-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 34px; }
+.nav-button, .layout-button {
+  min-height: 42px; padding: 0 17px; border: 1px solid var(--line); border-radius: 999px;
+  background: rgba(31, 38, 45, .78); color: var(--muted-strong); cursor: pointer; font-weight: 700;
+}
+.nav-button[aria-pressed="true"], .layout-button[aria-pressed="true"] {
+  border-color: var(--blue); background: #415a70; color: #fff;
+  box-shadow: 0 0 0 2px rgba(158, 194, 229, .12);
+}
+button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.section-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin: 0 0 14px; }
+.section-heading h2 { margin: 0; font-size: 1.18rem; letter-spacing: -.02em; }
+.section-heading p { margin: 0; color: var(--muted); font-size: .85rem; text-align: right; }
+.layout-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+.layout-button { min-height: 38px; padding-inline: 14px; font-size: .86rem; }
+.layout-button small { display: block; margin-top: -3px; color: var(--muted); font-size: .7rem; font-weight: 500; }
+.layout-button[aria-pressed="true"] small { color: #d8e8f7; }
+.option-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.option-card { padding: 18px; border: 1px solid var(--line); border-radius: 24px; background: rgba(25, 30, 36, .72); box-shadow: var(--shadow); }
+.option-card.is-selected { border-color: rgba(158, 194, 229, .54); background: rgba(32, 41, 49, .92); }
+.option-card header { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.option-card h3 { margin: 0; font-size: 1.03rem; }
+.option-card header p { margin: 3px 0 0; color: var(--muted); font-size: .8rem; }
+.recommendation { padding: 4px 8px; border-radius: 999px; background: rgba(155, 217, 186, .14); color: var(--mint); font-size: .68rem; font-weight: 800; white-space: nowrap; }
+.option-stack { display: grid; gap: 10px; }
+.stage { margin-top: 42px; }
+.stage[hidden] { display: none; }
+.stage-intro { max-width: 720px; margin: 0 0 18px; color: var(--muted); }
+.tile-grid { display: grid; gap: 12px; }
+.tile {
+  --state-line: var(--line);
+  --state-tint: transparent;
+  position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; align-items: center; gap: 16px;
+  min-height: 116px; padding: 18px 20px; overflow: hidden;
+  border: 1px solid var(--state-line); border-radius: var(--radius); background: linear-gradient(135deg, var(--panel-raised), var(--panel));
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .16); transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+.tile:hover { transform: translateY(-2px); border-color: #56616c; }
+.tile::before { content: ""; position: absolute; inset: 0; background: var(--state-tint); pointer-events: none; }
+.tile > * { position: relative; z-index: 1; }
+.tile[data-state="verified"], .tile[data-state="completed"] { --state-line: #3e8961; --state-tint: rgba(62, 137, 97, .08); }
+.tile[data-state="attention"] { --state-line: #a96d00; --state-tint: rgba(169, 109, 0, .08); }
+.tile[data-state="selected"] { --state-line: #668eb4; --state-tint: rgba(102, 142, 180, .1); }
+.tile[data-state="empty"], .tile[data-state="loading"] { min-height: 108px; }
+.tile-art { display: grid; place-items: center; width: 62px; height: 62px; font-size: 2.55rem; line-height: 1; }
+.tile-art--plaque { width: 54px; height: 54px; border: 5px solid #2d6d45; border-radius: 50%; background: #4374da; box-shadow: 0 0 0 3px #254a9e, inset 0 0 0 2px #cbe0fa; color: #fff; font-size: 1.5rem; }
+.tile-art--plaque::after { content: "☰"; transform: rotate(90deg); }
+.tile-art--road { font-size: 2.9rem; }
+.tile-art--empty { width: 48px; height: 48px; border: 1px dashed #687581; border-radius: 15px; color: var(--muted); font-size: 1.4rem; }
+.tile-copy { min-width: 0; }
+.tile-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; min-width: 0; }
+.tile h3 { min-width: 0; overflow: hidden; margin: 0; color: var(--ink); font-size: clamp(1.02rem, 2.2vw, 1.42rem); line-height: 1.16; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
+.tile[data-state="empty"] h3, .tile[data-state="loading"] h3 { color: var(--muted-strong); }
+.status-label { flex: none; padding: 4px 8px; border-radius: 999px; background: #2d3944; color: var(--muted-strong); font-size: .68rem; font-weight: 800; letter-spacing: .02em; }
+.status-label--green { background: rgba(80, 164, 111, .18); color: #a6e1bb; }
+.status-label--amber { background: rgba(226, 156, 32, .18); color: #f0be59; }
+.tile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; margin-top: 9px; color: var(--muted); font-size: clamp(.84rem, 1.7vw, 1.02rem); font-weight: 650; }
+.tile-meta .distance { color: var(--mint); }
+.tile-meta .walk { color: #eff6ca; font-size: 0; line-height: .7; }
+.tile-meta .walk::before { content: "🚶"; display: inline-block; font-size: 1.22rem; }
+.tile-meta .dot { color: #747f8a; }
+.tile-meta .category { color: var(--muted-strong); font-weight: 550; }
+.tile-subline { margin-top: 5px; color: var(--muted); font-size: .82rem; }
+.tile-subline strong { color: var(--muted-strong); }
+.tile-action { display: grid; place-items: center; align-self: center; width: 50px; height: 50px; border: 0; border-radius: 50%; background: var(--blue-deep); color: var(--blue); cursor: pointer; }
+.tile-action:hover { background: #324b5f; }
+.tile-action svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.8; }
+.tile[data-state="verified"] .tile-action, .tile[data-state="completed"] .tile-action { color: #9ad3ad; }
+.tile-badge { position: absolute; top: 14px; right: 74px; display: grid; place-items: center; width: 28px; height: 28px; border: 3px solid var(--panel); border-radius: 50%; background: #4d9868; color: #fff; font-size: .8rem; }
+.tile--loading .tile-art, .tile--loading .tile-copy > *, .tile--loading .tile-action { color: transparent; background: linear-gradient(90deg, #29323b 0%, #3a4550 50%, #29323b 100%); background-size: 220% 100%; animation: shimmer 1.5s ease-in-out infinite; border-color: transparent; }
+.tile--loading .tile-copy > * { height: 14px; border-radius: 999px; }
+.tile--loading .tile-copy > :first-child { width: 68%; height: 22px; }
+.tile--loading .tile-copy > :last-child { width: 48%; }
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -20% 0; } }
+.empty-copy { display: grid; gap: 3px; }
+.empty-copy p { margin: 0; color: var(--muted); font-size: .84rem; }
+.empty-action { width: auto; min-width: 50px; padding: 0 13px; border-radius: 999px; font-size: .78rem; font-weight: 800; }
+.annotation { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+.annotation div { padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: 16px; background: rgba(25, 30, 36, .6); }
+.annotation strong { display: block; margin-bottom: 4px; color: var(--mint); font-size: .8rem; }
+.annotation span { color: var(--muted); font-size: .78rem; }
+.search-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 0 18px; min-height: 58px; border: 2px solid #88afd3; border-radius: 18px; background: var(--panel); box-shadow: 0 0 0 4px rgba(136, 175, 211, .14); }
+.search-bar svg { flex: none; width: 22px; color: var(--muted-strong); }
+.search-bar input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 1.1rem; }
+.search-bar input::placeholder { color: var(--muted); }
+.search-count { margin: 0 0 10px; color: var(--muted); font-size: .76rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.community-list { max-width: 900px; }
+.community-list .tile { grid-template-columns: 62px minmax(0, 1fr) auto; }
+.community-list .tile h3 { font-size: 1.22rem; }
+.community-list .tile-meta { margin-top: 4px; }
+.state-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; color: var(--muted); font-size: .8rem; }
+.state-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.state-legend i { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.state-legend .verified i { background: var(--green); }
+.state-legend .attention i { background: var(--amber); }
+.state-legend .selected i { background: var(--blue); }
+.stage[data-view="nearby"] .community-only, .stage[data-view="community"] .nearby-only { display: none; }
+/* The three options are three expressions of the same content contract, not separate components. */
+.option-card[data-option="status"] .tile { grid-template-columns: 52px minmax(0, 1fr) auto; min-height: 106px; padding: 15px 16px; border-radius: 18px; }
+.option-card[data-option="status"] .tile-art { width: 52px; height: 52px; font-size: 2.2rem; }
+.option-card[data-option="status"] .tile h3 { font-size: 1.03rem; }
+.option-card[data-option="status"] .tile-meta { margin-top: 6px; font-size: .79rem; }
+.option-card[data-option="status"] .tile-action { width: 42px; height: 42px; }
+.option-card[data-option="status"] .tile-badge { right: 60px; top: 10px; }
+.option-card[data-option="compact"] .tile { grid-template-columns: 44px minmax(0, 1fr) auto; min-height: 82px; padding: 11px 12px; border-radius: 16px; gap: 10px; }
+.option-card[data-option="compact"] .tile-art { width: 44px; height: 44px; font-size: 1.9rem; }
+.option-card[data-option="compact"] .tile h3 { font-size: .9rem; }
+.option-card[data-option="compact"] .tile-meta { margin-top: 4px; font-size: .7rem; }
+.option-card[data-option="compact"] .tile-action { width: 34px; height: 34px; }
+.option-card[data-option="compact"] .tile-action svg { width: 20px; height: 20px; }
+body[data-layout="compact"] .option-card[data-option="balanced"], body[data-layout="status"] .option-card[data-option="balanced"], body[data-layout="status"] .option-card[data-option="compact"], body[data-layout="compact"] .option-card[data-option="status"] { opacity: .62; }
+body[data-layout="balanced"] .option-card[data-option="balanced"], body[data-layout="status"] .option-card[data-option="status"], body[data-layout="compact"] .option-card[data-option="compact"] { border-color: rgba(158, 194, 229, .58); }
+@media (max-width: 920px) { .option-board { grid-template-columns: 1fr; } .option-card:not(.is-selected) { display: none; } }
+@media (max-width: 620px) {
+  .shell { width: min(100% - 24px, 560px); padding-top: 30px; }
+  .section-heading { display: block; }
+  .section-heading p { margin-top: 5px; text-align: left; }
+  .tile { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 11px; min-height: 102px; padding: 15px 13px; border-radius: 18px; }
+  .tile-art { width: 48px; height: 48px; font-size: 2rem; }
+  .tile-art--plaque { width: 44px; height: 44px; }
+  .tile h3 { font-size: 1rem; white-space: normal; }
+  .tile-meta { margin-top: 6px; font-size: .78rem; }
+  .tile-action { width: 43px; height: 43px; }
+  .tile-action svg { width: 23px; height: 23px; }
+  .tile-badge { top: 9px; right: 58px; }
+  .annotation { grid-template-columns: 1fr; }
+  .search-bar { min-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body data-layout="balanced">
+<main class="shell">
+  <p class="eyebrow">Forest Finds · component prototype</p>
+  <h1>One location tile system, ready for every state.</h1>
+  <p class="intro">A focused exploration of the nearby, search and community cards. The content hierarchy stays stable while the tile communicates distance, category and trust without turning every state into a new component.</p>
+
+  <nav class="lab-nav" aria-label="Prototype view">
+    <button class="nav-button" type="button" data-view="nearby" aria-pressed="true">Nearby</button>
+    <button class="nav-button" type="button" data-view="search" aria-pressed="false">Search</button>
+    <button class="nav-button" type="button" data-view="community" aria-pressed="false">Community</button>
+  </nav>
+
+  <section aria-labelledby="directions-heading">
+    <div class="section-heading">
+      <div><h2 id="directions-heading">Three directions, one content contract</h2></div>
+      <p>Choose a direction to focus the comparison.</p>
+    </div>
+    <div class="layout-picker" role="group" aria-label="Tile layout direction">
+      <button class="layout-button" type="button" data-layout="balanced" aria-pressed="true">Balanced <small>most legible</small></button>
+      <button class="layout-button" type="button" data-layout="status" aria-pressed="false">Status-forward <small>community-first</small></button>
+      <button class="layout-button" type="button" data-layout="compact" aria-pressed="false">Compact <small>highest density</small></button>
+    </div>
+    <div class="option-board">
+      <article class="option-card is-selected" data-option="balanced">
+        <header><div><h3>Balanced</h3><p>Clear scan path for mixed lists</p></div><span class="recommendation">Recommended</span></header>
+        <div class="option-stack">
+          <div class="tile" data-state="default"><div class="tile-art" aria-hidden="true">🚌</div><div class="tile-copy"><h3>Fishers Lane</h3><div class="tile-meta"><span class="distance">4.4km · 53 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Bus stops</span></div></div><button class="tile-action" type="button" aria-label="Open Fishers Lane"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+          <div class="tile" data-state="attention"><div class="tile-art" aria-hidden="true">🪧</div><div class="tile-copy"><div class="tile-title-row"><h3>Blue Plaque: Former Loughton B…</h3><span class="status-label status-label--amber">Needs attention</span></div><div class="tile-meta"><span class="distance">159m · 2 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Plaques</span></div></div><button class="tile-action" type="button" aria-label="Open reported plaque"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+          <div class="tile" data-state="verified"><div class="tile-art" aria-hidden="true">🍃</div><div class="tile-copy"><h3>Common Beech</h3><div class="tile-meta"><span class="distance">230m · 3 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Tree · #15961</span></div></div><span class="tile-badge" aria-label="Verified">✓</span><button class="tile-action" type="button" aria-label="Open verified Common Beech"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+        </div>
+      </article>
+      <article class="option-card" data-option="status">
+        <header><div><h3>Status-forward</h3><p>Trust signal is part of the title row</p></div></header>
+        <div class="option-stack">
+          <div class="tile" data-state="verified"><div class="tile-art" aria-hidden="true">🪧</div><div class="tile-copy"><div class="tile-title-row"><h3>Blue Plaque: Ruth Rendell</h3><span class="status-label status-label--green">Verified here</span></div><div class="tile-meta"><span class="distance">102m · 1 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Plaques</span></div></div><button class="tile-action" type="button" aria-label="Open verified plaque"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+          <div class="tile" data-state="attention"><div class="tile-art" aria-hidden="true">🍃</div><div class="tile-copy"><div class="tile-title-row"><h3>Common Beech</h3><span class="status-label status-label--amber">Reported wrong</span></div><div class="tile-meta"><span class="distance">230m · 3 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Tree · #15960</span></div></div><button class="tile-action" type="button" aria-label="Open reported tree"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+          <div class="tile" data-state="completed"><div class="tile-art" aria-hidden="true">🍃</div><div class="tile-copy"><div class="tile-title-row"><h3>English Oak</h3><span class="status-label status-label--green">Completed</span></div><div class="tile-meta"><span class="distance">4.1km · 49 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Tree</span></div></div><button class="tile-action" type="button" aria-label="Open completed tree"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+        </div>
+      </article>
+      <article class="option-card" data-option="compact">
+        <header><div><h3>Compact</h3><p>For long, dense result lists</p></div></header>
+        <div class="option-stack">
+          <div class="tile" data-state="selected"><div class="tile-art tile-art--plaque" aria-hidden="true"></div><div class="tile-copy"><h3>Blue Plaque: Oriolet Fruit…</h3><div class="tile-meta"><span class="distance">704m · 8 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Plaques</span></div></div><button class="tile-action" type="button" aria-label="Open selected plaque"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+          <div class="tile" data-state="default"><div class="tile-art tile-art--road" aria-hidden="true">🛣️</div><div class="tile-copy"><h3>Poundfield Road</h3><div class="tile-meta"><span class="distance">1.4km · 16 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Residential Road</span></div></div><button class="tile-action" type="button" aria-label="Open Poundfield Road"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+          <div class="tile" data-state="default"><div class="tile-art" aria-hidden="true">🍺</div><div class="tile-copy"><h3>The Plume of Feathers</h3><div class="tile-meta"><span class="distance">207m · 2 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Pubs & bars</span></div></div><button class="tile-action" type="button" aria-label="Open The Plume of Feathers"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+        </div>
+      </article>
+    </div>
+    <div class="annotation" aria-label="Design principles">
+      <div><strong>01 · Stable geometry</strong><span>Icon, copy and action always keep their lane, even when titles wrap.</span></div>
+      <div><strong>02 · State at the edge</strong><span>Green and amber belong to the border and badge, not every line of copy.</span></div>
+      <div><strong>03 · One action language</strong><span>The same circular affordance scales from nearby to search and community.</span></div>
+    </div>
+  </section>
+
+  <section class="stage" data-view="nearby" aria-labelledby="state-heading">
+    <div class="section-heading"><div><h2 id="state-heading">State gallery</h2><p class="stage-intro">The gallery includes the quiet, noisy and incomplete moments a real list needs to handle.</p></div></div>
+    <div class="tile-grid">
+      <div class="tile nearby-only" data-state="default"><div class="tile-art" aria-hidden="true">🍽️</div><div class="tile-copy"><h3>Fresh Event</h3><div class="tile-meta"><span class="distance">4.4km · 53 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Restaurants</span></div></div><button class="tile-action" type="button" aria-label="Open Fresh Event"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+      <div class="tile nearby-only" data-state="attention"><div class="tile-art" aria-hidden="true">🪧</div><div class="tile-copy"><div class="tile-title-row"><h3>Blue Plaque: Former Loughton Baptist Church and Community Hall</h3><span class="status-label status-label--amber">Reported wrong</span></div><div class="tile-meta"><span class="distance">159m · 2 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Plaques</span></div></div><button class="tile-action" type="button" aria-label="Open reported plaque"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+      <div class="tile nearby-only" data-state="verified"><div class="tile-art" aria-hidden="true">🍃</div><div class="tile-copy"><div class="tile-title-row"><h3>Common Beech</h3><span class="status-label status-label--green">Verified here · Yesterday</span></div><div class="tile-meta"><span class="distance">230m · 3 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Tree · #15961</span></div></div><span class="tile-badge" aria-label="Verified">✓</span><button class="tile-action" type="button" aria-label="Open verified tree"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+      <div class="tile nearby-only" data-state="completed"><div class="tile-art" aria-hidden="true">🌳</div><div class="tile-copy"><div class="tile-title-row"><h3>English Oak</h3><span class="status-label status-label--green">Completed</span></div><div class="tile-meta"><span class="distance">4.1km · 49 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Tree</span></div></div><button class="tile-action" type="button" aria-label="Open completed tree"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+      <div class="tile tile--loading nearby-only" data-state="loading" aria-label="Loading location"><div class="tile-art" aria-hidden="true"></div><div class="tile-copy"><h3 aria-hidden="true"></h3><div class="tile-meta" aria-hidden="true"></div></div><span class="tile-action" aria-hidden="true"></span></div>
+      <div class="tile" data-state="empty"><div class="tile-art tile-art--empty" aria-hidden="true">⌕</div><div class="empty-copy"><h3>No more locations nearby</h3><p>Try widening your walking radius or search the map.</p></div><button class="tile-action empty-action" type="button">Adjust</button></div>
+    </div>
+    <div class="state-legend"><span class="verified"><i></i>Verified / completed</span><span class="attention"><i></i>Needs attention</span><span class="selected"><i></i>Selected / active</span><span><i></i>Neutral</span></div>
+  </section>
+
+  <section class="stage" data-view="search" hidden aria-labelledby="search-heading">
+    <div class="section-heading"><div><h2 id="search-heading">Search state</h2><p class="stage-intro">Search gets the same tile, with a short result context above it.</p></div></div>
+    <div class="search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><circle cx="10.5" cy="10.5" r="7"></circle><path d="m16 16 5 5"></path></svg><input aria-label="Search places" value="df" /><span aria-hidden="true">×</span></div>
+    <p class="search-count">Closest 30 matches</p>
+    <div class="tile-grid">
+      <div class="tile" data-state="selected"><div class="tile-art tile-art--plaque" aria-hidden="true"></div><div class="tile-copy"><h3>Blue Plaque: Oriolet Fruitarians Hall</h3><div class="tile-meta"><span class="distance">704m · 8 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Plaques</span></div></div><button class="tile-action" type="button" aria-label="Open search result"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+      <div class="tile" data-state="default"><div class="tile-art tile-art--road" aria-hidden="true">🛣️</div><div class="tile-copy"><h3>Poundfield Road</h3><div class="tile-meta"><span class="distance">1.4km · 16 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Residential Road</span></div></div><button class="tile-action" type="button" aria-label="Open search result"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+      <div class="tile" data-state="default"><div class="tile-art" aria-hidden="true">🍺</div><div class="tile-copy"><h3>The Plume of Feathers</h3><div class="tile-meta"><span class="distance">207m · 2 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Pubs & bars</span></div></div><button class="tile-action" type="button" aria-label="Open search result"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+    </div>
+  </section>
+
+  <section class="stage" data-view="community" hidden aria-labelledby="community-heading">
+    <div class="section-heading"><div><h2 id="community-heading">Community verification state</h2><p class="stage-intro">The same geometry gives trust information a clear place without competing with the location itself.</p></div></div>
+    <div class="community-list tile-grid">
+      <div class="tile" data-state="verified"><div class="tile-art" aria-hidden="true">🍃</div><div class="tile-copy"><div class="tile-title-row"><h3>Common Beech</h3><span class="status-label status-label--green">Verified here</span></div><div class="tile-meta"><span class="category">Yesterday</span><span class="dot">·</span><span class="category">Too far to count</span></div></div><span class="tile-badge" aria-label="Verified">✓</span><button class="tile-action" type="button" aria-label="Open verified community record"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+      <div class="tile" data-state="attention"><div class="tile-art" aria-hidden="true">🍂</div><div class="tile-copy"><div class="tile-title-row"><h3>Common Beech</h3><span class="status-label status-label--amber">Reported wrong</span></div><div class="tile-meta"><span class="category">A different tree is here</span><span class="dot">·</span><span class="category">3 days ago</span></div></div><button class="tile-action" type="button" aria-label="Open reported community record"><svg viewBox="0 0 24 24"><path d="M6 18 18 6M9 6h9v9"/></svg></button></div>
+      <div class="tile" data-state="completed"><div class="tile-art tile-art--plaque" aria-hidden="true"></div><div class="tile-copy"><div class="tile-title-row"><h3>Blue Plaque: Ruth Rendell</h3><span class="status-label status-label--green">Completed</span></div><div class="tile-meta"><span class="distance">102m · 1 min</span><span class="walk">♟</span><span class="dot">·</span><span class="category">Plaques</span></div></div><button class="tile-action" type="button" aria-label="Open completed community record"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const body = document.body;
+  const layoutButtons = [...document.querySelectorAll("[data-layout]")];
+  const optionCards = [...document.querySelectorAll(".option-card")];
+  const viewButtons = [...document.querySelectorAll("[data-view]")].filter((el) => el.matches("button"));
+  const stages = [...document.querySelectorAll(".stage")];
+
+  function selectLayout(layout) {
+    body.dataset.layout = layout;
+    layoutButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.layout === layout)));
+    optionCards.forEach((card) => card.classList.toggle("is-selected", card.dataset.option === layout));
+  }
+
+  function selectView(view) {
+    viewButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.view === view)));
+    stages.forEach((stage) => { stage.hidden = stage.dataset.view !== view; });
+  }
+
+  layoutButtons.forEach((button) => button.addEventListener("click", () => selectLayout(button.dataset.layout)));
+  viewButtons.forEach((button) => button.addEventListener("click", () => selectView(button.dataset.view)));
+})();
+</script>
+</body>
+</html>
