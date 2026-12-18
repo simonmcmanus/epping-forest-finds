@@ -258,8 +258,8 @@ a.nearest-item {
 }
 
 .walk-icon {
-  width: calc(18px * var(--icon-scale));
-  height: calc(18px * var(--icon-scale));
+  width: calc(28px * var(--icon-scale));
+  height: calc(28px * var(--icon-scale));
 }
 
 .nearest-walk {

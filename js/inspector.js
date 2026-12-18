@@ -2924,12 +2924,11 @@ function detailTypeLabel(distance) {
   return `🚶 ${walkTimeStr(distance)} · ${formatDistance(distance)}`;
 }
 
-// Icon-only actions for the inspector's top row. Inline SVG rather than a registry icon
-// (spec-icons.md) -- these are two generic UI glyphs, not map categories, so they have no
-// generated PNG to live in data/icons/. Decorative inside the control: the accessible name is
-// the aria-label on the control itself, and the title gives sighted pointer users the same words.
-const SHARE_ICON_SVG = '<svg class="detail-map-icon-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const MAP_PIN_ICON_SVG = '<svg class="detail-map-icon-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+// Icon-only actions for the inspector's top row. These use the same blue two-tone PNG family as
+// the walk UI. Decorative inside the control: the accessible name is the aria-label on the
+// control itself, and the title gives sighted pointer users the same words.
+const SHARE_ICON_SVG = '<img class="detail-map-icon-glyph" src="data/icons/walk-share.png" width="18" height="18" alt="" aria-hidden="true">';
+const MAP_PIN_ICON_SVG = '<img class="detail-map-icon-glyph" src="data/icons/walk-open-in-maps.png" width="18" height="18" alt="" aria-hidden="true">';
 
 function openInMapsHtml(lat, lon, name) {
   if (lat == null || lon == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return "";

@@ -74,6 +74,7 @@ test("the walk screen shows no coins badge, the stops, and Start; Continue once 
   assert.equal((fresh.replace(/<[^>]*>/g, " ").match(/coin/g) || []).length, 0, "walking a route earns no coins, so the screen shows none");
   assert.equal((fresh.match(/data-walk-stop="/g) || []).length, 3);
   assert.match(fresh, /data-walk-start[\s\S]*?<span>Start the walk<\/span>/);
+  assert.match(fresh, /data\/icons\/walk-start\.png/, "the Start action uses the blue walk icon");
   assert.match(walksLib.walkDetailMarkup({ ...base, progress: partway(forest, [0]) }, esc), />Continue the walk</);
   const finished = walksLib.walkDetailMarkup({ ...base, progress: done(forest) }, esc);
   assert.doesNotMatch(finished, /coins earned/);

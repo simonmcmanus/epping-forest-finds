@@ -43,6 +43,10 @@ function communityIcon(name, className = "community-icon") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMMUNITY_ICONS[name] || ""}</svg>`;
 }
 
+function communityWarningIcon(className = "community-icon") {
+  return `<img class="${className} community-warning-icon" src="data/icons/community/warning-v1.png" width="28" height="28" alt="" aria-hidden="true">`;
+}
+
 // Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
 // chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
 function communityLevelCoinHtml(rank, className = "community-level-coin", size = 72) {
@@ -1332,7 +1336,7 @@ function communityVerifiedChipHtml(target) {
     const label = problem.optimistic
       ? "You reported a problem with this tree"
       : `Problem reported by ${problem.n} ${problem.n === 1 ? "person" : "people"}`;
-    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityIcon("alert")}<strong>${escapeHtml(problem.n)}</strong></button>`;
+    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityWarningIcon()}<strong>${escapeHtml(problem.n)}</strong></button>`;
   }
   const entry = communityVerifiedEntry(target);
   if (!entry) return "";
@@ -3789,13 +3793,13 @@ function communityPlaceStatusHtml(target) {
 function communityPlaceStatusChipHtml(target) {
   const found = communityPlaceIssueCache.get(target);
   if (found && found.total) {
-    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="Community reports about this location">${communityIcon("alert")}<strong>${escapeHtml(found.total)}</strong></button>`;
+    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="Community reports about this location">${communityWarningIcon()}<strong>${escapeHtml(found.total)}</strong></button>`;
   }
   const local = target && communityReadLocal()[target];
   if (!local) return "";
   const confirmed = local.status === "OPEN_CONFIRMED";
   const label = confirmed ? "You verified this location" : "You reported a problem with this location";
-  return `<button type="button" class="community-verified-chip${confirmed ? "" : " community-status-problem-chip"}" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="${escapeHtml(label)}">${communityIcon(confirmed ? "shield" : "alert")}<strong>1</strong></button>`;
+  return `<button type="button" class="community-verified-chip${confirmed ? "" : " community-status-problem-chip"}" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="${escapeHtml(label)}">${confirmed ? communityIcon("shield") : communityWarningIcon()}<strong>1</strong></button>`;
 }
 
 function communityPlaceStatusDetailHtml(target) {

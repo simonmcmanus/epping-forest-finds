@@ -16650,7 +16650,7 @@ test("the recentre control crosshair is drawn from the shared icon registry, dec
 test("openInMapsHtml is an icon-only control with an accessible name", () => {
   const maps = app.openInMapsHtml(51.65, 0.05, "Test");
   assertHasElement(maps, '.detail-map-link.detail-map-link--icon[aria-label="Open in Maps"]');
-  assertHasElement(maps, "svg", "the glyph is inline SVG");
+  assertHasElement(maps, 'img.detail-map-icon-glyph[src="data/icons/walk-open-in-maps.png"][aria-hidden="true"]', "the glyph is the blue walk PNG");
   assertLacksText(maps, "Open in Maps", "no visible text label");
   assert.equal(app.openInMapsHtml(null, null, "Test"), "", "no link without coordinates");
 });
@@ -25905,6 +25905,18 @@ test("a tree's community chip and its detail show a hostile count from the serve
     assert.ok(detail.includes("communityVerifiedDetail"), "the verified detail is still rendered");
     assertNoLiveErrorHandler(chip, "the verified chip");
     assertNoLiveErrorHandler(detail, "the verified detail");
+  } finally {
+    delete app.communityOverlay.entries[target];
+  }
+});
+
+test("a community problem chip uses the blue warning artwork", () => {
+  const target = "tree:blue-warning";
+  app.communityOverlay.entries[target] = { s: "questioned", st: "NOT_HERE", n: 1 };
+  try {
+    const chip = app.communityVerifiedChipHtml(target);
+    assert.ok(chip.includes('community-warning-icon'), "the problem chip uses the dedicated warning icon");
+    assert.ok(chip.includes('data/icons/community/warning-v1.png'), "the problem chip points to the blue warning artwork");
   } finally {
     delete app.communityOverlay.entries[target];
   }

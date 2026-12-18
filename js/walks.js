@@ -581,7 +581,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   const trail = trailWalkMarkup(walk, escape);
   const primary = complete
     ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
-    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start><span class="walk-btn-icon-slot" aria-hidden="true">${startIconHtml || "\u25b6"}</span><span>${progress.count ? "Continue the walk" : "Start the walk"}</span></button>`;
+    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start><span class="walk-btn-icon-slot" aria-hidden="true">${startIconHtml || walkIconImg("walk-start", "walk-start-icon", 20)}</span><span>${progress.count ? "Continue the walk" : "Start the walk"}</span></button>`;
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and every chip (difficulty, coins) follows them, with Start
   // directly below the chips (a little more space above it).
   const figures = Array.isArray(stats) && stats.length

@@ -317,6 +317,9 @@ const ICON_PATHS = {
   "walk-stat-stops": "data/icons/walk-stat-stops.png",
   "walk-stat-distance": "data/icons/walk-stat-distance.png",
   "walk-stat-time": "data/icons/walk-stat-time.png",
+  "walk-open-in-maps": "data/icons/walk-open-in-maps.png",
+  "walk-share": "data/icons/walk-share.png",
+  "walk-start": "data/icons/walk-start.png",
   "did-you-know": "data/icons/did-you-know.png",
 
   // Walk badges: one owner-drawn 512px badge per walk, named walk-badge-<walk id>
