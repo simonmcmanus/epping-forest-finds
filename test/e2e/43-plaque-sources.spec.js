@@ -105,6 +105,7 @@ test("a blue plaque detail uses the subject as its title and puts its descriptio
     category: ["blue plaque"],
     coordinates: { latitude: 51.6482, longitude: 0.0565 },
     address: "Homebase, 140 Church Hill, Loughton IG10 1LJ",
+    confidence: "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
     story: "Home of the former Loughton Bus Garage, 1923-1953.",
   }] } }));
 
@@ -117,6 +118,11 @@ test("a blue plaque detail uses the subject as its title and puts its descriptio
   const descriptionBox = await description.boundingBox();
   const addressBox = await address.boundingBox();
   expect(descriptionBox.y).toBeLessThan(addressBox.y);
+  await expect(page.locator("#inspectorBody")).not.toContainText("high for plaque/address, house-level for coordinate");
+  expect(await page.evaluate(() => Object.prototype.hasOwnProperty.call(
+    state.landmarks.find(place => place.id === "folklore-103"),
+    "confidence"
+  ))).toBe(false);
 });
 
 test("walking time finishes loading after the selected plaque record is refreshed", async ({ page }) => {

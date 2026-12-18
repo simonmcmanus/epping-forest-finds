@@ -1050,6 +1050,7 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 
 - Name, category, address, contact, source
 - A blue plaque's detail title shows its subject without the leading "Blue Plaque: " label, while the subtitle remains "Blue plaque". A plaque description is the first content panel under the action row, before the address/details block.
+- Plaque-only confidence/provenance text from the source data is omitted from the client model and never appears as a detail row.
 - Inspector title icon matches the map pin: a place resolves through `placeIconSlug` (via `landmarkEmoji`), other types through `filterKindEmoji`, with a glyph only where no artwork exists
 - OSM attribution (only for OSM-sourced places)
 - Live distance + walking time
