@@ -98,5 +98,9 @@
   {
     "name": "walk-ui-family",
     "prompt": "Use case: compact walk UI icon family. Match the attached walk-summary screenshots exactly: crisp transparent vector-like glyphs, fixed palette, no lighting effects. Pale slate blue for Check, map and Share line icons; pale cream/yellow for walking; mint and cream for distance, duration and difficulty stats; gold with cream centre for Stops; deep navy for the Start play triangle. Keep every subject simple, rounded, readable at 18–20px, with no text, baked tiles, backgrounds, shadows, glows or halos."
+  },
+  {
+    "name": "community-summary-family",
+    "prompt": "Use case: compact community summary icon family. Match the attached screenshots and the approved blueish two-tone references: restrained slate-blue outer form, pale-blue inner face, crisp rounded edges, subtle internal shading, isolated transparent PNG, readable at 24px. Create separate glyphs for shield with check, opposing arrows, diagonal pencil, rounded warning triangle with exclamation, rounded play triangle, and walking person. No dark card, text, cast shadow, glow, halo or extra symbols."
   }
 ]
