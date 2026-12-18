@@ -5722,8 +5722,12 @@ function updateTownMapBadge() {
   if (badge.getAttribute("aria-label") !== label) badge.setAttribute("aria-label", label);
   badge.hidden = false;
   const moving = Boolean(state.canvasMotion && state.canvasMotion.capped) || state.viewportAnimationFrame != null;
+  // Keep an already-visible town badge in place while a place-to-place camera tween runs. The map may
+  // move within the same town without changing the badge's subject; hiding it here made every nearby
+  // place transition flash the crest out and back in. A free map move still retreats the badge, and a
+  // newly shown badge still waits for motion to end because it has not acquired the settled class yet.
   if (moving) {
-    badge.classList.remove("is-settled");
+    if (!state.selectionTransition?.mapHeld) badge.classList.remove("is-settled");
     return;
   }
   if (!badge.classList.contains("is-settled")) {

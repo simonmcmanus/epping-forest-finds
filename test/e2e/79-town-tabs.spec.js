@@ -1032,6 +1032,40 @@ test.describe("town map badge", () => {
     await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
   });
 
+  test("keeps the settled town badge while moving between places in the same town", async ({ page }) => {
+    test.skip((page.viewportSize()?.width || 0) <= 760, "the town badge is desktop-only");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/places/loughton/nearby/");
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled"))).toBe(true);
+    const places = await page.evaluate(() => {
+      const loughtonPlaces = state.landmarks.filter((place) => townForPoint(loadedTowns(), place.longitude, place.latitude)?.slug === "loughton");
+      return loughtonPlaces.slice(0, 2).map((place) => placeHashKey(place));
+    });
+    expect(places, "the transition test has two Loughton places").toHaveLength(2);
+    await page.evaluate((key) => focusOverviewItem("landmark", key), places[0]);
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled"))).toBe(true);
+    await page.evaluate((key) => focusOverviewItem("landmark", key), places[1]);
+    await expect.poll(() => page.evaluate(() => state.viewportAnimationFrame != null || Boolean(state.canvasMotion?.capped))).toBe(true);
+    const badgeDuringMotion = await page.evaluate(() => new Promise((resolve) => {
+      const startedAt = performance.now();
+      const sample = () => {
+        if (state.canvasMotion?.capped) {
+          resolve(document.querySelector("#townMapBadge").classList.contains("is-settled"));
+          return;
+        }
+        if (performance.now() - startedAt > 1500) {
+          resolve(null);
+          return;
+        }
+        requestAnimationFrame(sample);
+      };
+      sample();
+    }));
+    expect(badgeDuringMotion, "the badge stays settled while the second place is framed").toBe(true);
+    await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
+  });
+
   test("stays hidden on phone layouts", async ({ page }) => {
     test.skip((page.viewportSize()?.width || 0) > 760, "the town badge is desktop-only");
     await open(page, "/places/loughton/nearby/");
