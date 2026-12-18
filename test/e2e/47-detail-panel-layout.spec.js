@@ -1,6 +1,6 @@
-// Layout of the selected place and cow detail screens: the details block comes first, and the
-// panels on the screen sit one shared gap apart (spec/spec-data-rendering.md, "Place Details" and
-// "Cow Details"). Runs on the phone project, where the inspector is the bottom sheet a visitor reads.
+// Layout of the selected place and cow detail screens: panels sit one shared gap apart
+// (spec/spec-data-rendering.md, "Place Details" and "Cow Details"). Runs on the phone project,
+// where the inspector is the bottom sheet a visitor reads.
 const { test, expect } = require("@playwright/test");
 const { gotoAndWaitForMap, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
 
