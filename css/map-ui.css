@@ -619,22 +619,31 @@ a.nearest-item {
 }
 .town-user-arrow[hidden] { display: none; }
 
-/* A town page's large crest is a map landmark in its own right. It lives in the quiet upper-left corner,
-   outside the centred town frame, so the artwork is readable without covering the town's border or pins. */
+/* A town page's large crest is a desktop map landmark in its own right. It lives in the quiet upper-left corner,
+   outside the centred town frame, so the transparent artwork is readable without covering the town's border or pins. */
 .town-map-badge {
   position: absolute;
   top: calc(16px + var(--safe-top));
   left: 16px;
   z-index: 2;
-  width: clamp(132px, 18vw, 184px);
+  width: clamp(180px, 24vw, 260px);
   aspect-ratio: 1;
   box-sizing: border-box;
-  padding: 10px;
-  border: 1px solid rgba(36, 56, 47, 0.16);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 10px 26px rgba(28, 54, 39, 0.2), 0 2px 6px rgba(28, 54, 39, 0.12);
-  backdrop-filter: blur(8px);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(calc(-100% - 24px));
+  transition: opacity 220ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.town-map-badge::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 218, 126, 0.34) 0%, rgba(255, 218, 126, 0) 72%);
+  filter: blur(14px);
   pointer-events: none;
 }
 
@@ -643,26 +652,25 @@ a.nearest-item {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  position: relative;
+  z-index: 1;
+}
+
+.town-map-badge.is-settled {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .town-map-badge[hidden] { display: none; }
 
-:root[data-theme="dark"] .town-map-badge {
-  border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(31, 39, 36, 0.86);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.28);
-}
-
-@media (max-width: 520px) {
+@media (max-width: 760px) {
   .town-map-badge {
-    top: calc(12px + var(--safe-top));
-    left: 12px;
-    width: clamp(124px, 32vw, 148px);
-    padding: 8px;
-    border-radius: 16px;
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .town-map-badge { backdrop-filter: none; }
+  .town-map-badge {
+    transition: none;
+  }
 }

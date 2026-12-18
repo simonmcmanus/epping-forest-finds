@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent } = require("./helpers");
 
 /** Resolves once the sheet's height has held still for 20 frames (it eases over 420 ms after a resize or a tab change). Frames, not a timer, like waitForCameraStill. */
 async function waitForSheetStill(page) {
@@ -957,7 +957,8 @@ test.describe("town page tabs", () => {
 });
 
 test.describe("town map badge", () => {
-  test("shows the town badge large in the map corner without covering the town frame", async ({ page }) => {
+  test("shows the town badge large and transparent in the desktop map corner", async ({ page }) => {
+    test.skip((page.viewportSize()?.width || 0) <= 760, "the town badge is desktop-only");
     await open(page, "/places/loughton/nearby/");
 
     const badge = page.locator("#townMapBadge");
@@ -989,6 +990,10 @@ test.describe("town map badge", () => {
         centreOnStage,
         townBox,
         pointerEvents: getComputedStyle(document.querySelector("#townMapBadge")).pointerEvents,
+        styles: (() => {
+          const style = getComputedStyle(document.querySelector("#townMapBadge"));
+          return { background: style.backgroundColor, border: style.border, boxShadow: style.boxShadow };
+        })(),
       };
     });
 
@@ -999,6 +1004,9 @@ test.describe("town map badge", () => {
     expect(report.crest.right, "the badge stays inside the map stage").toBeLessThanOrEqual(report.stage.right);
     expect(report.crest.bottom, "the badge stays inside the map stage").toBeLessThanOrEqual(report.stage.bottom);
     expect(report.pointerEvents, "the badge never steals map gestures").toBe("none");
+    expect(report.styles.background, "the logo has no background").toBe(await transparent(page));
+    expect(report.styles.border, "the logo has no border").toMatch(/^0px/);
+    expect(report.styles.boxShadow, "the logo has no card shadow").toBe("none");
     const overlapsTown = report.crest.left < report.townBox.right
       && report.crest.right > report.townBox.left
       && report.crest.top < report.townBox.bottom
@@ -1014,9 +1022,33 @@ test.describe("town map badge", () => {
       focusOverviewItem("landmark", placeHashKey(place));
     });
     await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator("#townMapBadge")).toBeVisible();
-    await expect(page.locator("#townMapBadge img")).toHaveAttribute("src", /town-loughton-badge\.png$/);
+    const badge = page.locator("#townMapBadge");
+    if ((page.viewportSize()?.width || 0) <= 760) {
+      await expect(badge).toBeHidden();
+    } else {
+      await expect(badge).toBeVisible();
+      await expect(badge.locator("img")).toHaveAttribute("src", /town-loughton-badge\.png$/);
+    }
     await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
+  });
+
+  test("stays hidden on phone layouts", async ({ page }) => {
+    test.skip((page.viewportSize()?.width || 0) > 760, "the town badge is desktop-only");
+    await open(page, "/places/loughton/nearby/");
+    await expect(page.locator("#townMapBadge")).toBeHidden();
+  });
+
+  test("slides in after the desktop map settles and retreats while it moves", async ({ page }) => {
+    test.skip((page.viewportSize()?.width || 0) <= 760, "the town badge is desktop-only");
+    await open(page, "/places/loughton/nearby/");
+    const badge = page.locator("#townMapBadge");
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled"))).toBe(true);
+    await page.evaluate(() => {
+      moveCamera({ scale: state.viewport.scale, tx: state.viewport.tx + 120, ty: state.viewport.ty }, 300);
+    });
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled"))).toBe(false);
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled")), { timeout: 3000 }).toBe(true);
+    await expect(badge).toBeVisible();
   });
 });
 

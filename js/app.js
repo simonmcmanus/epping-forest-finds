@@ -165,6 +165,8 @@ function cappedDevicePixelRatio() {
   return Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO);
 }
 const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion loads from caches.keys() (see setupPwa in nav.js).
+// The town badge is updated by the first boot draw, before the function declaration below is reached.
+let townMapBadgeHideTimer = null;
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
@@ -5695,8 +5697,18 @@ function updateTownMapBadge() {
   const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
   const show = Boolean(state.dataLoaded && scope && !state.townChoosing && !(typeof walkScreen === "function" && walkScreen()));
   if (!show) {
-    if (!badge.hidden) badge.hidden = true;
+    if (townMapBadgeHideTimer != null) return;
+    if (badge.hidden) return;
+    badge.classList.remove("is-settled");
+    townMapBadgeHideTimer = setTimeout(() => {
+      badge.hidden = true;
+      townMapBadgeHideTimer = null;
+    }, 430);
     return;
+  }
+  if (townMapBadgeHideTimer != null) {
+    clearTimeout(townMapBadgeHideTimer);
+    townMapBadgeHideTimer = null;
   }
   const town = scope.town;
   const icon = typeof townButtonIconName === "function" ? townButtonIconName(town.signpost) : null;
@@ -5709,6 +5721,16 @@ function updateTownMapBadge() {
   const label = `${town.name} town badge`;
   if (badge.getAttribute("aria-label") !== label) badge.setAttribute("aria-label", label);
   badge.hidden = false;
+  const moving = Boolean(state.canvasMotion && state.canvasMotion.capped) || state.viewportAnimationFrame != null;
+  if (moving) {
+    badge.classList.remove("is-settled");
+    return;
+  }
+  if (!badge.classList.contains("is-settled")) {
+    window.requestAnimationFrame(() => {
+      if (!badge.hidden && townFrameScope() && !state.townChoosing) badge.classList.add("is-settled");
+    });
+  }
 }
 
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
