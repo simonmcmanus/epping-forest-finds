@@ -159,6 +159,78 @@ const WALK_STOP_BADGE_URLS = [
   "./data/icons/walk-stops/stop-19.png",
   "./data/icons/walk-stops/stop-20.png",
 ];
+
+// Walk badges are shown at 28–88 CSS pixels. Keep three responsive copies so a small
+// list row never downloads the 512px artwork used by the largest title treatment.
+const WALK_BADGE_SIZES = [96, 192, 384];
+const WALK_BADGE_IDS = [
+  "save-the-forest",
+  "royal-hunting-forest",
+  "turpins-trail",
+  "haunted-forest",
+  "boudica-and-the-hillforts",
+  "forest-at-war",
+  "loughton-pub-crawl",
+  "epping-pub-crawl",
+  "buckhurst-hill-pub-crawl",
+  "chingford-pub-crawl",
+  "loughton-pub-trail",
+  "pollard-trees-trail",
+  "lodge-and-connaught-water",
+  "forest-edge-ponds",
+  "chingford-cafe-stroll",
+  "turpin-in-the-suburbs",
+  "wanstead-flats-at-war",
+  "golden-hill-trail",
+  "warlies-park-trail",
+  "chestnut-trail",
+  "gifford-wood-trail",
+  "holly-trail",
+  "hornbeam-trail",
+  "lime-trail",
+  "oak-trail",
+  "rowan-trail",
+  "willow-trail",
+  "nazeing-country-walk",
+  "roydon-country-walk",
+  "sheering-country-walk",
+  "moreton-magdalen-laver-country-walk",
+  "ongar-to-moreton-country-walk",
+  "discovering-britain-chingford-plain-walk",
+  "green-link-walk-section-1",
+  "trxo-epping-forest-from-chingford",
+  "epping-forest-big-walk",
+  "big-walk-section-1",
+  "big-walk-section-2",
+  "big-walk-section-3",
+  "big-walk-section-4",
+  "big-walk-section-5",
+  "london-loop-section-19",
+  "london-loop-section-20",
+  "epping-theydon-country-walk",
+  "theydon-bois-country-walk",
+  "chigwell-country-walk",
+  "abridge-country-walk",
+  "lambourne-country-walk",
+  "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
+  "lee-valley-wild-fowl-walk",
+  "brambly-hedge-trail",
+  "greensted-country-walk",
+  "essex-way-epping-start",
+  "forest-way",
+  "beech-trail-legacy",
+];
+const WALK_BADGE_URLS = WALK_BADGE_IDS.flatMap((id) =>
+  WALK_BADGE_SIZES.map((size) => `./data/icons/walk-badges/${id}-${size}.png`)
+);
+const TOWN_BADGE_IDS = [
+  "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
+  "loughton", "theydon-bois", "wanstead", "woodford",
+];
+const TOWN_BADGE_URLS = TOWN_BADGE_IDS.flatMap((id) =>
+  WALK_BADGE_SIZES.map((size) => `./data/icons/town-${id}-badge-${size}.png`)
+);
+const RESPONSIVE_BADGE_URLS = [...WALK_BADGE_URLS, ...TOWN_BADGE_URLS];
 // Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
 // fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
 // (./data/walks.json, ./data/walks-trails.json and ./data/walk-checkpoints.json: only walk cards and screens read the last)
@@ -168,6 +240,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
   ...WALK_STOP_BADGE_URLS,
+  ...RESPONSIVE_BADGE_URLS,
 
   // Large GeoJSON data
   "./data/local-roads.geojson",
@@ -501,61 +574,6 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/walk-stat-distance.png",
   "./data/icons/walk-stat-time.png",
   "./data/icons/did-you-know.png",
-  "./data/icons/walk-badges/save-the-forest.png",
-  "./data/icons/walk-badges/royal-hunting-forest.png",
-  "./data/icons/walk-badges/turpins-trail.png",
-  "./data/icons/walk-badges/haunted-forest.png",
-  "./data/icons/walk-badges/boudica-and-the-hillforts.png",
-  "./data/icons/walk-badges/forest-at-war.png",
-  "./data/icons/walk-badges/loughton-pub-crawl.png",
-  "./data/icons/walk-badges/epping-pub-crawl.png",
-  "./data/icons/walk-badges/buckhurst-hill-pub-crawl.png",
-  "./data/icons/walk-badges/chingford-pub-crawl.png",
-  "./data/icons/walk-badges/loughton-pub-trail.png",
-  "./data/icons/walk-badges/pollard-trees-trail.png",
-  "./data/icons/walk-badges/lodge-and-connaught-water.png",
-  "./data/icons/walk-badges/forest-edge-ponds.png",
-  "./data/icons/walk-badges/chingford-cafe-stroll.png",
-  "./data/icons/walk-badges/turpin-in-the-suburbs.png",
-  "./data/icons/walk-badges/wanstead-flats-at-war.png",
-  "./data/icons/walk-badges/golden-hill-trail.png",
-  "./data/icons/walk-badges/warlies-park-trail.png",
-  "./data/icons/walk-badges/chestnut-trail.png",
-  "./data/icons/walk-badges/gifford-wood-trail.png",
-  "./data/icons/walk-badges/holly-trail.png",
-  "./data/icons/walk-badges/hornbeam-trail.png",
-  "./data/icons/walk-badges/lime-trail.png",
-  "./data/icons/walk-badges/oak-trail.png",
-  "./data/icons/walk-badges/rowan-trail.png",
-  "./data/icons/walk-badges/willow-trail.png",
-  "./data/icons/walk-badges/nazeing-country-walk.png",
-  "./data/icons/walk-badges/roydon-country-walk.png",
-  "./data/icons/walk-badges/sheering-country-walk.png",
-  "./data/icons/walk-badges/moreton-magdalen-laver-country-walk.png",
-  "./data/icons/walk-badges/ongar-to-moreton-country-walk.png",
-  "./data/icons/walk-badges/discovering-britain-chingford-plain-walk.png",
-  "./data/icons/walk-badges/green-link-walk-section-1.png",
-  "./data/icons/walk-badges/trxo-epping-forest-from-chingford.png",
-  "./data/icons/walk-badges/epping-forest-big-walk.png",
-  "./data/icons/walk-badges/big-walk-section-1.png",
-  "./data/icons/walk-badges/big-walk-section-2.png",
-  "./data/icons/walk-badges/big-walk-section-3.png",
-  "./data/icons/walk-badges/big-walk-section-4.png",
-  "./data/icons/walk-badges/big-walk-section-5.png",
-  "./data/icons/walk-badges/london-loop-section-19.png",
-  "./data/icons/walk-badges/london-loop-section-20.png",
-  "./data/icons/walk-badges/epping-theydon-country-walk.png",
-  "./data/icons/walk-badges/theydon-bois-country-walk.png",
-  "./data/icons/walk-badges/chigwell-country-walk.png",
-  "./data/icons/walk-badges/abridge-country-walk.png",
-  "./data/icons/walk-badges/lambourne-country-walk.png",
-  "./data/icons/walk-badges/waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows.png",
-  "./data/icons/walk-badges/lee-valley-wild-fowl-walk.png",
-  "./data/icons/walk-badges/brambly-hedge-trail.png",
-  "./data/icons/walk-badges/greensted-country-walk.png",
-  "./data/icons/walk-badges/essex-way-epping-start.png",
-  "./data/icons/walk-badges/forest-way.png",
-  "./data/icons/walk-badges/beech-trail-legacy.png",
   "./data/icons/waymarked.png",
   "./data/icons/wwII.png",
 ];
@@ -750,6 +768,12 @@ self.addEventListener("install", (event) => {
     .open(DATA_CACHE_NAME)
     .then(async (cache) => {
       await adoptPreviousDataCache(cache);
+      // Walk badges are independent of the map data and are needed by the first Walks render.
+      // Cache all three responsive sizes as part of install, including a first install with no
+      // active worker. Unlike the optional map files below, this promise is inside waitUntil so
+      // the worker cannot be retired halfway through the image warm-up.
+      const missingBadges = await missingFromCache(cache, RESPONSIVE_BADGE_URLS);
+      if (missingBadges.length > 0) await cache.addAll(missingBadges);
       // A visitor's very first install (no older worker in this registration) has nothing to adopt, and
       // the page that registered this worker is already downloading the same map files itself
       // (js/loader.js hands each one to this cache as it lands). Fetching them here as well downloaded
@@ -760,7 +784,8 @@ self.addEventListener("install", (event) => {
       const missing = await missingFromCache(cache, DATA_SHELL);
       if (missing.length > 0) await cache.addAll(missing);
 
-      // Pre-cache optional data in the background, again only what is missing
+      // Pre-cache optional data in the background, again only what is missing. These files are not
+      // part of install's critical path because the app can render without them.
       missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC).then((optional) => {
         optional.forEach((url) => cache.add(url).catch(() => {}));
       });
@@ -836,8 +861,12 @@ async function syncData({ force = false } = {}) {
     });
     // Missing guide photos first (21 small files a walker needs offline), then revalidate what is cached, then
     // fill in the other missing files, which include the large map data.
-    const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
-    const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];
+    const isPriorityImage = (url) => GUIDE_PHOTO_URLS.includes(url) || RESPONSIVE_BADGE_URLS.includes(url);
+    const requests = [
+      ...missingUrls.filter(isPriorityImage),
+      ...cachedRequests,
+      ...missingUrls.filter((url) => !isPriorityImage(url)),
+    ];
     let next = 0;
     let changed = 0;
     let failed = 0;

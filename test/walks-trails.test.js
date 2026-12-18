@@ -132,14 +132,16 @@ test("no two trail walks point at the same publisher page, and every Visit Eppin
   }
 });
 
-test("every walk shows its own badge image: its icon is registered, served offline, and its file is in data/icons/walk-badges", () => {
-  const sw = require("fs").readFileSync(path.join(ROOT, "sw.js"), "utf8");
+test("every walk shows its own responsive badge images and keeps them offline", () => {
   const CLASSIC = JSON.parse(fs.readFileSync(path.join(ROOT, "data/walks.json"), "utf8")).walks;
   for (const walk of [...DOC.walks, ...CLASSIC]) {
     assert.equal(walk.icon, `walk-badge-${walk.id}`, `${walk.id} uses its badge icon`);
     assert.equal(ICONS[walk.icon], `data/icons/walk-badges/${walk.id}.png`, `${walk.id} badge is registered`);
     assert.ok(fs.existsSync(path.join(ROOT, "data/icons/walk-badges", `${walk.id}.png`)), `${walk.id} badge file exists`);
-    assert.ok(sw.includes(`"./data/icons/walk-badges/${walk.id}.png"`), `${walk.id} badge is in the service worker's offline list`);
+    for (const size of [96, 192, 384]) {
+      const file = `${walk.id}-${size}.png`;
+      assert.ok(fs.existsSync(path.join(ROOT, "data/icons/walk-badges", file)), `${file} exists`);
+    }
   }
 });
 

@@ -31,14 +31,19 @@ const FIT_LIMIT = 0.52;
 // their box is right, so the pointer rule does not apply to them.
 const UI_ONLY_ICONS = new Set([
   "feedback", "filter", "home", "nearby", "pin", "settings", "tick", "walking",
-  "food", "nature", "history", "stories", "campsite", "logo",
+  "food", "nature", "history", "stories", "campsite", "logo", "walk-start",
+  "walks-walking", "walks-waymarked", "walking-small", "walking-large", "walk-start-large",
+  "difficulty-mountain", "walk-stat-stops", "walk-stat-distance", "walk-stat-time",
+  "walk-open-in-maps", "walk-share", "did-you-know", "ui-search", "ui-community",
+  "ui-settings-heritage",
 ]);
 
 /** The registry entries that are drawn inside the map pointer. */
 function mapIconEntries(iconPaths) {
-  // town-*-badge are the town buttons' and rows' badges, drawn in the UI and never in a pin.
-  // monarch-* are the tree history card's portraits: drawn in a badge in the inspector, never in a pin.
-  return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug) && !slug.startsWith("monarch-") && !/^town-[a-z-]+-badge$/.test(slug));
+  // town-*-badge and walk-badge-* are page/UI artwork, never map pins. monarch-* are the tree
+  // history card's portraits: drawn in a badge in the inspector, never in a pin.
+  return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug) && !slug.startsWith("monarch-") &&
+    !/^town-[a-z-]+-badge$/.test(slug) && !/^walk-badge-[a-z0-9-]+$/.test(slug));
 }
 
 /** Decode an 8-bit RGBA PNG far enough to read its alpha channel. */

@@ -720,10 +720,35 @@ const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-h
 // which passes { eager: true }) is on the first screen and loads at once. An "app-icon" has its size in CSS (1em); the
 // width/height attributes only give the box its square shape before the stylesheet applies, so nothing shifts as it loads.
 // A lazy icon has no decoding="async": an already-cached icon must paint as the list is inserted, and an async decode leaves it blank for a frame or more (the flash on every list rebuild).
+// Walk and town badges have three generated sizes. Keep the registry path as the stable master
+// fallback for town badges (their CSS and static-page tests use that canonical name), while
+// allowing browsers with srcset support to select the smallest suitable served copy.
+const RESPONSIVE_BADGE_SIZES = [96, 192, 384];
+function badgeImageAttributes(src, className) {
+  const isWalkBadge = src.includes("/walk-badges/");
+  const isTownBadge = /\/town-[a-z-]+-badge\.png$/.test(src);
+  if ((!isWalkBadge && !isTownBadge) || !src.endsWith(".png")) return { src, srcset: "", sizes: "" };
+  const stem = src.slice(0, -4);
+  const displaySize = /(^|\s)walk-card-app-icon(\s|$)/.test(className) ? "88px"
+    : /(^|\s)walk-title-icon(\s|$)/.test(className) ? "80px"
+      : /(^|\s)walk-panel-icon(\s|$)/.test(className) ? "56px"
+        : /(^|\s)walk-next-icon(\s|$)/.test(className) ? "40px"
+          : /(^|\s)walk-share-icon(\s|$)/.test(className) ? "28px"
+            : /(^|\s)title-icon(\s|$)/.test(className) ? "84px"
+              : /(^|\s)walk-place-shield-icon(\s|$)/.test(className) ? "64px"
+                : isTownBadge ? "48px" : "64px";
+  return {
+    src: isTownBadge ? src : `${stem}-${RESPONSIVE_BADGE_SIZES[0]}.png`,
+    srcset: RESPONSIVE_BADGE_SIZES.map((size) => `${stem}-${size}.png ${size}w`).join(", "),
+    sizes: displaySize,
+  };
+}
 function iconImgHtml(src, className, eager) {
   const size = /(^|\s)app-icon(\s|$)/.test(className) ? ' width="64" height="64"' : "";
   const load = eager || /(^|\s)title-icon(\s|$)/.test(className) ? 'loading="eager" decoding="sync"' : 'loading="lazy"';
-  return `<img class="${className}" src="${src}" alt=""${size} ${load}>`;
+  const image = badgeImageAttributes(src, className);
+  const srcset = image.srcset ? ` srcset="${image.srcset}" sizes="${image.sizes}"` : "";
+  return `<img class="${className}" src="${image.src}" alt=""${size}${srcset} ${load}>`;
 }
 
 function appIconHtml(name, className = "app-icon", options = {}) {

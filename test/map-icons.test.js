@@ -17,8 +17,31 @@ function loadIconRegistry() {
   return vm.runInContext("ICON_PATHS", context);
 }
 
+function renderIcon(name, className) {
+  const context = { console, projectLonLat: () => null };
+  vm.createContext(context);
+  for (const file of ["js/shared.js", "js/categories.js", "js/normalize.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(APP_ROOT, file), "utf8"), context, { filename: file });
+  }
+  return vm.runInContext(`appIconHtml(${JSON.stringify(name)}, ${JSON.stringify(className)})`, context);
+}
+
 const iconRegistry = loadIconRegistry();
 const mapIcons = mapIconEntries(iconRegistry);
+
+test("walk badges render three responsive image sizes", () => {
+  const html = renderIcon("walk-badge-save-the-forest", "app-icon walk-card-app-icon");
+  assert.match(html, /src="data\/icons\/walk-badges\/save-the-forest-96\.png"/);
+  assert.match(html, /srcset="[^"]*save-the-forest-96\.png 96w[^"]*save-the-forest-192\.png 192w[^"]*save-the-forest-384\.png 384w/);
+  assert.match(html, /sizes="88px"/);
+});
+
+test("town badges keep their canonical source and render three responsive image sizes", () => {
+  const html = renderIcon("town-loughton-badge", "app-icon");
+  assert.match(html, /src="data\/icons\/town-loughton-badge\.png"/);
+  assert.match(html, /srcset="[^"]*town-loughton-badge-96\.png 96w[^"]*town-loughton-badge-192\.png 192w[^"]*town-loughton-badge-384\.png 384w/);
+  assert.match(html, /sizes="48px"/);
+});
 
 test("every registered app icon has a transparent background around its artwork", () => {
   for (const [slug, file] of Object.entries(iconRegistry)) {
