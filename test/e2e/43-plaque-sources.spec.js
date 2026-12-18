@@ -94,6 +94,31 @@ for (const failedSource of ["osm", "curated"]) {
   });
 }
 
+test("a blue plaque detail uses the subject as its title and puts its description above the address", async ({ page }) => {
+  const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await denyGeolocationUnlessGranted(page);
+  await page.route("**/data/epping_forest_folklore_locations.json", route => route.fulfill({ json: { locations: [{
+    id: "folklore-103",
+    name: "Blue Plaque: Former Loughton Bus Garage",
+    category: ["blue plaque"],
+    coordinates: { latitude: 51.6482, longitude: 0.0565 },
+    address: "Homebase, 140 Church Hill, Loughton IG10 1LJ",
+    story: "Home of the former Loughton Bus Garage, 1923-1953.",
+  }] } }));
+
+  await page.goto("/nearby#place=id%3Afolklore-103");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Former Loughton Bus Garage");
+  await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+  const description = page.locator("#inspectorBody .details-description");
+  const address = page.locator("#inspectorBody .place-detail > dl");
+  await expect(description).toHaveText("Home of the former Loughton Bus Garage, 1923-1953.");
+  const descriptionBox = await description.boundingBox();
+  const addressBox = await address.boundingBox();
+  expect(descriptionBox.y).toBeLessThan(addressBox.y);
+});
+
 test("walking time finishes loading after the selected plaque record is refreshed", async ({ page }) => {
   const { setup } = require("./helpers");
   await page.context().grantPermissions(["geolocation"]);

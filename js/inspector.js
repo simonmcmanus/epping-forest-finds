@@ -436,11 +436,12 @@ function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = place.name || "Local place";
+  els.inspectorTitle.textContent = placeDetailTitle(place);
   const isEvent = isEventCategory(place);
+  const typeLabel = isBluePlaqueCategory(place) ? "Blue plaque" : (place.categoryLabel || "Local place");
   els.inspectorType.textContent = isEvent
     ? (eventStatusLabel(place) || place.categoryLabel || "Event")
-    : (place.categoryLabel || "Local place");
+    : typeLabel;
   const description = place.folkloreSummary || place.description || place.summary || null;
   const rows = isEvent
     ? [
@@ -484,9 +485,9 @@ function showLandmarkDetails(place, distance) {
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
-  // The place's own details (address, website, phone, hours) come straight under the action row, so
-  // they are read before the community check card asks anything of the visitor.
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
+  // The place's description and details (address, website, phone, hours) stay at the top of the
+  // detail stack, before the community check card asks anything of the visitor.
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
   transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
@@ -1902,6 +1903,12 @@ function placeTitle(place) {
     : `towards ${direction}`;
   if (baseName.toLowerCase().includes(directionLabel.toLowerCase())) return baseName;
   return `${baseName} — ${directionLabel}`;
+}
+
+function placeDetailTitle(place) {
+  const rawName = place && place.name ? String(place.name) : "Local place";
+  if (!isBluePlaqueCategory(place)) return rawName;
+  return rawName.replace(/^blue plaque:\s*/i, "").trim() || rawName;
 }
 
 function folkloreNote(place, options = {}) {
