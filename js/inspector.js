@@ -604,15 +604,25 @@ function showTreeDetails(tree, distance, label) {
   transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
 }
 
+function placeDetailTitle(place) {
+  const rawName = place && place.name ? String(place.name) : "Local place";
+  return rawName.replace(/^blue plaque:\s*/i, "").trim() || rawName;
+}
+
+function hasBluePlaqueTitle(place) {
+  return /^blue plaque:\s*/i.test(String(place && place.name || ""));
+}
+
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = place.name || "Local place";
+  els.inspectorTitle.textContent = placeDetailTitle(place);
   const isEvent = isEventCategory(place);
+  const isBluePlaque = isBluePlaqueCategory(place) || hasBluePlaqueTitle(place);
   els.inspectorType.textContent = isEvent
     ? (eventStatusLabel(place) || place.categoryLabel || "Event")
-    : (place.categoryLabel || "Local place");
+    : (isBluePlaque ? "Blue plaque" : (place.categoryLabel || "Local place"));
   const description = place.folkloreSummary || place.description || place.summary || null;
   const rows = isEvent
     ? [
@@ -623,7 +633,7 @@ function showLandmarkDetails(place, distance) {
         ["Address", place.address],
         ["Type", place.type],
         ["Area", place.area],
-        ["Confidence", place.confidence],
+        ["Confidence", isPlaqueCategory(place) ? null : place.confidence],
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],
@@ -660,15 +670,16 @@ function showLandmarkDetails(place, distance) {
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
-  // The place's own details (address, website, phone, hours) come straight under the action row, so
-  // they are read before the community check card asks anything of the visitor.
+  // The place's description and own details (address, website, phone, hours) come straight under
+  // the action row, so the useful place context is read before the community check card asks
+  // anything of the visitor.
   // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
   const townPartOf = isEvent ? "" : placePartOfHtml(place);
   const royalFactHtml = isEvent || typeof royalFactMarkup !== "function" ? "" : royalFactMarkup(place, escapeHtml, appIconHtml);
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.

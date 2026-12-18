@@ -436,7 +436,7 @@ function normalizeFolkloreLocations(data) {
         categoryLabel: `Folklore · ${folkloreCategory.charAt(0).toUpperCase()}${folkloreCategory.slice(1)}`,
         type: item.type || null,
         area: item.area || item.location_description || null,
-        confidence: item.confidence || null,
+        ...(folkloreCategory === "plaque" ? {} : { confidence: item.confidence || null }),
         address: item.address || null,
         // A plaque in the dataset: what the plaque collections are built from (js/collections.js).
         ...(item.plaque ? { folklorePlaque: true } : {}),
@@ -467,6 +467,7 @@ function reconcileLinkedLandmarks(places) {
     seen.add(id);
     const osm = byId.get(id);
     const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id };
+    if (isPlaqueCategory(curated)) delete merged.confidence;
     return [{
       ...merged,
       aliasIds: Array.from(new Set([curated.id, ...(curated.aliasIds || [])])).filter((alias) => alias !== id),
