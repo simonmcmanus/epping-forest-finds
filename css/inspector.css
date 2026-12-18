@@ -5838,14 +5838,14 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 /* The 64px well keeps the card the same height while the 84px artwork deliberately bursts through its top and left
    edges. The upward and leftward shift keeps the enlarged badge clear of the name column and the next card. */
 .inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; width: var(--town-badge-w); height: 64px; overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
-.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-22px, -10px) rotate(0deg); transform-origin: 50% 50%; }
+.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-24px, -10px) rotate(0deg); transform-origin: 50% 50%; }
 /* A stable sequence gives stacked badges the requested hand-placed variation without making them jump on every render. */
-.nearest-list > li:nth-child(6n + 1) .town-row .nearest-icon .app-icon { transform: translate(-22px, -10px) rotate(-3deg); }
-.nearest-list > li:nth-child(6n + 2) .town-row .nearest-icon .app-icon { transform: translate(-22px, -10px) rotate(-1deg); }
-.nearest-list > li:nth-child(6n + 3) .town-row .nearest-icon .app-icon { transform: translate(-22px, -10px) rotate(2deg); }
-.nearest-list > li:nth-child(6n + 4) .town-row .nearest-icon .app-icon { transform: translate(-22px, -10px) rotate(3deg); }
-.nearest-list > li:nth-child(6n + 5) .town-row .nearest-icon .app-icon { transform: translate(-22px, -10px) rotate(1deg); }
-.nearest-list > li:nth-child(6n + 6) .town-row .nearest-icon .app-icon { transform: translate(-22px, -10px) rotate(-2deg); }
+.nearest-list > li:nth-child(6n + 1) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(-3deg); }
+.nearest-list > li:nth-child(6n + 2) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(-1deg); }
+.nearest-list > li:nth-child(6n + 3) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(2deg); }
+.nearest-list > li:nth-child(6n + 4) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(3deg); }
+.nearest-list > li:nth-child(6n + 5) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(1deg); }
+.nearest-list > li:nth-child(6n + 6) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(-2deg); }
 .town-row .nearest-name { font-family: var(--panel-heading-font); font-size: 1.05rem; font-weight: 400; }
 .town-row .nearest-meta { color: var(--muted); }
 .town-row-chevron { align-self: center; justify-self: end; color: var(--muted); font-size: 1.25rem; line-height: 1; }
