@@ -660,7 +660,9 @@ function showLandmarkDetails(place, distance) {
   const communityPlaceMarker = isEvent ? "" : communityPlaceConfirmationHtml(place);
   const communityPlaceSection = isEvent ? "" : communityPlaceSectionHtml(place);
   const communityPlaceTopSlot = isEvent ? "" : communityPlaceTopSlotHtml(place);
-  const descriptionHtml = description ? `<p class="details-description">${escapeHtml(description)}</p>` : "";
+  const descriptionHtml = description
+    ? `<p class="details-description details-description--note">${detailFieldIconHtml("Note")}<span class="details-description-copy">${escapeHtml(description)}</span></p>`
+    : "";
   const ledgerHtml = ledgerMentionHtml(place);
   const folkloreSourcesHtml = isFolklorePlace(place) ? folkloreSourceSectionsHtml(place) : "";
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
@@ -3193,6 +3195,33 @@ async function shareCurrentLocation() {
   }
 }
 
+const DETAIL_FIELD_ICON_NAMES = {
+  Address: "address-v1",
+  Website: "website-v1",
+  Phone: "phone-professional",
+  "Opening hours": "hours-v1",
+  "Record number": "record-v1",
+  "Match status": "register-match-v1",
+  "Register match": "register-match-v1",
+  Source: "source-v1",
+  Type: "type-v1",
+  "Road type": "type-v1",
+  Access: "access-v1",
+  Foot: "access-v1",
+  Surface: "surface-v1",
+  Railway: "railway-v1",
+  Distance: "distance-v1",
+  "Approx length": "distance-v1",
+  Note: "record-v1",
+};
+
+function detailFieldIconHtml(label) {
+  const name = DETAIL_FIELD_ICON_NAMES[label];
+  return name
+    ? `<img class="detail-field-icon" src="data/icons/detail/${name}.png" width="28" height="28" alt="" aria-hidden="true">`
+    : "";
+}
+
 // `labels: false` drops each field name, for a table whose values say what they are on their own
 // (a place's address and website, js/inspector.js showLandmarkDetails).
 function detailsHtml(rows, { labels = true } = {}) {
@@ -3200,6 +3229,7 @@ function detailsHtml(rows, { labels = true } = {}) {
   return `<dl>${visibleRows.map(([label, value, liveKey]) => {
     const shown = displayValue(value);
     const liveAttr = liveKey ? ` data-live-field="${escapeHtml(liveKey)}"` : "";
+    const icon = detailFieldIconHtml(label);
     let ddContent;
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
       ddContent = externalLinkHtml(value, linkLabel(value));
@@ -3211,8 +3241,8 @@ function detailsHtml(rows, { labels = true } = {}) {
     } else {
       ddContent = escapeHtml(shown);
     }
-    if (!labels) return `<div class="row row--value-only"><dd${liveAttr}>${ddContent}</dd></div>`;
-    return `<div class="row"><dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
+    if (!labels) return `<div class="row row--value-only${icon ? " row--with-icon" : ""}">${icon}<dd${liveAttr}>${ddContent}</dd></div>`;
+    return `<div class="row${icon ? " row--with-icon" : ""}">${icon}<dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
   }).join("")}</dl>`;
 }
 

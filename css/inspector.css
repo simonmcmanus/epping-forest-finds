@@ -4393,11 +4393,33 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   grid-template-columns: minmax(92px, 0.7fr) minmax(0, 1.3fr);
   gap: 10px;
   min-width: 0;
-  padding: 11px 12px;
+  padding: 13px 16px;
   border: 1px solid var(--place-rule);
   border-radius: 10px;
   background: var(--place-card);
 }
+
+.place-detail > dl > .row.row--with-icon {
+  grid-template-columns: 28px minmax(92px, 0.7fr) minmax(0, 1.3fr);
+  align-items: start;
+}
+
+.place-detail > dl > .row.row--with-icon.row--value-only {
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.place-detail .detail-field-icon {
+  display: block;
+  grid-column: 1;
+  grid-row: 1;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.place-detail > dl > .row.row--with-icon dt { grid-column: 2; }
+.place-detail > dl > .row.row--with-icon dd { grid-column: 3; }
+.place-detail > dl > .row.row--with-icon.row--value-only dd { grid-column: 2; }
 
 .place-detail > dl > .row.row--value-only {
   grid-template-columns: minmax(0, 1fr);
@@ -4407,13 +4429,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    dividers, not a box per line. Rows with field names keep their own cards. */
 .place-detail > dl:has(> .row--value-only) {
   gap: 0;
-  padding: 0 12px;
+  padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
 }
 .place-detail > dl > .row.row--value-only {
-  padding: 10px 0;
+  padding: 13px 0;
   border: 0;
   border-radius: 0;
   background: none;
@@ -4445,10 +4467,25 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .place-detail .details-description {
   margin: 0;
-  padding: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--place-rule);
   border-radius: 10px;
   background: var(--place-card);
+}
+
+.place-detail .details-description--note {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+
+.place-detail .details-description--note .detail-field-icon {
+  grid-column: 1;
+}
+
+.place-detail .details-description-copy {
+  grid-column: 2;
 }
 
 
@@ -4509,7 +4546,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @media (max-width: 340px) {
   .place-detail > dl > .row {
     grid-template-columns: minmax(78px, 0.65fr) minmax(0, 1.35fr);
-    padding-inline: 10px;
+    padding-inline: 12px;
+  }
+
+  .place-detail > dl > .row.row--with-icon {
+    grid-template-columns: 28px minmax(78px, 0.65fr) minmax(0, 1.35fr);
+  }
+
+  .place-detail > dl > .row.row--with-icon.row--value-only {
+    grid-template-columns: 28px minmax(0, 1fr);
   }
 }
 

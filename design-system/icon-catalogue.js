@@ -43,6 +43,11 @@
       whereUsed: "Walk tiles and the walk page (js/walks.js): the stat chips (stops, distance, time), the difficulty mountain, the did-you-know fact, the icon sitting on the route preview, the walk badge shown when a walk is done, and the numbered plaques in the Stops along the way list. Walk art also heads Nearby walk groups.",
     },
     {
+      id: "detail", title: "Location detail fields",
+      purpose: "A restrained two-tone family for the practical facts on a selected place, tree, trail or station.",
+      whereUsed: "The detail rows and note card on selected-location screens (js/inspector.js).",
+    },
+    {
       id: "status", title: "Status and rewards",
       purpose: "Done, loading, points coins, community badges and level coins: the pictures that say you did something.",
       whereUsed: "The tick on finished loading steps (css/loading.css) and completed items, the points coin beside every +N chip and in the points HUD (js/points-currency.js, js/points-hud.js), the level coin beside the rank name and the badge pictures in Community and the badge moment (js/community.js, js/badge-moment.js).",
@@ -87,6 +92,7 @@
     { group: "monarchs", test: "^data/icons/monarchs/" },
     { group: "trees", test: "^data/icons/(trees/|tree\\.png$|tree-dead\\.png$|oak\\.png$)" },
     { group: "walks", test: "^data/icons/(walk-badges/|walk-stops/|walk-stat-|walks-|walk-open-in-maps\\.png$|walk-share\\.png$|walk-start\\.png$|difficulty-mountain\\.png$|did-you-know\\.png$|distance\\.png$|walking\\.png$|boudica-hillforts\\.png$|pub-crawl\\.png$|royal-hunting-forest\\.png$|save-forest\\.png$|turpins-trail\\.png$)" },
+    { group: "detail", test: "^data/icons/detail/" },
     { group: "status", test: "^data/icons/(badges/|coin/|community/warning-v1\\.png$|tick\\.png$|loading\\.png$)" },
     { group: "towns", test: "^data/icons/(town-|epping-forest-sign\\.png$)" },
     { group: "brand", test: "^data/icons/(favicon|apple-touch-icon|icon-\\d+|icon-maskable|admin-)|^assets/home/" },

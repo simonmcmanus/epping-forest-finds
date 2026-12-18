@@ -19459,6 +19459,17 @@ test("detailsHtml links a Phone row as a tel: link rather than inert text", () =
   assertElementText(html, "dd > a", "01234 567890");
 });
 
+test("detail rows use the blue field artwork when a matching field icon exists", () => {
+  const html = app.detailsHtml([
+    ["Address", "Forest Road"],
+    ["Opening hours", "Mo-Su 09:00-17:00"],
+    ["Website", "https://example.org"],
+  ]);
+  assertHasElement(html, 'img.detail-field-icon[src="data/icons/detail/address-v1.png"]', "address icon");
+  assertHasElement(html, 'img.detail-field-icon[src="data/icons/detail/hours-v1.png"]', "hours icon");
+  assertHasElement(html, 'img.detail-field-icon[src="data/icons/detail/website-v1.png"]', "website icon");
+});
+
 test("a place's website row is an external link with the shared style, icon and safe new-tab attributes", () => {
   const html = app.detailsHtml([["Website", "https://www.example.com/visit"]], { labels: false });
   assertHasElement(html, 'dd > a.ext-link[href="https://www.example.com/visit"][target="_blank"][rel="noopener noreferrer"]', "website is a shared external link");

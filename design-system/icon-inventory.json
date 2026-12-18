@@ -801,6 +801,138 @@
       ]
     },
     {
+      "id": "data/icons/detail/access-v1.png",
+      "kind": "icon",
+      "name": "access-v1",
+      "group": "detail",
+      "file": "data/icons/detail/access-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/address-v1.png",
+      "kind": "icon",
+      "name": "address-v1",
+      "group": "detail",
+      "file": "data/icons/detail/address-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/distance-v1.png",
+      "kind": "icon",
+      "name": "distance-v1",
+      "group": "detail",
+      "file": "data/icons/detail/distance-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/hours-v1.png",
+      "kind": "icon",
+      "name": "hours-v1",
+      "group": "detail",
+      "file": "data/icons/detail/hours-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/phone-professional.png",
+      "kind": "icon",
+      "name": "phone-professional",
+      "group": "detail",
+      "file": "data/icons/detail/phone-professional.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/railway-v1.png",
+      "kind": "icon",
+      "name": "railway-v1",
+      "group": "detail",
+      "file": "data/icons/detail/railway-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/record-v1.png",
+      "kind": "icon",
+      "name": "record-v1",
+      "group": "detail",
+      "file": "data/icons/detail/record-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/register-match-v1.png",
+      "kind": "icon",
+      "name": "register-match-v1",
+      "group": "detail",
+      "file": "data/icons/detail/register-match-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/source-v1.png",
+      "kind": "icon",
+      "name": "source-v1",
+      "group": "detail",
+      "file": "data/icons/detail/source-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/surface-v1.png",
+      "kind": "icon",
+      "name": "surface-v1",
+      "group": "detail",
+      "file": "data/icons/detail/surface-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/type-v1.png",
+      "kind": "icon",
+      "name": "type-v1",
+      "group": "detail",
+      "file": "data/icons/detail/type-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/detail/website-v1.png",
+      "kind": "icon",
+      "name": "website-v1",
+      "group": "detail",
+      "file": "data/icons/detail/website-v1.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/did-you-know.png",
       "kind": "icon",
       "name": "did-you-know",

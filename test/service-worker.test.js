@@ -930,6 +930,14 @@ test("every badge picture is precached so the badges still show offline", () => 
   for (const file of onDisk) assert.ok(urls.includes(`./data/icons/badges/${file}`), `${file} is precached`);
 });
 
+test("every detail-field picture is precached for offline location details", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "icons", "detail")).filter((f) => f.endsWith(".png"));
+  assert.equal(onDisk.length, 12, "the approved detail-field icon set is present");
+  for (const file of onDisk) assert.ok(urls.includes(`./data/icons/detail/${file}`), `${file} is precached`);
+});
+
 test("every level coin picture is precached so each level's coin still shows offline", () => {
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
