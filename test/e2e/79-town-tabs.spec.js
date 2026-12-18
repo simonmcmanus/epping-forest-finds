@@ -1400,6 +1400,7 @@ test.describe("the town About tab's content", () => {
     const block = page.locator("#inspectorBody .sources-block");
     await block.scrollIntoViewIfNeeded();
     await expect(block.locator(".sources-heading")).toHaveText("Sources");
+    await expect(block.locator(".sources-heading .sources-icon")).toHaveCount(0);
     const m = await block.evaluate((el) => {
       const rows = [...el.querySelectorAll("a.sources-row")];
       return { count: rows.length, minHeight: Math.min(...rows.map((r) => r.getBoundingClientRect().height)), external: rows.every((r) => r.target === "_blank" && r.querySelector(".sources-row-arrow")), titles: rows.every((r) => r.querySelector(".sources-row-title").textContent.trim()) };

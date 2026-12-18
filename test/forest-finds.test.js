@@ -469,6 +469,7 @@ globalThis.__forestFindsTest = {
   formatDistance,
   applyNamedTreeRegistry,
   namedTreeDetailsHtml,
+  namedTreeSourcesHtml,
   escapeHtml,
   externalLinkHtml,
   loadJsonWithin,
@@ -9051,7 +9052,7 @@ test("a tree whose record number is in the named-tree file shows its story and s
   const previous = app.state.namedTreeStoriesByName;
   app.state.namedTreeStoriesByName = app.applyNamedTreeRegistry(trees, bedfordsOakRegistry);
   try {
-    const html = app.namedTreeDetailsHtml(trees[0]);
+    const html = app.namedTreeDetailsHtml(trees[0]) + app.namedTreeSourcesHtml(trees[0]);
     assert.match(html, /Named tree &amp; folklore/);
     assert.match(html, /Bedford(&#039;|&#39;|')s Oak/);
     assert.match(html, /It was first known as the Cuckoo Oak\./);
@@ -19476,6 +19477,7 @@ test("a place's sources and external links use the shared external link style", 
   assertHasElement(html, 'a.sources-row[href="https://example.org/a"] > svg.sources-row-arrow', "source link has the arrow");
   assertElementText(html, 'a.sources-row[href="https://example.org/b"] .sources-row-title', "Epping Forest history");
   assertHasElement(html, 'a.sources-row[href="https://example.org/b"] > svg.sources-row-arrow', "external link has the arrow");
+  assert.ok(!html.includes("sources-icon"), "the Sources heading has no image slot");
 });
 
 test("a source or external link that is not http(s) is not rendered as a link", () => {

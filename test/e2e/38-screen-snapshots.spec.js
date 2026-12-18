@@ -868,12 +868,20 @@ test.describe("External link snapshots", () => {
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-links-snapshot"));
     await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Links Oak" }).click();
     await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Links Oak");
-    const links = page.locator("#inspectorBody .story-list .ext-link");
+    const links = page.locator("#inspectorBody .place-detail > .sources-block .sources-row");
     await expect(links).toHaveCount(3);
     await expect(links.first()).toBeVisible();
     await expect(links.nth(0)).toContainText("The Legend of the Snapshot Oak");
     await expect(links.nth(1)).toContainText("untitled.test");
     await expect(links.nth(2)).toContainText("Forest folklore archive");
+    const order = await page.locator("#inspectorBody .place-detail").evaluate((panel) => {
+      const children = [...panel.children];
+      const sourceIndexes = children.map((child, index) => child.matches(".sources-block") ? index : -1).filter((index) => index >= 0);
+      const reportIndex = children.findIndex((child) => child.matches(".report-issue"));
+      return { sourceIndexes, reportIndex };
+    });
+    expect(order.sourceIndexes.length).toBe(2);
+    expect(order.sourceIndexes.every((index) => index > order.reportIndex), "sources are the final place panels").toBe(true);
     await links.last().scrollIntoViewIfNeeded();
     await settle(page);
     await expect(links.first()).toBeInViewport();
@@ -912,11 +920,17 @@ test.describe("External link snapshots", () => {
     });
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
-    const link = page.locator("#inspectorBody .named-tree .story-list .ext-link");
+    const link = page.locator("#inspectorBody .tree-detail > .sources-block .sources-row").first();
     await expect(link).toHaveCount(1);
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
     await expect(page.locator("#inspectorBody .named-tree")).toContainText("Parish notebook, undated");
+    const order = await page.locator("#inspectorBody .tree-detail").evaluate((panel) => {
+      const children = [...panel.children];
+      const sourceIndex = children.findIndex((child) => child.matches(".sources-block"));
+      return { sourceIndex, lastIndex: children.length - 1 };
+    });
+    expect(order.sourceIndex).toBe(order.lastIndex);
     await settle(page);
     await expect(page).toHaveScreenshot("tree-named-tree-sources.png", { fullPage: false });
   });

@@ -597,10 +597,11 @@ function showTreeDetails(tree, distance, label) {
   const namedTreeHtml = namedTreeDetailsHtml(tree);
   const nearbySectionHtml = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
+  const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
 }
 
 function showLandmarkDetails(place, distance) {
@@ -651,6 +652,7 @@ function showLandmarkDetails(place, distance) {
   const communityPlaceTopSlot = isEvent ? "" : communityPlaceTopSlotHtml(place);
   const descriptionHtml = description ? `<p class="details-description">${escapeHtml(description)}</p>` : "";
   const ledgerHtml = ledgerMentionHtml(place);
+  const folkloreSourcesHtml = isFolklorePlace(place) ? folkloreSourceSectionsHtml(place) : "";
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
@@ -666,7 +668,7 @@ function showLandmarkDetails(place, distance) {
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
@@ -3213,9 +3215,6 @@ function namedTreeDetailsHtml(tree) {
     const folklore = Array.isArray(story && story.historicalSignificance)
       ? story.historicalSignificance
       : [];
-    const sources = Array.isArray(story && story.sources)
-      ? story.sources
-      : [];
     const aliases = Array.isArray(story && story.alternateNames)
       ? story.alternateNames
       : [];
@@ -3234,12 +3233,23 @@ function namedTreeDetailsHtml(tree) {
       ? `<p class="source-note"><strong>Folklore & history</strong></p><ul class="story-list">${folklore.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
       : "";
 
-    const sourcesHtml = sourcesSectionHtml(sources.map((source) => ({ url: source && source.url, title: (source && source.title) || "Source" })));
-
-    return `<section class="named-tree">${detailsHtml(detailRows)}${folkloreHtml}${sourcesHtml}</section>`;
+    return `<section class="named-tree">${detailsHtml(detailRows)}${folkloreHtml}</section>`;
   });
 
   return `<h3 class="detail-section-heading">Named tree &amp; folklore</h3>${sections.join("")}`;
+}
+
+function namedTreeSourcesHtml(tree) {
+  const matches = Array.isArray(tree.namedTreeMatches) ? tree.namedTreeMatches : [];
+  return matches.map((match) => {
+    const storyName = match.historicalNamedTreeEnrichmentName || match.name;
+    const story = storyName ? state.namedTreeStoriesByName.get(normalizeStoryName(storyName)) : null;
+    const sources = Array.isArray(story && story.sources) ? story.sources : [];
+    return sourcesSectionHtml(sources.map((source) => ({
+      url: source && source.url,
+      title: (source && source.title) || "Source",
+    })));
+  }).join("");
 }
 
 function buildNamedTreeStoryIndex(historicalNamedTreeEnrichment) {
@@ -3315,6 +3325,10 @@ function placeTitle(place) {
 function folkloreNote(place, options = {}) {
   const includeSummary = options.includeSummary !== false;
   const summary = includeSummary && place.folkloreSummary ? `<p class="source-note">${escapeHtml(place.folkloreSummary)}</p>` : "";
+  return `${summary}${options.includeSources === false ? "" : folkloreSourceSectionsHtml(place)}`;
+}
+
+function folkloreSourceSectionsHtml(place) {
   const linkList = (heading, links, kind) => sourcesSectionHtml((Array.isArray(links) ? links : []).map((link) => {
     const entry = typeof link === "string" ? { url: link, title: null } : link || {};
     return { url: entry.url, title: linkLabel(String(entry.url || ""), entry.title) };
@@ -3322,7 +3336,7 @@ function folkloreNote(place, options = {}) {
   const sourceList = linkList("Sources", place.sourceLinks, "sources");
   const externalList = linkList("External links", place.externalLinks, "links");
 
-  return `${summary}${sourceList}${externalList}`;
+  return `${sourceList}${externalList}`;
 }
 
 function isFolklorePlace(place) {

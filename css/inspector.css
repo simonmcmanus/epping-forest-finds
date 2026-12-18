@@ -5698,7 +5698,6 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* The one Sources block (sourcesSectionHtml in js/shared.js): a section heading with a small outline icon over a card of tappable rows. */
 .sources-block { margin: var(--space-5) 0 0; }
 .sources-heading { margin-top: 0; }
-.sources-icon { flex: none; color: var(--muted); }
 .sources-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border-soft); border-radius: var(--tile-radius); box-shadow: var(--tile-shadow); overflow: hidden; }
 .sources-list li + li { border-top: 1px solid var(--divider-soft); }
 .sources-row { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-4); color: var(--ink); text-decoration: none; }

@@ -74,13 +74,10 @@ function motionToken(name, fallback) {
 }
 
 // The one Sources block (a place's sources and external links, a named tree's sources, a town's About sources): a section
-// heading with a small outline icon over a card of roomy tappable rows, each a title, its muted host and an arrow out.
-// `items` are { url, title }; a row with no URL is plain text. `kind` picks the heading icon ("sources" book, "links" chain).
+// heading over a card of roomy tappable rows, each a title, its muted host and an arrow out.
+// `items` are { url, title }; a row with no URL is plain text. `kind` is accepted for callers that distinguish sources
+// from external links, but the heading is intentionally text-only so it does not reserve an image slot.
 // Pure string building (no DOM) so the build can render the same block into the static town pages.
-const SOURCES_ICON_PATHS = {
-  sources: '<path d="M4 3.5A1.5 1.5 0 0 1 5.5 2H13v10H5.5A1.5 1.5 0 0 0 4 13.5z"/><path d="M4 13.5A1.5 1.5 0 0 0 5.5 15H13v-3"/>',
-  links: '<path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L7.7 4.8"/><path d="M9.5 6.5a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l.8-.8"/>',
-};
 const SOURCES_ARROW_SVG = '<svg class="sources-row-arrow" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3H3.5A1.5 1.5 0 0 0 2 4.5v8A1.5 1.5 0 0 0 3.5 14h8a1.5 1.5 0 0 0 1.5-1.5V10"/><path d="M9 2h5v5M14 2 7.5 8.5"/></svg>';
 
 function sourcesSectionHtml(items, { heading = "Sources", kind = "sources", level = 3 } = {}) {
@@ -96,8 +93,7 @@ function sourcesSectionHtml(items, { heading = "Sources", kind = "sources", leve
     return `<li><a class="sources-row" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${text}${SOURCES_ARROW_SVG}<span class="sr-only"> (opens in a new tab)</span></a></li>`;
   });
   if (!rows.length) return "";
-  const icon = `<svg class="sources-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${SOURCES_ICON_PATHS[kind] || SOURCES_ICON_PATHS.sources}</svg>`;
-  return `<section class="sources-block"><h${level} class="detail-section-heading sources-heading">${icon}<span>${escapeHtml(heading)}</span></h${level}><ul class="sources-list">${rows.join("")}</ul></section>`;
+  return `<section class="sources-block"><h${level} class="detail-section-heading sources-heading">${escapeHtml(heading)}</h${level}><ul class="sources-list">${rows.join("")}</ul></section>`;
 }
 
 // The one place tile: every reference to a place or thing (the Nearby list, Search results, a place's "Places close by", a town row,
