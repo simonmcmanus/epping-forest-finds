@@ -438,7 +438,8 @@ function showLandmarkDetails(place, distance) {
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = placeDetailTitle(place);
   const isEvent = isEventCategory(place);
-  const typeLabel = isBluePlaqueCategory(place) ? "Blue plaque" : (place.categoryLabel || "Local place");
+  const isBluePlaque = isBluePlaqueCategory(place) || hasBluePlaqueTitle(place);
+  const typeLabel = isBluePlaque ? "Blue plaque" : (place.categoryLabel || "Local place");
   els.inspectorType.textContent = isEvent
     ? (eventStatusLabel(place) || place.categoryLabel || "Event")
     : typeLabel;
@@ -1907,8 +1908,11 @@ function placeTitle(place) {
 
 function placeDetailTitle(place) {
   const rawName = place && place.name ? String(place.name) : "Local place";
-  if (!isBluePlaqueCategory(place)) return rawName;
   return rawName.replace(/^blue plaque:\s*/i, "").trim() || rawName;
+}
+
+function hasBluePlaqueTitle(place) {
+  return /^blue plaque:\s*/i.test(String(place && place.name || ""));
 }
 
 function folkloreNote(place, options = {}) {
