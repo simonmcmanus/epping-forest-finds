@@ -19,7 +19,7 @@ test.describe("Inspector title size", () => {
     const row = page.locator("#inspectorBody .nearest-item").first();
     await expect(row).toBeVisible();
     const nearby = await titleStyle(page);
-    expect(nearby.rem).toBe(1.4); // the shared panel heading size
+    expect(nearby.rem).toBe(1.45); // the shared panel heading size
     expect(nearby.fontFamily).toContain("New Rocker");
 
     await row.click();
