@@ -1579,7 +1579,7 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("");
   });
 
-  test("a town's crest in the places list sits in a 56px tile and its name uses the app's face", async ({ page }) => {
+  test("town crests burst out of their compact tile and town names use the panel heading face", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, "/places/");
     const icon = page.locator(".town-row .nearest-icon .app-icon").first();
@@ -1587,8 +1587,20 @@ test.describe("the places page (/places/)", () => {
     const ref = await page.evaluate(() => { const t = document.createElement("a"); t.className = "nearest-item"; t.innerHTML = "<span class=nearest-icon></span>"; document.querySelector("#inspectorBody").appendChild(t); const w = t.querySelector(".nearest-icon").getBoundingClientRect().width; t.remove(); return w; });
     const tileWidth = (await page.locator(".town-row .nearest-icon").first().boundingBox()).width;
     expect(tileWidth, "a crest tile larger than a Nearby tile icon").toBeGreaterThan(ref);
-    expect((await icon.boundingBox()).width, "the crest sits inside its tile").toBeLessThan(tileWidth);
-    await expect(page.locator(".town-row .nearest-name").first()).toHaveCSS("font-family", /Inter/);
+    const tile = await page.locator(".town-row .nearest-icon").first().boundingBox();
+    const crest = await icon.boundingBox();
+    expect(crest.width, "the crest is nearly twice the tile width").toBeGreaterThan(tile.width * 1.5);
+    expect(crest.left, "the crest bursts through the tile's left edge").toBeLessThan(tile.left);
+    expect(crest.top, "the crest bursts through the tile's top edge").toBeLessThan(tile.top);
+    expect(crest.bottom, "the crest bursts through the tile's bottom edge").toBeGreaterThan(tile.bottom);
+    const fonts = await page.evaluate(() => ({
+      town: getComputedStyle(document.querySelector(".town-row .nearest-name")).fontFamily,
+      panel: getComputedStyle(document.querySelector("#inspectorTitle")).fontFamily,
+    }));
+    expect(fonts.town).toBe(fonts.panel);
+    expect(await icon.evaluate((el) => getComputedStyle(el).transform)).not.toBe("none");
+    const rotations = await page.locator(".town-row .nearest-icon .app-icon").evaluateAll((els) => els.map((el) => getComputedStyle(el).transform));
+    expect(new Set(rotations).size, "stacked crests use varied angles").toBeGreaterThanOrEqual(Math.min(3, rotations.length));
   });
 
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
