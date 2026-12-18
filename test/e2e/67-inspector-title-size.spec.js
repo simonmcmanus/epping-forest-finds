@@ -10,7 +10,7 @@ test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 const titleStyle = (page) => page.locator("#inspectorTitle").evaluate((el) => {
   const s = getComputedStyle(el);
   const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return { rem: parseFloat(s.fontSize) / rootPx, lineHeight: s.lineHeight, letterSpacing: s.letterSpacing };
+  return { rem: parseFloat(s.fontSize) / rootPx, lineHeight: s.lineHeight, letterSpacing: s.letterSpacing, fontFamily: s.fontFamily };
 });
 
 test.describe("Inspector title size", () => {
@@ -19,7 +19,8 @@ test.describe("Inspector title size", () => {
     const row = page.locator("#inspectorBody .nearest-item").first();
     await expect(row).toBeVisible();
     const nearby = await titleStyle(page);
-    expect(nearby.rem).toBe(1.25); // 20px at the default root size
+    expect(nearby.rem).toBe(1.4); // the shared panel heading size
+    expect(nearby.fontFamily).toContain("Bodoni Moda SC");
 
     await row.click();
     await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
