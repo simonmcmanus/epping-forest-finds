@@ -38,9 +38,8 @@ test.describe("Overview / Nearby screen", () => {
     await setup(page);
   });
 
-  test("inspector title reads 'Nearby' in overview mode", async ({ page }) => {
-    // selectOverview() sets inspectorTitle to "Nearby"
-    await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
+  test("homepage title uses the product name in overview mode", async ({ page }) => {
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   });
 
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
@@ -137,11 +136,11 @@ test.describe("Overview / Nearby screen", () => {
       await page.locator(`#${id}`).click();
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
-      // The WCAG 2.5.5 minimum touch target.
+      // The shared title slot is 84px; the restrained glyph itself is half that size.
       // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
       // lands on a detached icon (null box) is retried against the one now on screen.
-      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
-      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(42);
+      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(42);
     }
   });
 
@@ -157,7 +156,7 @@ test.describe("Overview / Nearby screen", () => {
 
   test("navigation keeps Map setup as an overlay over Nearby", async ({ page }) => {
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    for (const [id, title] of [["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"], ["nearbyToggle", "Epping Forest"]]) {
+    for (const [id, title] of [["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"], ["nearbyToggle", "Epping Forest Finds"]]) {
       await page.locator(`#${id}`).click();
       await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
       await expect(page.locator(`#${id}`)).toHaveAttribute("aria-current", "page");
@@ -167,7 +166,7 @@ test.describe("Overview / Nearby screen", () => {
     // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
     await openMapSetup(page);
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest");
+    await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest Finds");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "Review each category" }).click();
     await page.locator('.onboarding-chip[data-key="trees"]').click();
@@ -365,7 +364,7 @@ test.describe("Overview / Nearby screen", () => {
     await openMapSetup(page);
     await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
     await expect(page.locator("#inspectorBack")).toBeDisabled();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
@@ -446,7 +445,7 @@ test.describe("Overview / Nearby screen", () => {
       expect(after.hasAnchor).toBe(true);
       expect(after.selected).toBeNull();
 
-      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
       await expect(page.locator("#inspectorBack")).toBeVisible();
     });
@@ -511,7 +510,7 @@ test.describe("Overview / Nearby screen", () => {
       expect(tapped.selected, "the selection is dropped for nearby mode").toBeNull();
       expect(tapped.anchor.latitude).toBeCloseTo(tapped.expected.latitude, 6);
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
       );
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
     });
@@ -822,7 +821,7 @@ test.describe("Overview / Nearby screen", () => {
       const afterShrink = await page.evaluate(() => ({ selected: state.selected, activePointers: state.activePointers.size }));
       expect(afterShrink.selected).toBeNull();
       expect(afterShrink.activePointers).toBe(0);
-      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
 
       await firePinch(page, { startHalfGap: 140, endHalfGap: 20 });
       const grown = await page.evaluate(() => state.walkingDistanceMinutes);
@@ -1094,7 +1093,7 @@ test.describe("Nearby scroll position during live updates", () => {
       state.selected = null;
       selectOverview();
     });
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await waitForUiToSettle(page);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(0);
   });

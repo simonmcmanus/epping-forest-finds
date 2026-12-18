@@ -23,7 +23,7 @@ test.describe("Nearby list icons", () => {
     await rows.first().click();
     await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await page.locator("#inspectorBack").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(rows.first()).toBeVisible();
 
     const kept = await page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-list img")]

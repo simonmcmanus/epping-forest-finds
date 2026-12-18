@@ -551,9 +551,9 @@ function searchMissingHtml(query) {
   return searchMissingVisible(query) ? nearbyMissingToggleHtml() : "";
 }
 
-// The Search panel's title icon: the heritage magnifier from the icon registry (js/categories.js).
+// The Search panel's title icon: a restrained monochrome UI glyph, matching Back and the forest sign.
 function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
-  return appIconHtml("ui-search", className);
+  return headerUiIconHtml("search", className);
 }
 
 function searchScreenHtml() {

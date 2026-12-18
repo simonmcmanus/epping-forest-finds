@@ -89,7 +89,7 @@ test.describe("the shared section tabs", () => {
       await strip(page).getByRole("link", { name: tab }).click();
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(tab);
       await waitForUiToSettle(page);
-      await expect(title).toHaveText("Epping Forest");
+      await expect(title).toHaveText("Epping Forest Finds");
       const now = await place();
       expect(Math.abs(now.title.y - first.title.y), `${tab}: the title has not moved`).toBeLessThanOrEqual(1);
       expect(Math.abs(now.strip.y - first.strip.y), `${tab}: the tab strip has not moved`).toBeLessThanOrEqual(1);

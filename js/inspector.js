@@ -1271,12 +1271,14 @@ function selectOverview(animate = false) {
   const townPending = forestView ? false : townCategoryPending();
   // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
-  // Places, Nearby and Walks across the whole forest share one header: the title stays "Epping Forest" with the forest tagline under it, so
+  // Places, Nearby and Walks across the whole forest share one header treatment: the forest chooser keeps "Epping Forest", while the
+  // homepage and its top-level tabs use the product name with the forest tagline under it, so
   // moving between the tabs changes only the content (the Nearby summary line moves into the content, js/app.js overviewSummaryHtml).
   const forestWideTopLevel = !forestView && forestTopLevelHeader();
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
-  else if (forestView || forestWideTopLevel) els.inspectorTitle.textContent = "Epping Forest";
-  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || "Nearby";
+  else if (forestView) els.inspectorTitle.textContent = "Epping Forest";
+  else if (forestWideTopLevel) els.inspectorTitle.textContent = "Epping Forest Finds";
+  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || "Epping Forest Finds";
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
   // On a town the back button leaves the town for the whole forest and says so.

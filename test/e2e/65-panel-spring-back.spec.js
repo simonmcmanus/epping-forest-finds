@@ -64,7 +64,7 @@ test.describe("Panel springs back to its default size", () => {
     await expectDefaultSize(page, defaultHeight);
     await shrinkPanel(page);
     await page.locator("#nearbyToggle").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expectDefaultSize(page, defaultHeight);
   });
 
@@ -73,7 +73,7 @@ test.describe("Panel springs back to its default size", () => {
     await expectDefaultSize(page, defaultHeight);
     await shrinkPanel(page);
     await page.goBack();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expectDefaultSize(page, defaultHeight);
   });
 

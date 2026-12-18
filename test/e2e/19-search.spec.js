@@ -144,10 +144,10 @@ test.describe("Searching the map", () => {
     await expect(page).toHaveScreenshot("search-results-walks.png");
   });
 
-  test("the Search header shows the heritage magnifier icon", async ({ page }) => {
+  test("the Search header shows the restrained magnifier glyph", async ({ page }) => {
     await page.click("#searchToggle");
-    const icon = page.locator("#inspectorTitleEmoji img.title-icon");
-    await expect(icon).toHaveAttribute("src", /data\/icons\/ui-search\.png$/);
+    const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--search");
+    await expect(icon).toBeVisible();
     // Half the 84px sign size used by the town and forest panels.
     await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
     expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);

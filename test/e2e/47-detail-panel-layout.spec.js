@@ -30,7 +30,7 @@ test.describe("Nearby return from a location page", () => {
     await page.locator("#nearbyToggle").click();
     await waitForUiToSettle(page);
 
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
     await expect(page.locator("#inspectorBody > .place-detail")).toHaveCount(0);
 

@@ -23,7 +23,7 @@ async function expectPlaceShown(page, name = PLACE_NAME) {
 }
 
 async function expectNearbyShown(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   await expect(page.locator("#inspectorBody > .place-detail")).toHaveCount(0);
 }
 

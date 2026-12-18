@@ -729,6 +729,21 @@ function appIconHtml(name, className = "app-icon", options = {}) {
   return iconImgHtml(src, className, Boolean(options.eager));
 }
 
+// Screen-header controls use the same restrained monochrome line language as the Back arrow and
+// the dark forest sign: no gradients, bevels or character faces. Artwork remains PNG-based for
+// map/place imagery; these three small UI marks are deliberately semantic inline SVGs.
+const HEADER_UI_GLYPHS = {
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+  settings: '<path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+  community: '<circle cx="12" cy="8" r="3"/><path d="M5 20c.7-3.5 3-5.3 7-5.3s6.3 1.8 7 5.3"/><circle cx="5.3" cy="10.4" r="2"/><path d="M2.8 19c.4-2.1 1.3-3.4 3.2-4"/><circle cx="18.7" cy="10.4" r="2"/><path d="M21.2 19c-.4-2.1-1.3-3.4-3.2-4"/>',
+};
+
+function headerUiIconHtml(name, className = "app-icon title-icon title-icon-sm") {
+  const glyph = HEADER_UI_GLYPHS[name];
+  if (!glyph) return "";
+  return `<svg class="${className} header-ui-icon header-ui-icon--${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyph}</svg>`;
+}
+
 // A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
 function townButtonIconName(signpost) {
   // The UI badge (the no-post sign filling its square) first, then the no-post sign, then the sign itself.

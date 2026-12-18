@@ -502,6 +502,11 @@
   min-width: 0;
 }
 
+.header-ui-icon {
+  color: var(--ink);
+  filter: drop-shadow(0 0 1px currentColor);
+}
+
 .title-compass-arrow {
   position: absolute;
   top: 16px;
@@ -4773,8 +4778,16 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
 @media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }
 
-/* Community, signed in: the provider picture fills the title slot and Sign out takes the top-right corner. */
-.inspector-title-emoji .title-avatar { width: 100%; height: 100%; margin: 0; }
+/* Community, signed in: the provider picture is identity artwork, not a hero image. Keep it in the
+   same quiet small-icon treatment as the unsigned Community glyph. */
+.inspector-title-emoji .title-avatar {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--surface-soft), 0 0 0 3px var(--border-accent);
+}
 .community-signout {
   /* The header's action slot: the same top-right corner as Nearby's radius pill (see "Panel header"). */
   position: absolute;
@@ -5068,15 +5081,15 @@ body.nearby-missing-open { overflow: hidden; }
    a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
    one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
    optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
-   (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon and the action are centred on one line; the title and subtitle sit at the picture's foot (below). */
+   (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon, copy and action are centred on one line. */
 .panel-header {
   --panel-icon: 84px;
   --panel-icon-sm: calc(var(--panel-icon) / 2);
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  /* One row as tall as its tallest part, centred in the header's min-height. The icon is centred in it and the copy ends at its foot, so
-     whatever the icon's own height (the sign, the small icon box, a town badge) the copy ends where the icon does, and a long title only makes the row taller. */
+  /* One row as tall as its tallest part, centred in the header's min-height. The icon and copy share the same centre, so
+     different artwork proportions cannot pull the heading up or down. A long title only makes the row taller. */
   grid-template-rows: auto;
   align-content: center;
   align-items: center;
@@ -5091,21 +5104,17 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header > .inspector-title-emoji {
   grid-column: 1; grid-row: 1; align-self: center;
   width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0 calc(var(--space-3) / 2) 0 0;
-  flex: none; overflow: visible;
+  flex: none; display: grid; place-items: center; overflow: visible;
 }
 .panel-header > .inspector-title-emoji[hidden] { display: none; }
-.panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; }
+.panel-header > .inspector-title-emoji .app-icon { width: 100%; height: 100%; aspect-ratio: 1; object-fit: contain; }
 /* Small header icon (Search, Community, Settings): half the sign size, centred in the same icon box so the title column does not move. */
 .panel-header > .inspector-title-emoji .app-icon.title-icon-sm { width: var(--panel-icon-sm); height: var(--panel-icon-sm); }
 /* The black Epping Forest sign vanishes on the dark panel: a thin light edge and a soft glow lift it without changing its size. */
 :root[data-theme="dark"] .panel-header .app-icon.title-sign { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 0 8px rgba(255, 255, 255, 0.12)); }
-/* The title and subtitle block sits at the foot of the picture: the subtitle's last line ends where the icon ends (the bottom of the subtitle's line box meets the icon's bottom edge, so the baseline sits a few pixels above it and descenders reach it).
-   The small icon is centred in the icon box, so the block rises by the gap under it. With no subtitle the title stays centred on the icon. */
-.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: end; min-width: 0; }
-.panel-header > .inspector-title-copy:has(.type:empty) { align-self: center; }
-.panel-header:has(> .inspector-title-emoji .title-icon-sm) > .inspector-title-copy:not(:has(.type:empty)) { padding-bottom: calc((var(--panel-icon) - var(--panel-icon-sm)) / 2); }
-/* Exception: signed-in Community. Its subtitle ("Signed in as <name>") can wrap to two lines, and at the foot of the icon its first line would run under the Sign out tap box (44px, top right), so the block stays centred there. */
-.panel-header:has(> .inspector-title-emoji .title-icon-sm):has(> .community-signout:not([hidden])) > .inspector-title-copy:not(:has(.type:empty)), .panel-header:has(> .community-signout:not([hidden])) > .inspector-title-copy { align-self: center; padding-bottom: 0; }
+/* The title and subtitle block is centred against the artwork. This is intentionally independent
+   of whether the artwork is a full sign, a small UI glyph, a walk badge or a profile picture. */
+.panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
 .panel-header #inspectorTitle { margin: 0; min-width: 0; font-size: 1.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
@@ -5825,8 +5834,9 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 /* Town badges are trimmed to their artwork and share one width per place (--town-badge-w); the height follows each badge, so there is no side padding. */
 :root { --town-badge-w: 48px; }
 img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height: auto !important; max-width: none; aspect-ratio: auto; }
-.panel-header { --town-badge-w: 56px; }
+.panel-header { --town-badge-w: var(--panel-icon); }
 .town-crumb-link, .town-link-icon { --town-badge-w: 18px; }
-.panel-header > .inspector-title-emoji:has(img.app-icon[src$="-badge.png"]) { width: auto; height: auto; }
-/* Every picture but the small icon (which keeps its 84px box) takes its own height, so the copy can end at the picture's foot: the sign is 84px tall anyway, a walk badge a little less. */
-.panel-header > .inspector-title-emoji:not([hidden]):not(:has(.title-icon-sm)) { height: auto; display: flex; align-items: center; }
+.panel-header > .inspector-title-emoji img.app-icon[src$="-badge.png"] { width: 100% !important; height: 100% !important; max-width: 100%; aspect-ratio: 1; object-fit: contain; }
+.panel-header > .inspector-title-emoji .town-sheet-icon { width: 100%; height: 100%; display: grid; place-items: center; }
+/* Header artwork always owns the shared 84px slot. Contain keeps transparent or unusually proportioned artwork from
+   changing the title's position or making one panel feel visually heavier than another. */

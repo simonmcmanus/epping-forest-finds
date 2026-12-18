@@ -12,7 +12,7 @@ function openSettings() {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   state.selected = { type: "settings", item: null };
-  setInspectorSelectionChrome({ emoji: appIconHtml("ui-settings-heritage", "app-icon title-icon title-icon-sm"), showBack: true, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: headerUiIconHtml("settings"), showBack: true, preserveNavHighlight: true });
   setNavScreenActive(els.settingsToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Settings";

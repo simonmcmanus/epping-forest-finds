@@ -97,7 +97,7 @@ const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
 // slugFor lives in scripts/lib/category-slug.js so the town pages (scripts/lib/town-categories.js) share it.
 
-// Templates the same "<heading>" (or "Nearby" when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
+// Templates the same "<heading>" (or the product name when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
 // -- app.html's own default there is the generic "Epping Forest Finds" placeholder with no icon
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
@@ -116,15 +116,15 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, 
   // The live Nearby screen sets nearby-overview on #inspector (selectOverview); matching it here keeps the
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
-  // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? escapeHtml(heading) : "Nearby"}</h2>`, "inspector title placeholder");
+  // An empty heading is the plain bare-/nearby case, whose live title is the product name (selectOverview, js/inspector.js).
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? escapeHtml(heading) : "Epping Forest Finds"}</h2>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${typeHtml === null ? escapeHtml(typeLine) : typeHtml}</p>`, "inspector type placeholder");
   return html;
 }
 
-// The forest-wide header ("Epping Forest" and its tagline), as the live forest header draws it (selectOverview, js/inspector.js).
+// The forest-wide header and its tagline, as the live forest header draws it (selectOverview, js/inspector.js).
 function forestHeadingHtml(html, rules, heading) {
-  html = inspectorHeadingHtml(html, rules, heading, "", "Epping Forest", forestSheetLineMarkup(escapeHtml));
+  html = inspectorHeadingHtml(html, rules, heading, "", heading ? "Epping Forest" : "Epping Forest Finds", forestSheetLineMarkup(escapeHtml));
   return replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type forest-sheet-line">', "forest sheet line class");
 }
 

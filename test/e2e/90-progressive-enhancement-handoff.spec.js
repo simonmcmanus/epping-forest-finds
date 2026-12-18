@@ -195,6 +195,6 @@ test.describe("progressive enhancement handoff", () => {
     await page.waitForFunction(() => window.__bootErrorShown === true);
     await page.locator("#nearbyToggle").click();
     await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   });
 });

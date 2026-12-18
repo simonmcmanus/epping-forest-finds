@@ -19,9 +19,9 @@ test.describe("Settings screen", () => {
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
-  test("the Settings header shows the heritage settings icon", async ({ page }) => {
-    const icon = page.locator("#inspectorTitleEmoji img.title-icon");
-    await expect(icon).toHaveAttribute("src", /data\/icons\/ui-settings-heritage\.png$/);
+  test("the Settings header shows the restrained settings glyph", async ({ page }) => {
+    const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--settings");
+    await expect(icon).toBeVisible();
     // Half the 84px sign size used by the town and forest panels.
     await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
     expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);

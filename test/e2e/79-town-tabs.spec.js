@@ -153,7 +153,7 @@ test.describe("town sheet header", () => {
     await expect(page.locator("#inspectorType .town-sheet-tagline")).toHaveText(tagline);
   });
 
-  // The forest-wide header says what people can do here, under "Epping Forest", in the town tagline's own one-line style.
+  // The forest-wide header says what people can do here under the product name on Nearby; the town chooser keeps "Epping Forest".
   for (const [label, path] of [["Places", "/places/"], ["Nearby", "/nearby"]]) for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 800 }]) {
     test(`the forest ${label} header has a one-line tagline under Epping Forest, unclipped, at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
@@ -176,7 +176,7 @@ test.describe("town sheet header", () => {
         };
       });
       expect(measured, "the header has the tagline line").not.toBeNull();
-      expect(measured.title).toBe("Epping Forest");
+      expect(measured.title).toBe(path === "/nearby" ? "Epping Forest Finds" : "Epping Forest");
       expect(measured.text).toBe("Explore the forest and its history");
       expect(measured.clippedX, "no ellipsis: the whole line fits").toBe(false);
       expect(measured.oneLine, "one line").toBe(true);
@@ -728,7 +728,7 @@ test.describe("the forest-wide towns map", () => {
   test("the sheet opens as the Epping Forest panel: about text, the towns with their signposts, the walks, and no places list; a tap on a town goes to it", async ({ page }) => {
     await open(page, "/places/");
     await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
-    await expect(page.locator(TITLE)).toHaveText("Epping Forest");
+      await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
     const sheet = page.locator("#inspector");
     await expect(sheet).not.toHaveClass(/minimized/);
     await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
@@ -1592,7 +1592,7 @@ test.describe("the places page (/places/)", () => {
 
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
     await open(page, "/places/");
-    await expect(page.locator(TITLE)).toHaveText("Epping Forest");
+      await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspectorType")).toHaveText("");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
