@@ -490,8 +490,10 @@ invisible control.
   path, or on plain Nearby the saved filter set when it is exactly one subcategory. A whole group, several picks
   or mixed picks keep the plain Nearby title and list heading: the group name is dropped only from the title
   and the list heading, since the rail pills still show group labels on plain Nearby. A group's name shows in
-  the title only on its landing page. The Nearby title (`#inspectorTitle`)
-  and the list heading (`<Category> nearby`) use the same label. It runs for map selections, search results,
+  the title only on its landing page. The overview title (`#inspectorTitle`)
+  and the list heading (`<Category> nearby`) use the same category label when one exists. The unfiltered overview's visible panel
+  heading is the product name, `Epping Forest Finds`, while its browser title remains `Nearby | Epping Forest Finds`.
+  It runs for map selections, search results,
   deep links, back/forward navigation and server-rendered landings once the shared shell boots; generated SEO
   pages retain their route-specific static `<title>` before JavaScript runs (see spec-marketing.md § 6.6/6.7).
 

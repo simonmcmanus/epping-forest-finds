@@ -806,7 +806,7 @@ function selectOverview(animate = false) {
   // below the sheet chrome instead of leaving a blank band above it.
   syncInspectorToolsVisibility();
   const categoryLabel = nearbyCategoryLabel();
-  els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Epping Forest Finds";
   const nearestSummary = overviewNearestHtml();
   els.inspectorType.textContent = overviewHeadingText();
   const listKey = nearestSummary.replace(/<span class="walk-time">[^<]*<\/span>/, "");

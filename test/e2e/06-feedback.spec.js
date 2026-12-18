@@ -52,7 +52,7 @@ test.describe("Feedback / Report screen", () => {
   test("Nearby button closes the report screen and returns to overview", async ({ page }) => {
     await page.click("#nearbyToggle");
     await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
     );
     await expect(page.locator("#reportToggle")).not.toHaveClass(/screen-active/);
   });
@@ -84,7 +84,7 @@ test.describe("Feedback / Report screen", () => {
     await page.click("#reportCancel");
     // transitionInspectorBody() briefly creates two #inspectorTitle elements; use waitForFunction
     await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
     );
   });
 

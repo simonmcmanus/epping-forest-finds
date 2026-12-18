@@ -99,6 +99,18 @@ test.describe("Selection and Inspector", () => {
       heights.slice(1).forEach((height) => expect(height).toBeCloseTo(heights[0], 0));
     });
 
+    test("walk title copy is vertically centred against its artwork", async ({ page }) => {
+      await page.evaluate(() => showPathDetails({ name: "Save the forest", ref: "Loughton Loop", pathType: "waymarked_trail" }, null));
+      await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+      const centres = await page.locator(".inspector-title-section").evaluateAll((sections) => {
+        const section = sections.find((candidate) => candidate.querySelector("#inspectorTitle"));
+        const icon = section.querySelector("#inspectorTitleEmoji").getBoundingClientRect();
+        const copy = section.querySelector(".inspector-title-copy").getBoundingClientRect();
+        return { icon: icon.top + icon.height / 2, copy: copy.top + copy.height / 2 };
+      });
+      expect(Math.abs(centres.icon - centres.copy)).toBeLessThanOrEqual(1);
+    });
+
     test("missing tree tags have a clear fallback and single measurements stay compact", async ({ page }) => {
       const show = async (tagNumber) => page.evaluate((tagNumber) => showTreeDetails({ ...state.selected.item, tagNumber, nationalDatabaseTagNumber: null, girthMetres: 0 }, 420, "Tree record"), tagNumber);
       for (const tag of [null, "0", ""]) {
@@ -265,7 +277,7 @@ test.describe("Selection and Inspector", () => {
       // transitionInspectorBody() briefly creates two #inspectorTitle elements during the slide animation;
       // use waitForFunction with getElementById (returns first match) to avoid strict-mode violations
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
       );
     });
 

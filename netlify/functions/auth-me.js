@@ -14,6 +14,6 @@ exports.handler = async (event) => {
   return {
     statusCode: 200,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-    body: JSON.stringify(session ? { signedIn: true, name: session.name, account } : { signedIn: false }),
+    body: JSON.stringify(session ? { signedIn: true, name: session.name, picture: session.picture || "", account } : { signedIn: false }),
   };
 };

@@ -302,7 +302,7 @@ test.describe("Searching the map", () => {
     await page.click("#nearbyToggle");
 
     await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
     );
     await expect(page).not.toHaveURL(/\/search/);
   });

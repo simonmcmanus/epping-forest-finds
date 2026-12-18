@@ -2737,6 +2737,26 @@ function communityAccountHtml() {
     </section>`;
 }
 
+function communityHeaderIconHtml(account) {
+  const picture = account && account.signedIn && typeof account.picture === "string" && /^https:\/\//i.test(account.picture)
+    ? account.picture
+    : "";
+  return picture
+    ? `<img class="account-avatar title-avatar" src="${escapeHtml(picture)}" alt="" width="40" height="40" loading="eager" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
+    : appIconHtml("ui-community", "app-icon title-icon");
+}
+
+function communityApplyHeader(account) {
+  if (!state.selected || state.selected.type !== "community" || !els.inspectorTitleEmoji) return;
+  els.inspectorTitleEmoji.hidden = false;
+  els.inspectorTitleEmoji.innerHTML = communityHeaderIconHtml(account);
+}
+
+function communityTitleAvatarFailed(image) {
+  if (!image || !image.isConnected) return;
+  image.replaceWith(document.createRange().createContextualFragment(appIconHtml("ui-community", "app-icon title-icon")));
+}
+
 // Who is signed in, as last told by /api/auth/me. Kept in memory as well as in storage: where storage is
 // blocked the page must still know which account it is acting for, or it would file reports under the wrong id.
 let communityAccountMemory;
@@ -2769,6 +2789,7 @@ function communityRenderAccount(account, note = "") {
     ? `<span class="community-account-copy">Signed in as <strong>${escapeHtml(account.name)}</strong>.</span><a href="/api/auth/logout?return=/community">Sign out</a>`
     : (Native.isNative ? "" : `<a href="/api/auth/login?return=/community">Sign in to take your points with you</a>`);
   recover.hidden = Boolean(account && account.signedIn);
+  communityApplyHeader(account);
 }
 
 function communityResetAccount() {
@@ -2780,6 +2801,7 @@ function communityResetAccount() {
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
   host.querySelector('[data-account="note"]').innerHTML = "";
   host.querySelector('[data-account="recover"]').hidden = true;
+  communityApplyHeader(null);
 }
 
 // Learn who is signed in, and link this device to that account once. A 409 is shown, not retried.

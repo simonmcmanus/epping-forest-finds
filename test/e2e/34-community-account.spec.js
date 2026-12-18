@@ -53,8 +53,9 @@ test.describe("Community sign-in", () => {
   });
 
   test("a signed-in visitor sees their name, can sign out, and their device is linked once", async ({ page }) => {
+    await page.route("https://example.test/avatar.jpg", (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><circle cx=\".5\" cy=\".5\" r=\".5\" fill=\"#789\"/></svg>" }));
     await page.route(ME_URL, (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam", picture: "https://example.test/avatar.jpg" }) })
     );
     let links = 0;
     await page.route(LINK_URL, (route) => {
@@ -64,6 +65,8 @@ test.describe("Community sign-in", () => {
     await setup(page, "/community");
     await expect(page.locator("#communityAccount")).toContainText("Signed in as Sam Walker");
     await expect(page.locator("#communityAccount a[href^='/api/auth/logout']")).toBeVisible();
+    await expect(page.locator("#inspectorTitleEmoji .title-avatar")).toHaveCSS("width", "40px");
+    await expect(page.locator("#inspectorTitleEmoji .title-avatar")).toHaveCSS("height", "40px");
     await expect.poll(() => links).toBe(1);
   });
 

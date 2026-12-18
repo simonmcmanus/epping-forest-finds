@@ -380,7 +380,7 @@
 
 .inspector-title-section {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   position: relative;
   /* Right padding reserves room for the absolutely-positioned #compassArrow/#filterToggle
@@ -391,6 +391,18 @@
 .inspector-title-copy {
   min-width: 0;
   flex: 1 1 auto;
+  align-self: center;
+}
+
+/* Signed-in Community artwork is identity, not a hero image: keep it comfortably inside the
+   same title slot as the other illustrated headers. */
+.inspector-title-emoji .title-avatar {
+  width: calc(40px * var(--icon-scale));
+  height: calc(40px * var(--icon-scale));
+  margin: auto;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--border-accent);
 }
 
 .title-compass-arrow {
@@ -2705,6 +2717,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .inspector-title-emoji .app-icon {
   width: 100%;
   height: 100%;
+}
+
+.inspector-title-emoji .title-avatar {
+  width: calc(40px * var(--icon-scale));
+  height: calc(40px * var(--icon-scale));
 }
 
 .inspector-tools {

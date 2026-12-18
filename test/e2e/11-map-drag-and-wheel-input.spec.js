@@ -112,7 +112,7 @@ test.describe("Map drag input while camera auto-repositions", () => {
     // No pin should have been picked up by a spurious click at the release point, and the
     // overview should not have been reset by an unwanted goToInitialView() call.
     expect(after.selected).toBeNull();
-    await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
   });
 });
 

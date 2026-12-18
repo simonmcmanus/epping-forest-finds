@@ -36,9 +36,14 @@ test.describe("Overview / Nearby screen", () => {
     await setup(page);
   });
 
-  test("inspector title reads 'Nearby' in overview mode", async ({ page }) => {
-    // selectOverview() sets inspectorTitle to "Nearby"
-    await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+  test("homepage title uses the product name and is centred against its icon", async ({ page }) => {
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
+    const centres = await page.locator(".inspector-title-section").evaluate((section) => {
+      const icon = section.querySelector("#inspectorTitleEmoji").getBoundingClientRect();
+      const copy = section.querySelector(".inspector-title-copy").getBoundingClientRect();
+      return { icon: icon.top + icon.height / 2, copy: copy.top + copy.height / 2 };
+    });
+    expect(Math.abs(centres.icon - centres.copy)).toBeLessThanOrEqual(1);
   });
 
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
@@ -123,7 +128,7 @@ test.describe("Overview / Nearby screen", () => {
   });
 
   test("screen title icons match the back button size even when Back is hidden", async ({ page }) => {
-    for (const id of ["settingsToggle", "searchToggle", "nearbyToggle", "filterToggle", "reportToggle"]) {
+    for (const [id, src] of [["settingsToggle", "data/icons/ui-settings.png"], ["searchToggle", "data/icons/ui-search.png"], ["nearbyToggle", "data/icons/nearby.png"], ["filterToggle", null], ["reportToggle", "data/icons/ui-community.png"]]) {
       await page.locator(`#${id}`).click();
       if (id === "filterToggle") {
         await expect(page.locator("#onboardingOverlay")).toBeVisible();
@@ -135,6 +140,7 @@ test.describe("Overview / Nearby screen", () => {
       await expect(icon).toBeVisible();
       await expect(icon).toHaveCSS("width", "44px");
       await expect(icon).toHaveCSS("height", "44px");
+      if (src) await expect(icon).toHaveAttribute("src", src);
     }
   });
 
@@ -161,7 +167,7 @@ test.describe("Overview / Nearby screen", () => {
     // the current screen while the map setup is in progress.
     await page.click("#filterToggle");
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.locator("#inspectorTitle").last()).toContainText("Nearby");
+    await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest Finds");
     await expect(page.locator("#filterToggle")).not.toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "Choose categories" }).click();
     await page.locator('.onboarding-chip[data-key="trees"]').click();
@@ -350,7 +356,7 @@ test.describe("Overview / Nearby screen", () => {
     await page.click("#filterToggle");
     await expect(page.locator("#filterToggle")).toBeVisible();
     await expect(page.locator("#inspectorBack")).toBeDisabled();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#filterToggle")).toBeVisible();
   });
 
@@ -396,7 +402,7 @@ test.describe("Overview / Nearby screen", () => {
       expect(after.hasAnchor).toBe(true);
       expect(after.selected).toBeNull();
 
-      await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
       await expect(page.locator("#inspectorBack")).toBeVisible();
     });
@@ -460,7 +466,7 @@ test.describe("Overview / Nearby screen", () => {
       expect(tapped.selected, "the selection is dropped for nearby mode").toBeNull();
       expect(tapped.anchor.latitude).toBeCloseTo(tapped.expected.latitude, 6);
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
       );
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
     });
@@ -763,7 +769,7 @@ test.describe("Overview / Nearby screen", () => {
       const afterShrink = await page.evaluate(() => ({ selected: state.selected, activePointers: state.activePointers.size }));
       expect(afterShrink.selected).toBeNull();
       expect(afterShrink.activePointers).toBe(0);
-      await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
 
       await firePinch(page, { startHalfGap: 140, endHalfGap: 20 });
       const grown = await page.evaluate(() => state.walkingDistanceMinutes);
@@ -1035,7 +1041,7 @@ test.describe("Nearby scroll position during live updates", () => {
       state.selected = null;
       selectOverview();
     });
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await waitForUiToSettle(page);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(0);
   });

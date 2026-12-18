@@ -197,13 +197,16 @@ landmark-default
 A map pin
 
 ui-search
-A magnifying glass
+A dark forest-green magnifying glass with a charcoal outline and warm cream highlight
 
 ui-report
 A pencil writing a mark
 
 ui-settings
-A gear cog
+A dark forest-green gear cog with a charcoal outline and warm cream centre
+
+ui-community
+Two overlapping people in dark forest green with charcoal outlines and warm cream faces
 
 ui-back
 A left-pointing arrow
@@ -439,10 +442,17 @@ not use the illustrated PNG registry assets; screen headings retain those
 illustrations. No external icon library is loaded.
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
-target beside the title. The Search heading retains `searchIconHtml()` in
-`js/app.js`; `app.html` contains markup only. The `ui-search` prompt remains
-unused. General `.nav-icon` glyphs remain 22px. Screen heading `.title-icon` artwork is 44px square, matching the Back button target even when Back is hidden; both scale with `--icon-scale`. Title icons are drawn bare: the 48px `.inspector-title-emoji` box has no border, tile or background behind the artwork. Text emoji headings use the same 44px font size;
-the main navigation and Back override their glyph sizes as described above.
+target beside the title. Search, Settings and Community headings use the
+generated `ui-search`, `ui-settings` and `ui-community` PNGs through
+`searchIconHtml()`/`appIconHtml()`; `app.html` contains markup only. General
+`.nav-icon` glyphs remain 22px. Screen heading `.title-icon` artwork is 44px
+square, matching the Back button target even when Back is hidden; both scale
+with `--icon-scale`. Title icons are drawn bare: the 48px
+`.inspector-title-emoji` box has no border, tile or background behind the artwork.
+The three UI PNGs share the homepage's charcoal/forest/cream palette and
+consistent visual weight. Signed-in Community profile pictures are identity
+artwork rather than header art: they are centred at 40px in the same slot and
+fall back to `ui-community` when unavailable.
 
 The Filters screen has its own two sizes, each reusing a size already
 established elsewhere rather than a new number: a `44px` icon

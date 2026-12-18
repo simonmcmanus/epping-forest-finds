@@ -30,7 +30,7 @@ const FIT_LIMIT = 0.52;
 // drawn in a button, a chip, a page's <link> or the manifest, where filling
 // their box is right, so the pointer rule does not apply to them.
 const UI_ONLY_ICONS = new Set([
-  "feedback", "filter", "home", "nearby", "pin", "settings", "tick", "walking",
+  "feedback", "filter", "home", "nearby", "pin", "settings", "ui-search", "ui-settings", "ui-community", "tick", "walking",
   "food", "nature", "history", "stories", "campsite", "logo",
 ]);
 

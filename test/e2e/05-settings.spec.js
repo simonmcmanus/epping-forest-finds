@@ -268,7 +268,7 @@ test.describe("Settings screen", () => {
     await page.click("#nearbyToggle");
     // transitionInspectorBody() briefly creates two #inspectorTitle elements; use waitForFunction
     await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
     );
   });
 

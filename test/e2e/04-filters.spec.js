@@ -125,7 +125,7 @@ test.describe("Map setup", () => {
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.goBack();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(page.locator("#inspector")).toContainText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   });
 
   test("the map stays visible behind the setup dialog", async ({ page }) => {
@@ -210,7 +210,7 @@ test.describe("Map setup", () => {
 
   test("keeps the Nearby panel in place behind the setup dialog", async ({ page }) => {
     await page.click("#filterToggle");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspector")).toHaveClass(/nearby-overview/);
   });
 
@@ -222,7 +222,7 @@ test.describe("Map setup", () => {
     await chip.click();
     await page.locator("#onboardingOverlay").click({ position: { x: 4, y: 4 } });
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     expect(await page.evaluate((filterKey) => state.overviewFilters.includes(filterKey), key)).toBe(false);
   });
 
@@ -235,7 +235,7 @@ test.describe("Map setup", () => {
     await chip.click();
     await page.keyboard.press("Escape");
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     expect(await page.evaluate((filterKey) => state.overviewFilters.includes(filterKey), key)).toBe(false);
   });
 

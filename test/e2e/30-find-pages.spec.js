@@ -184,7 +184,7 @@ test.describe("generated find/nearby pages", () => {
 
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
+      expect(staticHtml).toContain('<h2 id="inspectorTitle">Epping Forest Finds</h2>');
       expect(staticHtml).toContain("Nearest selected filters within 30 min walk of High Beach");
       // The location ask is part of the static page, not added once JS boots.
       expect(staticHtml).toContain('id="consentBanner" class="consent-banner" role="group" aria-label="Location">');

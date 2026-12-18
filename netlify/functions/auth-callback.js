@@ -55,7 +55,7 @@ exports.handler = async (event) => {
       } catch { outcome = "failed"; }
       return back(event, pending.ret, [auth.mergeResultCookie(outcome, secure), cleared]);
     }
-    const session = { sub: String(user.sub), name: auth.displayName(user), exp: Date.now() + auth.SESSION_MS };
+    const session = { sub: String(user.sub), name: auth.displayName(user), picture: auth.avatarUrl(user), exp: Date.now() + auth.SESSION_MS };
     return back(event, pending.ret, [auth.sessionCookie(session, secure), cleared]);
   } catch {
     return back(event, "/community?signin=failed", [cleared]);

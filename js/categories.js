@@ -198,6 +198,9 @@ const ICON_PATHS = {
   nearby: "data/icons/nearby.png",
   pin: "data/icons/pin.png",
   settings: "data/icons/settings.png",
+  "ui-search": "data/icons/ui-search.png",
+  "ui-settings": "data/icons/ui-settings.png",
+  "ui-community": "data/icons/ui-community.png",
   tick: "data/icons/tick.png",
   walking: "data/icons/walking.png",
 

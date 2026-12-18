@@ -96,6 +96,16 @@ function displayName(user) {
   return (usable || "Walker").trim().slice(0, 40);
 }
 
+// Auth0's picture is public profile artwork, but only an https URL is safe to reflect into the
+// signed-in header. Keeping it bounded also prevents a provider profile from bloating the session.
+function avatarUrl(user) {
+  if (typeof user?.picture !== "string" || user.picture.length > 2048) return "";
+  try {
+    const url = new URL(user.picture);
+    return url.protocol === "https:" ? url.href : "";
+  } catch { return ""; }
+}
+
 module.exports = {
   SESSION_MS,
   mergeResultCookie,
@@ -114,4 +124,5 @@ module.exports = {
   clearStateCookie,
   readState,
   displayName,
+  avatarUrl,
 };

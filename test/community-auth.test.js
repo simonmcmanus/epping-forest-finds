@@ -80,6 +80,13 @@ test("an email address is never shown as the display name", () => {
   assert.strictEqual(auth.displayName({}), "Walker");
 });
 
+test("profile pictures are accepted only as bounded https URLs", () => {
+  assert.equal(auth.avatarUrl({ picture: "https://images.example.test/avatar.jpg" }), "https://images.example.test/avatar.jpg");
+  assert.equal(auth.avatarUrl({ picture: "http://images.example.test/avatar.jpg" }), "");
+  assert.equal(auth.avatarUrl({ picture: "javascript:alert(1)" }), "");
+  assert.equal(auth.avatarUrl({ picture: "x".repeat(2049) }), "");
+});
+
 test("the account key hides the provider id and is stable", () => {
   const key = account.accountKey("google-oauth2|12345");
   assert.strictEqual(key, account.accountKey("google-oauth2|12345"));
@@ -378,7 +385,7 @@ test("callback: a good sign-in exchanges the code, sets a signed session cookie 
     assert.strictEqual(payload.sub, "auth0|abc123");
     assert.strictEqual(payload.name, "Sam Walker");
     assert.ok(payload.exp > Date.now() && payload.exp <= Date.now() + auth.SESSION_MS + 1000);
-    assert.deepStrictEqual(Object.keys(payload).sort(), ["exp", "name", "sub"], "nothing else, such as an email address, is kept in the cookie");
+    assert.deepStrictEqual(Object.keys(payload).sort(), ["exp", "name", "picture", "sub"], "only the bounded public profile picture is added to the cookie");
     assert.ok(cookieNamed(result, "ff_auth_state").includes("Max-Age=0"), "the one-time state cookie is cleared");
   }, { fetchImpl: providerOk() });
 });
@@ -467,7 +474,7 @@ test("me reports who is signed in and never an error for a visitor; link refuses
   await withAuthEnv(async () => {
     const token = auth.sign({ sub: "auth0|9", name: "Sam", exp: Date.now() + 60000 }, KEY);
     const signedIn = await meHandler.handler({ headers: { cookie: `ff_session=${encodeURIComponent(token)}` } });
-    assert.deepStrictEqual(JSON.parse(signedIn.body), { signedIn: true, name: "Sam", account: account.accountKey("auth0|9") });
+    assert.deepStrictEqual(JSON.parse(signedIn.body), { signedIn: true, name: "Sam", picture: "", account: account.accountKey("auth0|9") });
     assert.strictEqual(signedIn.body.includes("auth0|9"), false, "the provider id is not sent to the page");
     const anonymous = await meHandler.handler({ headers: {} });
     assert.strictEqual(anonymous.statusCode, 200);
