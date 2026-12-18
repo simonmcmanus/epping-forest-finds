@@ -1592,7 +1592,10 @@ test.describe("the places page (/places/)", () => {
     expect(crest.width, "the crest is nearly twice the tile width").toBeGreaterThan(tile.width * 1.5);
     expect(crest.left, "the crest bursts through the tile's left edge").toBeLessThan(tile.left);
     expect(crest.top, "the crest bursts through the tile's top edge").toBeLessThan(tile.top);
-    expect(crest.bottom, "the crest bursts through the tile's bottom edge").toBeGreaterThan(tile.bottom);
+    const name = await page.locator(".town-row .nearest-name").first().boundingBox();
+    expect(crest.right, "the crest stays left of the name column").toBeLessThan(name.left);
+    const nextRow = await page.locator(".town-row").nth(1).boundingBox();
+    expect(crest.bottom, "the crest stays clear of the next stacked row").toBeLessThan(nextRow.top);
     const fonts = await page.evaluate(() => ({
       town: getComputedStyle(document.querySelector(".town-row .nearest-name")).fontFamily,
       panel: getComputedStyle(document.querySelector("#inspectorTitle")).fontFamily,
