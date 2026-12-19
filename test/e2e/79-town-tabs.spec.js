@@ -152,6 +152,8 @@ test.describe("town sheet header", () => {
       beginNearbySkeleton("skeleton");
     });
     await waitForUiToSettle(page);
+    // Let the sampling loop see at least two frames of the held header, even when the settle returns at once.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const watched = await page.evaluate(() => { cancelAnimationFrame(window.__holdWatch.raf); return { missing: window.__holdWatch.missing, tops: [...window.__holdWatch.tops], samples: window.__holdWatch.samples }; });
     expect(watched.samples, "the header was sampled during the hold").toBeGreaterThan(1);
     expect(watched.missing, "the tagline is never missing during the hold").toBe(0);
