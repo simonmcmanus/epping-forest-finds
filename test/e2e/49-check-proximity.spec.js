@@ -245,8 +245,8 @@ test.describe("Check card sentences by verification state", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 5 }, permissions: ["geolocation"] });
 
   const cases = [
-    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn two coins."],
-    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn two coins."],
+    ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn +2."],
+    ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn +2."],
     ["unchecked, near", null, 5, "Be the first to check this tree: earn +2. One more once another person confirms."],
     ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn +2."],
     ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn +2."],
@@ -590,7 +590,8 @@ test.describe("Check card while walking up to a tree", () => {
     })).toBeLessThan(0.6);
     await expect(verify).not.toHaveAttribute("data-hint-plays", /[1-9]/);
     await expect(page.locator(".community-verify-hint")).toHaveCount(0);
-    await scroller.evaluate((el) => { el.scrollTop = 0; });
+    // Scroll Verify into view (the panel's content is tall enough that the top of the scroll no longer shows all of it).
+    await verify.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(page.locator(`${CARD} .community-verify`)).toHaveClass(/community-verify-hint/);
     // It is a cue, not a loop: it rests again by itself.
     await expect(page.locator(".community-verify-hint")).toHaveCount(0);
