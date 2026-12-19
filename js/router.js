@@ -543,39 +543,40 @@ function applyRouteFromUrlNow() {
   // Guarded the same way applyRoute() guards its own screen change: the compatibility route's
   // staged filters are applied before the modal opens, so the current Nearby view remains the
   // source of truth while the route is being resolved.
-  routeApplyDepth += 1;
-  let raw;
-  filterRefitDeferred = false;
+  const outerSlideSeq = routePassSlideSeq;
   routePassSlideSeq = typeof screenSlideSeq === "function" ? screenSlideSeq() : null;
   try {
-    // A real route change should derive the rail level from its new path. A rail tap uses
-    // replaceState only, so it never comes through here and can retain its displayed level.
-    resetRailVisit();
-    routeDefersFilterRefit = true;
+    routeApplyDepth += 1;
+    let raw;
+    filterRefitDeferred = false;
     try {
-      applyShowFilterFromQuery();
-    } finally {
-      routeDefersFilterRefit = false;
-    }
-    applySearchQueryFromQuery();
-    applyRadiusFromQuery();
-    raw = routeValueFromLocation();
-    if (urlMatchesCurrentScreen(raw)) {
-      // Only the filters changed: no route will move the camera, so frame them now.
-      if (filterRefitDeferred) {
-        filterRefitDeferred = false;
-        ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+      // A real route change should derive the rail level from its new path. A rail tap uses
+      // replaceState only, so it never comes through here and can retain its displayed level.
+      resetRailVisit();
+      routeDefersFilterRefit = true;
+      try {
+        applyShowFilterFromQuery();
+      } finally {
+        routeDefersFilterRefit = false;
       }
-      return true;
+      applySearchQueryFromQuery();
+      applyRadiusFromQuery();
+      raw = routeValueFromLocation();
+      if (urlMatchesCurrentScreen(raw)) {
+        // Only the filters changed: no route will move the camera, so frame them now.
+        if (filterRefitDeferred) {
+          filterRefitDeferred = false;
+          ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+        }
+        return true;
+      }
+    } finally {
+      routeApplyDepth -= 1;
     }
-  } finally {
-    routeApplyDepth -= 1;
-  }
-  filterRefitDeferred = false;
-  try {
+    filterRefitDeferred = false;
     return applyRoute(raw, false);
   } finally {
-    routePassSlideSeq = null;
+    routePassSlideSeq = outerSlideSeq;
   }
 }
 
