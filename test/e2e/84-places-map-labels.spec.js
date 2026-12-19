@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -29,6 +29,27 @@ test.describe("places map town names", () => {
     test.skip(testInfo.project.name !== "desktop", "The chip pill is what a desktop window shows");
     await openPlacesMap(page);
     await expect(page).toHaveScreenshot("places-map-labels-chips.png");
+  });
+
+  test("town names keep one size while the map zooms in and out", async ({ page }, testInfo) => {
+    const expectedPill = testInfo.project.name === "mobile" ? 24 : 31;
+    await openPlacesMap(page);
+    const seen = await sampleEvery(page, () => {
+      window.__pillHeights = [];
+      const plan = townLabelPlan;
+      townLabelPlan = function (...args) {
+        const result = plan.apply(this, args);
+        window.__pillHeights.push(result.tier.pill);
+        return result;
+      };
+      const centre = { x: window.innerWidth / 2, y: window.innerHeight / 3 };
+      [2, 2, 1.6, 0.4, 0.5, 2.5].forEach((factor, i) => setTimeout(() => zoomAt(factor, centre), i * 120));
+    }, () => ({ scale: state.viewport.scale, pills: window.__pillHeights.splice(0) }), 60, 25);
+    const scales = new Set(seen.map((s) => s.scale.toFixed(3)));
+    expect(scales.size, "the map actually zoomed").toBeGreaterThan(2);
+    const pills = seen.flatMap((s) => s.pills);
+    expect(pills.length, "labels were drawn during the zoom").toBeGreaterThan(5);
+    expect(new Set(pills)).toEqual(new Set([expectedPill]));
   });
 
   test.describe("with the reader inside Loughton", () => {

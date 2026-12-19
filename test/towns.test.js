@@ -436,16 +436,13 @@ test("a town row ends in a decorative chevron, as button and as link", () => {
 
 
 
-test("a town label keeps one size per screen class, whatever the zoom, pan or crowding", () => {
+test("a town label keeps one size per screen class, set by the map width alone", () => {
   const { townLabelTierFor, TOWN_PHONE_MAX_WIDTH } = require("../js/towns.js");
   assert.equal(TOWN_PHONE_MAX_WIDTH, 760, "the phone class is the app's bottom-sheet breakpoint");
-  // The size is decided by the map's width alone: sweep zoom scales and crowded vs roomy layouts and it never moves.
-  const sweep = [];
-  for (const scale of [0.5, 1, 1.6, 2, 3.2, 5, 12]) for (const crowded of [true, false]) sweep.push({ scale, crowded });
-  for (const { width, tier } of [{ width: 390, tier: "compact" }, { width: 760, tier: "compact" }, { width: 761, tier: "chip" }, { width: 1440, tier: "chip" }]) {
-    const seen = new Set(sweep.map(() => townLabelTierFor(width)));
-    assert.deepEqual([...seen], [tier], `${width}px always draws ${tier}`);
-  }
+  assert.equal(townLabelTierFor(390), "compact");
+  assert.equal(townLabelTierFor(760), "compact");
+  assert.equal(townLabelTierFor(761), "chip");
+  assert.equal(townLabelTierFor(1440), "chip");
   assert.equal(townLabelTierFor(0), "chip", "an unmeasured map falls back to the wide size");
 });
 
