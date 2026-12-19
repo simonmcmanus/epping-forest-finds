@@ -655,9 +655,9 @@ function overviewDetailMix(ctx) {
   }
   const step = Math.min(0.35, (now - _overviewDetail.at) / (target < _overviewDetail.value ? OVERVIEW_DETAIL_FADE_OUT_MS : OVERVIEW_DETAIL_FADE_MS));
   _overviewDetail.at = now;
-  // Zooming out to the overview: the detail is gone from the first frame (it is what makes those frames slow), not faded out
-  // over frames that each still paint it.
-  if (target === 0 && state.viewportAnimationTo) _overviewDetail.value = 0;
+  // Past the threshold (a pinch, a wheel turn or a camera move alike) the detail is gone from the first frame (it is what makes
+  // those frames slow), not faded out over frames that each still paint it.
+  if (target === 0) _overviewDetail.value = 0;
   else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
   else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
