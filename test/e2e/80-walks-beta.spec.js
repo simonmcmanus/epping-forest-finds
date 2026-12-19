@@ -884,6 +884,18 @@ test.describe("the /walks page", () => {
     await expect(page).toHaveScreenshot("walk-trail-start-only.png");
   });
 
+  test("a trail walk lists its route source as a Sources row that opens in a new tab", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, "/walks/nazeing-country-walk", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    const block = page.locator("#inspectorBody .walk-detail .sources-block");
+    await expect(block.getByRole("heading", { name: "Sources" })).toBeVisible();
+    const row = block.getByRole("link", { name: /Route source/ });
+    await expect(row).toHaveAttribute("target", "_blank");
+    await expect(row).toHaveAttribute("href", /^https:\/\//);
+    expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  });
+
   test("a refresh or direct visit of /walks/<id>/ shows the walk with no script, and the app then keeps its address", async ({ browser, baseURL, page }) => {
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
     const staticPage = await context.newPage();

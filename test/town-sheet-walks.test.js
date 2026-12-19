@@ -265,6 +265,8 @@ test("a start-only trail walk labels its route approximate and links and credits
   const html = walksLib.trailWalkMarkup(walk, esc);
   assert.match(html, /Route approximate \/ see source/);
   assert.match(html, /href="https:\/\//);
+  assert.match(html, /<section class="sources-block"><h3[^>]*>Sources<\/h3>/);
+  assert.match(html, /<a class="sources-row" href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"><span class="sources-row-text"><span class="sources-row-title">Route source</span>/);
   assert.ok(html.includes(esc(walk.attribution.text)));
   assert.equal(walksLib.trailWalkMarkup(WALKS[0], esc), "");
 });

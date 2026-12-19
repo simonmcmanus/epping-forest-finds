@@ -83,6 +83,8 @@ test("replaced start-only entries are gone, and walks with publisher material li
     }
     const html = walksLib.trailWalkMarkup(walk, (text) => String(text));
     for (const asset of walk.sourceAssets) assert.ok(html.includes(`href="${asset.url}"`), `${walk.id} shows ${asset.label}`);
+    assert.match(html, /class="sources-block"/, `${walk.id} lists its links in the shared Sources block`);
+    assert.doesNotMatch(html, /walk-trail-assets|walk-trail-source/);
     assert.match(html, /Link only; owned by the publisher/);
   }
   const gpx = DOC.walks.find((w) => w.id === "trxo-epping-forest-from-chingford");

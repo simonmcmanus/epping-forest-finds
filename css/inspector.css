@@ -5387,12 +5387,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* "Starts at" and "Difficulty" read as a label over its value. */
 .walk-trail-start strong { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-trail-status { color: var(--gold-ink); font-weight: 700; }
-.walk-trail-source { display: grid; gap: 4px; color: var(--muted); font-size: 0.85rem; }
-.walk-trail-source p { display: grid; }
-.walk-trail-source a, .walk-trail-assets a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: inherit; text-decoration: underline; }
-.walk-trail-assets { list-style: none; padding-left: 0; }
-.walk-trail-assets { margin: 0; }
-.walk-trail-asset-note { font-size: 0.78rem; }
 /* Stops are the shared Nearby tile (.nearest-item in .nearest-list) under a .detail-section-heading; only what is specific to a stop is set here. */
 .walk-stops { margin: var(--space-2) 0 0; }
 .walk-stop-item { position: relative; }
