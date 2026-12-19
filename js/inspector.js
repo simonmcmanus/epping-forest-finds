@@ -3119,6 +3119,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
     : `${where}. Use your location to list them`;
   return `<li>${nearestTileHtml({
     attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
+    classes: "nearest-item--everything",
     iconHtml: appIconHtml("walking"),
     name: "Everything",
     metaParts: [escapeHtml(copy)],
