@@ -791,7 +791,7 @@ async function revealMapCenteredOnUser() {
   // The loading strip stays visible while the remaining datasets arrive; boot hides it once the
   // background promise has settled, so the user can see that locations and map layers are still
   // being added without blocking the map they are already using.
-  _serverRenderedNearbyList = (landingListIsServerRendered() || _staticNearbyIndex)
+  _serverRenderedNearbyList = (landingListIsServerRendered() || _staticNearbyIndex || _serverRenderedTownsIndex)
     && serverRenderedNearbyListStillValid();
 }
 
@@ -832,7 +832,9 @@ async function boot() {
   const serverTown = document.querySelector("[data-server-rendered-town]");
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
-  _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
+  _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
+  _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
     && !document.querySelector("#inspectorBody .nearest-list li");
@@ -847,7 +849,7 @@ async function boot() {
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
   if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
-  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage) {
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage && !_serverRenderedTownsIndex) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
