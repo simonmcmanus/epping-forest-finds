@@ -1158,6 +1158,41 @@ test.describe("the towns page", () => {
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
   });
 
+  test("Back from a town opened on the Places page returns to /places/ (header Back button)", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/places/");
+    await page.waitForFunction(() => loadedTowns());
+    await page.locator("[data-forest-town='loughton']").first().click();
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await page.locator("#inspectorBack").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
+  });
+
+  test("browser Back from a town opened on the Places page returns to /places/", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/places/");
+    await page.waitForFunction(() => loadedTowns());
+    await page.locator("[data-forest-town='loughton']").first().click();
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
+  });
+
+  test("Back from a town opened by a deep link falls back to /places/", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns());
+    await page.locator("#inspectorBack").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
+  });
+
   test("a walk page's coins badge is a stat chip with the coin image beside its figure", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 1).

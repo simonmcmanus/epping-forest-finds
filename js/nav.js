@@ -1280,7 +1280,7 @@ function setupInspectorHandlers() {
     // A town's own tabs, its walks and their stops are history entries: the arrow pops them like the browser
     // button. Only with nothing of the app's own behind it does it leave the town for the whole forest.
     if (els.inspectorBack.dataset.leaveTown && !canGoBackInApp()) {
-      navigateInApp(NEARBY_PATH, "back");
+      navigateInApp("/places/", "back");
       return;
     }
     navigateBack();

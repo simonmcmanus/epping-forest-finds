@@ -174,3 +174,19 @@ test.describe("with reduced motion", () => {
     await settled(page);
   });
 });
+
+test.describe("Back from a town opened on the Places page", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  test("slides the Places list in again and lands on /places/", async ({ page }) => {
+    await OPEN(page, "/places/");
+    await page.locator("[data-forest-town='loughton']").first().click();
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await settled(page);
+    await watchSlides(page);
+    await page.locator("#inspectorBack").click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    expect(await slides(page)).toBe(1);
+    expect(await lastDirection(page)).toBe("back");
+    await settled(page);
+  });
+});

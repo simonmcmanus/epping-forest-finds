@@ -4673,7 +4673,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
   // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
   const fromTownsPage = onTownsPage();
-  if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false });
+  if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.walksPage = true;
   state.townSlug = null;
   state.townTab = "about";
@@ -5604,7 +5604,7 @@ document.addEventListener("click", (event) => {
 window.addEventListener("popstate", () => {
   const entryToken = history.state && history.state.townPicker;
   // The address the traversal landed on is the truth: closing the picker here never rewrites it.
-  if (townPickerState.overlay && entryToken !== townPickerState.token) dismissTownPicker({ keepUrl: true });
+  if (townPickerState.overlay && entryToken !== townPickerState.token && !onTownsPage()) dismissTownPicker({ keepUrl: true });
   // Forward onto the entry the picker pushed: open it again rather than show the page with nothing on it.
   if (!townPickerState.overlay && entryToken) openTownPicker(document.querySelector(".town-sheet-name"), { restoreToken: entryToken });
 });
@@ -5618,7 +5618,7 @@ function chooseTown(slug) {
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
-  dismissTownPicker({ refit: false, render: false });
+  dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.townSlug = next;
   state.townTab = "about";
   state.townNotFound = false;
@@ -5638,7 +5638,11 @@ function chooseTown(slug) {
   if (scroller && next) scroller.scrollTop = 0;
   // The render above may already have pushed the town's address (a place's "Located in" row, a neighbouring town): a second push
   // left two entries for it, and the first Back went nowhere. That entry is only given the town's own address.
-  if (!wasPicker) writeHistoryEntry(window.location.pathname === overviewPath ? "replaceState" : "pushState", { ...(history.state || {}) }, url);
+  // A pushed entry is one deeper, so the header Back (and its label) retraces to where the town was opened from.
+  if (!wasPicker) {
+    const replacing = window.location.pathname === overviewPath;
+    writeHistoryEntry(replacing ? "replaceState" : "pushState", { ...(history.state || {}), ...(replacing ? {} : { [NAV_DEPTH_KEY]: navDepth() + 1 }) }, url);
+  }
   ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
 }
 
@@ -7937,6 +7941,8 @@ function nearbyHeadingUpActive() {
     && !cameraHeldOffReader()
     && !selectedCompassTarget()
     && !radiusOffSurvey()
+    // The forest-wide places map is north-up and flat whatever the phone does: it shows every town, not the reader's heading.
+    && !state.townChoosing
     && Number.isFinite(state.compassHeading)
   );
 }
@@ -7973,7 +7979,7 @@ function nearbyNavigationAnchorActive() {
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
   if (townFrameScope()) return false;
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey());
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing);
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the

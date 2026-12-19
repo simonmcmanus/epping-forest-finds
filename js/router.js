@@ -671,7 +671,8 @@ function applyRouteToScreen(raw, announceMissing) {
     // The filter pass above already drew the list and started its slide for this Back: drawing it again would cancel that slide
     // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
     const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
-    const slideStarted = (!state.overviewFiltersEphemeral || walksList) && typeof screenSlideRunning === "function" && screenSlideRunning()
+    const placesMapOpen = typeof townsPageMapShowing === "function" && townsPageMapShowing();
+    const slideStarted = (!state.overviewFiltersEphemeral || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
       && (routePassSlideSeq === null || screenSlideSeq() !== routePassSlideSeq);
     goToInitialView(false, { render: !slideStarted });
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
@@ -1119,7 +1120,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
         return;
       }
     }
-  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS]) && state.townSlug) {
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug) {
     state.townSlug = null;
     state.townTab = "about";
     state.townArrivalPending = false;
