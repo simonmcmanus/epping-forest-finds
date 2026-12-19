@@ -1187,6 +1187,8 @@ function bootFailureStillShowing() {
 
 // Which list-like screen the body shows: the Places list, one town (or one of its category pages), or plain Nearby.
 let _overviewScreenKey = null;
+// Set when another screen (a walk, a place, search...) replaced the list: coming back to the same list key is still a screen change.
+let _overviewScreenLeft = false;
 function overviewScreenKey() {
   if (state.townChoosing) return "forest";
   const context = typeof townCategoryContext === "function" ? townCategoryContext() : null;
@@ -1212,8 +1214,9 @@ function selectOverview(animate = false) {
   // Following a link or retracing history swaps the town, the Places list or Nearby for another screen without anyone
   // asking selectOverview to animate: the way the reader is moving (router.js routeNavDirection) says how it slides.
   const screenKey = overviewScreenKey();
-  const screenChanged = _overviewScreenKey !== null && screenKey !== _overviewScreenKey;
+  const screenChanged = _overviewScreenKey !== null && (screenKey !== _overviewScreenKey || _overviewScreenLeft);
   _overviewScreenKey = screenKey;
+  _overviewScreenLeft = false;
   if (routeNavDirection && routeApplyDepth > 0 && (animate || screenChanged)) animate = routeNavDirection;
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   els.inspector.classList.add("nearby-overview");
@@ -2369,6 +2372,17 @@ let _lastPlaceDrawnKey = null;
 let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
 
+// True while the whole-screen slide runs: the map keeps its cheap silhouette meanwhile (js/renderer.js overviewDetailTarget).
+function screenSlideRunning() {
+  return Boolean(_transitionAnimation);
+}
+
+// The slide ended or was cancelled: redraw so the map's detail fades back in (nothing else would ask for a frame).
+function endScreenSlide() {
+  _transitionAnimation = null;
+  if (typeof requestDraw === "function") requestDraw();
+}
+
 function _cleanupTransition() {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const screen = scroll && scroll.querySelector(".inspector-screen");
@@ -2456,7 +2470,7 @@ function applyScreenTransition(direction, onDone) {
   }
 
   inAnim.finished.then(() => {
-    _transitionAnimation = null;
+    if (_transitionAnimation === inAnim) endScreenSlide();
     _cleanupTransition();
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
@@ -2576,7 +2590,7 @@ function townBackLabel() {
 function captureScreenSnapshot() {
   if (_transitionAnimation) {
     _transitionAnimation.cancel();
-    _transitionAnimation = null;
+    endScreenSlide();
     _cleanupTransition();
   }
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
@@ -2603,6 +2617,7 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   walkChromeId = null;
+  _overviewScreenLeft = true;
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
   if (captureSnapshot) captureScreenSnapshot();
   else {

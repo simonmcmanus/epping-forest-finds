@@ -38,7 +38,15 @@ function isSectionTabSwitch(before, after, titles = null) {
   const from = sectionTabKeyIn(before);
   const to = sectionTabKeyIn(after);
   if (!(from && to)) return false;
-  // Only within one place: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
+  // Only within one place: the two strips must link to the same addresses (a town's strip differs from the forest's, and the forest's
+  // header title differs between Places and Nearby/Walks, so titles cannot tell them apart). Without hrefs to compare, fall back to the titles.
+  const hrefsOf = (root) => Array.from(root.querySelectorAll ? root.querySelectorAll(".town-tabs a") : []).map((a) => a.getAttribute("href") || "");
+  const fromHrefs = hrefsOf(before);
+  const toHrefs = hrefsOf(after);
+  if (fromHrefs.length && toHrefs.length && fromHrefs.every(Boolean) && toHrefs.every(Boolean)) {
+    return fromHrefs.length === toHrefs.length && fromHrefs.every((href, i) => href === toHrefs[i]);
+  }
+  // Fallback: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
   // The live header sits outside the screen (js/inspector.js captureScreenSnapshot keeps the outgoing title), so the app passes both titles.
   if (titles) return String(titles.before || "").trim() === String(titles.after || "").trim();
   const titleOf = (root) => {
