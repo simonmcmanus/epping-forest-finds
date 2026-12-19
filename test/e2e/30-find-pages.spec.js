@@ -4,6 +4,7 @@
  */
 
 const path = require("node:path");
+const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
 
 const {
@@ -916,3 +917,24 @@ test.describe("bare /nearby static rail handoff", () => {
   });
 });
 
+
+// Every plaque on the map has its own crawlable /plaques/<slug>/ page. Its in-app routing (phone and desktop) is in 30-plaque-pages.spec.js.
+
+test.describe("plaque pages", () => {
+  test("a plaque page shows its inscription, address and sources with JavaScript off", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const page = await context.newPage();
+    await page.goto("/plaques/ken-campbell/");
+    await expect(page).toHaveTitle("Ken Campbell blue plaque, Loughton | Epping Forest Finds");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://www.eppingforestfinds.uk/plaques/ken-campbell/");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
+    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+    const body = page.locator("#inspectorBody");
+    await expect(body).toContainText("Actor, director and playwright Ken Campbell lived here.");
+    await expect(body).toContainText("40 Baldwins Hill, Loughton IG10 1SF");
+    await expect(body.locator(".sources-heading")).toHaveText("Sources");
+    await expect(body.locator('a[href="/nearby/plaques/"]')).toBeVisible();
+    await expect(body.locator('a[href="/nearby/history/"]')).toBeVisible();
+    await context.close();
+  });
+});

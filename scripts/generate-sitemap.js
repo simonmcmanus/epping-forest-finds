@@ -20,7 +20,7 @@ const path = require("node:path");
 
 const { listReportFiles } = require("./generate-reports-index.js");
 const { listFindSlugs, listTownPagePaths, listWalkPagePaths } = require("./generate-find-pages.js");
-const { listBusinessSlugs } = require("./generate-business-pages.js");
+const { listBusinessSlugs, listPlaqueSlugs } = require("./generate-business-pages.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITEMAP_FILE_NAME = "sitemap.xml";
@@ -134,6 +134,11 @@ function collectUrls(siteRoot, now = Date.now()) {
       changefreq: isEventsIndex ? "weekly" : "monthly",
       priority: isEventsIndex ? "0.5" : "0.3",
     });
+  }
+
+  // Plaque pages (/plaques/<slug>/): public and indexable, at the business pages' priority.
+  for (const slug of listPlaqueSlugs(siteRoot)) {
+    urls.push({ loc: `/plaques/${slug}/`, lastmod: isoDate(now), changefreq: "monthly", priority: "0.3" });
   }
 
   return urls;
