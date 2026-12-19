@@ -220,8 +220,14 @@ test.describe("town About tab entrance", () => {
           window.__about.last = now;
           for (const a of running) { if (!seen.has(a)) { seen.set(a, now); window.__about.plays += 1; } if (!a.effect.target.matches(".town-about.town-enter, .town-stats-list > li, .free-text, .town-royal")) continue; const ct = a.effect.getComputedTiming(); window.__about.longest = Math.max(window.__about.longest || 0, ct.delay + ct.duration); }
           for (const a of running) if (a.effect.target.matches(".town-stats-list > li")) window.__about.delays.push(a.effect.getComputedTiming().delay);
+          if (!window.__about.order) {
+            const tiles = [...document.querySelectorAll(".town-stats-list > li")];
+            const byTile = tiles.map((li) => { const a = running.find((r) => r.effect.target === li); return a ? a.effect.getComputedTiming().delay : null; });
+            if (byTile.length > 2 && byTile.every((d) => d !== null)) window.__about.order = byTile;
+          }
         }
         const timer = document.getAnimations().find((a) => a.animationName === "town-about-timer" && a.playState === "running");
+        if (timer && !window.__about.timerEnd) { const ct = timer.effect.getComputedTiming(); window.__about.timerEnd = ct.delay + ct.duration; }
         if (timer) { if (!window.__about.t0) window.__about.t0 = now; window.__about.t1 = now; }
         requestAnimationFrame(tick);
       };
@@ -232,9 +238,14 @@ test.describe("town About tab entrance", () => {
     await page.waitForFunction(() => window.__about.plays > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
     const rec = await page.evaluate(() => window.__about);
     expect(new Set(rec.delays).size, "tiles start staggered").toBeGreaterThan(2);
-    // The section's own timer runs the whole sequence (delays included): measured from the first to the last frame it was running.
-    expect(rec.t1 - rec.t0, "the whole entrance takes roughly 600ms").toBeGreaterThan(400);
-    expect(rec.t1 - rec.t0, "the whole entrance is over well within a second").toBeLessThan(900);
+    // Tiles start in DOM order, each no earlier than the one before.
+    expect(rec.order, "every tile was seen entering").toBeTruthy();
+    for (let i = 1; i < rec.order.length; i += 1) expect(rec.order[i], `tile ${i} starts after tile ${i - 1}`).toBeGreaterThanOrEqual(rec.order[i - 1]);
+    // The sequence is declared as a quick entrance (read from the animation's own timing, not frame-sampled wall clock).
+    expect(rec.timerEnd, "the whole entrance is declared as roughly 600ms").toBeGreaterThan(450);
+    expect(rec.timerEnd, "the whole entrance is declared as well within a second").toBeLessThan(900);
+    expect(rec.t1 - rec.t0, "the entrance does not finish instantly").toBeGreaterThan(150);
+    expect(rec.t1 - rec.t0, "the entrance ends in good time").toBeLessThan(1500);
     const tile = await page.locator(".town-stats-list > li").first().evaluate((el) => { const cs = getComputedStyle(el); return { opacity: +cs.opacity, transform: cs.transform }; });
     expect(tile.opacity).toBe(1);
     expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(tile.transform);
