@@ -5685,7 +5685,8 @@ document.addEventListener("click", (event) => {
   // Towns not loaded yet (slow or failed): still an in-app navigation, never the browser following the href and reloading the
   // document. The router draws /places/ in its loading or retry state, as a deep link to it does.
   if (explore && explore.tagName === "A" && explore.target !== "_blank" && explore.getAttribute("href") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigateInApp(explore.getAttribute("href")); return; }
-  const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
+  // The prerendered town name is a plain span until the Nearby list's first render swaps in the button; it opens the map choice all the same.
+  const opener = event.target.closest && event.target.closest("[data-town-picker-open], #inspectorTitle span.town-sheet-name");
   if (opener) openTownPicker(opener);
 });
 

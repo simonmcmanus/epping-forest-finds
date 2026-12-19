@@ -357,7 +357,7 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await page.click("#searchToggle");
     await expect(page.locator("#mapSearchInput")).toBeVisible();
 
-    const beforeBox = await page.locator("#mapSearchInput").boundingBox();
+    const beforeBox = await waitForStableBoundingBox(page.locator("#mapSearchInput"));
     const insetPx = 260;
     await simulateKeyboardInset(page, insetPx);
 

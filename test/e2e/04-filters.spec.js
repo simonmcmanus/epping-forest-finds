@@ -58,6 +58,8 @@ test.describe("Map setup", () => {
     await setup(page, "/nearby/food");
     const listedNames = page.locator("#inspectorBody .nearest-item .nearest-name");
     await expect(listedNames.first()).toBeVisible();
+    // The landing's first rows are the shipped placeholder; the real list replaces them once the places have arrived.
+    await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold);
     const listBefore = await listedNames.allTextContents();
     expect(listBefore.length, "the landing lists places before Map setup opens").toBeGreaterThan(0);
     const urlBefore = page.url();
