@@ -48,6 +48,12 @@ async function waitForSheetGeometry(page) {
   }, null, { polling: "raf" });
 }
 
+/** Puts the list at its top and lets it settle, so a test that measures "at rest" starts from the same place on every machine (on CI the list was found already scrolled some 400px, which these tests read as the rail having moved). */
+async function listAtTop(page) {
+  await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+  await waitForUiToSettle(page);
+}
+
 async function seedFilters(page, filters) {
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded-filters")) return;
@@ -137,6 +143,7 @@ test.describe("Nearby category strip", () => {
 
   test("with the list scrolled the rail is not pinned: it has moved up with the content", async ({ page }) => {
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     // The rail's place in the scrolling list: its top from the scroller's own top, so the sheet's own position never counts.
     const inList = () => page.evaluate(() => {
       const scroller = document.querySelector(".inspector-scroll");
@@ -1875,6 +1882,7 @@ test.describe("Nearby category strip motion", () => {
       return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.top };
     });
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     const rest = await probe();
     expect(rest.missing, "the tab strip exists on this screen").toBeUndefined();
     // WebKit coverage rests on the computed box-shadow check below: its hit test cannot see a painted shadow.
@@ -2275,6 +2283,7 @@ test.describe("Nearby category rail fold", () => {
     // setup() closes the first-visit card, which leaves the sheet height alone:
     // measure where the strip's row is once things have settled.
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     const open = await railHeight(page);
     // Measured from the scroller's top, so a sheet that resizes round its content does not count as the bar moving.
     const rowInList = () => fold(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top);
@@ -2867,6 +2876,7 @@ test.describe("Nearby radius pill in the panel body", () => {
 
   test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     const box = await pill(page).boundingBox();
     expect(box.height, "the pill itself keeps its size").toBeLessThan(44);
     const cx = box.x + box.width / 2;
