@@ -3050,8 +3050,8 @@ function refitFillScreenIfBelowFloor() {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
     animate: false,
-    customFocusRect: choosing ? undefined : surveyFocusRect(),
-    padding: choosing ? OVERVIEW_FIT_PADDING_PX : DEFAULT_FIT_PADDING_PX,
+    customFocusRect: choosing ? undefined : walksPageFocusRect(),
+    padding: choosing ? OVERVIEW_FIT_PADDING_PX : WALKS_PAGE_FIT_PADDING_PX,
     fillScreen: true,
   });
 }
@@ -5665,13 +5665,18 @@ function townAtScreenPoint(screen) {
 function townHoverEnabled() {
   return typeof window.matchMedia === "function" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 }
-function setTownHover(slug) {
+let townHoverDrawTimer = 0;
+function setTownHover(slug, { deferDraw = false } = {}) {
   const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
   if (state.townHover === next) return;
   state.townHover = next;
   syncTownHoverRows();
-  // The map redraw is heavy and blocks the main thread; let the row's badge transition get its first frame first, or it jumps to 0deg.
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(requestDraw, 0)));
+  clearTimeout(townHoverDrawTimer);
+  townHoverDrawTimer = 0;
+  if (!deferDraw) { requestDraw(); return; }
+  // Row hover: the map redraw is heavy and can starve the badge's CSS ease of frames, which reads as a snap. Wait until the ease
+  // has finished (restarting if the pointer moves to another row) and draw whatever town is highlighted then.
+  townHoverDrawTimer = setTimeout(() => { townHoverDrawTimer = 0; requestDraw(); }, 320);
 }
 // The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
 function syncTownHoverRows() {
@@ -5682,12 +5687,12 @@ function setupTownHoverRows() {
   document.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse" || !state.townChoosing) return;
     const row = rowOf(event);
-    if (row) setTownHover(row.dataset.forestTown);
+    if (row) setTownHover(row.dataset.forestTown, { deferDraw: true });
   });
   document.addEventListener("pointerout", (event) => {
     if (event.pointerType !== "mouse" || !state.townChoosing) return;
     const row = rowOf(event);
-    if (row && !row.contains(event.relatedTarget)) setTownHover(null);
+    if (row && !row.contains(event.relatedTarget)) setTownHover(null, { deferDraw: true });
   });
 }
 
@@ -5891,20 +5896,10 @@ let _surveyFitCache = null;
 function walksPageSurvey() {
   return Boolean(state.walksPage && state.overviewFilters.length === 1 && state.overviewFilters[0] === WALKS_FILTER_KEY && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
 }
-let _walksFitCache = null;
+// The all-walks page frames the forest itself (the towns' bounds, as the Places map does), not the union of every route: a few
+// walks run well beyond the forest, and fitting them left the forest a small island. Those routes simply run off the edge of the map.
 function walksPageFitPoints() {
-  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
-  // Until the walks arrive, frame the whole forest (the towns' bounds) rather than a walking-radius area with no ring.
-  if (!walks) return allTownsFitPoints();
-  if (_walksFitCache && _walksFitCache.walks === walks) return _walksFitCache.points;
-  const points = [];
-  for (const walk of walks) {
-    for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
-      if (Number.isFinite(lon) && Number.isFinite(lat)) points.push(projectLonLat(lon, lat));
-    }
-  }
-  _walksFitCache = { walks, points };
-  return points;
+  return allTownsFitPoints();
 }
 function categorySurveyFitPoints() {
   if (walksPageSurvey()) return walksPageFitPoints();
@@ -10707,6 +10702,13 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   requestDraw();
 }
 
+// The all-walks page frames the forest in the whole map the sheet leaves (no pin headroom: its lines carry no pins) with a small margin,
+// so the forest fills the visible map; the fill-screen floor still applies.
+const WALKS_PAGE_FIT_PADDING_PX = 16;
+function walksPageFocusRect() {
+  return bestVisibleCanvasRect({ assumeInspectorOpen: true });
+}
+
 // The visible map area (canvas minus the inspector panel or sheet) less the pin headroom at the top.
 function surveyFocusRect() {
   const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -10771,13 +10773,13 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
-      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
       // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
       fillScreen: walksPageSurvey() || undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
       minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
-      padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
+      padding: walksPageSurvey() ? WALKS_PAGE_FIT_PADDING_PX : radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
       // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
       maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
     });

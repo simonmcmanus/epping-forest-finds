@@ -734,7 +734,10 @@ function showLandmarkDetails(place, distance) {
     ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
   const ledgerHtml = ledgerMentionHtml(place);
-  const folkloreSourcesHtml = isFolklorePlace(place) ? folkloreSourceSectionsHtml(place) : "";
+  // One "Sources" section closes the page. A folklore place's own Sources block takes the royal-fact sources too (deduped by URL), so there is never a second heading.
+  const royalItems = isEvent || typeof royalSourceItems !== "function" ? [] : royalSourceItems(place);
+  const folkloreSourcesHtml = isFolklorePlace(place) ? folkloreSourceSectionsHtml(place, royalItems) : "";
+  const royalSourcesHtml = !isFolklorePlace(place) && royalItems.length ? royalSourcesMarkup(place) : "";
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
@@ -751,7 +754,7 @@ function showLandmarkDetails(place, distance) {
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
@@ -3436,12 +3439,14 @@ function folkloreNote(place, options = {}) {
   return `${summary}${options.includeSources === false ? "" : folkloreSourceSectionsHtml(place)}`;
 }
 
-function folkloreSourceSectionsHtml(place) {
+function folkloreSourceSectionsHtml(place, extraSources = []) {
   const linkList = (heading, links, kind) => sourcesSectionHtml((Array.isArray(links) ? links : []).map((link) => {
     const entry = typeof link === "string" ? { url: link, title: null } : link || {};
     return { url: entry.url, title: linkLabel(String(entry.url || ""), entry.title) };
   }).filter((entry) => /^https?:\/\//i.test(String(entry.url || ""))), { heading, kind });
-  const sourceList = linkList("Sources", place.sourceLinks, "sources");
+  const seen = new Set((Array.isArray(place.sourceLinks) ? place.sourceLinks : []).map((link) => String(typeof link === "string" ? link : link && link.url)));
+  const extras = extraSources.filter((item) => !seen.has(String(item.url)));
+  const sourceList = linkList("Sources", [...(Array.isArray(place.sourceLinks) ? place.sourceLinks : []), ...extras], "sources");
   const externalList = linkList("External links", place.externalLinks, "links");
 
   return `${sourceList}${externalList}`;

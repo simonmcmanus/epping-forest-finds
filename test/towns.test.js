@@ -285,7 +285,7 @@ test("a real town's counts add up to the places inside its border", () => {
   }
 });
 
-test("every v1 town has a landmark icon and a text-free signpost, both registered 256x256 RGBA PNGs", () => {
+test("every v1 town has a landmark icon and a text-free signpost, a signpost registered as a 256x256 RGBA PNG", () => {
   const towns = loadTowns(ROOT);
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
@@ -296,9 +296,17 @@ test("every v1 town has a landmark icon and a text-free signpost, both registere
       assert.ok(paths[name], `${name} is in the icon registry`);
       const png = fs.readFileSync(path.join(ROOT, paths[name]));
       assert.equal(png.toString("ascii", 1, 4), "PNG");
-      assert.equal(png.readUInt32BE(16), 256, `${name} width`);
-      assert.equal(png.readUInt32BE(20), 256, `${name} height`);
-      assert.equal(png[25], 6, `${name} is RGBA`);
+      const width = png.readUInt32BE(16);
+      const height = png.readUInt32BE(20);
+      if (name === town.icon) {
+        // The landmark picture is a trimmed cut-out in its own proportions (palette PNG with transparency, or RGBA), not a 256px square.
+        assert.ok([3, 6].includes(png[25]), `${name} keeps transparency (palette or RGBA)`);
+        assert.ok(Math.max(width, height) <= 384, `${name} stays small enough to precache`);
+      } else {
+        assert.equal(width, 256, `${name} width`);
+        assert.equal(height, 256, `${name} height`);
+        assert.equal(png[25], 6, `${name} is RGBA`);
+      }
       assert.ok(fs.existsSync(path.join(ROOT, "data/icons/src", `${name}.png`)), `${name} keeps its master under data/icons/src`);
     }
   }
@@ -649,4 +657,34 @@ test("every town's treeCount in data/towns.json matches the veteran tree registe
   for (const town of towns) assert.equal(town.treeCount, counts.get(town.slug), `${town.slug}: run npm run sync:tree-counts`);
   assert.equal(withTreeCounts(text, counts), text, "the file is already in sync");
   assert.ok(counts.get("loughton") > 1000, "Loughton holds the most trees");
+});
+
+test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact card carries none and a town has none", () => {
+  const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
+  const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const draw = (name) => `<i>${name}</i>`;
+  const royal = { fact: "Traced back to 1752.", figure: "1752", icon: "history", sources: [{ label: "County History", url: "https://example.org/a" }, { label: "Bad", url: "javascript:alert(1)" }] };
+  assert.doesNotMatch(royalFactMarkup({ royal }, esc, draw), /sources-block/, "the card alone has no sources");
+  const html = royalSourcesMarkup({ royal });
+  assert.equal((html.match(/sources-heading/g) || []).length, 1);
+  assert.match(html, /<h3 class="detail-section-heading sources-heading">Sources<\/h3>/);
+  assert.match(html, /<a class="sources-row" href="https:\/\/example\.org\/a" target="_blank" rel="noopener noreferrer">/);
+  assert.doesNotMatch(html, /javascript:/);
+  assert.equal((html.match(/sources-row"/g) || []).length, 1);
+  assert.equal(royalSourcesMarkup({ royal: { ...royal, sources: undefined } }), "");
+  assert.equal(royalSourcesMarkup({}), "");
+});
+
+test("each town's About picture is shown at its own proportions, so it never stretches or shifts", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
+  const towns = loadTowns(ROOT);
+  for (const town of towns) {
+    const file = fs.readFileSync(path.join(ROOT, RULES.ICON_PATHS[town.icon]));
+    const ratio = file.readUInt32BE(16) / file.readUInt32BE(20);
+    const iconHtml = (name, cls) => `<img class="${cls}" src="${name}.png" alt="" loading="eager" decoding="sync">`;
+    const html = townAboutMarkup({ ...town, story: { text: "A story." } }, [], 0, (v) => String(v), iconHtml, {});
+    const match = html.match(/<img width="(\d+)" height="(\d+)"[^>]*town-about-image/);
+    assert.ok(match, `${town.slug} shows its picture`);
+    assert.ok(Math.abs(match[1] / match[2] - ratio) / ratio < 0.03, `${town.slug} width/height match the picture`);
+  }
 });

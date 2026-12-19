@@ -516,9 +516,9 @@ test.describe("a walk's map once the reader has moved it", () => {
 });
 
 test.describe("the /walks page", () => {
-  test("the top-level Walks page zooms the map out to every walk's route and draws no walking radius", async ({ page }) => {
+  test("the top-level Walks page frames the forest itself (routes that run beyond it leave the map) and draws no walking radius", async ({ page }) => {
     await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
+    await page.waitForFunction(() => loadedWalks() && loadedTowns() && loadedTowns().length);
     await waitForUiToSettle(page);
     await settleCamera(page);
     const view = await page.evaluate(() => {
@@ -526,22 +526,20 @@ test.describe("the /walks page", () => {
       const f = box.width / state.canvasLogicalWidth;
       const sheet = els.inspector.getBoundingClientRect();
       const bottom = isBottomSheetLayout();
-      let outside = 0;
-      let total = 0;
-      for (const walk of loadedWalks()) {
-        for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
-          const at = worldToScreen(projectLonLat(lon, lat));
-          const x = box.left + at.x * f;
-          const y = box.top + at.y * f;
-          total += 1;
-          const covered = bottom ? y > sheet.top : x > sheet.left;
-          if (x < box.left || x > box.right || y < box.top || y > box.bottom || covered) outside += 1;
-        }
-      }
-      return { outside, total, ringOff: walkingRadiusOff() };
+      const visible = (lon, lat) => {
+        const at = worldToScreen(projectLonLat(lon, lat));
+        const x = box.left + at.x * f;
+        const y = box.top + at.y * f;
+        const covered = bottom ? y > sheet.top : x > sheet.left;
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && !covered;
+      };
+      // The map is on the forest: its widest stretch of towns shares the screen, not the whole route set.
+      const towns = loadedTowns();
+      const centres = towns.map((town) => visible((town.bounds[0] + town.bounds[2]) / 2, (town.bounds[1] + town.bounds[3]) / 2));
+      return { visibleTowns: centres.filter(Boolean).length, towns: centres.length, ringOff: walkingRadiusOff() };
     });
-    expect(view.total).toBeGreaterThan(0);
-    expect(view.outside, "every walk's route and stop is on the visible map").toBe(0);
+    expect(view.towns).toBeGreaterThan(0);
+    expect(view.visibleTowns, "every town of the forest is on the visible map").toBe(view.towns);
     expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
   });
 

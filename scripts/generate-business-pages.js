@@ -26,7 +26,7 @@ const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
 const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml } = require("../js/shared.js");
-const { royalFactMarkup } = require("../js/towns.js");
+const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
@@ -263,7 +263,8 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     royalHtml +
     nearbyHtml +
     nearestHtml +
-    relatedHtml;
+    relatedHtml +
+    royalSourcesMarkup(entry);
   const headerIconHtml = subfilter ? iconFor(subfilter.icon) : "";
 
   let html = appHtml;

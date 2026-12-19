@@ -145,12 +145,12 @@ function walksOriginCaption(town, fromCentre) {
 // Markup shared by the static pages and the live app (`escape` is escapeHtml, `iconHtml` the app's icon markup),
 // so the pre-boot list and the booted one are drawn the same way and nothing shifts at the handoff.
 
-/** The "‹ <Town>" back pill in the panel header's top-right corner (text only: a badge that small is not legible). A plain link; the app opens it in place (js/nav.js). */
-/** The same pill on a town page, leaving the town for the whole forest: "‹ Epping Forest" (the header arrow's destination, /nearby). */
+/** The same pill on a town page, leaving the town for the whole forest: "‹ Epping Forest" (the Places overview, /places/). */
 function forestCrumbMarkup() {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="/nearby" aria-label="Back to Epping Forest"><span aria-hidden="true">‹ Epping Forest</span></a></div>`;
+  return `<div class="town-crumb"><a class="town-crumb-link" href="/places/" aria-label="Back to Epping Forest"><span aria-hidden="true">‹ Epping Forest</span></a></div>`;
 }
 
+/** The "‹ <Town>" back pill in the panel header's top-right corner (text only: a badge that small is not legible). A plain link; the app opens it in place (js/nav.js). */
 function townCrumbMarkup(town, escape) {
   return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ ${escape(town.name)}</span></a></div>`;
 }
@@ -347,14 +347,21 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
   return `<nav class="town-neighbours" aria-labelledby="neighboursHeading"><h${level} class="detail-section-heading" id="neighboursHeading">Neighbouring places</h${level}><ul class="nearest-list related-cards">${rows}</ul></nav>`;
 }
 
+/** Display size (CSS px, width then height) of each town picture: the trimmed artwork keeps its own proportions, scaled so the pictures carry about the same visual weight (wide ones are wider, tall ones taller). */
+const TOWN_FIGURE_SIZES = {
+  "town-epping": [119, 121], "town-buckhurst-hill": [122, 118], "town-loughton": [124, 116], "town-theydon-bois": [85, 150],
+  "town-chingford": [125, 115], "town-woodford": [99, 146], "town-wanstead": [144, 100], "town-leytonstone": [148, 52], "town-high-beach": [146, 99],
+};
+
 /**
  * The town's landmark picture (its `icon`, the artwork that used to head the sheet; the header now shows the signpost), as a figure
- * in the About body: fixed square size so nothing shifts, lazy, no extra request beyond the icon's own file. Omitted when the town has no
+ * in the About body: fixed width and height (the artwork's own proportions) so nothing shifts, lazy, no extra request beyond the icon's own file. Omitted when the town has no
  * picture of its own, or it is the same file as the signpost.
  */
 function townFigureMarkup(town, escape, iconHtml) {
   if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
-  const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
+  const [figureWidth, figureHeight] = TOWN_FIGURE_SIZES[town.icon] || [112, 112];
+  const image = iconHtml(town.icon, "town-about-image").replace("<img ", `<img width="${figureWidth}" height="${figureHeight}" `).replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
   return image ? `<span class="town-about-figure free-text-figure" data-town-figure>${image}</span>` : "";
 }
 
@@ -383,7 +390,25 @@ function royalFactMarkup(subject, escape, iconHtml) {
   const sentence = at < 0 ? escape(royal.fact)
     : `${escape(royal.fact.slice(0, at))}<span class="town-royal-year">${escape(royal.figure)}</span>${escape(royal.fact.slice(at + royal.figure.length))}`;
   // .town-royal-fact is a flow root (css/inspector.css): the spacer pushes the floated badge to the bottom right, and the text wraps beside it.
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
+  const card = `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
+  return card;
+}
+
+/** The http(s) sources behind a place's royal fact, as shared-block items ({ url, title }). Towns carry none. */
+function royalSourceItems(subject) {
+  const sources = subject && subject.royal && Array.isArray(subject.royal.sources) ? subject.royal.sources : [];
+  return sources.filter((source) => source && /^https?:\/\//i.test(String(source.url || ""))).map((source) => ({ url: source.url, title: source.label }));
+}
+
+/**
+ * The one "Sources" section at the bottom of a place page, listing every public source for its facts (the shared sourcesSectionHtml block:
+ * each link a .sources-row opening in a new tab). "" when there are none, so towns and pubs without a fact render nothing.
+ */
+function royalSourcesMarkup(subject, level = 3) {
+  const items = royalSourceItems(subject);
+  if (!items.length) return "";
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+  return build(items, { heading: "Sources", level });
 }
 
 /** Town pages and individual place pages use the same monarch card and the same design-system classes. */
@@ -660,6 +685,8 @@ if (typeof module !== "undefined" && module.exports) {
     townExploreMarkup,
     townNeighbours,
     royalFactMarkup,
+    royalSourcesMarkup,
+    royalSourceItems,
     townRoyalMarkup,
     townLocatedInMarkup,
     townRowMarkup,

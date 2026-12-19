@@ -24,6 +24,7 @@
   color-scheme: light;
   /* Shared spacing scale for padding, margin and gap (no dark override: spacing does not change by theme). */
   --stat-chip-h: 36px; --stat-chip-radius: 8px; /* the place page's stat chip, shared by walk tiles, search results and the walk page */
+  --tap-target: 44px; /* the minimum touch target: compact controls reach it with a ::after hit area, not visible padding */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
   /* Shared motion scale: how long and how fast things move, so every screen feels like one app. Press feedback is --motion-fast, a
      colour or shadow change --motion-base, a slide or entrance --motion-slow. --ease-out decelerates into rest (things arriving),

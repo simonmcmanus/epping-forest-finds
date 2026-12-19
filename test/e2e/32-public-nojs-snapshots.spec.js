@@ -9,6 +9,8 @@ const businessIndex = require("../../data/business-slugs.json");
 
 // The same business 31-location-page-snapshots.spec.js snapshots with JavaScript on.
 const EXAMPLE_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.address && e.lat != null);
+// A pub whose history card carries its sources (the card and the Sources section at the page bottom are generated, not booted).
+const ROYAL_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.royal && e.royal.sources && e.royal.sources.length && e.lat != null);
 const SNAPSHOTS = [
   { name: "homepage", path: "/", ready: "main" },
   { name: "ledger-index", path: "/reports/", ready: ".report-list" },
@@ -19,6 +21,7 @@ const SNAPSHOTS = [
   // The town category page (/places/<town>/<category>/): the app page with a real list for a visitor with no script.
   { name: "town-category-page", path: "/places/loughton/pubs/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
+  { name: "location-page-pub-history", path: `/find/${ROYAL_PUB.slug}/`, ready: "#inspectorBody .sources-block" },
 ];
 
 for (const snapshot of SNAPSHOTS) {

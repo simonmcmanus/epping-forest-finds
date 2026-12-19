@@ -38,6 +38,11 @@ function isTownBadgeSource(file) {
   return /^town-(?!epping-forest)[a-z-]+-sign-no-post\.png$/.test(file);
 }
 
+// A town's landmark picture (town-<slug>.png) is the About figure, not a map icon: its master is already the trimmed, non-square file that is served, and js/towns.js TOWN_FIGURE_SIZES gives its display size.
+function isTownLandmarkPicture(file) {
+  return /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|high-beach)\.png$/.test(file);
+}
+
 function contentBox(data, width, height) {
   const box = { left: width, right: -1, top: height, bottom: -1 };
   for (let y = 0; y < height; y++) {
@@ -58,6 +63,7 @@ async function main() {
     .filter((f) => /\.(svg|png)$/.test(f))
     // The monarch portrait masters (1024px, 768px or 384px) are served as 192px files in data/icons/monarchs/; they are not circular map icons.
     .filter((f) => !f.split(path.sep).includes("monarchs"))
+    .filter((f) => !isTownLandmarkPicture(path.basename(f)))
     .filter((f) => !filter.length || filter.some((needle) => f.includes(needle)))
     .sort();
 
