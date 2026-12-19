@@ -2796,9 +2796,15 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     if (!entry.blend) return;
   }
   // Progress counts frames' time, a slow frame at most ~30fps long, so a stalled page never carries a big step.
+  // It is credited once per animation frame (the timeline's time only moves between frames): a pinch's move events
+  // and the blend's own frame callback both land here, and on a slow frame each used to add its own capped step.
   const now = performance.now();
-  entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
-  entry.blendedAt = now;
+  const frame = typeof document !== "undefined" && document.timeline ? document.timeline.currentTime : now;
+  if (entry.creditedFrame !== frame) {
+    entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
+    entry.blendedAt = now;
+    entry.creditedFrame = frame;
+  }
   const t = clamp(entry.elapsed / RADIUS_ENTRY_BLEND_MS, 0, 1);
   if (t >= 1) {
     entry.blend = false;
@@ -3929,8 +3935,10 @@ function setupMapCanvasHandlers() {
     if (state.freePan || mapTakesGesturesAsFreePan()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
       beginFreePan();
-      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
+      // The settle is armed before the zoom starts: zooming asks markerGroupingPaused(), which drops a pan pause
+      // nothing is holding (no drag, no settle timer), and the pins would come back on the old scan.
       schedulePanSettle();
+      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
       return;
     }
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
