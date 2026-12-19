@@ -250,6 +250,18 @@ test.describe("town category pages", () => {
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
   });
 
+  test("a town page has a top-right pill back to Epping Forest, on the title's row", async ({ page }) => {
+    await openLive(page, "/places/loughton/");
+    const pill = page.getByRole("link", { name: "Back to Epping Forest" });
+    await expect(pill).toContainText("Epping Forest");
+    const [pillBox, titleBox] = await Promise.all([pill.boundingBox(), page.locator("#inspectorTitle").boundingBox()]);
+    expect(pillBox.height).toBeGreaterThanOrEqual(44);
+    expect(pillBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(pillBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    await pill.click();
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/nearby");
+  });
+
   test("after the town's own tabs the back button says plain 'Back' and steps back inside the town", async ({ page }) => {
     await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));

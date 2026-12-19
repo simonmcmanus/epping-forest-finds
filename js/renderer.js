@@ -613,6 +613,91 @@ function drawOverviewDetail(ctx) {
   drawRoads(ctx);
   drawPaths(ctx);
 }
+// The land, pastures, environment, roads and paths only change with the camera, the stage size, the theme and their data, yet every
+// repaint (a tab or nav switch asks for several while the camera is already at rest, and pins fading or a panel opening ask for
+// more) re-projected and re-stroked all of it: ~80% of a frame. Once the same inputs have painted twice in a row, the detail is
+// kept as one bitmap and blitted, with the label hit regions it registered. The first paint at any new camera still goes straight
+// to the screen, so a pan or zoom (a new camera every frame) never pays for the copy.
+const BUILDINGS_REVEAL_MS = 1200;
+let _staticDetailCache = null;
+let _staticDetailLastKey = null;
+function staticDetailKey(ctx) {
+  if (!ctx || !ctx.canvas || typeof ctx.getTransform !== "function") return null;
+  if (typeof tiltActive === "function" && tiltActive()) return null;
+  if (state.headingUpEntryAnim != null) return null;
+  if (state.buildingFeatures.length && state.buildingsRevealStartTime
+      && performance.now() - state.buildingsRevealStartTime < BUILDINGS_REVEAL_MS) return null;
+  const frame = typeof flatProjectionFrame === "function" ? flatProjectionFrame() : null;
+  if (!frame) return null;
+  return {
+    scale: frame.scale, tx: frame.tx, ty: frame.ty,
+    rotating: frame.rotating, cos: frame.cos, sin: frame.sin,
+    pivotX: frame.pivot ? frame.pivot.x : 0, pivotY: frame.pivot ? frame.pivot.y : 0,
+    palette: MP,
+    layers: state.layers, layerCount: state.layers.length,
+    pastures: state.cowPastures, pastureCount: state.cowPastures.length,
+    env: state.environmentFeatures, envCount: state.environmentFeatures.length,
+    buildings: state.buildingFeatures, buildingCount: state.buildingFeatures.length,
+    roads: state.roads, roadCount: state.roads.length,
+    paths: state.paths, pathCount: state.paths.length,
+    width: state.canvasLogicalWidth, height: state.canvasLogicalHeight,
+    canvasWidth: ctx.canvas.width, canvasHeight: ctx.canvas.height,
+    motion: state.canvasMotion.scale, dpr: pixelRatio(),
+  };
+}
+function sameStaticDetailKey(a, b) {
+  if (!a || !b) return false;
+  for (const k in a) if (a[k] !== b[k]) return false;
+  return true;
+}
+// The cached bitmap of the detail for the current inputs, painting it first when `build` is set (a cross-fade needs a bitmap
+// anyway) or when these inputs have already painted once straight to the screen. Null when it is not cached (and not built now),
+// or when the inputs cannot be cached (tilt, heading-up entry, buildings still revealing).
+function staticDetailLayer(ctx, build) {
+  const key = staticDetailKey(ctx);
+  if (!key || typeof document === "undefined") {
+    _staticDetailLastKey = null;
+    return null;
+  }
+  const cache = _staticDetailCache;
+  if (cache && sameStaticDetailKey(cache.key, key)) return cache;
+  const repeat = sameStaticDetailKey(_staticDetailLastKey, key);
+  _staticDetailLastKey = key;
+  if (!build && !repeat) return null;
+  let layer = cache;
+  if (!layer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return null;
+    layer = _staticDetailCache = { canvas, ctx: layerCtx, key: null, hits: [] };
+  }
+  layer.key = null;
+  if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+  if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  drawOverviewDetail(layer.ctx);
+  layer.hits = _mapLabelHitRegions.slice(hitsBefore);
+  layer.key = key;
+  return layer;
+}
+// Blits a cached detail bitmap onto the map at `alpha`, handing back the label hit regions it painted.
+function blitStaticDetail(ctx, layer, alpha) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (alpha < 1) ctx.globalAlpha = alpha;
+  ctx.drawImage(layer.canvas, 0, 0);
+  ctx.restore();
+  for (const hit of layer.hits) _mapLabelHitRegions.push(hit);
+}
+function paintOverviewDetailCached(ctx) {
+  const layer = staticDetailLayer(ctx, false);
+  if (layer) blitStaticDetail(ctx, layer, 1);
+  else drawOverviewDetail(ctx);
+}
+
 let _overviewDetailLayer = null;
 function overviewDetailLayerFor(ctx) {
   if (typeof document === "undefined") return null;
@@ -689,24 +774,19 @@ function drawFrame() {
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
   if (detail === 0) warmOverviewDetail();
   if (detail >= 1) {
-    drawOverviewDetail(ctx);
+    paintOverviewDetailCached(ctx);
   } else if (detail > 0) {
     // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
     // own alpha) fades together rather than only the fills and strokes.
-    const layer = overviewDetailLayerFor(ctx);
-    if (layer) {
-      // The camera is still while the detail fades in, so the layer is painted once and the later fade frames only composite it.
-      const key = `${state.viewport.scale}|${state.viewport.tx}|${state.viewport.ty}|${layer.canvas.width}x${layer.canvas.height}|${MP === MAP_PALETTE_DARK}|${state.environmentFeatures.length}|${state.roads.length}|${state.paths.length}|${state.layers.length}|${state.layers.reduce((n, l) => n + ((l.data && l.data.features) || []).length, 0)}`;
-      // Rotation (heading-up) and tilt change the projection without changing the viewport, so they never reuse the layer.
-      const projectionMoves = (typeof tiltActive === "function" && tiltActive()) || (typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive())
-        || (typeof flatProjectionFrame === "function" && flatProjectionFrame().rotating);
-      if (layer.key !== key || state.viewportAnimationTo || projectionMoves) {
-        layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
-        layer.ctx.setTransform(ctx.getTransform());
-        drawOverviewDetail(layer.ctx);
-        layer.key = state.viewportAnimationTo || projectionMoves ? null : key;
-      }
+    const cachedLayer = staticDetailLayer(ctx, true);
+    const layer = cachedLayer ? null : overviewDetailLayerFor(ctx);
+    if (cachedLayer) {
+      blitStaticDetail(ctx, cachedLayer, detail);
+    } else if (layer) {
+      layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      layer.ctx.setTransform(ctx.getTransform());
+      drawOverviewDetail(layer.ctx);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = detail;
@@ -1952,7 +2032,7 @@ function drawEnvironment(ctx) {
 
   loadBuildingsIfNeeded();
   if (state.buildingFeatures.length) {
-    const BUILDINGS_FADE_MS = 1200;
+    const BUILDINGS_FADE_MS = BUILDINGS_REVEAL_MS;
     const fadeAlpha = state.buildingsRevealStartTime
       ? Math.min(1, (performance.now() - state.buildingsRevealStartTime) / BUILDINGS_FADE_MS)
       : 1;

@@ -1302,7 +1302,7 @@ function selectOverview(animate = false) {
     els.inspectorBack.setAttribute("aria-label", townBackLabel());
     els.inspectorBack.dataset.leaveTown = "true";
   }
-  syncTownCrumb(categoryScope ? townCrumbHtml(categoryScope) : townPending ? null : "");
+  syncTownCrumb(categoryScope ? townCrumbHtml(categoryScope) : townSheet ? forestCrumbMarkup() : townPending ? null : "");
   if (nearbySkeletonHolding()) {
     paintNearbyHold(animate);
     railPatchPending = false;
