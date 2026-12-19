@@ -1105,19 +1105,22 @@ let _landingBlurbSnapshot = null;
 // Says a loading line through the persistent #inspectorStatus. The heading announcer (announceInspectorStatus, js/nav.js) rewrites it
 // 250 ms after each screen change, so this lands just after that and only while the loading line it names is still on screen
 // (`stillShown` is a selector). The list is rewritten wholesale, so a live region inside it is not reliably read out.
-let _loadingStatusTimer = null;
+// Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
+const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
-  clearTimeout(_loadingStatusTimer);
-  _loadingStatusTimer = setTimeout(() => {
+  clearTimeout(_loadingStatusTimers.get(text));
+  _loadingStatusTimers.set(text, setTimeout(() => {
+    _loadingStatusTimers.delete(text);
     if (els.inspectorBody && els.inspectorBody.querySelector(stillShown) && el.textContent !== text) el.textContent = text;
-  }, LOADING_STATUS_DELAY_MS);
+  }, LOADING_STATUS_DELAY_MS));
 }
 function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");
-  clearTimeout(_loadingStatusTimer);
+  clearTimeout(_loadingStatusTimers.get(text));
+  _loadingStatusTimers.delete(text);
   if (el && el.textContent === text) el.textContent = "";
 }
 function nearbySkeletonHtml() {
