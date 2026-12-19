@@ -25,7 +25,7 @@ const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml } = require("../js/shared.js");
+const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml, sourcesSectionHtml } = require("../js/shared.js");
 const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -73,6 +73,7 @@ const SINGULAR_LABEL = {
   education: "educational institution",
   medicine: "medical site",
   campsites: "campsite",
+  plaques: "plaque",
 };
 
 // schema.org type per subfilter, for the per-page LocalBusiness JSON-LD.
@@ -85,6 +86,7 @@ const SCHEMA_TYPE = {
   education: "School",
   medicine: "MedicalClinic",
   campsites: "Campground",
+  plaques: "LandmarksOrHistoricalBuildings",
 };
 
 function loadBusinessIndex() {
@@ -134,15 +136,35 @@ function formatMetres(metres) {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)}km` : `${metres}m`;
 }
 
+/** A plaque's page copy: the subject, not the "Blue Plaque:" record name, leads, and the description is built from the
+ * plaque's own inscription, scheme and address rather than a distance phrase every plaque would share. */
+function plaquePageCopy(entry) {
+  const plaque = entry.plaque;
+  const subject = plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() || entry.name;
+  const kind = plaque.blue ? "blue plaque" : "plaque";
+  const titleTag = `${subject} ${kind}${plaque.town ? `, ${plaque.town}` : ""} | ${SITE_NAME}`;
+  const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+  const parts = [
+    plaque.inscription ? sentence(plaque.inscription) : `A ${kind} for ${subject}.`,
+    `${plaque.blue ? "Blue plaque" : "Plaque"} for ${subject}${plaque.scheme ? `, from the ${plaque.scheme}` : ""}${entry.address ? `, at ${entry.address}` : ""}.`,
+    "Find it on the free offline Epping Forest Finds map.",
+  ];
+  return { subject, kind, titleTag, description: parts.join(" ") };
+}
+
 function renderBusinessPage(entry, appHtml, rules, index) {
   const canonical = `${SITE_ORIGIN}/find/${entry.slug}/`;
-  const singular = SINGULAR_LABEL[entry.key] || "place";
-  const titleTag = `${entry.name} – ${singular} in Epping Forest | ${SITE_NAME}`;
+  const plaqueCopy = entry.plaque ? plaquePageCopy(entry) : null;
+  const displayName = plaqueCopy ? plaqueCopy.subject : entry.name;
+  const singular = plaqueCopy ? plaqueCopy.kind : (SINGULAR_LABEL[entry.key] || "place");
+  const titleTag = plaqueCopy ? plaqueCopy.titleTag : `${entry.name} – ${singular} in Epping Forest | ${SITE_NAME}`;
   const distancePhrase =
     entry.distanceToForestBoundaryMetres != null
       ? `${formatMetres(Math.round(entry.distanceToForestBoundaryMetres))} from the forest boundary`
       : "near Epping Forest";
-  const description = `${entry.name} is a ${singular} ${distancePhrase}${entry.address ? `, at ${entry.address}` : ""}. Find it on the free offline Epping Forest Finds map, with walking directions and what else is nearby.`;
+  const description = plaqueCopy
+    ? plaqueCopy.description
+    : `${entry.name} is a ${singular} ${distancePhrase}${entry.address ? `, at ${entry.address}` : ""}. Find it on the free offline Epping Forest Finds map, with walking directions and what else is nearby.`;
 
   const group = rules.FILTER_GROUPS.find((g) => g.key === entry.groupKey);
   const subfilter = group && group.subfilters.find((s) => s.key === entry.key);
@@ -152,7 +174,8 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": SCHEMA_TYPE[entry.key] || "LocalBusiness",
-    name: entry.name,
+    name: plaqueCopy ? `${plaqueCopy.subject} ${plaqueCopy.kind}` : entry.name,
+    ...(plaqueCopy ? { description } : {}),
     url: canonical,
     ...(entry.address ? { address: { "@type": "PostalAddress", streetAddress: entry.address } } : {}),
     ...(entry.lat != null && entry.lon != null ? { geo: { "@type": "GeoCoordinates", latitude: entry.lat, longitude: entry.lon } } : {}),
@@ -203,6 +226,14 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   // one, so this is additive, never a gap on the other 99%.
   const summaryHtml = entry.summary ? detailNoteHtml(entry.summary, escapeHtml) : "";
   const royalHtml = royalFactMarkup(entry, escapeHtml, iconFor);
+  // A plaque's own Sources block, as the live folkloreSourceSectionsHtml draws it: one "Sources" section, then "External links".
+  const plaqueLinks = (links, heading) => sourcesSectionHtml(
+    (links || []).filter((link) => link && /^https?:\/\//i.test(String(link.url || ""))).map((link) => ({ url: link.url, title: link.title })),
+    { heading }
+  );
+  const plaqueSourcesHtml = plaqueCopy
+    ? plaqueLinks(entry.plaque.sources, "Sources") + plaqueLinks(entry.plaque.externalLinks, "External links")
+    : "";
 
   // Walk times are not computed here (the reader's position is unknown without JS, and cattle move),
   // so these cards name each category without a distance. Once JS boots, the live inspector swaps
@@ -264,14 +295,14 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     nearbyHtml +
     nearestHtml +
     relatedHtml +
-    royalSourcesMarkup(entry);
+    (plaqueCopy ? plaqueSourcesHtml : royalSourcesMarkup(entry));
   const headerIconHtml = subfilter ? iconFor(subfilter.icon) : "";
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(entry.name)} in Epping Forest">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(plaqueCopy ? `${displayName} ${singular}` : entry.name)} in Epping Forest">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   // No separate inline origin script: landing on this page's own URL already selects this exact
@@ -290,7 +321,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   html = replaceOnce(html, APP_INSPECTOR_TOOLS, '<div class="inspector-tools tools-empty" hidden>', "inspector tools bar");
   // The header the live page sets through setInspectorSelectionChrome() and detail views: the
   // business's own name, its category, and its category icon -- not the app's generic title.
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${escapeHtml(entry.name)}</h2>`, "inspector title");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${escapeHtml(displayName)}</h2>`, "inspector title");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(singularLabel)}</p>`, "inspector type");
   if (headerIconHtml) {
     html = replaceOnce(html, APP_INSPECTOR_EMOJI, `<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true">${headerIconHtml}</span>`, "inspector title emoji");
@@ -308,7 +339,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle">',
     "nearby tab current state"
   );
-  html = customizeConsentBannerText(html, `Enable location to get walking directions and see how far you are from ${escapeHtml(entry.name)}`);
+  html = customizeConsentBannerText(html, `Enable location to get walking directions and see how far you are from ${escapeHtml(displayName)}`);
   return html;
 }
 

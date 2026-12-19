@@ -674,6 +674,70 @@
       "id": "node/13140886929"
     },
     {
+      "slug": "arthur-bacot-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Arthur Bacot",
+      "address": "19 York Hill, Loughton IG10 1RL",
+      "phone": null,
+      "website": null,
+      "lat": 51.6513983,
+      "lon": 0.0577787,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Arthur Bacot",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Medical entomologist Arthur Bacot (1866-1922) lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-148"
+    },
+    {
+      "slug": "arthur-morrison-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Arthur Morrison",
+      "address": "70 High Road, Loughton IG10 4QU",
+      "phone": null,
+      "website": null,
+      "lat": 51.6437,
+      "lon": 0.05086,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Author and Japanese art writer Arthur Morrison lived near this site.",
+      "plaque": {
+        "blue": true,
+        "subject": "Arthur Morrison",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Author and Japanese art writer Arthur Morrison lived near this site.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1924",
+            "title": "Arthur Morrison blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-78"
+    },
+    {
       "slug": "asda-express",
       "key": "shops",
       "groupKey": "food",
@@ -1088,6 +1152,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/928147869"
+    },
+    {
+      "slug": "barbara-harmer-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Barbara Harmer",
+      "address": "91 Staples Road, Loughton IG10 1HR",
+      "phone": null,
+      "website": null,
+      "lat": 51.65171,
+      "lon": 0.05642,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Barbara Harmer (1953-2011), the first woman supersonic airline pilot, was born here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Barbara Harmer",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Barbara Harmer (1953-2011), first woman supersonic airline pilot, was born here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/54185",
+            "title": "Barbara Harmer blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-154"
     },
     {
       "slug": "barclay-christian-centre",
@@ -2226,6 +2324,36 @@
       "id": "manual/buckhurst-hill-convenience-store-post"
     },
     {
+      "slug": "buckhurst-hill-heritage-locations-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Buckhurst Hill Heritage Locations",
+      "address": "Buckhurst Hill",
+      "phone": null,
+      "website": null,
+      "lat": 51.6241,
+      "lon": 0.0449,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
+      "plaque": {
+        "blue": true,
+        "subject": "Buckhurst Hill Heritage Locations",
+        "scheme": "Buckhurst Hill heritage plaques",
+        "inscription": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
+        "town": "Buckhurst Hill",
+        "sources": [
+          {
+            "url": "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/",
+            "title": "Heritage Locations | Buckhurst Hill Parish Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-120"
+    },
+    {
       "slug": "buckhurst-hill-store",
       "key": "shops",
       "groupKey": "food",
@@ -2834,6 +2962,40 @@
       "id": "node/13717333242"
     },
     {
+      "slug": "capt-richard-stannard-vc-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Capt Richard Stannard VC",
+      "address": "33 The Avenue, Loughton IG10 4PX",
+      "phone": null,
+      "website": null,
+      "lat": 51.6387,
+      "lon": 0.0498,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Capt Richard Stannard VC",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Captain Richard Stannard VC, hero of the evacuation of Namsos, lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1921",
+            "title": "Richard Stannard blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-75"
+    },
+    {
       "slug": "caramelize-catering",
       "key": "restaurants",
       "groupKey": "food",
@@ -3104,6 +3266,36 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/142241622"
+    },
+    {
+      "slug": "charles-frederick-clark-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Charles Frederick Clark",
+      "address": "8 Connaught Avenue, Loughton IG10 4DP",
+      "phone": null,
+      "website": null,
+      "lat": 51.646,
+      "lon": 0.048,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Charles Frederick Clark",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Industrialist and philanthropist Charles Frederick Clark (1876-1945) lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-151"
     },
     {
       "slug": "cheffin",
@@ -3520,6 +3712,36 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/261373566"
+    },
+    {
+      "slug": "christopher-cutchey-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Christopher Cutchey",
+      "address": "19 York Hill, Loughton IG10 1RL",
+      "phone": null,
+      "website": null,
+      "lat": 51.651404,
+      "lon": 0.057685,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Christopher Cutchey (1832-1915), Loughton's first photographer, also lived and worked here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Christopher Cutchey",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Christopher Cutchey (1832-1915) Loughton's first photographer also lived and worked here",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://openplaques.org/plaques/55765",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-157"
     },
     {
       "slug": "chuan-house",
@@ -4930,6 +5152,36 @@
       "id": "manual/detroit-co"
     },
     {
+      "slug": "diana-kennedy-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Diana Kennedy",
+      "address": "19 York Hill, Loughton IG10 1RL",
+      "phone": null,
+      "website": null,
+      "lat": 51.651385,
+      "lon": 0.057725,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Diana Kennedy née Southwood (1923-2022), celebrated Mexicanist and food writer, was born here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Diana Kennedy",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-153"
+    },
+    {
       "slug": "dilanis-fish-bar",
       "key": "restaurants",
       "groupKey": "food",
@@ -4992,6 +5244,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/dixy-original"
+    },
+    {
+      "slug": "doctor-fred-stoker-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Doctor Fred Stoker",
+      "address": "83 Baldwins Hill, Loughton IG10 1SN",
+      "phone": null,
+      "website": null,
+      "lat": 51.66201,
+      "lon": 0.06574,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Doctor and horticulturist Fred Stoker lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Doctor Fred Stoker",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Doctor and horticulturist Fred Stoker lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55722",
+            "title": "Fred Stoker blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-90"
     },
     {
       "slug": "dolce-vita",
@@ -5058,6 +5344,40 @@
       "id": "manual/dominos-pizza"
     },
     {
+      "slug": "donald-w-gillingham-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Donald W Gillingham",
+      "address": "28 Roding Road, Loughton IG10 3ED",
+      "phone": null,
+      "website": null,
+      "lat": 51.64136,
+      "lon": 0.05833,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Author Donald W Gillingham lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Donald W Gillingham",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Author Donald W Gillingham lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55696",
+            "title": "Donald W Gillingham blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-95"
+    },
+    {
       "slug": "doner-han",
       "key": "restaurants",
       "groupKey": "food",
@@ -5104,6 +5424,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/217609944"
+    },
+    {
+      "slug": "dr-joseph-clegg-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Dr Joseph Clegg",
+      "address": "Epping Water Tower, High Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.6962,
+      "lon": 0.10648,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
+      "plaque": {
+        "blue": true,
+        "subject": "Dr Joseph Clegg",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Water sanitation pioneer Dr Joseph Clegg is commemorated on Epping Water Tower.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          },
+          {
+            "url": "https://openplaques.org/plaques/53439",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-113"
     },
     {
       "slug": "dubai-nights",
@@ -5422,6 +5776,36 @@
       "id": "manual/eden-coffee-club"
     },
     {
+      "slug": "edward-manley-cummings-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Edward Manley Cummings",
+      "address": "19 York Hill, Loughton IG10 1RL",
+      "phone": null,
+      "website": null,
+      "lat": 51.6513717,
+      "lon": 0.0576713,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Edward Manley Cummings, Clerk of the Works at St Paul's Cathedral, lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Edward Manley Cummings",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Edward Manley Cummings, Clerk of the Works, St Paul's Cathedral, lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-156"
+    },
+    {
       "slug": "eesa",
       "key": "shops",
       "groupKey": "food",
@@ -5630,6 +6014,36 @@
       "id": "way/490698756"
     },
     {
+      "slug": "epping-charter-market-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Epping Charter Market",
+      "address": "Aves Optometrist, High Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.7005,
+      "lon": 0.11,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Epping's Charter Market is commemorated on the High Street.",
+      "plaque": {
+        "blue": true,
+        "subject": "Epping Charter Market",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Epping's Charter Market is commemorated on the High Street.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-115"
+    },
+    {
       "slug": "epping-forest-community-church",
       "key": "churches",
       "groupKey": "locations",
@@ -5676,6 +6090,36 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "node/60099694"
+    },
+    {
+      "slug": "epping-jaundice-research-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Epping Jaundice research",
+      "address": "St Margaret's Hospital, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.7122,
+      "lon": 0.1226,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
+      "plaque": {
+        "blue": true,
+        "subject": "Epping Jaundice research",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-117"
     },
     {
       "slug": "epping-news",
@@ -5774,6 +6218,36 @@
       "id": "manual/eren-food-centre"
     },
     {
+      "slug": "ernest-wythes-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Ernest Wythes",
+      "address": "Ernest Wythes House, Hemnall Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.6985,
+      "lon": 0.1108,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Ernest Wythes is commemorated at Ernest Wythes House.",
+      "plaque": {
+        "blue": true,
+        "subject": "Ernest Wythes",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Ernest Wythes is commemorated at Ernest Wythes House.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-116"
+    },
+    {
       "slug": "esquires-coffee",
       "key": "cafes",
       "groupKey": "food",
@@ -5822,6 +6296,40 @@
       "id": "manual/esso-woodford-bridge"
     },
     {
+      "slug": "ethel-haslam-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Ethel Haslam",
+      "address": "3 Spareleaze Hill, Loughton IG10 1BS",
+      "phone": null,
+      "website": null,
+      "lat": 51.64452,
+      "lon": 0.05851,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Suffragette Ethel Haslam lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Ethel Haslam",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Suffragette Ethel Haslam lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55708",
+            "title": "Ethel Haslam blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-92"
+    },
+    {
       "slug": "euro-supermarket",
       "key": "shops",
       "groupKey": "food",
@@ -5836,6 +6344,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/euro-supermarket"
+    },
+    {
+      "slug": "everard-richard-calthrop-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Everard Richard Calthrop",
+      "address": "Goldings, Clays Lane, Loughton IG10 2RZ",
+      "phone": null,
+      "website": null,
+      "lat": 51.6613,
+      "lon": 0.06768,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Everard Richard Calthrop",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Engineer and parachute pioneer Everard Richard Calthrop lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1936",
+            "title": "Everard Calthrop blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-88"
     },
     {
       "slug": "exceline-pan-african-cuisine",
@@ -6366,6 +6908,36 @@
       "id": "way/879875254"
     },
     {
+      "slug": "former-loughton-bus-garage-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Former Loughton Bus Garage",
+      "address": "Homebase, 140 Church Hill, Loughton IG10 1LJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.6558099,
+      "lon": 0.0660152,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Home of the former Loughton Bus Garage, 1923-1953.",
+      "plaque": {
+        "blue": true,
+        "subject": "Former Loughton Bus Garage",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Home of the former Loughton Bus Garage, 1923-1953.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-103"
+    },
+    {
       "slug": "fox-and-hounds",
       "key": "pubs",
       "groupKey": "food",
@@ -6805,6 +7377,74 @@
       "id": "node/533981744"
     },
     {
+      "slug": "george-granville-barker-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: George Granville Barker",
+      "address": "116 Forest Road, Loughton IG10 1EQ",
+      "phone": null,
+      "website": null,
+      "lat": 51.6486967,
+      "lon": 0.0522046,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Poet George Barker was born here.",
+      "plaque": {
+        "blue": true,
+        "subject": "George Granville Barker",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Poet George Barker was born here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1927",
+            "title": "George Barker blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-81"
+    },
+    {
+      "slug": "george-pearson-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: George Pearson",
+      "address": "Staples Road Junior School, Staples Road, Loughton IG10 1HR",
+      "phone": null,
+      "website": null,
+      "lat": 51.65159,
+      "lon": 0.054,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
+      "plaque": {
+        "blue": true,
+        "subject": "George Pearson",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Film producer George Pearson (1875-1973) was headmaster here from 1908 to 1913.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1930",
+            "title": "George Pearson blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-146"
+    },
+    {
       "slug": "george-s-cafe",
       "key": "cafes",
       "groupKey": "food",
@@ -7043,6 +7683,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/glade-food-wines"
+    },
+    {
+      "slug": "gladys-mills-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Gladys Mills",
+      "address": "43 Barncroft Close, Loughton IG10 3EU",
+      "phone": null,
+      "website": null,
+      "lat": 51.6416,
+      "lon": 0.06514,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Pianist Gladys Mills lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Gladys Mills",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Pianist Gladys Mills lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1937",
+            "title": "Gladys Mills blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-89"
     },
     {
       "slug": "global-food-and-wine",
@@ -7955,6 +8629,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/henleys-love-sweets"
+    },
+    {
+      "slug": "henry-doubleday-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Henry Doubleday",
+      "address": "Buttercross Lane, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.70033,
+      "lon": 0.11277,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
+      "plaque": {
+        "blue": true,
+        "subject": "Henry Doubleday",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Naturalist Henry Doubleday is commemorated in Buttercross Lane.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          },
+          {
+            "url": "https://openplaques.org/plaques/40978",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-108"
     },
     {
       "slug": "herb-n-spice",
@@ -9045,6 +9753,40 @@
       "id": "way/986690011"
     },
     {
+      "slug": "james-cubitt-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: James Cubitt",
+      "address": "311 High Road, Loughton IG10 1AH / formerly 2 Traps Hill",
+      "phone": null,
+      "website": null,
+      "lat": 51.64959,
+      "lon": 0.05746,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Architect James Cubitt lived and died here.",
+      "plaque": {
+        "blue": true,
+        "subject": "James Cubitt",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Architect James Cubitt lived and died here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1932",
+            "title": "James Cubitt blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-84"
+    },
+    {
       "slug": "james-town-foods",
       "key": "shops",
       "groupKey": "food",
@@ -9173,6 +9915,70 @@
       "id": "way/452984752"
     },
     {
+      "slug": "jill-barklem-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Jill Barklem",
+      "address": "Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.7004,
+      "lon": 0.11,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Brambly Hedge author Jill Barklem is commemorated by Epping Town Council.",
+      "plaque": {
+        "blue": true,
+        "subject": "Jill Barklem",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Brambly Hedge author Jill Barklem is commemorated by Epping Town Council.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-114"
+    },
+    {
+      "slug": "john-finlaison-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: John Finlaison",
+      "address": "97 High Road, Loughton IG10 4JD",
+      "phone": null,
+      "website": null,
+      "lat": 51.642,
+      "lon": 0.04904,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Government actuary John Finlaison lived near this site.",
+      "plaque": {
+        "blue": true,
+        "subject": "John Finlaison",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Government actuary John Finlaison lived near this site.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1926",
+            "title": "John Finlaison blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-80"
+    },
+    {
       "slug": "john-locke-at-high-laver",
       "key": "churches",
       "groupKey": "locations",
@@ -9187,6 +9993,40 @@
       "summary": "Philosopher John Locke lived and died at High Laver and is buried at the church there, giving the wider Epping Forest district a major Enlightenment-history connection.",
       "verifiedAt": null,
       "id": "folklore-59"
+    },
+    {
+      "slug": "john-strevens-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: John Strevens",
+      "address": "8 Lower Park Road, Loughton IG10 4NA",
+      "phone": null,
+      "website": null,
+      "lat": 51.6425,
+      "lon": 0.05058,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Artist John Strevens lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "John Strevens",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Artist John Strevens lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1920",
+            "title": "John Strevens blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-74"
     },
     {
       "slug": "johnstons-cafe",
@@ -9235,6 +10075,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/jolly-news"
+    },
+    {
+      "slug": "jos-collins-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: José Collins",
+      "address": "Loughton Park Hotel / Collins Court, 107 High Road, Loughton IG10 4JB",
+      "phone": null,
+      "website": null,
+      "lat": 51.6426,
+      "lon": 0.0497,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Music hall artiste José Collins is commemorated here.",
+      "plaque": {
+        "blue": true,
+        "subject": "José Collins",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Music hall artiste José Collins is commemorated here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1915",
+            "title": "José Collins blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-69"
     },
     {
       "slug": "joyau",
@@ -9459,6 +10333,44 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/694986325"
+    },
+    {
+      "slug": "ken-campbell-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Ken Campbell",
+      "address": "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF",
+      "phone": null,
+      "website": null,
+      "lat": 51.65946,
+      "lon": 0.06252,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Actor, director and playwright Ken Campbell lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Ken Campbell",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Actor, director and playwright Ken Campbell lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://en.wikipedia.org/wiki/Loughton",
+            "title": "Loughton - Wikipedia"
+          },
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55723",
+            "title": "Ken Campbell blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-62"
     },
     {
       "slug": "kenny-s-menu-catering-and-services",
@@ -10689,6 +11601,40 @@
       "id": "manual/linkside-lawn-tennis-club"
     },
     {
+      "slug": "lionel-lord-murray-of-epping-forest-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Lionel Lord Murray of Epping Forest",
+      "address": "29 The Crescent, Loughton IG10 4PY",
+      "phone": null,
+      "website": null,
+      "lat": 51.64011,
+      "lon": 0.04943,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Trade unionist Lionel Lord Murray lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Lionel Lord Murray of Epping Forest",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Trade unionist Lionel Lord Murray lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55697",
+            "title": "Len Murray, Baron Murray of Epping Forest blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-105"
+    },
+    {
       "slug": "little-waitrose",
       "key": "shops",
       "groupKey": "food",
@@ -10929,6 +11875,36 @@
       "id": "node/597466076"
     },
     {
+      "slug": "lopping-hall-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Lopping Hall",
+      "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
+      "phone": null,
+      "website": null,
+      "lat": 51.645594,
+      "lon": 0.0534841,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+      "plaque": {
+        "blue": true,
+        "subject": "Lopping Hall",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-72"
+    },
+    {
       "slug": "lost-asia",
       "key": "restaurants",
       "groupKey": "food",
@@ -11025,6 +12001,40 @@
       "id": "way/105604916"
     },
     {
+      "slug": "loughton-red-cross-military-hospital-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Loughton Red Cross Military Hospital",
+      "address": "1 Connaught Avenue, Loughton IG10 4DP",
+      "phone": null,
+      "website": null,
+      "lat": 51.64487,
+      "lon": 0.05132,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
+      "plaque": {
+        "blue": true,
+        "subject": "Loughton Red Cross Military Hospital",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Braeside served as the Loughton Red Cross Military Hospital, 1914-1919.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55706",
+            "title": "Loughton Red Cross Hospital blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-99"
+    },
+    {
       "slug": "luca",
       "key": "restaurants",
       "groupKey": "food",
@@ -11039,6 +12049,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/luca"
+    },
+    {
+      "slug": "lucien-pissarro-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Lucien Pissarro",
+      "address": "44 Hemnall Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.69735,
+      "lon": 0.11073,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
+      "plaque": {
+        "blue": true,
+        "subject": "Lucien Pissarro",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Artist Lucien Pissarro is commemorated at 44 Hemnall Street.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          },
+          {
+            "url": "https://openplaques.org/plaques/40979",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-107"
     },
     {
       "slug": "luks-minimarket",
@@ -11393,6 +12437,40 @@
       "id": "manual/mar-terra"
     },
     {
+      "slug": "margaret-walker-and-joan-littlewood-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Margaret Walker and Joan Littlewood",
+      "address": "East 15 Acting School, Hatfields, Rectory Lane, Loughton IG10 3RY",
+      "phone": null,
+      "website": null,
+      "lat": 51.64982,
+      "lon": 0.07827,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
+      "plaque": {
+        "blue": true,
+        "subject": "Margaret Walker and Joan Littlewood",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Margaret Walker and Theatre Workshop director Joan Littlewood are remembered at East 15.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/54058",
+            "title": "Joan Littlewood and East 15 Acting School blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-101"
+    },
+    {
       "slug": "marijak",
       "key": "shops",
       "groupKey": "food",
@@ -11423,6 +12501,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "node/886672760"
+    },
+    {
+      "slug": "marine-william-sparks-dsm-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Marine William Sparks DSM",
+      "address": "47 Poundfield Road, Loughton IG10 3JN",
+      "phone": null,
+      "website": null,
+      "lat": 51.6439,
+      "lon": 0.06929,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Cockleshell Hero William Sparks lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Marine William Sparks DSM",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Cockleshell Hero William Sparks lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1928",
+            "title": "William Sparks blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-82"
     },
     {
       "slug": "marks-and-spencer-cm16",
@@ -11535,6 +12647,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/marshfield-service-station"
+    },
+    {
+      "slug": "mary-anne-clarke-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Mary Anne Clarke",
+      "address": "Loughton Lodge, Steeds Way, Loughton IG10 1HX",
+      "phone": null,
+      "website": null,
+      "lat": 51.653577,
+      "lon": 0.056235,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Royal mistress Mary Anne Clarke lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Mary Anne Clarke",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Royal mistress Mary Anne Clarke lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://www.openstreetmap.org/way/449928714",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-91"
     },
     {
       "slug": "masala-market",
@@ -11953,6 +13099,40 @@
       "id": "manual/mill-lane-local-express"
     },
     {
+      "slug": "millais-culpin-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Millais Culpin",
+      "address": "Meads, 77 Church Hill, Loughton IG10 1QP",
+      "phone": null,
+      "website": null,
+      "lat": 51.65344,
+      "lon": 0.06351,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Medical psychologist Millais Culpin lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Millais Culpin",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Medical psychologist Millais Culpin lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1933",
+            "title": "Millais Culpin blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-86"
+    },
+    {
       "slug": "millennium-news",
       "key": "shops",
       "groupKey": "food",
@@ -11999,6 +13179,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/miller-carter"
+    },
+    {
+      "slug": "millican-dalton-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Millican Dalton",
+      "address": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
+      "phone": null,
+      "website": null,
+      "lat": 51.65887,
+      "lon": 0.06298,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Millican Dalton (1867-?), known as the Professor of Adventure, lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Millican Dalton",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Millican Dalton (1867-?) lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55724",
+            "title": "Millican Dalton blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-150"
     },
     {
       "slug": "min-zhong-hoo-oriental-supermarket",
@@ -12495,6 +13709,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/muncheez"
+    },
+    {
+      "slug": "muriel-lester-and-doris-lester-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Muriel Lester and Doris Lester",
+      "address": "47/49 Baldwins Hill, Loughton IG10 1SF",
+      "phone": null,
+      "website": null,
+      "lat": 51.6601,
+      "lon": 0.06353,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Muriel Lester and Doris Lester",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1929",
+            "title": "Muriel Lester and Doris Lester blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-145"
     },
     {
       "slug": "murk",
@@ -13409,6 +14657,36 @@
       "id": "node/12000529204"
     },
     {
+      "slug": "old-watch-house-or-cage-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Old Watch House or Cage",
+      "address": "Waltham Forest",
+      "phone": null,
+      "website": null,
+      "lat": 51.6538,
+      "lon": 0.0458,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Plaque marking the former Old Watch House or Cage, erected in 1765 and removed in 1912.",
+      "plaque": {
+        "blue": true,
+        "subject": "Old Watch House or Cage",
+        "scheme": "Waltham Forest blue plaques",
+        "inscription": "Plaque marking the former Old Watch House or Cage, erected in 1765 and removed in 1912.",
+        "town": null,
+        "sources": [
+          {
+            "url": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
+            "title": "Local heritage blue plaques | London Borough of Waltham Forest"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-119"
+    },
+    {
       "slug": "olive-kitchen",
       "key": "shops",
       "groupKey": "food",
@@ -13663,6 +14941,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/5105233"
+    },
+    {
+      "slug": "oriolet-fruitarian-hospital-and-dr-josiah-oldfield-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Oriolet Fruitarian Hospital and Dr Josiah Oldfield",
+      "address": "91 Staples Road, Loughton IG10 1HR",
+      "phone": null,
+      "website": null,
+      "lat": 51.65171,
+      "lon": 0.05642,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
+      "plaque": {
+        "blue": true,
+        "subject": "Oriolet Fruitarian Hospital and Dr Josiah Oldfield",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Site of the Oriolet Fruitarian Hospital and its director Dr Josiah Oldfield.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/54186",
+            "title": "Oriolet Fruitarian Hospital and Josiah Oldfield black plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-104"
     },
     {
       "slug": "osbon-pharmacy",
@@ -14161,6 +15473,36 @@
       "id": "way/444856079"
     },
     {
+      "slug": "percy-thompson-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Percy Thompson",
+      "address": "62 The Uplands, Loughton IG10 1NH",
+      "phone": null,
+      "website": null,
+      "lat": 51.648,
+      "lon": 0.058,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Percy Thompson",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-152"
+    },
+    {
       "slug": "perfect-fried-chicken",
       "key": "restaurants",
       "groupKey": "food",
@@ -14207,6 +15549,36 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "node/11064895198"
+    },
+    {
+      "slug": "peter-abrahams-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Peter Abrahams",
+      "address": "37 Jessel Drive, Loughton, Essex",
+      "phone": null,
+      "website": null,
+      "lat": 51.65788,
+      "lon": 0.08483,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Author and journalist Peter Abrahams (1919-2017) lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Peter Abrahams",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Peter Abrahams (1919-2017) author & journalist lived here",
+        "town": null,
+        "sources": [
+          {
+            "url": "https://openplaques.org/plaques/55730",
+            "title": "Peter Abrahams blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-155"
     },
     {
       "slug": "phijith-thai-kitchen",
@@ -14865,6 +16237,40 @@
       "id": "node/11005869655"
     },
     {
+      "slug": "pte-sidney-godley-vc-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Pte Sidney Godley VC",
+      "address": "164 Torrington Drive, Loughton IG10 3TD",
+      "phone": null,
+      "website": null,
+      "lat": 51.64894,
+      "lon": 0.08741,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Pte Sidney Godley VC",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Private Sidney Godley, awarded the first VC of the Great War, lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1923",
+            "title": "Sidney Godley blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-77"
+    },
+    {
       "slug": "punjabi-lounge-t-a-woodford-bar-and-grill-and-aunty-jis-and-pizza-lounge",
       "key": "restaurants",
       "groupKey": "food",
@@ -15181,6 +16587,40 @@
       "id": "manual/railway-tavern"
     },
     {
+      "slug": "ralph-russell-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Ralph Russell",
+      "address": "6 Queens Road, Loughton IG10 1RS",
+      "phone": null,
+      "website": null,
+      "lat": 51.65195,
+      "lon": 0.05787,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Urdu scholar Ralph Russell lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Ralph Russell",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Urdu scholar Ralph Russell lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55726",
+            "title": "Ralph Russell blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-100"
+    },
+    {
       "slug": "ram-news",
       "key": "shops",
       "groupKey": "food",
@@ -15389,6 +16829,40 @@
       "id": "manual/restaurant-acasa"
     },
     {
+      "slug": "rev-william-dawson-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Rev William Dawson",
+      "address": "The Loughton Club, 8 Station Road, Loughton IG10 4NX",
+      "phone": null,
+      "website": null,
+      "lat": 51.64552,
+      "lon": 0.05417,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
+      "plaque": {
+        "blue": true,
+        "subject": "Rev William Dawson",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Rev William Dawson gave this clubhouse to Loughton in 1901.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/53205",
+            "title": "William Dawson and The Loughton Club blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-106"
+    },
+    {
       "slug": "rewayat-restaurant",
       "key": "restaurants",
       "groupKey": "food",
@@ -15581,6 +17055,40 @@
       "id": "manual/roding-pharmacy"
     },
     {
+      "slug": "roding-valley-high-school-winifred-darch-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Roding Valley High School / Winifred Darch",
+      "address": "Roding Valley High School, Alderton Hill, Loughton IG10 3JA",
+      "phone": null,
+      "website": null,
+      "lat": 51.64304,
+      "lon": 0.05577,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
+      "plaque": {
+        "blue": true,
+        "subject": "Roding Valley High School / Winifred Darch",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "County High School for Girls opened here in 1908; children's author Winifred Darch is associated with the school.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1922",
+            "title": "Winifred Darch blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-76"
+    },
+    {
       "slug": "roman-catholic-chapel",
       "key": "churches",
       "groupKey": "locations",
@@ -15611,6 +17119,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/428183189"
+    },
+    {
+      "slug": "ron-greenwood-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Ron Greenwood",
+      "address": "22 Brooklyn Avenue, Loughton IG10 1BL",
+      "phone": null,
+      "website": null,
+      "lat": 51.6472,
+      "lon": 0.05744,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "England football manager Ron Greenwood lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Ron Greenwood",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "England football manager Ron Greenwood lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1935",
+            "title": "Ron Greenwood blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-87"
     },
     {
       "slug": "roost",
@@ -15741,6 +17283,40 @@
       "id": "way/926318272"
     },
     {
+      "slug": "rudyard-kipling-alice-kipling-and-stanley-baldwin-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Rudyard Kipling, Alice Kipling and Stanley Baldwin",
+      "address": "Goldings Manor Cottage, 3 Stanmore Way, Loughton IG10 2SA",
+      "phone": null,
+      "website": null,
+      "lat": 51.66187,
+      "lon": 0.0676,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-?) spent time at this site in what became known as the Loughton Idyll.",
+      "plaque": {
+        "blue": true,
+        "subject": "Rudyard Kipling, Alice Kipling and Stanley Baldwin",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin spent the Loughton Idyll here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55721",
+            "title": "Stanley Baldwin and Rudyard Kipling blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-147"
+    },
+    {
       "slug": "rue-gourmet",
       "key": "cafes",
       "groupKey": "food",
@@ -15757,6 +17333,40 @@
       "id": "node/12000396378"
     },
     {
+      "slug": "rupert-arnold-brabner-and-jean-gwenneth-brabner-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Rupert Arnold Brabner and Jean Gwenneth Brabner",
+      "address": "47 Spareleaze Hill, Loughton IG10 1BS",
+      "phone": null,
+      "website": null,
+      "lat": 51.64677,
+      "lon": 0.06431,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Rupert Arnold Brabner and Jean Gwenneth Brabner",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Fleet Air Arm officer Rupert Brabner and doctor Jean Brabner lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55707",
+            "title": "Rupert Arnold Brabner and Jean Gwenneth Brabner blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-94"
+    },
+    {
       "slug": "rusty-bike",
       "key": "pubs",
       "groupKey": "food",
@@ -15771,6 +17381,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/680295876"
+    },
+    {
+      "slug": "ruth-rendell-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Ruth Rendell",
+      "address": "45 Millsmead Way, Loughton IG10 1LR",
+      "phone": null,
+      "website": null,
+      "lat": 51.65701,
+      "lon": 0.06341,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Crime novelist Ruth Rendell lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Ruth Rendell",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Crime novelist Ruth Rendell lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/40276",
+            "title": "Ruth Rendell blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-102"
     },
     {
       "slug": "s-h-easter-pharmacy",
@@ -16091,6 +17735,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/sam-s-fish-chips"
+    },
+    {
+      "slug": "samuel-hazzledine-warren-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Samuel Hazzledine Warren",
+      "address": "49 Forest View Road, Loughton IG10 4DY",
+      "phone": null,
+      "website": null,
+      "lat": 51.6466,
+      "lon": 0.04702,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Palaeontologist and geologist S. H. Warren lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Samuel Hazzledine Warren",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Palaeontologist and geologist S. H. Warren lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1934",
+            "title": "Samuel Hazzledine Warren blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-85"
     },
     {
       "slug": "san-marino",
@@ -16525,6 +18203,36 @@
       "id": "manual/side-street"
     },
     {
+      "slug": "sidney-hills-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sidney Hills",
+      "address": "45 High Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.696345,
+      "lon": 0.106899,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Historian and author Sidney Hills is commemorated at 45 High Street.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sidney Hills",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Historian and author Sidney Hills is commemorated at 45 High Street.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-111"
+    },
+    {
       "slug": "simply-seafood",
       "key": "cafes",
       "groupKey": "food",
@@ -16539,6 +18247,236 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/303395705"
+    },
+    {
+      "slug": "sir-frank-baines-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir Frank Baines",
+      "address": "41 The Uplands, Loughton IG10 1NQ",
+      "phone": null,
+      "website": null,
+      "lat": 51.65171,
+      "lon": 0.06208,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Architect Sir Frank Baines lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir Frank Baines",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Architect Sir Frank Baines lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55709",
+            "title": "Frank Baines blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-96"
+    },
+    {
+      "slug": "sir-hugh-cairns-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir Hugh Cairns",
+      "address": "Woodcroft School, Whitakers Way, Loughton IG10 1SQ",
+      "phone": null,
+      "website": null,
+      "lat": 51.65995,
+      "lon": 0.06392,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir Hugh Cairns",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Neurosurgeon and crash-helmet advocate Sir Hugh Cairns lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/8811",
+            "title": "Hugh Cairns blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-97"
+    },
+    {
+      "slug": "sir-jacob-epstein-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir Jacob Epstein",
+      "address": "Deerhurst, 50 Baldwins Hill, Loughton IG10 1SF",
+      "phone": null,
+      "website": null,
+      "lat": 51.6599382,
+      "lon": 0.0627911,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir Jacob Epstein",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Sculptor Sir Jacob Epstein lived here from 1933 to 1950.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-67"
+    },
+    {
+      "slug": "sir-leonard-hill-frs-and-austin-bradford-hill-frs-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir Leonard Hill and Austin Bradford Hill",
+      "address": "Gate Pier, Entrance to Nafferton Rise, Loughton IG10 1UB",
+      "phone": null,
+      "website": null,
+      "lat": 51.64162,
+      "lon": 0.0481,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Medical researcher Sir Leonard Hill FRS (1866-1952) and his son Austin Bradford Hill FRS (Tony, 1897-1991), joint discoverer of the link between smoking and cancer, lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir Leonard Hill FRS and Austin Bradford Hill FRS",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Medical researcher Sir Leonard Hill FRS (1866-1952) and his son Austin Bradford Hill FRS (1897-1991), joint discoverer of the link between smoking and cancer, lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55699",
+            "title": "Leonard Hill and Austin Bradford Hill blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-149"
+    },
+    {
+      "slug": "sir-rowland-hill-and-francis-worrall-stevens-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir Rowland Hill and Francis Worrall Stevens",
+      "address": "The Hollies, 11 Albion Hill, Loughton IG10 4RA",
+      "phone": null,
+      "website": null,
+      "lat": 51.64136,
+      "lon": 0.04535,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir Rowland Hill and Francis Worrall Stevens",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Postage stamp pioneers Sir Rowland Hill and Francis Worrall Stevens lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55698",
+            "title": "Rowland Hill blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-93"
+    },
+    {
+      "slug": "sir-william-addison-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir William Addison",
+      "address": "Old Court House, Hemnall Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.6985,
+      "lon": 0.1108,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Jurist, author and local historian Sir William Addison is commemorated at the old court house.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir William Addison",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Jurist, author and local historian Sir William Addison is commemorated at the old court house.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-112"
+    },
+    {
+      "slug": "sir-william-addison-bookshop-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Sir William Addison bookshop",
+      "address": "169 High Road, Loughton IG10 4LF",
+      "phone": null,
+      "website": null,
+      "lat": 51.6451,
+      "lon": 0.05305,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
+      "plaque": {
+        "blue": true,
+        "subject": "Sir William Addison bookshop",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Site of a bookshop run by author, jurist and historian Sir William Addison.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1919",
+            "title": "William Addison blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-73"
     },
     {
       "slug": "sirac-kebab-house",
@@ -20296,6 +22234,36 @@
       "id": "way/28836414"
     },
     {
+      "slug": "the-revd-robert-hunter-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: The Revd. Robert Hunter",
+      "address": "Forest Villa, 7 Staples Road, Loughton IG10 1HP",
+      "phone": null,
+      "website": null,
+      "lat": 51.6507902,
+      "lon": 0.0513452,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Lexicographer and naturalist Robert Hunter lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "The Revd. Robert Hunter",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Lexicographer and naturalist Robert Hunter lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-68"
+    },
+    {
       "slug": "the-rookwood-village",
       "key": "pubs",
       "groupKey": "food",
@@ -20402,6 +22370,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "way/508295197"
+    },
+    {
+      "slug": "the-silley-family-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: The Silley Family",
+      "address": "1 Theydon Grove, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.70102,
+      "lon": 0.11456,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "The Silley family are commemorated as kind land donors.",
+      "plaque": {
+        "blue": true,
+        "subject": "The Silley Family",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "The Silley family are commemorated as kind land donors.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          },
+          {
+            "url": "https://openplaques.org/plaques/43722",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-110"
     },
     {
       "slug": "the-smak",
@@ -20930,6 +22932,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/theydon-bois-pharmacy"
+    },
+    {
+      "slug": "thomas-willingale-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Thomas Willingale",
+      "address": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
+      "phone": null,
+      "website": null,
+      "lat": 51.65308,
+      "lon": 0.06434,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+      "plaque": {
+        "blue": true,
+        "subject": "Thomas Willingale",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1931",
+            "title": "Thomas Willingale blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-83"
     },
     {
       "slug": "threshers",
@@ -22404,6 +24440,134 @@
       "id": "node/12890535260"
     },
     {
+      "slug": "william-bridges-adams-and-sarah-flower-adams-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: William Bridges Adams and Sarah Flower Adams",
+      "address": "9 Woodbury Hill, Loughton IG10 1JB",
+      "phone": null,
+      "website": null,
+      "lat": 51.6547657,
+      "lon": 0.0585973,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "William Bridges Adams and Sarah Flower Adams",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Inventor William Bridges Adams and poet/hymnodist Sarah Flower Adams lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-71"
+    },
+    {
+      "slug": "william-brown-macdougall-and-margaret-armour-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: William Brown Macdougall and Margaret Armour",
+      "address": "Elm Cottage, Debden Road, Loughton IG10 2NY",
+      "phone": null,
+      "website": null,
+      "lat": 51.66494,
+      "lon": 0.07705,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Artist William Brown Macdougall and author Margaret Armour lived here.",
+      "plaque": {
+        "blue": true,
+        "subject": "William Brown Macdougall and Margaret Armour",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Artist William Brown Macdougall and author Margaret Armour lived here.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/55732",
+            "title": "William Brown Macdougall and Margaret Armour blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-98"
+    },
+    {
+      "slug": "william-chapman-waller-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: William Chapman Waller",
+      "address": "11 Wallers Hoppett, Loughton IG10 1SP",
+      "phone": null,
+      "website": null,
+      "lat": 51.65501,
+      "lon": 0.05941,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
+      "plaque": {
+        "blue": true,
+        "subject": "William Chapman Waller",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Historian William Chapman Waller lived at Ash Green, whose garden became this street.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1925",
+            "title": "William Chapman Waller blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-79"
+    },
+    {
+      "slug": "william-morris-birthplace-site-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: William Morris birthplace site",
+      "address": "Elm House site, Walthamstow / Waltham Forest",
+      "phone": null,
+      "website": null,
+      "lat": 51.6538,
+      "lon": 0.0458,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Plaque marking the birthplace site of William Morris.",
+      "plaque": {
+        "blue": true,
+        "subject": "William Morris birthplace site",
+        "scheme": "Waltham Forest blue plaques",
+        "inscription": "Plaque marking the birthplace site of William Morris.",
+        "town": null,
+        "sources": [
+          {
+            "url": "https://www.walthamforest.gov.uk/libraries-arts-parks-and-leisure/arts-and-culture/local-heritage-blue-plaques",
+            "title": "Local heritage blue plaques | London Borough of Waltham Forest"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-118"
+    },
+    {
       "slug": "william-the-conqueror",
       "key": "pubs",
       "groupKey": "food",
@@ -22466,6 +24630,40 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/william-webb-supermarket"
+    },
+    {
+      "slug": "william-wymark-jacobs-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: William Wymark Jacobs",
+      "address": "96 Goldings Road, Loughton IG10 2QN",
+      "phone": null,
+      "website": null,
+      "lat": 51.65948,
+      "lon": 0.06727,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Short-story writer W. W. Jacobs lived near this site.",
+      "plaque": {
+        "blue": true,
+        "subject": "William Wymark Jacobs",
+        "scheme": "Loughton Town Council blue plaques",
+        "inscription": "Short-story writer W. W. Jacobs lived near this site.",
+        "town": "Loughton",
+        "sources": [
+          {
+            "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+            "title": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)"
+          },
+          {
+            "url": "https://openplaques.org/plaques/1916",
+            "title": "William Wymark Jacobs blue plaque - OpenPlaques"
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-70"
     },
     {
       "slug": "wilsons-fish-and-chips",
@@ -22610,6 +24808,40 @@
       "summary": null,
       "verifiedAt": "2026-12-12",
       "id": "node/13717302374"
+    },
+    {
+      "slug": "winston-churchill-blue-plaque",
+      "key": "plaques",
+      "groupKey": "history",
+      "name": "Blue Plaque: Winston Churchill",
+      "address": "Marks & Spencer, High Street, Epping",
+      "phone": null,
+      "website": null,
+      "lat": 51.69988,
+      "lon": 0.11216,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
+      "plaque": {
+        "blue": true,
+        "subject": "Winston Churchill",
+        "scheme": "Epping Town Council blue plaques",
+        "inscription": "Former Prime Minister and Epping MP Winston Churchill is commemorated on the High Street.",
+        "town": "Epping",
+        "sources": [
+          {
+            "url": "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+            "title": "Blue Plaques | Epping Town Council"
+          },
+          {
+            "url": "https://openplaques.org/plaques/40980",
+            "title": null
+          }
+        ],
+        "externalLinks": []
+      },
+      "verifiedAt": null,
+      "id": "folklore-109"
     },
     {
       "slug": "wlliam-webb-supermarket",

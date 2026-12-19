@@ -27,9 +27,12 @@ const OUTPUT_PATH = path.join(APP_ROOT, "data", "business-slugs.json");
 // Only these subfilters get an individual page -- confirmed scope is
 // "businesses" (food) plus the non-commercial but individually-searched
 // Locations group (churches, education, medicine, campsites). Never trees,
-// cows, transport, history or stories: thin content at a much larger scale
-// for places with no individual identity beyond a pin.
-const BUSINESS_SUBFILTER_KEYS = ["pubs", "restaurants", "cafes", "shops", "churches", "education", "medicine", "campsites"];
+// cows, transport, stories or the wider history group: thin content at a much
+// larger scale for places with no individual identity beyond a pin. Plaques are
+// the one history exception: each has its own unique text (the inscription, its
+// subject, the scheme that put it up and its sources), and people search for the
+// person it commemorates by name.
+const BUSINESS_SUBFILTER_KEYS = ["pubs", "restaurants", "cafes", "shops", "churches", "education", "medicine", "campsites", "plaques"];
 
 const LANDMARK_FILES = [
   "data/local-landmarks-food.geojson",
@@ -48,7 +51,7 @@ function loadAppRules(root) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
   }
   return vm.runInContext(
-    "({ FILTER_GROUPS, buildOsmCategoryTags, normalizeFolkloreLocations, matchesPlaceFilter })",
+    "({ FILTER_GROUPS, buildOsmCategoryTags, normalizeFolkloreLocations, matchesPlaceFilter, isBluePlaqueCategory })",
     context
   );
 }
@@ -105,6 +108,21 @@ function buildGroupKeyIndex(rules) {
   return index;
 }
 
+/** "Blue Plaque: Ken Campbell" -> "Ken Campbell" (the same strip the live inspector does, js/inspector.js placeDetailTitle). */
+function plaqueSubjectName(name) {
+  const raw = String(name || "").trim();
+  return raw.replace(/^blue plaque:\s*/i, "").trim() || raw;
+}
+
+/** The town a plaque's address names, when its last part (before any postcode) is one of the towns the app
+ * has a page for; null otherwise, so a title never guesses. */
+function plaqueTown(address, townNames) {
+  const parts = String(address || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const last = parts[parts.length - 1].replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b.*$/i, "").trim().toLowerCase();
+  return townNames.find((town) => town.toLowerCase() === last) || null;
+}
+
 function slugify(name) {
   return String(name || "")
     .toLowerCase()
@@ -126,7 +144,7 @@ function outwardPostcode(address) {
 function dedupeSlugs(items) {
   const byBaseSlug = new Map();
   for (const item of items) {
-    const base = slugify(item.name);
+    const base = slugify(item.slugName || item.name);
     if (!byBaseSlug.has(base)) byBaseSlug.set(base, []);
     byBaseSlug.get(base).push(item);
   }
@@ -175,12 +193,31 @@ function buildIndex(root = APP_ROOT) {
   const places = loadPlaces(rules, root);
   const verifiedDates = loadVerifiedDates(root);
 
+  const townNames = (readJsonIfPresent(root, "data/towns.json") || { towns: [] }).towns.map((town) => town.name);
+  // A reviewed plaque record linked to an OSM node is one place on the map (reconcileLinkedLandmarks, js/normalize.js):
+  // it gets one page, built from the richer folklore record, so the bare OSM node is left out.
+  const linkedPlaqueOsmIds = new Set(places.filter((place) => place.folklorePlaque && place.linkedOsmId).map((place) => place.linkedOsmId));
+
   const classified = [];
   for (const place of places) {
     if (!place.name || !String(place.name).trim()) continue;
     for (const key of BUSINESS_SUBFILTER_KEYS) {
+      if (key === "plaques" && linkedPlaqueOsmIds.has(place.id)) continue;
       if (rules.matchesPlaceFilter(place, key)) {
+        const isPlaque = key === "plaques";
+        const subject = isPlaque ? ((place.plaqueDetails && place.plaqueDetails.subject) || plaqueSubjectName(place.name)) : null;
+        const blue = isPlaque && Boolean(rules.isBluePlaqueCategory(place) || /^blue plaque:/i.test(String(place.name)));
         classified.push({
+          ...(isPlaque ? { slugName: `${subject} ${blue ? "blue plaque" : "plaque"}` } : {}),
+          ...(isPlaque ? { plaque: {
+            blue,
+            subject,
+            scheme: (place.plaqueDetails && place.plaqueDetails.scheme) || null,
+            inscription: (place.plaqueDetails && place.plaqueDetails.inscription) || null,
+            town: plaqueTown(place.address, townNames),
+            sources: Array.from(place.sourceLinks || [], ({ url, title }) => ({ url, title: title || null })),
+            externalLinks: Array.from(place.externalLinks || [], ({ url, title }) => ({ url, title: title || null })),
+          } } : {}),
           id: place.id || null,
           key,
           groupKey: groupKeyOf.get(key) || null,
@@ -207,7 +244,7 @@ function buildIndex(root = APP_ROOT) {
   }
 
   const withSlugs = dedupeSlugs(classified)
-    .map(({ key, groupKey, slug, name, address, phone, website, lat, lon, distanceToForestBoundaryMetres, openingHours, summary, royal, verifiedAt, id }) => ({
+    .map(({ plaque, key, groupKey, slug, name, address, phone, website, lat, lon, distanceToForestBoundaryMetres, openingHours, summary, royal, verifiedAt, id }) => ({
       slug,
       key,
       groupKey,
@@ -221,6 +258,7 @@ function buildIndex(root = APP_ROOT) {
       openingHours,
       summary,
       ...(royal ? { royal } : {}),
+      ...(plaque ? { plaque } : {}),
       verifiedAt,
       id,
     }))

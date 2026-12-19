@@ -828,12 +828,35 @@ branches.
 One crawlable page per individual place, for the two groups where a
 place's own name is itself worth searching: **Food** (pubs, restaurants,
 cafés, shops) and **Locations** (churches, education, medical sites,
-campsites). Never trees, transport, history or stories — scoped out
+campsites), plus **plaques**, the one place in the History group that gets
+a page. Never trees, transport, stories or the rest of history — scoped out
 deliberately: trees alone are 24,906 records with no individual page of
 their own (an order of magnitude bigger than this whole feature, and far
 thinner — a tag number and a species, nothing else), and a bus stop or a
 war memorial has no comparable "find this exact one" search intent the way
 a named pub does.
+
+**Plaque pages.** Every plaque on the map (the blue plaques in the folklore
+data, and any other plaque that classifies into the Plaques filter) has
+`/find/<subject>-blue-plaque/` (`<subject>-plaque` when it is not blue), for
+example `/find/ken-campbell-blue-plaque/`, because each has text no other
+page has — its inscription, its subject, the scheme that put it up and its
+sources — and people search for the person by name. The index entry carries a
+`plaque` object (`blue`, `subject`, `scheme`, `inscription`, `town`, `sources`,
+`externalLinks`). A plaque reviewed and linked to an OpenStreetMap node is one
+place on the map, so it has one page (from the folklore record), not one per
+record. The page is the business page's template with plaque copy: the title
+is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the town only
+when the address names one the app has a page for), the meta description is
+the inscription, the scheme and the address, the header is the subject with
+the type "Blue plaque" and the Plaques icon, and the JSON-LD is
+`LandmarksOrHistoricalBuildings` (name, description, address, geo; never a
+telephone or opening hours). The body mirrors the live plaque screen: the
+inscription note, the Address row, Places close by, Nearby, Related (Plaques
+and History) and one Sources section, then External links. An old
+`/nearby#place=id:folklore-N` link still opens the plaque. The plaque lists on
+`/nearby/plaques/`, `/nearby/history/` and the town History pages link to each
+plaque's page like any other place.
 
 **Why a committed index, not build-time-only output.** Every other `/find/`
 or `/nearby/` artifact (the pages themselves, `sitemap.xml`) is build-time
