@@ -604,6 +604,8 @@ globalThis.__forestFindsTest = {
   urlPartsForRouteValue,
   searchStringForPath,
   routeValueFromLocation,
+  findLandingSlug,
+  placePagePath,
   syncLiveQueryStringForScreen,
   applySearchQueryFromQuery,
   applyRadiusFromQuery,
@@ -19359,11 +19361,42 @@ test("nearbySectionsHtml puts Places close by above Nearest on a /find/ business
   const pub = { findSlug: "the-forresters", latitude: 51.65, longitude: 0.05, category: "pub" };
   app.state.landmarks.push({ id: "node/2", name: "The Neighbour", findSlug: "the-neighbour", latitude: 51.652, longitude: 0.05, category: "cafe" });
 
-  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", pagePath: `/find/${pub.findSlug}/` });
   const placesIndex = html.indexOf('<h3 class="detail-section-heading">Places close by</h3>');
   const nearestIndex = html.indexOf('<h3 class="detail-section-heading">Nearest</h3>');
   assert.ok(placesIndex >= 0, "the nearby business is listed");
   assert.ok(placesIndex < nearestIndex, "Places close by comes before Nearest");
+});
+
+test("Places close by links a plaque to its /plaques/ page and a business to its /find/ page", () => {
+  resetData(app);
+  app.state.landmarks.push({ id: "folklore-1", name: "Blue Plaque: Ken Campbell", plaqueSlug: "ken-campbell", latitude: 51.652, longitude: 0.05, folkloreTopics: ["blue_plaque"], categoryTags: ["blue_plaque", "plaque"] });
+  app.state.landmarks.push({ id: "node/2", name: "The Neighbour", findSlug: "the-neighbour", latitude: 51.6521, longitude: 0.05, category: "cafe" });
+  const html = app.nearbySectionsHtml({ latitude: 51.65, longitude: 0.05, name: "The Forresters", pagePath: "/find/the-forresters/" });
+  assert.ok(html.includes('href="/plaques/ken-campbell/"'), "the plaque tile opens its own page");
+  assert.ok(html.includes('href="/find/the-neighbour/"'), "the business tile opens its page");
+  assert.ok(!html.includes("/find/ken-campbell"), "a plaque is never linked under /find/");
+  const own = app.nearbySectionsHtml({ latitude: 51.652, longitude: 0.05, name: "Ken Campbell", pagePath: "/plaques/ken-campbell/" });
+  assert.ok(!own.includes('href="/plaques/ken-campbell/"'), "a plaque's page does not list itself");
+});
+
+test("a selected plaque is addressed by /plaques/<slug>/ and the address reads back to the same plaque", () => {
+  resetData(app);
+  const plaque = { id: "folklore-1", name: "Blue Plaque: Ken Campbell", plaqueSlug: "ken-campbell", latitude: 51.652, longitude: 0.05 };
+  app.state.landmarks.push(plaque);
+  const params = new URLSearchParams();
+  params.set("place", app.placeHashKey(plaque));
+  const route = params.toString();
+  const originalPathname = app.location.pathname;
+  try {
+    assert.deepEqual({ ...app.urlPartsForRouteValue(route) }, { pathname: "/plaques/ken-campbell/", hash: "" });
+    app.location.pathname = "/plaques/ken-campbell/";
+    assert.equal(app.routeValueFromLocation(), route);
+    assert.equal(app.findLandingSlug(), "ken-campbell");
+    assert.equal(app.isLandingPageArrival(), true, "a plaque landing is a landing-page arrival like a business one");
+  } finally {
+    app.location.pathname = originalPathname;
+  }
 });
 
 test("blue plaque rows in Places close by show the plaque icon", () => {
@@ -19374,7 +19407,7 @@ test("blue plaque rows in Places close by show the plaque icon", () => {
     folkloreTopics: ["blue_plaque"], categoryTags: ["blue_plaque", "plaque"],
   });
 
-  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+  const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", pagePath: `/find/${pub.findSlug}/` });
   assert.ok(html.includes("Blue Plaque Row"), "the plaque is listed");
   const iconHtml = html.slice(html.indexOf('<span class="nearest-icon"'), html.indexOf("</span>", html.indexOf('<span class="nearest-icon"')));
   assertShowsImage(iconHtml, "blue-plaques.png", "the plaque row has the roundel, not a blank icon");
@@ -19389,7 +19422,7 @@ test("Places close by draws each neighbour as the full Nearby tile: walking meta
   try {
     setCommunityOverlay(0, {});
     app.communityWriteLocal({ [`place:${app.placeHashKey(neighbour)}`]: { id: "mine", status: "VERIFIED", ts: 1 } });
-    const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", findSlug: pub.findSlug });
+    const html = app.nearbySectionsHtml({ latitude: pub.latitude, longitude: pub.longitude, name: "The Forresters", pagePath: `/find/${pub.findSlug}/` });
     const tile = 'a.nearest-item[href="/find/the-neighbour/"]';
     assertHasElement(html, tile, "the neighbour is a Nearby tile that opens its own page");
     assertHasElement(html, `${tile}.is-verified`, "a place the walker verified wears the green ring, as in Nearby");

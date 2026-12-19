@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { buildIndex, slugify, dedupeSlugs, outwardPostcode, OUTPUT_PATH } = require("../scripts/regenerate-business-slugs.js");
+const { buildIndex, buildPlaqueIndex, slugify, dedupeSlugs, outwardPostcode, OUTPUT_PATH, PLAQUE_OUTPUT_PATH } = require("../scripts/regenerate-business-slugs.js");
 
 test("the committed data/business-slugs.json matches a fresh rebuild from the current data", () => {
   const committed = JSON.parse(fs.readFileSync(OUTPUT_PATH, "utf8"));
@@ -23,6 +23,38 @@ test("the committed data/business-slugs.json matches a fresh rebuild from the cu
     fresh.entries,
     "data/business-slugs.json is stale -- run `npm run regen:business-slugs` and commit the result"
   );
+});
+
+test("the committed data/plaque-slugs.json matches a fresh rebuild from the current data", () => {
+  const committed = JSON.parse(fs.readFileSync(PLAQUE_OUTPUT_PATH, "utf8"));
+  assert.deepEqual(
+    committed.entries,
+    buildPlaqueIndex().entries,
+    "data/plaque-slugs.json is stale -- run `npm run regen:business-slugs` and commit the result"
+  );
+});
+
+test("every plaque on the map gets one page entry slugged by its subject alone, and the business index holds no plaque", () => {
+  const plaques = buildPlaqueIndex().entries;
+  assert.ok(plaques.length >= 68, "every folklore plaque has a page entry");
+  const ken = plaques.find((entry) => entry.name === "Blue Plaque: Ken Campbell");
+  assert.equal(ken.slug, "ken-campbell");
+  assert.equal(ken.plaque.subject, "Ken Campbell");
+  assert.equal(ken.plaque.town, "Loughton");
+  assert.match(ken.plaque.inscription, /Ken Campbell lived here/);
+  for (const plaque of plaques) assert.doesNotMatch(plaque.slug, /plaque/, `${plaque.slug} leaves out the Blue Plaque prefix`);
+  assert.equal(new Set(plaques.map((entry) => entry.slug)).size, plaques.length, "plaque slugs are unique");
+  // A plaque linked to an OSM node is one place, so it has one entry, not one per record.
+  assert.deepEqual(plaques.filter((entry) => /^(node|way|relation)\//.test(entry.id)), [], "the bare OSM node of a reviewed plaque link gets no page of its own");
+  assert.deepEqual(buildIndex().entries.filter((entry) => entry.key === "plaques" || entry.plaque), [], "plaques are never indexed under /find/");
+});
+
+test("two plaques for one subject are told apart by postcode, then id", () => {
+  const items = [
+    { slugName: "Jane Doe", name: "Blue Plaque: Jane Doe", address: "1 High St, Loughton IG10 1AA", id: "folklore-1" },
+    { slugName: "Jane Doe", name: "Blue Plaque: Jane Doe", address: "2 Low St, Epping CM16 4BB", id: "folklore-2" },
+  ];
+  assert.deepEqual(dedupeSlugs(items).map((item) => item.slug).sort(), ["jane-doe-cm16", "jane-doe-ig10"]);
 });
 
 test("slugify lowercases, hyphenates and strips punctuation", () => {
@@ -69,32 +101,11 @@ test("no two entries in the real index ever share a slug", () => {
   }
 });
 
-test("every entry belongs to the confirmed /find/ scope (food + locations, plus plaques), never trees/transport/stories or other history", () => {
+test("every entry belongs to the confirmed /find/ scope (food + locations), never trees/transport/history/stories", () => {
   const { entries } = buildIndex();
   const allowedGroups = new Set(["food", "locations"]);
   for (const entry of entries) {
-    if (entry.key === "plaques") continue;
     assert.ok(allowedGroups.has(entry.groupKey), `"${entry.name}" (${entry.key}) is in group "${entry.groupKey}", outside scope`);
-  }
-});
-
-test("every plaque on the map gets a <subject>-blue-plaque slug, once, and no business slug changes", () => {
-  const { entries } = buildIndex();
-  const plaques = entries.filter((entry) => entry.key === "plaques");
-  assert.ok(plaques.length >= 68, "every folklore plaque has a page entry");
-  const ken = plaques.find((entry) => entry.name === "Blue Plaque: Ken Campbell");
-  assert.equal(ken.slug, "ken-campbell-blue-plaque");
-  assert.equal(ken.plaque.subject, "Ken Campbell");
-  assert.equal(ken.plaque.town, "Loughton");
-  assert.match(ken.plaque.inscription, /Ken Campbell lived here/);
-  for (const plaque of plaques) assert.match(plaque.slug, /-(blue-)?plaque(-[a-z0-9]+)?$/);
-  // A plaque linked to an OSM node is one place, so it has one entry, not one per record.
-  const linked = plaques.filter((entry) => /^(node|way|relation)\//.test(entry.id));
-  assert.deepEqual(linked, [], "the bare OSM node of a reviewed plaque link gets no page of its own");
-  assert.equal(new Set(entries.map((entry) => entry.slug)).size, entries.length, "slugs stay unique");
-  // Existing business slugs (the committed history before plaques) are untouched.
-  for (const slug of ["bald-faced-stag", "belgique-cm16", "aldi"]) {
-    assert.ok(entries.some((entry) => entry.slug === slug && entry.key !== "plaques"), `${slug} keeps its slug`);
   }
 });
 

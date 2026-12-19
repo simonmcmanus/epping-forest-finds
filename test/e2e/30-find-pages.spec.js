@@ -4,6 +4,7 @@
  */
 
 const path = require("node:path");
+const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
 
 const {
@@ -917,15 +918,17 @@ test.describe("bare /nearby static rail handoff", () => {
 });
 
 
-// Every plaque on the map has its own crawlable /find/<slug>/ page, built from the same index as the businesses.
-const KEN_CAMPBELL = businessIndex.entries.find((e) => e.slug === "ken-campbell-blue-plaque");
+// Every plaque on the map has its own crawlable /plaques/<slug>/ page, built from data/plaque-slugs.json.
+const plaqueIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "plaque-slugs.json"), "utf8"));
+const KEN_CAMPBELL = plaqueIndex.entries.find((e) => e.slug === "ken-campbell");
 
 test.describe("plaque pages", () => {
   test("a plaque page shows its inscription, address and sources with JavaScript off", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const page = await context.newPage();
-    await page.goto("/find/ken-campbell-blue-plaque/");
+    await page.goto("/plaques/ken-campbell/");
     await expect(page).toHaveTitle("Ken Campbell blue plaque, Loughton | Epping Forest Finds");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://www.eppingforestfinds.uk/plaques/ken-campbell/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
     await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
     const body = page.locator("#inspectorBody");
@@ -940,31 +943,35 @@ test.describe("plaque pages", () => {
   test("landing on a plaque page selects that plaque on the map", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/find/ken-campbell-blue-plaque/");
+    await gotoAndWaitForMap(page, "/plaques/ken-campbell/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
     await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
     await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
     await expect(page.locator("#inspectorBody .sources-heading")).toHaveCount(1);
-    await expect(page).toHaveURL(/\/find\/ken-campbell-blue-plaque\/$/);
+    await expect(page).toHaveURL(/\/plaques\/ken-campbell\/$/);
   });
 
-  test("an old #place= link to a plaque still opens that plaque, as one to a business does", async ({ page }) => {
+  test("an old #place= link to a plaque ends on the plaque's own page without adding a history entry", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, `/nearby#place=id:${KEN_CAMPBELL.id}`);
     await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
-    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
     await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
+    await expect(page).toHaveURL(/\/plaques\/ken-campbell\/$/);
+    expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(2);
   });
 
-  test("a plaque opened from the Plaques list is addressed by its /find/ page", async ({ page }) => {
+  test("a plaque opened from the Plaques list is addressed by its /plaques/ page, and Back returns to the list", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/nearby/plaques/");
     const card = page.locator("#inspectorBody .nearest-item").first();
     await expect(card).toBeVisible();
     await card.click();
-    await expect(page).toHaveURL(/\/find\/[a-z0-9-]+-(blue-)?plaque(-[a-z0-9]+)?\/$/);
+    await expect(page).toHaveURL(/\/plaques\/[a-z0-9-]+\/$/);
     await expect(page.locator("#inspectorType")).toHaveText(/plaque/i);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/nearby\/plaques\/?$/);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 });

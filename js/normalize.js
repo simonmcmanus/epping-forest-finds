@@ -479,6 +479,7 @@ function reconcileLinkedLandmarks(places) {
       categoryLabel: isBluePlaqueCategory(curated) ? "Blue plaque" : curated.categoryLabel,
       categoryTags: Array.from(new Set([...(merged.categoryTags || []), ...(curated.categoryTags || [])])),
       findSlug: osm?.findSlug || curated.findSlug || null,
+      ...(curated.plaqueSlug ? { plaqueSlug: curated.plaqueSlug } : {}),
       verifiedAt: osm?.verifiedAt || curated.verifiedAt || null,
       folkloreTopics: curated.folkloreTopics,
       folkloreSummary: curated.folkloreSummary,

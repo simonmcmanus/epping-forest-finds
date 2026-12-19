@@ -33,6 +33,8 @@ const SITE_NAME = "Epping Forest Finds";
 const BUSINESS_DIR_NAME = "find";
 const APP_HTML_NAME = "app.html";
 const BUSINESS_SLUGS_PATH = path.join(__dirname, "..", "data", "business-slugs.json");
+const PLAQUE_SLUGS_PATH = path.join(__dirname, "..", "data", "plaque-slugs.json");
+const PLAQUE_DIR_NAME = "plaques";
 const FOREST_EVENTS_PATH = path.join(__dirname, "..", "data", "forest-events.json");
 const SAMPLE_EVENTS_PATH = path.join(__dirname, "..", "data", "events.json");
 
@@ -96,6 +98,23 @@ function loadBusinessIndex() {
   return JSON.parse(fs.readFileSync(BUSINESS_SLUGS_PATH, "utf8")).entries.filter((entry) => withinReach(entry.lon, entry.lat));
 }
 
+/** Every plaque with its own /plaques/<slug>/ page (data/plaque-slugs.json), within the map's reach. */
+function loadPlaqueIndex() {
+  if (!fs.existsSync(PLAQUE_SLUGS_PATH)) return [];
+  const withinReach = loadMapReach();
+  return JSON.parse(fs.readFileSync(PLAQUE_SLUGS_PATH, "utf8")).entries.filter((entry) => withinReach(entry.lon, entry.lat));
+}
+
+/** Businesses and plaques together: what category pages list and "Places close by" draws from. */
+function loadPageIndex() {
+  return [...loadBusinessIndex(), ...loadPlaqueIndex()];
+}
+
+/** The site path of a place's own page: /plaques/<slug>/ for a plaque, /find/<slug>/ for anything else. */
+function entryPagePath(entry) {
+  return entry.plaque ? `/${PLAQUE_DIR_NAME}/${entry.slug}/` : `/${BUSINESS_DIR_NAME}/${entry.slug}/`;
+}
+
 function slugForFilterKey(key) {
   return key.replace(/_/g, "-");
 }
@@ -103,7 +122,7 @@ function slugForFilterKey(key) {
 /** Every business belonging to a subfilter key ("pubs") or a group key
  * ("food") -- used both to render a category page's real listing
  * (generate-find-pages.js) and, here, a business's own up-links. */
-function listBusinessesForFilterKey(key, index = loadBusinessIndex()) {
+function listBusinessesForFilterKey(key, index = loadPageIndex()) {
   return index
     .filter((entry) => entry.key === key || entry.groupKey === key)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -153,7 +172,7 @@ function plaquePageCopy(entry) {
 }
 
 function renderBusinessPage(entry, appHtml, rules, index) {
-  const canonical = `${SITE_ORIGIN}/find/${entry.slug}/`;
+  const canonical = `${SITE_ORIGIN}${entryPagePath(entry)}`;
   const plaqueCopy = entry.plaque ? plaquePageCopy(entry) : null;
   const displayName = plaqueCopy ? plaqueCopy.subject : entry.name;
   const singular = plaqueCopy ? plaqueCopy.kind : (SINGULAR_LABEL[entry.key] || "place");
@@ -272,7 +291,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
         .map((n) => {
           const sub = rulesSubfilter(n.key);
           // The live "Places close by" tile: walk chip, category and direction arrow too (bearing from the Forest centre, as the other static cards).
-          return `<li>${staticNearestTileHtml(rules, `/find/${n.slug}/`, sub ? iconFor(sub.icon) : "", n.name, n.metres, {
+          return `<li>${staticNearestTileHtml(rules, entryPagePath(n), sub ? iconFor(sub.icon) : "", n.name, n.metres, {
             typeLabel: sub ? sub.label : "", latitude: n.lat, longitude: n.lon
           })}</li>`;
         })
@@ -307,7 +326,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   // No separate inline origin script: landing on this page's own URL already selects this exact
   // business through the ordinary deep-link boot path (applySelectionFromHash ->
-  // routeValueFromLocation's /find/<slug>/ case, js/app.js) -- a second, build-time-only
+  // routeValueFromLocation's /find/<slug>/ and /plaques/<slug>/ cases, js/router.js) -- a second, build-time-only
   // "anchor near here" mechanism would only ever get immediately overwritten by that selection
   // (showRoutedSelection clears state.nearbyAnchor), so it was dead weight.
   html = replaceOnce(
@@ -394,12 +413,13 @@ function loadEvents(root) {
   return events.sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 
-function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessIndex()) {
+function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessIndex(), plaqueIndex = loadPlaqueIndex()) {
   const rules = loadAppRules();
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const businessDir = path.join(siteRoot, BUSINESS_DIR_NAME);
   fs.mkdirSync(businessDir, { recursive: true });
 
+  const pageIndex = [...index, ...plaqueIndex];
   const pages = [];
   for (const entry of index) {
     if (RESERVED_SLUGS.has(entry.slug)) {
@@ -407,8 +427,17 @@ function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessInd
     }
     const pageDir = path.join(businessDir, entry.slug);
     fs.mkdirSync(pageDir, { recursive: true });
-    fs.writeFileSync(path.join(pageDir, "index.html"), renderBusinessPage(entry, appHtml, rules, index), "utf8");
+    fs.writeFileSync(path.join(pageDir, "index.html"), renderBusinessPage(entry, appHtml, rules, pageIndex), "utf8");
     pages.push(entry.slug);
+  }
+
+  // Plaques have their own /plaques/<slug>/ pages: same template, never under /find/.
+  const plaqueDir = path.join(siteRoot, PLAQUE_DIR_NAME);
+  fs.mkdirSync(plaqueDir, { recursive: true });
+  for (const entry of plaqueIndex) {
+    const pageDir = path.join(plaqueDir, entry.slug);
+    fs.mkdirSync(pageDir, { recursive: true });
+    fs.writeFileSync(path.join(pageDir, "index.html"), renderBusinessPage(entry, appHtml, rules, pageIndex), "utf8");
   }
 
   const events = loadEvents(siteRoot);
@@ -431,8 +460,24 @@ function listBusinessSlugs(siteRoot) {
     .sort();
 }
 
+/** The slugs of every generated /plaques/<slug>/ page under siteRoot. */
+function listPlaqueSlugs(siteRoot) {
+  const plaqueDir = path.join(siteRoot, PLAQUE_DIR_NAME);
+  if (!fs.existsSync(plaqueDir)) return [];
+  return fs
+    .readdirSync(plaqueDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(plaqueDir, entry.name, "index.html")))
+    .map((entry) => entry.name)
+    .sort();
+}
+
 module.exports = {
   loadBusinessIndex,
+  loadPlaqueIndex,
+  loadPageIndex,
+  entryPagePath,
+  listPlaqueSlugs,
+  PLAQUE_DIR_NAME,
   listBusinessesForFilterKey,
   nearestBusinesses,
   haversineMetres,
@@ -447,5 +492,5 @@ module.exports = {
 
 if (require.main === module) {
   const pages = generate();
-  console.log(`[generate-business-pages] wrote ${pages.length} page(s) under find/.`);
+  console.log(`[generate-business-pages] wrote ${pages.length} page(s) under find/ and plaques/.`);
 }

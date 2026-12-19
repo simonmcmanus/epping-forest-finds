@@ -442,11 +442,13 @@ async function loadMapData() {
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
   const businessById = new Map();
+  // A business's page is /find/<slug>/ (findSlug); a plaque's is /plaques/<slug>/ (plaqueSlug) -- never both.
+  const pageSlugFields = (business) => (business && business.plaque ? { plaqueSlug: business.slug } : { findSlug: (business && business.slug) || null });
   const attachBusinessMetadata = () => {
     state.landmarks = state.landmarks.map((place) => {
       const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null } : place;
+      return business ? { ...place, ...pageSlugFields(business), verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null } : place;
     });
     if (state.selected?.type === "landmark") {
       const updated = state.landmarks.find((place) => place.id === state.selected.item.id);
@@ -459,11 +461,12 @@ async function loadMapData() {
     notifyInteractiveDataChange();
   };
 
-  const businessSlugsPromise = fetchMapData(BUSINESS_SLUGS_URL)
+  const fetchSlugIndex = (url) => fetchMapData(url)
     .then((r) => (r.ok ? r.json() : { entries: [] }))
-    .catch(() => ({ entries: [] }))
-    .then((data) => {
-      applyBusinessMetadata(data.entries);
+    .catch(() => ({ entries: [] }));
+  const businessSlugsPromise = Promise.all([fetchSlugIndex(BUSINESS_SLUGS_URL), fetchSlugIndex(PLAQUE_SLUGS_URL)])
+    .then(([data, plaqueData]) => {
+      applyBusinessMetadata([...(data.entries || []), ...(plaqueData.entries || [])]);
       return data;
     });
 
@@ -498,7 +501,7 @@ async function loadMapData() {
         latitude,
         longitude,
         point: projectLonLat(longitude, latitude),
-        findSlug: business?.slug || null,
+        ...pageSlugFields(business),
         verifiedAt: business?.verifiedAt || null,
         businessAddress: business?.address || null,
         royal: business?.royal || properties.royal || null,
@@ -533,7 +536,7 @@ async function loadMapData() {
       appendLandmarks(normalizeFolkloreLocations(data).map((place) => {
         const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-        return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
+        return { ...place, ...pageSlugFields(business), verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
       }));
       return data;
     });

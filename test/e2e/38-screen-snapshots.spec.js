@@ -973,10 +973,10 @@ for (const [name, pickPub, file] of [
   });
 }
 
-// A blue plaque's own /find/ page once the app has booted: the plaque header, its inscription, address and Sources.
+// A blue plaque's own /plaques/ page once the app has booted: the plaque header, its inscription, address and Sources.
 test("snapshot: plaque page", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
-  await setup(page, "/find/ken-campbell-blue-plaque/");
+  await setup(page, "/plaques/ken-campbell/");
   await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
   await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
   await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
