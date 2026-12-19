@@ -5223,8 +5223,7 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 .town-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
 .towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
-.nearby-walks h3 { margin: 12px 0 8px; }
-.nearby-walks .walks-search { margin-top: 16px; margin-bottom: 16px; }
+.nearby-walks h3 { margin: var(--space-3) 0 var(--space-2); }
 /* Every walk surface takes the Nearby tile's corner radius (--tile-radius) and border (--tile-border), with a soft shadow like the place rows. */
 :root { --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
 /* The card is its own stacking context: its badge (z-index 2) scrolls under the filter bar instead of over it. */
