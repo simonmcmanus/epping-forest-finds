@@ -46,7 +46,8 @@ async function openTree(page, count) {
   await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
   await waitForUiToSettle(page);
   await expect(page.locator("#inspectorBody .detail-top-actions .community-verified-chip")).toBeVisible();
-  await expect(page.locator("#inspectorBody .walk-chip .walk-icon")).toBeVisible();
+  // The chip is first a pending spinner chip, then swapped for the ready one: measure only once it has settled.
+  await expect(page.locator("#inspectorBody .walk-chip--ready .walk-icon")).toBeVisible();
 }
 
 // The icon lies wholly inside the chip's border box less its 1px border.

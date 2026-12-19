@@ -4759,7 +4759,7 @@ function forestPanelHtml() {
   const towns = loadedTowns() || [];
   const fix = hasRealLocation() ? { latitude: state.userLocation.latitude, longitude: state.userLocation.longitude } : null;
   forestOrderAnchor = nextTownAnchor(forestOrderAnchor, fix, distanceMetres);
-  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town, metres }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), distance: metres === null ? "" : formatDistance(metres), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
+  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards">${items}</ul></section>`;
 }
 

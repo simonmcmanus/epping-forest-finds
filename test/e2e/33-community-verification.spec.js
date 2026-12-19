@@ -1845,11 +1845,13 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
     await page.evaluate(() => { communityRefreshFeatures(); });
     await expect.poll(() => held.size).toBeGreaterThan(0);
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
   test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
@@ -1908,12 +1910,14 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate(() => { communityRefreshFeatures(); });
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
-  test("a failed cold feature request that nobody joined is not retried, so the clue stays off", async ({ page }) => {
+  test("a failed cold feature request on a first visit is retried by the boot check, and the clue appears once the retry answers", async ({ page }) => {
     let requests = 0;
     await page.route("**/api/features**", async (route) => {
       requests += 1;
@@ -1934,9 +1938,9 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toBeVisible();
-    await page.waitForFunction(() => communityFeaturesInflight === null);
-    expect(requests, "the failed boot request is the only one").toBe(1);
-    await expect(row.locator(CLUE)).toHaveText("");
+    // With no stored answer the boot check keeps asking (communityEnsureFeatures), so a first visitor in the beta still gets it.
+    await expect.poll(() => requests, { message: "the failed boot request is asked again" }).toBeGreaterThanOrEqual(2);
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
   });
 
   test("a report saved while the list is open appears on the row without re-rendering it", async ({ page }) => {
