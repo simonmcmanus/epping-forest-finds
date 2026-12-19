@@ -125,7 +125,7 @@ test.describe("A tree people say has moved", () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText("Reported here");
     await expect(row).toContainText("+10");
-    await expect(row.getByRole("img", { name: "10 coins" })).toBeVisible();
+    await expect(row.getByRole("img", { name: "earn 10 coins" })).toBeVisible();
   });
 
   test("beyond 10 m the Nearby row only says how far the reported spot is, with no prize", async ({ page, context }) => {
