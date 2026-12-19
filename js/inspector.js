@@ -7,6 +7,12 @@ const HAS_DIRECTIONAL_WORDING_REGEX = /bound|towards|via/i;
 // transition to or from auto. So the change glides here: pin the old rendered height, flip the class, pin the new natural
 // height once the new panel has settled so the sheet's own height transition runs, then hand the resting height back to the CSS rule.
 let _walkStopGlideCleanup = null;
+// Looks for the new resting height now; the screen slide calls it when it ends (the slide locks the scroller's height, so the
+// new panel's height cannot be read before then).
+let _walkStopGlideSettle = null;
+function endWalkStopGlide() {
+  if (_walkStopGlideCleanup) _walkStopGlideCleanup();
+}
 function setWalkStopClass(on) {
   const sheet = els.inspector;
   const next = Boolean(on);
@@ -33,6 +39,7 @@ function setWalkStopClass(on) {
     sheet.style.removeProperty("transition");
     sheet.style.removeProperty("height");
     _walkStopGlideCleanup = null;
+    _walkStopGlideSettle = null;
   };
   const onEnd = (event) => {
     if (event.target === sheet && event.propertyName === "height") done();
@@ -42,6 +49,11 @@ function setWalkStopClass(on) {
   // itself animates), so look for the new resting height on a short, bounded poll; no change by the end means none is needed.
   const started = performance.now();
   const settle = () => {
+    clearTimeout(timer);
+    // The reader took the sheet over (minimised or dragging it): never hold an inline height over that.
+    if (sheet.classList.contains("minimized") || state.inspectorDragging) { done(); return; }
+    // A running slide locks the scroller at the old height: the slide's end calls this again.
+    if (screenSlideRunning()) { timer = setTimeout(settle, 100); return; }
     sheet.style.removeProperty("height");
     const to = sheet.getBoundingClientRect().height; // transitions are off, so this is the resting height
     sheet.style.height = `${from}px`;
@@ -53,9 +65,11 @@ function setWalkStopClass(on) {
     void sheet.offsetHeight;
     sheet.style.removeProperty("transition");
     sheet.style.height = `${to}px`;
+    _walkStopGlideSettle = null;
     sheet.addEventListener("transitionend", onEnd);
     timer = setTimeout(done, 700);
   };
+  _walkStopGlideSettle = settle;
   timer = setTimeout(settle, 100);
 }
 
@@ -2528,6 +2542,7 @@ function applyScreenTransition(direction, onDone) {
   inAnim.finished.then(() => {
     if (_transitionAnimation === inAnim) endScreenSlide();
     _cleanupTransition();
+    if (_walkStopGlideSettle) _walkStopGlideSettle();
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
   }).catch(() => { /* cancelled by next transition */ });
