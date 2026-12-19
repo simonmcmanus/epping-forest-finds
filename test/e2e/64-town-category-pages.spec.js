@@ -256,6 +256,7 @@ test.describe("town category pages", () => {
     await expect(pill).toContainText("Epping Forest");
     const [pillBox, titleBox] = await Promise.all([pill.boundingBox(), page.locator("#inspectorTitle").boundingBox()]);
     expect(pillBox.height).toBeGreaterThanOrEqual(44);
+    expect(pillBox.height).toBeLessThan(48); // one line: the label never wraps
     expect(pillBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
     expect(pillBox.y).toBeLessThan(titleBox.y + titleBox.height);
     await pill.click();
