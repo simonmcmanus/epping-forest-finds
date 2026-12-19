@@ -14,7 +14,9 @@
  * normalised folklore places, and the reconcile step that merges a folklore place into its OSM place. Events are
  * not (they depend on today's date) and stay a runtime fetch. Null properties and the OSM bookkeeping nothing
  * reads (distance-to-boundary, osmType) are dropped; coordinates are rounded to 6 decimal places (about 0.1 m).
- * `sources` holds the SHA-256 of every file the places were built from, so the loader can tell when they changed.
+ * `sources` holds the SHA-256 of every file the places were built from, so the loader can tell when they changed, and
+ * `canonicalSources` the SHA-256 of each file's canonical text (parsed, coordinates rounded, re-serialised), which the native
+ * app's re-serialised copies of the same data still match (js/loader.js bootPlacesAreCurrent).
  *
  * Run after any change to the landmark, folklore or business-slugs data: `npm run regen:boot-places`
  * (after `regen:business-slugs`). test/boot-places.test.js fails the build when the committed file is stale.
@@ -45,14 +47,16 @@ const SOURCE_FILES = [...LANDMARK_FILES, FOLKLORE_FILE, BUSINESS_FILE];
 // Properties the app never reads (js/ has no reference) and that only inflate the file.
 const DROPPED_OSM_PROPERTIES = new Set(["osmType", "distanceToForestBoundaryMetres", "distanceLimitFromForestBoundaryMetres"]);
 
+// The app's own rules, run in a vm: categories and normalisation, plus the loader's place builders and file check (js/loader.js
+// defines them at the top level; its boot-time wiring only needs a window to attach listeners to).
 function loadAppRules(root) {
-  const context = { console, projectLonLat: () => null };
+  const context = { console, projectLonLat: () => null, window: { addEventListener() {} }, document: { addEventListener() {} } };
   vm.createContext(context);
-  for (const file of ["js/categories.js", "js/normalize.js"]) {
+  for (const file of ["js/categories.js", "js/normalize.js", "js/loader.js"]) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
   }
   return vm.runInContext(
-    "({ buildOsmCategoryTags, osmPlaqueProperties, normalizeFolkloreLocations, reconcileLinkedLandmarks })",
+    "({ reconcileLinkedLandmarks, businessForPlace, normalizeOsmLandmarks, normalizeFolklorePlaces, canonicalDataText })",
     context
   );
 }
@@ -79,34 +83,12 @@ function buildBootPlaces(root = APP_ROOT) {
   const rules = loadAppRules(root);
   const businessById = new Map();
   for (const entry of readJson(root, BUSINESS_FILE).entries || []) businessById.set(entry.id, entry);
-  const businessFor = (place) => businessById.get(place.id)
-    || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
 
-  // Same steps, same order as normalizeOsmLandmarks and the folklore branch of js/loader.js.
+  // The loader's own builders, in the same order as its source path.
+  const businessFor = (place) => rules.businessForPlace(businessById, place);
   const sources = [];
-  for (const file of LANDMARK_FILES) {
-    for (const feature of readJson(root, file).features || []) {
-      if (!feature.geometry || feature.geometry.type !== "Point") continue;
-      const properties = feature.properties || {};
-      const business = businessFor(properties);
-      sources.push({
-        ...properties,
-        ...rules.osmPlaqueProperties(properties),
-        categoryTags: rules.buildOsmCategoryTags(properties),
-        latitude: Number(feature.geometry.coordinates[1]),
-        longitude: Number(feature.geometry.coordinates[0]),
-        point: null,
-        findSlug: business?.slug || null,
-        verifiedAt: business?.verifiedAt || null,
-        businessAddress: business?.address || null,
-        royal: business?.royal || properties.royal || null,
-      });
-    }
-  }
-  for (const place of rules.normalizeFolkloreLocations(readJson(root, FOLKLORE_FILE))) {
-    const business = businessFor(place);
-    sources.push({ ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null });
-  }
+  for (const file of LANDMARK_FILES) sources.push(...rules.normalizeOsmLandmarks(readJson(root, file), businessFor));
+  sources.push(...rules.normalizeFolklorePlaces(readJson(root, FOLKLORE_FILE), businessFor));
 
   const places = rules.reconcileLinkedLandmarks(sources).map((place) => {
     const business = businessFor(place);
@@ -115,14 +97,20 @@ function buildBootPlaces(root = APP_ROOT) {
       : place);
   });
 
+  const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
   const hashes = {};
-  for (const file of SOURCE_FILES) hashes[file] = crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex");
-  return { version: VERSION, sources: hashes, count: places.length, places };
+  const canonicalHashes = {};
+  for (const file of SOURCE_FILES) {
+    const bytes = fs.readFileSync(path.join(root, file));
+    hashes[file] = sha256(bytes);
+    canonicalHashes[file] = sha256(rules.canonicalDataText(bytes.toString("utf8")));
+  }
+  return { version: VERSION, sources: hashes, canonicalSources: canonicalHashes, count: places.length, places };
 }
 
 // One place per line: a data change shows as a line diff, and the file stays close to minified size.
 function serializeBootPlaces(data) {
-  const head = JSON.stringify({ version: data.version, sources: data.sources, count: data.count });
+  const head = JSON.stringify({ version: data.version, sources: data.sources, canonicalSources: data.canonicalSources, count: data.count });
   return `${head.slice(0, -1)},"places":[\n${data.places.map((place) => JSON.stringify(place)).join(",\n")}\n]}\n`;
 }
 

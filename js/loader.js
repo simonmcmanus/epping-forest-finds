@@ -91,7 +91,7 @@ function pathsOrRoadsLoading() {
 function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
-  if ((key === "trees" || key === "places") && status !== "loading") refreshOpenSearchResults();
+  if ((key === "trees" || key === "places" || key === "paths" || key === "roads") && status !== "loading") refreshOpenSearchResults();
   const el = document.querySelector(`[data-load-step="${key}"]`);
   if (!el) return;
   el.classList.remove("pending", "loading", "done", "error");
@@ -175,7 +175,7 @@ async function loadJsonWithin(url, timeoutMs = 60000) {
 }
 
 // Abandoned after timeoutMs unless the caller brings its own signal (loadJsonWithin does). The timer
-// covers the body too: it stops once json() settles, so a place source that stalls resolves to its
+// covers the body too: it stops once json() (or arrayBuffer() / text()) settles, so a place source that stalls resolves to its
 // error path instead of holding the Places step open forever.
 async function fetchMapData(url, options, timeoutMs = 60000) {
   const own = typeof AbortController !== "undefined" && !(options && options.signal) ? new AbortController() : null;
@@ -190,10 +190,14 @@ async function fetchMapData(url, options, timeoutMs = 60000) {
   if (timeoutId != null) {
     if (!response.ok || typeof response.json !== "function") clearTimeout(timeoutId);
     else {
-      const readJson = response.json.bind(response);
-      response.json = async () => {
-        try { return await readJson(); } finally { clearTimeout(timeoutId); }
-      };
+      // Whichever way the body is read (json, or arrayBuffer / text for the boot file's hash check), the timer stops with it.
+      for (const reader of ["json", "arrayBuffer", "text"]) {
+        if (typeof response[reader] !== "function") continue;
+        const read = response[reader].bind(response);
+        response[reader] = async () => {
+          try { return await read(); } finally { clearTimeout(timeoutId); }
+        };
+      }
     }
   }
   shareWithDataCache(url, response);
@@ -211,6 +215,84 @@ function isBootPlacesData(data) {
     && data.places.length === data.count
     && data.places.length > 0
     && Boolean(data.sources) && typeof data.sources === "object";
+}
+
+// How a place's business metadata is looked up, shared by the source path here and by the generator's build of the boot file.
+function businessForPlace(businessById, place) {
+  return businessById.get(place.id) || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
+}
+
+function normalizeOsmLandmarks(data, businessFor) {
+  return (data.features || [])
+    .filter((feature) => feature.geometry && feature.geometry.type === "Point")
+    .map((feature) => {
+      const properties = feature.properties || {};
+      const longitude = Number(feature.geometry.coordinates[0]);
+      const latitude = Number(feature.geometry.coordinates[1]);
+      const business = businessFor(properties);
+      return {
+        ...properties,
+        ...osmPlaqueProperties(properties),
+        categoryTags: buildOsmCategoryTags(properties),
+        latitude,
+        longitude,
+        point: projectLonLat(longitude, latitude),
+        findSlug: business?.slug || null,
+        verifiedAt: business?.verifiedAt || null,
+        businessAddress: business?.address || null,
+        royal: business?.royal || properties.royal || null,
+      };
+    });
+}
+
+function normalizeFolklorePlaces(data, businessFor) {
+  return normalizeFolkloreLocations(data).map((place) => {
+    const business = businessFor(place);
+    return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
+  });
+}
+
+// --- Checking the boot file against the data files it was built from ---
+// The generator records two SHA-256 per file: of its exact bytes (`sources`, the cheap check the website passes) and of its
+// canonical text (`canonicalSources`). The native app bundles the same data re-serialised (native/scripts/sync-www.js strips
+// whitespace and rounds coordinates), so its bytes never match but its canonical text does. Must stay identical to the
+// canonicalDataText in scripts/generate-boot-places.js; test/boot-places.test.js holds the two together.
+const BOOT_COORDINATE_DECIMALS = 6;
+function roundBootCoordinates(value) {
+  if (typeof value === "number") return Number(value.toFixed(BOOT_COORDINATE_DECIMALS));
+  if (Array.isArray(value)) return value.map(roundBootCoordinates);
+  return value;
+}
+function canonicalDataText(text) {
+  return JSON.stringify(JSON.parse(text), (key, value) => (key === "coordinates" ? roundBootCoordinates(value) : value));
+}
+
+async function sha256Hex(bytes, subtle) {
+  const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// True when every data file still is what the boot file was built from. A file that cannot be read, or a browser without
+// crypto.subtle, counts as unchanged: the boot places stay as they are.
+async function bootPlacesAreCurrent(boot, fetcher = fetchMapData) {
+  const subtle = typeof crypto !== "undefined" && crypto.subtle;
+  const canonical = boot.canonicalSources && typeof boot.canonicalSources === "object" ? boot.canonicalSources : {};
+  const matches = await Promise.all(Object.entries(boot.sources).map(async ([url, expected]) => {
+    try {
+      const r = await fetcher(url);
+      if (!r.ok) return true;
+      const bytes = await r.arrayBuffer();
+      if (!subtle) return true;
+      if (await sha256Hex(bytes, subtle) === expected) return true;
+      if (!canonical[url]) return false;
+      let text;
+      try { text = canonicalDataText(new TextDecoder().decode(bytes)); } catch { return false; }
+      return await sha256Hex(new TextEncoder().encode(text), subtle) === canonical[url];
+    } catch {
+      return true;
+    }
+  }));
+  return matches.every(Boolean);
 }
 
 async function loadMapData() {
@@ -514,7 +596,10 @@ async function loadMapData() {
   // The source files path: every landmark file, business-slugs.json, folklore and events, each normalised and merged
   // as it lands. It is the path before the boot file existed, and the fallback when that file is missing, invalid or
   // stale.
-  const loadPlacesFromSources = () => {
+  // `swapOnce` is the stale-boot-file rebuild: the places on screen stay until every source has landed, then the rebuilt
+  // list replaces them in one step (a progressive rebuild would shrink the list to its first file and grow it back).
+  const loadPlacesFromSources = ({ swapOnce = false } = {}) => {
+    const businessFor = (place) => businessForPlace(businessById, place);
     const businessSlugsPromise = fetchMapData(BUSINESS_SLUGS_URL)
       .then((r) => (r.ok ? r.json() : { entries: [] }))
       .catch(() => ({ entries: [] }))
@@ -527,6 +612,7 @@ async function loadMapData() {
     const appendLandmarks = (places) => {
       if (!places.length) return;
       landmarkSources.push(...places);
+      if (swapOnce) return;
       state.landmarks = reconcileLinkedLandmarks(landmarkSources);
       pruneBeyondMapReach({ trees: false, cows: false });
       attachBusinessMetadata();
@@ -539,28 +625,6 @@ async function loadMapData() {
       notifyInteractiveDataChange();
     };
 
-    const normalizeOsmLandmarks = (data) => (data.features || [])
-      .filter((feature) => feature.geometry && feature.geometry.type === "Point")
-      .map((feature) => {
-        const properties = feature.properties || {};
-        const longitude = Number(feature.geometry.coordinates[0]);
-        const latitude = Number(feature.geometry.coordinates[1]);
-        const business = businessById.get(properties.id)
-          || (properties.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-        return {
-          ...properties,
-          ...osmPlaqueProperties(properties),
-          categoryTags: buildOsmCategoryTags(properties),
-          latitude,
-          longitude,
-          point: projectLonLat(longitude, latitude),
-          findSlug: business?.slug || null,
-          verifiedAt: business?.verifiedAt || null,
-          businessAddress: business?.address || null,
-          royal: business?.royal || properties.royal || null,
-        };
-      });
-
     const landmarkPromises = LANDMARK_URLS.map((url) => fetchMapData(url)
       .then((r) => {
         if (r.ok) return r.json();
@@ -572,7 +636,7 @@ async function loadMapData() {
         return { features: [] };
       })
       .then((data) => {
-        appendLandmarks(normalizeOsmLandmarks(data));
+        appendLandmarks(normalizeOsmLandmarks(data, businessFor));
         return data;
       }));
 
@@ -586,11 +650,7 @@ async function loadMapData() {
         return { locations: [] };
       })
       .then((data) => {
-        appendLandmarks(normalizeFolkloreLocations(data).map((place) => {
-          const business = businessById.get(place.id)
-          || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-          return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
-        }));
+        appendLandmarks(normalizeFolklorePlaces(data, businessFor));
         return data;
       });
 
@@ -599,7 +659,16 @@ async function loadMapData() {
       return data;
     });
 
-    return Promise.all([businessSlugsPromise, ...landmarkPromises, folklorePromise, eventsPromise]);
+    return Promise.all([businessSlugsPromise, ...landmarkPromises, folklorePromise, eventsPromise]).then((results) => {
+      if (swapOnce && landmarkSources.length) {
+        state.landmarks = reconcileLinkedLandmarks(landmarkSources);
+        pruneBeyondMapReach({ trees: false, cows: false });
+        attachBusinessMetadata();
+        setLoadStep("places", "loading", state.landmarks.length);
+        notifyInteractiveDataChange();
+      }
+      return results;
+    });
   };
 
   // The first-screen places file: every place already normalised, tagged and reconciled at build time
@@ -620,32 +689,20 @@ async function loadMapData() {
   const applyEventLocations = (data) => {
     const events = normalizeEventLocations(data);
     if (!events.length) return;
-    state.landmarks = state.landmarks.concat(events);
+    // The source path reconciles events with everything else. An event only changes that when a curated place links to its
+    // id (never so far), so the boot path concatenates, and reconciles in full only in that case.
+    const linkTargets = new Set(state.landmarks.filter((place) => place.linkedOsmId).map((place) => place.linkedOsmId));
+    state.landmarks = events.some((event) => linkTargets.has(event.id))
+      ? reconcileLinkedLandmarks(state.landmarks.concat(events))
+      : state.landmarks.concat(events);
     pruneBeyondMapReach({ trees: false, cows: false });
     notifyInteractiveDataChange();
   };
 
   // Once the places are showing, the full source files are fetched in idle time. They are what the offline cache
-  // holds and what the boot file was built from: a file whose SHA-256 differs from the one recorded in the boot
-  // file means the boot file is stale, and the places are rebuilt from the sources exactly as before. A file that
-  // cannot be read, or a browser without crypto.subtle, leaves the boot places as they are.
-  const verifyBootPlaces = async (boot) => {
-    const subtle = typeof crypto !== "undefined" && crypto.subtle;
-    const matches = await Promise.all(Object.entries(boot.sources).map(async ([url, expected]) => {
-      try {
-        const r = await fetchMapData(url);
-        if (!r.ok) return true;
-        const bytes = await r.arrayBuffer();
-        if (!subtle) return true;
-        const digest = new Uint8Array(await subtle.digest("SHA-256", bytes));
-        return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("") === expected;
-      } catch {
-        return true;
-      }
-    }));
-    return matches.every(Boolean);
-  };
-
+  // holds and what the boot file was built from: a file that differs from the boot file's record of it (bytes, or the
+  // canonical text a re-serialised native bundle shares) means the boot file is stale, and the places are rebuilt from
+  // the sources (bootPlacesAreCurrent).
   let bootPlaces = null;
   const placesPromise = loadBootPlaces().then((boot) => {
     if (!boot) return loadPlacesFromSources();
@@ -681,11 +738,12 @@ async function loadMapData() {
 
   // The full place sources are fetched (for the offline cache) and checked against the boot file once the browser is
   // idle after the places are in. A mismatch rebuilds the places from the sources, as before the boot file existed.
-  placesPromise
-    .then(() => (bootPlaces ? idleThen(1000).then(() => verifyBootPlaces(bootPlaces)) : true))
+  // Part of initialMapDownloads (below): SYNC_DATA must not start before this page has fetched and handed over the landmark files.
+  const bootVerifiedPromise = placesPromise
+    .then(() => (bootPlaces ? idleThen(1000).then(() => bootPlacesAreCurrent(bootPlaces)) : true))
     .then((current) => {
       if (current) return null;
-      return loadPlacesFromSources().then(() => {
+      return loadPlacesFromSources({ swapOnce: true }).then(() => {
         setLoadStep("places", "done", state.landmarks.length);
         notifyInteractiveDataChange();
       });
@@ -703,6 +761,8 @@ async function loadMapData() {
     })
     .catch(() => {
       setLoadStep("paths", "error");
+      // Search's "Still loading paths and roads" note and a walking route "being worked out" read this step: redraw them.
+      notifyInteractiveDataChange();
       return { features: [] };
     });
 
@@ -747,6 +807,7 @@ async function loadMapData() {
     })
     .catch(() => {
       setLoadStep("roads", "error");
+      notifyInteractiveDataChange();
       return { features: [] };
     });
 
@@ -811,7 +872,7 @@ async function loadMapData() {
   // while unrelated layers were still downloading.
   state.bounds = calculateBounds();
   refreshPanLimitAfterBoundsChange();
-  initialMapDownloads = backgroundPromise;
+  initialMapDownloads = Promise.all([backgroundPromise, bootVerifiedPromise]);
   return {
     treePromise: treesAppliedPromise,
     placesPromise,
