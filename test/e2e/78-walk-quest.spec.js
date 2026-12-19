@@ -1034,13 +1034,23 @@ test.describe("walk screens at phone widths", () => {
     });
   }
 
-  test("under 400px the place's walk row still has its words as the accessible name", async ({ page }) => {
+  test("the place's walk tile is one link of at least 44px, named by the walk, with no 'See this walk' text", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await open(page, "/places/loughton/walks/");
     await page.evaluate(() => focusOverviewItem("landmark", placeHashKey(state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms"))));
-    const action = page.locator(".place-walk-action");
-    await expect(action).toBeVisible();
-    await expect(page.locator(".place-walk-row"), "the row is named by its words, not only a chevron").toHaveAccessibleName(/See this walk/);
+    const row = page.getByRole("link", { name: /On the Loughton pub crawl/ });
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("href", "/walks/loughton-pub-crawl");
+    await expect(page.getByText("See this walk")).toHaveCount(0);
+    expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const placeUrl = page.url();
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton pub crawl");
+    await page.goBack();
+    await expect(page).toHaveURL(placeUrl);
+    expect(await row.locator(".app-icon").evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(64);
+    expect(await row.locator(".app-icon").evaluate((el) => getComputedStyle(el).borderTopWidth), "the badge is not boxed inside the tile").toBe("0px");
   });
 });
 

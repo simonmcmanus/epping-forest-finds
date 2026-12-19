@@ -53,15 +53,15 @@ function loadedWalkById(id) {
 
 /**
  * The "On the <walk>" row on a place that is a stop of a walk: icon, title, "Stop N of M · X.X km · about N min", and the
- * stop's own label ("tradition, location approximate") whenever it has one. A button ("See this walk", with a chevron) that opens the walk's card.
+ * stop's own label ("tradition, location approximate") whenever it has one. The whole tile is one link to the walk (/walks/<id>), named by its words; a chevron marks it as a link.
  */
 function walkStopRowMarkup(walk, stopIndex, summaryAfterStops, iconHtml, escape) {
   const label = walkStopLabel(walk.stops[stopIndex]);
-  return `<button class="place-walk-row" type="button" data-walk-id="${escape(walk.id)}" data-walk-open="list">${iconHtml || ""}` +
+  return `<a class="place-walk-row" href="/walks/${encodeURIComponent(walk.id)}" data-walk-id="${escape(walk.id)}" data-walk-open="list">${iconHtml || ""}` +
     `<span class="place-walk-text"><span class="place-walk-title">On the ${escape(walk.title)}</span>` +
-    `<span class="place-walk-meta">Stop ${stopIndex + 1} of ${walk.stops.length} · ${escape(summaryAfterStops)}</span>` +
+    `<span class="place-walk-meta">Stop ${stopIndex + 1} of ${walk.stops.length}</span><span class="place-walk-meta">${escape(summaryAfterStops)}</span>` +
     `${label ? `<span class="place-walk-label">${escape(label)}</span>` : ""}</span>` +
-    `<span class="place-walk-action">See this walk <span class="place-walk-chev" aria-hidden="true">›</span></span></button>`;
+    `<span class="place-walk-chev" aria-hidden="true">›</span></a>`;
 }
 
 /** The walks that start in a town, in file order (a walk's `town` is the town its first stop is in). */
