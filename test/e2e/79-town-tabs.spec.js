@@ -94,7 +94,7 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
-  test("the header is the sign, the town name and its one-line tagline, lined up with the text below it", async ({ page }) => {
+  test("the header is the sign, the town name and its one-line tagline, with the sign at the shared header inset", async ({ page }) => {
     await open(page, "/places/buckhurst-hill/");
     await page.locator("#consentBanner").evaluate((card) => { card.hidden = true; }).catch(() => {});
     await expect(page.locator(".town-tab.is-on")).toHaveText("About");
@@ -109,19 +109,25 @@ test.describe("town sheet header", () => {
         typeText: type ? type.textContent.trim() : "",
         typeShown: !!type && getComputedStyle(type).display !== "none" && type.getBoundingClientRect().height > 0,
         headerText: header.innerText.replace(/\s+/g, " ").trim(),
+        signInset: sign.left - header.getBoundingClientRect().left - parseFloat(getComputedStyle(header).paddingLeft),
         signLeft: sign.left,
         bodyLeft: body.left,
         centreGap: (() => { const copy = box(".inspector-title-copy"); return Math.abs((sign.top + sign.height / 2) - (copy.top + copy.height / 2)); })(),
         signSize: sign.width,
+        crumb: header.dataset.crumb,
+        crumbBottom: box(".town-crumb").bottom,
+        copyTop: box(".inspector-title-copy").top,
       };
     });
     const tagline = require("../../data/towns.json").towns.find((town) => town.slug === "buckhurst-hill").tagline;
     expect(tagline, "the town has a tagline in the data").toBeTruthy();
-    expect(result.headerText, "the header says the town's name and its tagline").toBe(`Buckhurst Hill ${tagline}`);
+    expect(result.headerText, "the header says the town's name then its tagline, after the back chip to the forest").toBe(`\u2039 Epping Forest Buckhurst Hill ${tagline}`);
     expect(result.typeText, "the line under the name is the tagline").toBe(tagline);
     expect(result.typeShown, "the tagline is shown under the name").toBe(true);
-    expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
-    expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
+    expect(Math.abs(result.signInset), "the sign sits at the shared panel header's own left padding").toBeLessThanOrEqual(1);
+    expect(result.signLeft, "the sign does not start inside the text below it").toBeLessThanOrEqual(result.bodyLeft);
+    if (result.crumb === "inline") expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
+    else expect(result.copyTop, "a title that runs under the back chip sits in the row below it").toBeGreaterThanOrEqual(result.crumbBottom - 1);
     expect(result.signSize, "the sign keeps its size").toBe(84);
   });
 
