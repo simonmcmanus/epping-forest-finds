@@ -6547,7 +6547,8 @@ function overviewSummaryHtml() {
   return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
 }
 function overviewPlacesListHtml() {
-  lastOverviewRailHtml = filterRailHtml();
+  // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
+  lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
   lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
