@@ -277,6 +277,8 @@ async function expectHistoryIconLoaded(page, name) {
 // One card holds age and girth side by side, then the history sentence, with the portrait at the card's right, centred against the sentence.
 async function expectHistoryStoryLayout(page) {
   const story = page.locator("#inspectorBody .tree-measurement-story");
+  // the card and badge arrive with a short entrance (the badge rises into place): measure the place they rest in, not a frame of the move
+  await expect.poll(() => story.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   const rows = story.locator(".tree-measurements .row");
   const history = story.locator(".tree-history");
   const text = history.locator("p");
@@ -450,7 +452,9 @@ test.describe("the monarch badge arrives once, and only with motion allowed", ()
     await expect(badge).toHaveCSS("opacity", "1");
     await expectHistoryIcon(page, "monarch-queen-victoria");
     const box = await badge.boundingBox();
-    expect(Math.abs(box.width - 64)).toBeLessThanOrEqual(1);
+    // the shared monarch size, the same as the portrait in a town's royal box
+    const monarchSize = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.width = "var(--monarch-pic)"; document.body.appendChild(probe); const w = probe.getBoundingClientRect().width; probe.remove(); return w; });
+    expect(Math.abs(box.width - monarchSize)).toBeLessThanOrEqual(1);
     // A finished entrance holds nothing: nothing in the document is still animating (other specs wait on that).
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).length)).toBe(0);
   });
