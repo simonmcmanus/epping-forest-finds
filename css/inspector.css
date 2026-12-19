@@ -5833,7 +5833,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
    read like a loose paper badge layered over the edge. */
 /* Badge art is 84px on a 38px well, so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
    Only the gap needs :has(); the badge lift has a fallback on the transform, so it still applies without :has() support. */
-.nearest-list:has(> li > .town-row) { gap: var(--space-5); }
+.nearest-list:has(> li > .town-row) { gap: calc(var(--space-5) + var(--space-2)); }
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
@@ -5854,7 +5854,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .town-row .nearest-meta { color: var(--muted); }
 .town-row-chevron { align-self: center; justify-self: end; color: var(--muted); font-size: 1.25rem; line-height: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  .town-row .nearest-icon .app-icon { transition: transform var(--motion-fast) var(--ease-out); }
+  .town-row .nearest-icon .app-icon { transition: transform var(--motion-base) var(--ease-out); }
   .town-row { transition: transform var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
   .town-row:active { transform: scale(0.98); }
 }

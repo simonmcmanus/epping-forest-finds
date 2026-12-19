@@ -5604,7 +5604,8 @@ function setTownHover(slug) {
   if (state.townHover === next) return;
   state.townHover = next;
   syncTownHoverRows();
-  requestDraw();
+  // The map redraw is heavy and blocks the main thread; let the row's badge transition get its first frame first, or it jumps to 0deg.
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(requestDraw, 0)));
 }
 // The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
 function syncTownHoverRows() {
