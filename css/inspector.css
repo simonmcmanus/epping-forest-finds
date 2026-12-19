@@ -1532,7 +1532,7 @@ textarea.report-textarea {
   transition: background 120ms, border-color 120ms, color 120ms;
 }
 
-/* Nearby's pill row: the pill under the filter rail, above the list. The pill is about 26px tall; ::after stretches its tap
+/* Nearby's pill row: the pill under the filter rail, above the list. The pill is a little over 20px tall; ::after stretches its tap
    area to 44px without changing how it looks. */
 .nearby-radius-row {
   display: flex;
@@ -1623,8 +1623,8 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .detail-map-icon-glyph {
-  width: 28px;
-  height: 28px;
+  width: 32px; /* the pin and share artwork fill 53-60% of their square: 32px reads as ~18px, level with the 24px shield and walker */
+  height: 32px;
 }
 
 /* Map and share actions sit together at the right of the top row, so the walking pill on the left
@@ -3990,7 +3990,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Extend the compact controls’ hit areas without adding visible padding. */
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip:not(.nearest-meta .walk-chip) { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip:not(.nearest-meta .walk-chip)::after { content: ""; position: absolute; inset: -4px; }
-.tree-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon { width: calc(32px * var(--icon-scale)); height: calc(32px * var(--icon-scale)); transform: translateY(-1px); }
 /* The arrival line ("You've arrived" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
 .arrival-line {
   display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 7px 10px;
@@ -4376,19 +4375,16 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   inset: -4px;
 }
 
-.place-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon {
-  width: calc(32px * var(--icon-scale));
-  height: calc(32px * var(--icon-scale));
-  transform: translateY(-1px); /* the artwork sits a pixel low in its square */
-}
-
 /* The verification action shares the same top-row control geometry as Maps and Share. */
 /* An empty status slot makes no box, so the flex gap never doubles beside it. */
 .community-place-status-chip-slot { display: contents; }
 .detail-top-actions .community-verified-chip { position: relative; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0; border-radius: var(--stat-chip-radius); }
 /* A 44px hit area like Maps and Share, nothing visible: offsets run from the 38px padding box inside the 1px border. */
 .detail-top-actions .community-verified-chip::after { content: ""; position: absolute; inset: calc((38px - var(--tap-target)) / 2); }
-.detail-top-actions .community-verified-chip svg, .detail-top-actions .community-verified-chip .community-warning-icon { width: 28px; height: 28px; }
+.detail-top-actions .community-verified-chip svg { width: 24px; height: 24px; }
+/* The warning is a PNG whose triangle fills about half its square, so its box is larger to read as big as the shield, walker and pin (~18-20px). */
+.detail-top-actions .community-verified-chip .community-warning-icon { width: 36px; height: 36px; }
+.detail-top-actions .community-verified-chip .community-warning-icon + strong { margin-right: var(--space-1); }
 .detail-top-actions .community-status-problem-chip { border-color: var(--border-accent); background: var(--place-control); color: var(--place-ink); }
 
 .place-detail > dl {
@@ -4662,7 +4658,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   height: 40px; padding: 0 var(--space-3); border: 1px solid var(--border-accent); border-radius: var(--stat-chip-radius); white-space: nowrap;
   background: var(--place-control, rgba(var(--forest-rgb), 0.06)); color: var(--place-ink, var(--accent-ink)); font: inherit; font-size: 0.88rem; font-weight: 650; line-height: 1; cursor: pointer;
 }
-.community-check-pointer svg { width: 20px; height: 20px; flex: none; }
+.community-check-pointer svg { width: 24px; height: 24px; flex: none; }
 .community-check-pointer::after { content: ""; position: absolute; inset: -4px; }
 .community-check-pointer:hover { background: rgba(var(--forest-rgb), 0.12); }
 .community-check-pointer:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
@@ -5281,9 +5277,11 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 /* The places row: one row of 64px town shields (walk page end, bottom of every stop and checkpoint panel), name small beneath. */
 .walk-places { margin: var(--space-4) 0 0; }
 .walk-places-row { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3) var(--space-4); }
-.walk-place-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 44px; min-height: 44px; padding: var(--space-1); border-radius: var(--space-2); color: var(--ink, inherit); text-decoration: none; text-align: center; }
+.walk-place-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 44px; min-height: 44px; padding: var(--space-1); border-radius: var(--space-2); color: var(--ink, inherit); text-decoration: none; text-align: center; }
 a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
-.walk-place-shield, .walk-place-shield .app-icon { display: block; width: 64px; height: 64px; }
+.walk-place-shield { display: grid; place-items: center; }
+.walk-place-shield .app-icon { display: block; max-height: 64px; margin: 0; }
+.walk-place-shield .app-icon:not([src$="-badge.png"]) { width: 64px; height: 64px; }
 .walk-place-name { font-size: 0.8rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; max-width: 96px; }
 .walk-place-static { cursor: default; }
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
@@ -5735,21 +5733,21 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
-/* The landmark picture is an unframed illustration set into the story at its top left, the words wrapping on its right. The story's own padding keeps the text inset. */
-.town-about-figure { float: left; clear: left; box-sizing: border-box; max-width: 50%; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
+/* The landmark picture is an unframed illustration set into the story at its top right, the words wrapping on its left. The story's own padding keeps the text inset. */
+.town-about-figure { float: right; clear: right; box-sizing: border-box; max-width: 50%; margin: 0 0 var(--space-2) var(--space-3); padding: 0; border: 0; background: none; box-shadow: none; }
 .town-about-figure img { display: block; max-width: 100%; height: auto; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 /* A very narrow screen has no room beside it: the picture stands on its own above the words. */
 @media (max-width: 339px) { .town-about-figure { float: none; display: block; width: auto; max-width: none; margin: 0 auto var(--space-3); } .town-about-figure img { margin-inline: auto; } }
-/* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
+/* The monarch's card is one sentence with the monarch's badge at its bottom left and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
-.town-royal { clear: both; margin: var(--space-3) 0 var(--space-4); --royal-pic: 64px; }
+.town-royal { clear: both; margin: var(--space-3) 0 var(--space-4); --royal-pic: var(--monarch-pic); }
 .town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-3); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: wrap; overflow-wrap: break-word; hyphens: manual; }
-.town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
-.town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 var(--space-2); }
+.town-royal-spacer { float: left; width: 0; height: calc(100% - var(--royal-pic)); }
+.town-royal-aside { float: left; clear: left; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 var(--space-3) 0 0; }
 .town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0; }
-.town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; }
+.town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; transform: scaleX(-1); } /* the portraits face left; on the left of the text the monarch is mirrored to face the words */
 .town-royal-year { font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
@@ -5887,8 +5885,8 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 :root { --panel-text-inset: calc(var(--space-4) + 1px); }
 /* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
    every panel reads the same: the panel's own 16px edge plus --panel-text-inset each side, --space-3 above and below, comfortable leading, and the type settings below
-   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it (.free-text-figure, first inside the paragraph) floats at its top left
-   with the words wrapping on its right. See /design-system/ "Free text". */
+   pinned so desktop does not fall back to a different rendering from the phone. A picture set into it (.free-text-figure, first inside the paragraph) floats at its top right
+   with the words wrapping on its left. See /design-system/ "Free text". */
 .free-text {
   display: flow-root; /* contains the floated picture, so the next block starts below it */
   margin: 0 0 var(--space-2);
