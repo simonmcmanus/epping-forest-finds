@@ -5865,6 +5865,8 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 /* The first badge rises ~15px above its tile with nothing above it to share a gap with, so the list gets the same clearance the rows give
    each other (5px of tabs/title edge plus --space-2 = 13px); padding, not margin, so no scroll container clips or collapses it. */
 .nearest-list:has(> li > .town-row) { padding-top: var(--space-2); }
+/* The text column is one track capped at the row's width: with an auto track the nowrap name and meta (clipped with an ellipsis) would size it to their full text and push the row past a narrow panel. */
+.town-row .nearest-content { grid-template-columns: minmax(0, 1fr); }
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
