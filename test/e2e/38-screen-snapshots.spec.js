@@ -990,7 +990,7 @@ test.describe("External link snapshots", () => {
     await expect(link).toHaveCount(1);
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
-    await expect(page.locator("#inspectorBody .named-tree")).toContainText("Parish notebook, undated");
+    await expect(page.locator("#inspectorBody .tree-detail > .sources-block")).toContainText("Parish notebook, undated");
     const order = await page.locator("#inspectorBody .tree-detail").evaluate((panel) => {
       const children = [...panel.children];
       const sourceIndex = children.findIndex((child) => child.matches(".sources-block"));

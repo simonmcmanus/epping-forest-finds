@@ -1236,7 +1236,7 @@ test.describe("Your Finds points snapshots", () => {
     await openYourFindsLog(page, 2);
     await openRow(page, rowFor(page, "English Oak"));
     await openRow(page, rowFor(page, "Tree #900002"));
-    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText("up to +10");
+    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText(/Can still arrive later.*The City of London register agrees \+10/);
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-later.png");
   });
 
