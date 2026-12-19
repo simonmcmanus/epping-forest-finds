@@ -828,7 +828,9 @@ for a plaque; there is no "Folklore ·" prefix. The dataset `area` is a "Locatio
 (value only, like Address). A "Confidence: High" row shows only for a legend, where how sure the story is
 matters, and only when the value is a plain level (low, medium, high or a pair like "Medium-high"); a
 qualified value such as "high for X, low for Y" shows nothing rather than mislead; history, film/TV, plain
-place entries and plaques show none.
+place entries and plaques show none. A low, low-medium or medium-low legend reads "Low confidence" and a note
+under the details explains it in plain words (the story is told about the area, but we are not sure it belongs
+to this exact spot, so the location is approximate); it never calls the story false.
 
 ## Legend / Key
 

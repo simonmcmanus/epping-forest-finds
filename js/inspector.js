@@ -627,7 +627,16 @@ function legendConfidenceText(place) {
   if (!place || place.folkloreCategory !== "legend" || !place.confidence) return null;
   const value = String(place.confidence).trim().toLowerCase();
   if (!/^(low|medium|high)([- ](low|medium|high))?$/.test(value)) return null;
+  if (LOW_CONFIDENCE_LEVELS.has(value)) return "Low confidence";
   return `Confidence: ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
+
+// A low-confidence legend is labelled and the label is explained in plain words. Confidence in the dataset is
+// confidence in the link between the story and this spot, not a verdict on whether the story is true.
+const LOW_CONFIDENCE_LEVELS = new Set(["low", "low-medium", "low medium", "medium-low", "medium low"]);
+const LOW_CONFIDENCE_EXPLANATION = "The story is told about this area, but we are not sure it belongs to this exact spot, so the location is approximate.";
+function legendConfidenceExplanation(place) {
+  return legendConfidenceText(place) === "Low confidence" ? LOW_CONFIDENCE_EXPLANATION : null;
 }
 
 function showLandmarkDetails(place, distance) {
@@ -680,6 +689,8 @@ function showLandmarkDetails(place, distance) {
   const descriptionHtml = description
     ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
+  const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
+  const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
   // One "Sources" section closes the page. A folklore place's own Sources block takes the royal-fact sources too (deduped by URL), so there is never a second heading.
   const royalItems = isEvent || typeof royalSourceItems !== "function" ? [] : royalSourceItems(place);
@@ -701,7 +712,7 @@ function showLandmarkDetails(place, distance) {
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
