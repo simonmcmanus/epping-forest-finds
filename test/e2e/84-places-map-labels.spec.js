@@ -240,3 +240,46 @@ test.describe("places map town names", () => {
     });
   });
 });
+
+test.describe("touch taps on the places map", () => {
+  // A finger drifts a few pixels during a real tap. Drives the whole nav.js pointer pipeline with synthetic touch events.
+  async function touchPress(page, label, moves) {
+    return page.evaluate(({ slug, moves }) => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rects = townLabelHitRects || [];
+      const l = rects.find((r) => r.slug === slug);
+      if (!l) return { found: false };
+      const rect = els.canvas.getBoundingClientRect();
+      const dpr = pixelRatio();
+      const x0 = rect.left + (l.x + l.w / 2) / dpr, y0 = rect.top + (l.y + l.h / 2) / dpr;
+      const before = { tx: state.viewport.tx, ty: state.viewport.ty };
+      const fire = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: "touch" }));
+      fire("pointerdown", x0, y0);
+      fire("pointermove", x0 + moves.dx, y0 + moves.dy);
+      // Read before release: opening a town moves the camera on its own, which is not the finger panning.
+      const panned = state.viewport.tx !== before.tx || state.viewport.ty !== before.ty;
+      fire("pointerup", x0 + moves.dx, y0 + moves.dy);
+      return { found: true, panned };
+    }, { slug: label, moves });
+  }
+
+  test("a touch tap that drifts a few pixels still opens the town, and does not nudge the map", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "a finger is a phone input");
+    await openPlacesMap(page);
+    const result = await touchPress(page, "epping", { dx: 5, dy: 4 });
+    expect(result.found, "an Epping label is drawn").toBe(true);
+    expect(result.panned, "the map did not move under a tap").toBe(false);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe("epping");
+  });
+
+  test("a touch drag of 30px pans the map and opens no town", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "a finger is a phone input");
+    await openPlacesMap(page);
+    const result = await touchPress(page, "epping", { dx: 30, dy: 0 });
+    expect(result.found, "an Epping label is drawn").toBe(true);
+    expect(result.panned, "the map followed the finger").toBe(true);
+    expect(await page.evaluate(() => state.townSlug || null)).toBeNull();
+  });
+});
