@@ -28400,6 +28400,32 @@ test("a plaque record from the folklore dataset reads Plaque with no Area label"
   assert.doesNotMatch(text, /\bArea\b/);
 });
 
+test("a contested or told-tradition History item carries a Disputed or Tradition label; a plain one carries none", () => {
+  const disputed = folkloreDetailsText({ name: "Loughton Camp / Julius Caesar marching camp claim", type: "antiquarian claim / contested history", confidence: "low" });
+  assert.match(disputed.text, /Disputed/);
+  assert.doesNotMatch(disputed.text, /Confidence/);
+  const tradition = folkloreDetailsText({ name: "Fairmead Oak Tradition", confidence: "medium" });
+  assert.equal(tradition.type, "History");
+  assert.match(tradition.text, /Tradition/);
+  const hideout = folkloreDetailsText({ name: "Harry Roberts manhunt hideout tradition", type: "crime history / manhunt", confidence: "medium" });
+  assert.match(hideout.text, /Tradition/);
+  const plain = folkloreDetailsText({ name: "Queen Elizabeth's Hunting Lodge", type: "historic site / royal hunting history", confidence: "high" });
+  assert.doesNotMatch(plain.text, /Tradition|Disputed/);
+});
+
+test("searching folklore finds History items as well as legends", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  const [place] = app.normalizeFolkloreLocations({ locations: [{
+    id: "search-history", name: "Queen Elizabeth's Hunting Lodge", type: "historic site / royal hunting history",
+    coordinates: { latitude: 51.65171, longitude: 0.05642 }, story: "A lodge.",
+  }] });
+  assert.equal(place.folkloreCategory, "history");
+  app.state.landmarks.push(place);
+  const found = app.searchMapFeatures("folklore");
+  assert.ok(found.some((match) => match.item === place), "a History item is found by folklore");
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 runRegisteredTests().catch((error) => {
   console.error(error);

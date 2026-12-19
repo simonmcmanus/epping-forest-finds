@@ -630,6 +630,16 @@ function legendConfidenceText(place) {
   return `Confidence: ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 }
 
+// A History record that is a contested claim or a told tradition must not read as settled fact. The
+// dataset has no explicit field, so it is read from the record: a type that calls it a contested claim is
+// "Disputed", a name that calls it a tradition is "Tradition". Any other history record shows nothing.
+function historyClaimLabel(place) {
+  if (!place || place.folkloreCategory !== "history") return null;
+  if (/\b(contested|disputed|claim)\b/i.test(String(place.type || ""))) return "Disputed";
+  if (/\btradition\b/i.test(String(place.name || ""))) return "Tradition";
+  return null;
+}
+
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
@@ -650,7 +660,7 @@ function showLandmarkDetails(place, distance) {
         ["Address", place.address],
         ["Type", place.type],
         ["Location", place.area],
-        ["Confidence", legendConfidenceText(place)],
+        ["Confidence", legendConfidenceText(place) || historyClaimLabel(place)],
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],

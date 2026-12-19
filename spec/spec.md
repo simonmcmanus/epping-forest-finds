@@ -829,6 +829,12 @@ for a plaque; there is no "Folklore ·" prefix. The dataset `area` is a "Locatio
 matters, and only when the value is a plain level (low, medium, high or a pair like "Medium-high"); a
 qualified value such as "high for X, low for Y" shows nothing rather than mislead; history, film/TV, plain
 place entries and plaques show none.
+A History record that is a contested claim or a told tradition shows a single word in that same slot so it does
+not read as settled fact: "Disputed" when its type calls it a contested/disputed claim (the Loughton Camp /
+Julius Caesar marching camp claim), "Tradition" when its name calls it a tradition (the Fairmead Oak Tradition,
+the Harry Roberts manhunt hideout tradition). The dataset has no explicit field, so the rule reads the record
+(`historyClaimLabel`, `js/inspector.js`); any other History record shows none. Searching "folklore" also finds
+History records (the search index adds that word for them, `searchLandmarkFields`, `js/map-search.js`).
 
 ## Legend / Key
 
