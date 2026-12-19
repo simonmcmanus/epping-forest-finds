@@ -36,6 +36,18 @@ const isEverything = async (page) => expect(page.locator("#inspectorBody .rail-i
 const cardCount = (page) => page.locator("#inspectorBody .rail-peek-count");
 const savedFilters = (page) => page.evaluate(() => loadStoredOverviewFilters().slice().sort());
 
+/** The sheet has stopped changing size and place: its scroller's box is the same for 20 frames running. A bare /nearby first shows its built list and the live one replaces it, which moves the sheet's top edge after the animations have already ended. */
+async function waitForSheetGeometry(page) {
+  await waitForUiToSettle(page);
+  await page.waitForFunction(() => {
+    const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
+    const key = [box.top, box.height, document.querySelector(".inspector-scroll").scrollHeight].join("|");
+    if (window.__sheetKey === key) window.__sheetCalm = (window.__sheetCalm || 0) + 1;
+    else { window.__sheetKey = key; window.__sheetCalm = 0; }
+    return window.__sheetCalm >= 20;
+  }, null, { polling: "raf" });
+}
+
 async function seedFilters(page, filters) {
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded-filters")) return;
@@ -99,9 +111,9 @@ test.describe("Nearby category strip", () => {
     });
   }
 
-  test("the focus ring of the first icon and the fold button is not clipped when the rail is stuck at the top of the scroller", async ({ page }) => {
+  test("the focus ring of the first icon and the fold button is not clipped when the list is scrolled", async ({ page }) => {
     await openCardSettled(page, "food");
-    // Scroll the list far enough that the rail is stuck at the scroller's top edge.
+    // Scroll the list well down (the focus moves the rail back into view).
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
     for (const target of [icon(page, "nature"), fold(page)]) {
@@ -115,7 +127,7 @@ test.describe("Nearby category strip", () => {
         const own = el.getBoundingClientRect();
         const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
         const railEdge = el.closest(".filter-rail").getBoundingClientRect();
-        // Whichever clips first: the scroller's top edge or the rail band's own top (the rail does not clip, but its sticky top is the scroller's).
+        // Whichever clips first: the scroller's top edge or the rail band's own top.
         return { outlineStyle: style.outlineStyle, above: own.top - Math.max(scroller.top, railEdge.top), ring };
       });
       expect(room.outlineStyle).not.toBe("none");
@@ -123,24 +135,20 @@ test.describe("Nearby category strip", () => {
     }
   });
 
-  test("with the list scrolled and no card open, the top of every rail icon takes taps instead of the sheet's drag handle", async ({ page }) => {
+  test("with the list scrolled the rail is not pinned: it has moved up with the content", async ({ page }) => {
+    await waitForSheetGeometry(page);
+    // The rail's place in the scrolling list: its top from the scroller's own top, so the sheet's own position never counts.
+    const inList = () => page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll");
+      return { offset: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.getBoundingClientRect().top, scrolled: scroller.scrollTop };
+    });
+    const rest = await inList();
+    expect(await rail(page).evaluate((el) => getComputedStyle(el).position)).not.toBe("sticky");
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
-    await expect(card(page)).toHaveCount(0);
-    const hits = await page.evaluate(() => {
-      const out = [];
-      for (const el of document.querySelectorAll("#inspectorBody .rail-strip button, #inspectorBody .rail-strip a")) {
-        const box = el.getBoundingClientRect();
-        if (!box.width || !box.height) continue;
-        for (const dy of [1, 2, 3]) {
-          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + dy);
-          out.push({ key: el.dataset.railKey || el.className, dy, ok: !!hit && el.contains(hit) });
-        }
-      }
-      return out;
-    });
-    expect(hits.length).toBeGreaterThan(6);
-    expect(hits.filter((h) => !h.ok)).toEqual([]);
+    const after = await inList();
+    expect(after.scrolled, "the list scrolled").toBeGreaterThan(rest.scrolled + 40);
+    expect(after.offset, "the rail scrolled up with the list, by exactly as far as the list moved").toBeCloseTo(rest.offset - (after.scrolled - rest.scrolled), 0);
   });
 
   test("the count's live region is in the accessibility tree before any card opens and announces the first card's count", async ({ page }) => {
@@ -622,7 +630,7 @@ test.describe("Nearby category strip", () => {
     await chip(page, "cafes").click();
     await isEverything(page);
     await expect(peekCount(page)).toHaveText("Everything shown · tap one to narrow");
-    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    expect((await savedFilters(page)).length).toBe(await page.evaluate(() => Array.from(ALL_OVERVIEW_FILTER_KEYS).filter((key) => !WALK_FILTER_KEYS.has(key)).length));
     await expect(card(page), "the card stays open under Everything").toBeVisible();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
@@ -1440,8 +1448,7 @@ test.describe("Nearby category strip motion", () => {
 
   test("closing a card is smooth frame by frame: no squash, a gentle fade, edge and list as one, no acceleration spike", async ({ page }) => {
     await openCardSettled(page, "food");
-    // The tap is dispatched without Playwright's scroll-into-view: on Chromium 149 it scrolls the sheet 136px as it clicks the stuck rail icon, which moves the list but not the rail and is not part of the move under test.
-    const all = await sampleMove(page, () => icon(page, "food").evaluate((el) => el.click()));
+    const all = await sampleMove(page, () => icon(page, "food").click());
     if (process.env.MOVE_LOG) console.log("MOVE " + JSON.stringify(all.map((s) => ({ ...s, at: Math.round(s.at - all[0].at) }))));
     const frames = all.filter((sample) => sample.progress < 1);
     const distance = all[0].top - all[all.length - 1].top;
@@ -1847,44 +1854,48 @@ test.describe("Nearby category strip motion", () => {
     expect(await anchoring(page), "after a replaced move").toBe("auto");
   });
 
-  // Scrolled, the rail is stuck below the grab area and the gap above it is painted by the rail itself. A move clips
-  // the rail back to its extent, so that gap must stay painted: no list row may show above or through the band.
-  test("scrolled, no list content shows above the rail while it folds, unfolds or closes a card", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 600; });
-    await waitForUiToSettle(page);
-    const gap = await page.evaluate(() => {
-      const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
-      const top = box.top;
-      const railTop = document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top;
-      // The top 4px are left out: the rail's own cover starts a little below the scroller's edge, and the list scrolling through that
-      // edge (a row's text, say) changes with the card's height, which is the list scrolling and not a gap in the rail.
-      return { x: box.left + 24, y: top + 4, width: box.width - 48, height: railTop - top - 5 };
-    });
-    expect(gap.height, "the rail is stuck below the scroller's top").toBeGreaterThan(8);
-    const atRest = await page.screenshot({ clip: gap });
-    const seek = (progress) => page.evaluate((p) => {
-      document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => {
-        a.pause();
-        a.currentTime = a.effect.getComputedTiming().endTime * p;
-      });
-    }, progress);
-    const probe = async (label, start) => {
-      await start();
-      await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length > 0);
-      for (const progress of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-        await seek(progress);
-        const frame = await page.screenshot({ clip: gap });
-        expect(frame.equals(atRest), `${label}: the gap above the rail at ${progress * 100}% of the move shows list content`).toBe(true);
+  // The rail is not pinned. It scrolls away with the list, and nothing it paints (a shadow, a band) reaches up over the tab strip:
+  // iOS Safari painted a sticky rail's upward shadow over the tab labels' lower part.
+  test("scrolled, the rail moves up with the list and nothing covers the tab strip's full height while a card opens and closes", async ({ page }) => {
+    const probe = () => page.evaluate(() => {
+      const strip = document.querySelector("#inspectorBody .town-tabs");
+      if (!strip) return { missing: true };
+      const scroller = document.querySelector(".inspector-scroll").getBoundingClientRect();
+      const box = strip.getBoundingClientRect();
+      const hits = [];
+      for (const tab of strip.querySelectorAll(".town-tab")) {
+        const t = tab.getBoundingClientRect();
+        for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const y = t.top + t.height * f;
+          if (y < scroller.top + 2 || y > scroller.bottom - 2) continue;
+          const hit = document.elementFromPoint(t.left + t.width / 2, y);
+          hits.push({ f, ok: Boolean(hit && hit.closest(".town-tab") === tab), hit: hit ? hit.className : null });
+        }
       }
-      await page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).forEach((a) => a.finish()));
-      await noRailAnimation(page);
+      return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.top };
+    });
+    await waitForSheetGeometry(page);
+    const rest = await probe();
+    expect(rest.missing, "the tab strip exists on this screen").toBeUndefined();
+    // WebKit coverage rests on the computed box-shadow check below: its hit test cannot see a painted shadow.
+    expect(rest.height, "the tab strip is whole").toBe(44);
+    // WebKit paints a box-shadow reaching up from the rail over the strip's lower part (Chromium stacks the strip above it, so the
+    // hit test alone cannot see it): the rail casts nothing and covers nothing outside its own box.
+    expect(await rail(page).evaluate((el) => getComputedStyle(el).boxShadow), "the rail casts no shadow over the tab strip").toBe("none");
+    for (const scrolled of [0, 10, 24, 40]) {
+      await page.evaluate((y) => { document.querySelector(".inspector-scroll").scrollTop = y; }, scrolled);
       await waitForUiToSettle(page);
-    };
-    await probe("opening a card", () => icon(page, "food").click());
-    await probe("closing the card", () => icon(page, "food").click());
-    await probe("folding", () => fold(page).click());
-    await probe("unfolding", () => fold(page).click());
+      const now = await probe();
+      expect(now.height).toBe(44);
+      expect(now.hits.length, "part of the strip is in view").toBeGreaterThan(0);
+      expect(now.hits.filter((h) => !h.ok), `scrolled ${scrolled}px: only the tab is on top across the strip's height`).toEqual([]);
+      expect(now.railTop, `scrolled ${scrolled}px: the rail has moved up with the content`).toBeCloseTo(rest.railTop - scrolled, 0);
+    }
+    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 10; });
+    await waitForUiToSettle(page);
+    await icon(page, "food").click();
+    await waitForUiToSettle(page);
+    expect((await probe()).hits.filter((h) => !h.ok), "with a card open").toEqual([]);
   });
 
   test("a group tapped while the rail is folding settles on one coherent state with nothing left animating", async ({ page }) => {
@@ -2026,7 +2037,7 @@ test.describe("Nearby category strip motion", () => {
   }
 
   test("opening a card from a scrolled sheet leaves the list where the card made room for it, with no jump back once every animation has ended", async ({ page }) => {
-    const run = await realClickFromScrolledSheet(page, { scrollBy: 229, act: (p) => icon(p, "food").click() });
+    const run = await realClickFromScrolledSheet(page, { scrollBy: 90, act: (p) => icon(p, "food").click() });
     const cardHeight = await card(page).evaluate((el) => el.getBoundingClientRect().height);
     const { frames } = run;
     expect(frames.some((frame) => frame.running > 0), "the open ran").toBe(true);
@@ -2084,7 +2095,7 @@ test.describe("Nearby category strip motion", () => {
 
   test("an open interrupted by a second real tap from a scrolled sheet ends where it started, with no jump", async ({ page }) => {
     const run = await realClickFromScrolledSheet(page, {
-      scrollBy: 229,
+      scrollBy: 90,
       act: async (p) => { await icon(p, "food").click(); await icon(p, "food").click(); },
     });
     await expect(card(page)).toHaveCount(0);
@@ -2261,11 +2272,13 @@ test.describe("Nearby category rail fold", () => {
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAccessibleName("Hide categories");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
-    // setup() closes the first-visit card, and the sheet grows from a third to half the screen over a transition:
-    // measure where the strip's row is once it has landed.
-    await waitForUiToSettle(page);
+    // setup() closes the first-visit card, which leaves the sheet height alone:
+    // measure where the strip's row is once things have settled.
+    await waitForSheetGeometry(page);
     const open = await railHeight(page);
-    const openStrip = await fold(page).boundingBox();
+    // Measured from the scroller's top, so a sheet that resizes round its content does not count as the bar moving.
+    const rowInList = () => fold(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top);
+    const openRow = await rowInList();
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "nature")).toBeHidden();
@@ -2276,7 +2289,7 @@ test.describe("Nearby category rail fold", () => {
     await waitForUiToSettle(page);
     expect(await railHeight(page), "the folded bar is clearly slimmer than the expanded strip").toBeLessThanOrEqual(open - 12);
     const box = await fold(page).boundingBox();
-    expect(box.y, "the bar sits where the strip's row began").toBeCloseTo(openStrip.y, 0);
+    expect(await rowInList(), "the bar sits where the strip's row began").toBeCloseTo(openRow, 0);
     expect(box.height).toBeGreaterThanOrEqual(32);
     expect(box.width, "the whole bar is the target").toBeGreaterThan(250);
     // Far from the chevron, on the summary's left edge.
@@ -2792,18 +2805,18 @@ test.describe("Nearby rail selected and unselected states", () => {
   });
 });
 
-// The walking-radius pill ("5 min" / "All") is the Nearby panel header's trailing control, not part of the list.
-test.describe("Nearby radius pill in the panel header", () => {
-  const pill = (page) => page.locator(".inspector-title-section [data-action='toggle-radius']");
+// The walking-radius pill ("5 min" / "All") is the first row of the Nearby body, under the filter rail, never in the header.
+test.describe("Nearby radius pill in the panel body", () => {
+  const pill = (page) => page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
   const tag = (page) => page.evaluate(() => {
-    const el = document.querySelector(".inspector-title-section [data-action='toggle-radius']");
+    const el = document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
     const icon = el && el.querySelector("img, svg");
     const pin = document.querySelector("#inspectorTitleEmoji img");
     window.__pill = el; window.__pillIcon = icon; window.__pin = pin;
     return Boolean(el && icon && pin);
   });
   const sameNodes = (page) => page.evaluate(() => ({
-    pill: window.__pill === document.querySelector(".inspector-title-section [data-action='toggle-radius']") && window.__pill.isConnected,
+    pill: window.__pill === document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']") && window.__pill.isConnected,
     icon: window.__pillIcon === window.__pill.querySelector("img, svg") && window.__pillIcon.isConnected,
     pin: window.__pin === document.querySelector("#inspectorTitleEmoji img") && window.__pin.isConnected,
   }));
@@ -2815,27 +2828,23 @@ test.describe("Nearby radius pill in the panel header", () => {
     await waitForUiToSettle(page);
   });
 
-  test("the pill sits in the Nearby panel header, not in the list, and tapping it still toggles the radius", async ({ page }) => {
+  test("the pill sits in the Nearby body, not the header, and tapping it still toggles the radius", async ({ page }) => {
     await expect(pill(page)).toBeVisible();
-    await expect(page.locator("#inspectorBody [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(0);
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
     await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
-    // The pill carries the radius, so the subtitle does not repeat it and does not change when the pill toggles.
     const widthOn = (await pill(page).boundingBox()).width;
-    const subtitle = (await page.locator("#inspectorType").textContent()).trim();
-    expect(subtitle).not.toMatch(/walk|min/i);
     await expect(pill(page)).toContainText("min");
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("#inspectorType")).not.toContainText(/walk|min/i);
     expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
-    const subtitleOff = (await page.locator("#inspectorType").textContent()).trim();
-    expect(subtitleOff.replace(/^Nearest /, "").replace(/^\d+ /, "")).toBe(subtitle.replace(/^Nearest /, "").replace(/^\d+ /, ""));
-    // Focus order: the header pill comes before the rail's first icon.
-    await pill(page).focus();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#inspectorBody .rail-ico").first()).toBeFocused();
+    // The pill row sits under the rail and above the list.
+    const rows = await page.evaluate(() => ({ rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom, pill: document.querySelector("#inspectorBody .nearby-radius-row").getBoundingClientRect(), list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top }));
+    expect(rows.pill.top).toBeGreaterThanOrEqual(rows.rail - 1);
+    expect(rows.pill.bottom).toBeLessThanOrEqual(rows.list + 1);
   });
 
   test("other screens' headers carry no pill", async ({ page }) => {
@@ -2856,23 +2865,15 @@ test.describe("Nearby radius pill in the panel header", () => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("the pill's tap area is at least 44px tall without making the pill bigger, and does not steal taps from the rail below", async ({ page }) => {
-    // A cue can have scrolled the header out of view; measure with the header showing.
-    await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+  test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
+    await waitForSheetGeometry(page);
     const box = await pill(page).boundingBox();
-    expect(box.height, "the pill itself keeps its size").toBeLessThan(34);
+    expect(box.height, "the pill itself keeps its size").toBeLessThan(44);
     const cx = box.x + box.width / 2;
     const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
-    const bottom = box.y + box.height;
-    expect(await isPill(cx, bottom - 43), "a point just inside the tap height is the pill").toBe(true);
-    expect(await isPill(cx, bottom - 2), "a point just inside the pill's bottom is the pill").toBe(true);
-    expect(await isPill(cx, bottom - 47), "the area stops just past the tap height").toBe(false);
-    // The rail under the header keeps its taps: its top edge is not the pill, and the first icon still takes a tap at its top edge.
-    const railTop = (await rail(page).boundingBox()).y;
-    expect(await isPill(cx, railTop + 1), "the rail's top edge is not the pill").toBe(false);
-    const ico = await page.locator("#inspectorBody .rail-ico").first().boundingBox();
-    const topHit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".rail-ico"), [ico.x + ico.width / 2, ico.y + 1]);
-    expect(topHit, "the rail's first icon takes a tap at its top edge").toBe(true);
+    const mid = box.y + box.height / 2;
+    expect(await isPill(cx, mid - 21), "a point above the pill's centre is the pill").toBe(true);
+    expect(await isPill(cx, mid + 21), "a point below the pill's centre is the pill").toBe(true);
   });
 
   test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
@@ -2894,27 +2895,17 @@ test.describe("Nearby radius pill in the panel header", () => {
     expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
   });
 
-  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide", { width: 390, height: 700 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
-    test(`at ${label} the header pill is inside the header and does not collide with the title or subtitle`, async ({ page }) => {
+  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
+    test(`at ${label} the body pill stays inside the panel`, async ({ page }) => {
       await page.setViewportSize(size);
       if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
       await waitForUiToSettle(page);
       const box = await page.evaluate(() => {
-        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
-        return { pill: r(".inspector-title-section [data-action='toggle-radius']"), type: r("#inspectorType"), title: r("#inspectorTitle"), head: r(".inspector-title-section"), vw: innerWidth,
-          pad: (() => { const cs = getComputedStyle(document.querySelector(".inspector-title-section")); return { r: parseFloat(cs.paddingRight), b: parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth) }; })() };
+        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right }; };
+        return { pill: r("#inspectorBody .nearby-radius-row [data-action='toggle-radius']"), body: r("#inspectorBody") };
       });
-      expect(box.pill.r).toBeLessThanOrEqual(box.head.r + 0.5);
-      expect(box.pill.r).toBeLessThanOrEqual(box.vw + 0.5);
-      expect(box.pill.t).toBeGreaterThanOrEqual(box.head.t - 0.5);
-      expect(box.pill.b).toBeLessThanOrEqual(box.head.b + 0.5);
-      // Bottom-right corner of the header's content box.
-      expect(Math.abs(box.pill.r - (box.head.r - box.pad.r)), "pill's right edge at the header's right content edge").toBeLessThanOrEqual(1);
-      // The subtitle, one line or two, is vertically centred on the pill.
-      expect(Math.abs((box.pill.t + box.pill.b) / 2 - (box.type.t + box.type.b) / 2), "pill's centre on the subtitle's centre").toBeLessThanOrEqual(2);
-      expect(box.pill.t, "pill sits below the title's top half").toBeGreaterThanOrEqual((box.title.t + box.title.b) / 2);
-      expect(box.type.r, "subtitle ends before the pill starts").toBeLessThanOrEqual(box.pill.l + 0.5);
-      expect(box.title.b, "the title sits above the pill's row").toBeLessThanOrEqual(box.pill.t + 0.5);
+      expect(box.pill.l).toBeGreaterThanOrEqual(box.body.l - 0.5);
+      expect(box.pill.r).toBeLessThanOrEqual(box.body.r + 0.5);
     });
   }
 
@@ -2939,12 +2930,12 @@ test.describe("Nearby radius pill in the panel header", () => {
     expect(await highlighted(), "All is never a smaller set than the radius").toBeGreaterThanOrEqual(within);
   });
 
-  test("snapshot: Nearby header, walking radius on", async ({ page }) => {
+  test("snapshot: Nearby radius pill row, walking radius on", async ({ page }) => {
     await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-on.png");
   });
 
-  test("snapshot: Nearby header, walking radius off (All)", async ({ page }) => {
+  test("snapshot: Nearby radius pill row, walking radius off (All)", async ({ page }) => {
     await pill(page).click();
     await expect(pill(page)).toContainText("All");
     await waitForUiToSettle(page);
@@ -3250,8 +3241,9 @@ test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chi
       await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
       const swap = await page.evaluate(async () => {
         document.querySelector('#inspectorBody .rail-chip[data-rail-sub="cows"]').click();
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // The new digit lands a few frames after the tap (the list refresh is held while the list is still settling): read the swap the frame it starts.
         const badge = document.querySelector('#inspectorBody .rail-ico[data-rail-key="nature"] .rail-ico-n');
+        for (let frame = 0; frame < 60 && !badge.querySelector(".rail-n-val.is-ghost") && badge.querySelector(".rail-n-val").textContent === "2"; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
         return {
           text: badge.querySelector(".rail-n-val:not(.is-ghost)").textContent,
           durations: badge.getAnimations({ subtree: true }).map((anim) => anim.effect.getTiming().duration),

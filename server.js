@@ -291,7 +291,59 @@ function handleRequest(req, res) {
     return;
   }
 
-  if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community"].includes(url.pathname)) {
+  // Old /towns URLs are permanently /places (netlify.toml redirects them the same way).
+  if (url.pathname === "/towns" || url.pathname.startsWith("/towns/")) {
+    res.writeHead(301, { Location: "/places" + url.pathname.slice("/towns".length) + url.search });
+    res.end();
+    return;
+  }
+
+  // /places is the generated towns page (netlify.toml rewrites it the same way).
+  if (url.pathname === "/places") {
+    const townsFile = path.join(ROOT, "places", "index.html");
+    const file = fs.existsSync(townsFile) ? townsFile : path.join(ROOT, "app.html");
+    if (!fs.existsSync(file)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, file);
+    return;
+  }
+
+  // Mirrors netlify.toml's /places/:town/<category>/ rewrites: a town category with no generated page (the town has
+  // no place in it) is still the app, which shows its empty state. A page that exists is served as a file.
+  if (/^\/places\/[a-z0-9-]+\/(pubs|cafes|restaurants|shops|history|walks|nearby)\/?$/.test(url.pathname)
+    && !fs.existsSync(path.join(ROOT, url.pathname, "index.html"))) {
+    const appFile = path.join(ROOT, "app.html");
+    if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, appFile);
+    return;
+  }
+
+  // Mirrors netlify.toml's /walks/:id rewrites: a walk's generated page is served as the file; a walk with no page is the app shell.
+  if (/^\/walks\/[^/]+\/?$/.test(url.pathname)) {
+    const walkFile = path.join(ROOT, "walks", url.pathname.split("/")[2], "index.html");
+    if (/^[a-z0-9-]+$/.test(url.pathname.split("/")[2]) && fs.existsSync(walkFile)) { sendAppHtml(res, walkFile); return; }
+    const appFile = path.join(ROOT, "app.html");
+    if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, appFile);
+    return;
+  }
+
+  // Mirrors netlify.toml: bare /plaques is the Nearby plaques list, and /plaques/<slug>/ is the generated page (the app shell when it has none).
+  if (url.pathname === "/plaques" || url.pathname === "/plaques/") {
+    res.writeHead(301, { Location: `/nearby/plaques/${url.search}`, "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
+  if (/^\/plaques\/[^/]+\/?$/.test(url.pathname)) {
+    const plaqueSlug = url.pathname.split("/")[2];
+    const plaqueFile = path.join(ROOT, "plaques", plaqueSlug, "index.html");
+    if (/^[a-z0-9-]+$/.test(plaqueSlug) && fs.existsSync(plaqueFile)) { sendAppHtml(res, plaqueFile); return; }
+    const appFile = path.join(ROOT, "app.html");
+    if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, appFile);
+    return;
+  }
+
+  if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community", "/walks", "/walks/"].includes(url.pathname)) {
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
     sendAppHtml(res, appFile);

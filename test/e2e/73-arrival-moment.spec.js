@@ -187,7 +187,7 @@ test.describe("walking up to a selected tree", () => {
   test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
     await setup(page, TREE_HASH);
     const range = page.locator("#inspectorBody .community-range");
-    await expect(range).toContainText("Worth 2 coins when you're within 10m");
+    await expect(range).toContainText("Worth +2 when you're within 10m");
     await expect(range).not.toContainText("0 coins");
     await expect(range).toContainText("Walk within 10m to verify");
   });
@@ -195,21 +195,21 @@ test.describe("walking up to a selected tree", () => {
   test("snapshot: tree check card, far state says what arriving is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 coins when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth +2 when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
   });
 
-  test("changing a 'no tree' report says the report is worth up to 2 coins when you are within 10m", async ({ page }) => {
+  test("changing a 'no tree' report says the report is worth +2 when you are within 10m", async ({ page }) => {
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth +2 when you're within 10m");
   });
 
   test("snapshot: tree check card, far state says what a problem report is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth +2 when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth-up-to.png", { fullPage: false });
@@ -277,6 +277,8 @@ async function expectHistoryIconLoaded(page, name) {
 // One card holds age and girth side by side, then the history sentence, with the portrait at the card's right, centred against the sentence.
 async function expectHistoryStoryLayout(page) {
   const story = page.locator("#inspectorBody .tree-measurement-story");
+  // the card and badge arrive with a short entrance (the badge rises into place): measure the place they rest in, not a frame of the move
+  await expect.poll(() => story.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   const rows = story.locator(".tree-measurements .row");
   const history = story.locator(".tree-history");
   const text = history.locator("p");
@@ -295,6 +297,8 @@ async function expectHistoryStoryLayout(page) {
   expect(historyBox.x).toBeGreaterThanOrEqual(storyBox.x);
   expect(right(historyBox)).toBeLessThanOrEqual(right(storyBox) + 1);
   expect(bottom(historyBox)).toBeLessThanOrEqual(bottom(storyBox) + 1);
+  const monarchSize = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.width = "var(--monarch-pic)"; document.body.appendChild(probe); const w = probe.getBoundingClientRect().width; probe.remove(); return w; });
+  if (await history.locator(".tree-history-portrait").count()) expect(Math.round(iconBox.width), "a monarch portrait is the shared monarch size, the same as in a town's royal box").toBe(Math.round(monarchSize));
   // The portrait sits at the card's right edge, beside the sentence rather than over it.
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
@@ -321,7 +325,7 @@ async function expectHistoryIcon(page, name) {
   else await expect(icon).not.toHaveClass(/tree-history-portrait/);
   const iconBox = await icon.boundingBox();
   expect(iconBox.width).toBeGreaterThanOrEqual(56);
-  expect(iconBox.width).toBeLessThanOrEqual(72);
+  expect(iconBox.width).toBeLessThanOrEqual(88);
   expect(iconBox.height).toBeCloseTo(iconBox.width, 0);
   await expectHistoryStoryLayout(page);
 }
@@ -448,7 +452,9 @@ test.describe("the monarch badge arrives once, and only with motion allowed", ()
     await expect(badge).toHaveCSS("opacity", "1");
     await expectHistoryIcon(page, "monarch-queen-victoria");
     const box = await badge.boundingBox();
-    expect(Math.abs(box.width - 64)).toBeLessThanOrEqual(1);
+    // the shared monarch size, the same as the portrait in a town's royal box
+    const monarchSize = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.width = "var(--monarch-pic)"; document.body.appendChild(probe); const w = probe.getBoundingClientRect().width; probe.remove(); return w; });
+    expect(Math.abs(box.width - monarchSize)).toBeLessThanOrEqual(1);
     // A finished entrance holds nothing: nothing in the document is still animating (other specs wait on that).
     expect(await page.evaluate(() => document.querySelector("#inspectorBody .tree-measurement-story").getAnimations({ subtree: true }).length)).toBe(0);
   });
@@ -572,5 +578,31 @@ test.describe("selecting a place you already stand at", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("place-detail-youre-here.png", { fullPage: false });
+  });
+});
+
+test.describe("selecting a place from far outside the forest", () => {
+  test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function openFarPlace(page) {
+    await freezeForSnapshot(page);
+    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "granted"));
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect(page.locator(`${PILL} .walk-chip`)).toHaveText(/Too far to walk/);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+  }
+
+  test("snapshot: place detail, too far to walk", async ({ page }) => {
+    await openFarPlace(page);
+    await expect(page).toHaveScreenshot("place-detail-too-far-to-walk.png", { fullPage: false });
+  });
+
+  test("snapshot: place detail, too far to walk, dark", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openFarPlace(page);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page).toHaveScreenshot("place-detail-too-far-to-walk-dark.png", { fullPage: false });
   });
 });

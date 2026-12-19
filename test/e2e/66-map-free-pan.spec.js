@@ -1,6 +1,9 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, denyGeolocationUnlessGranted, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+const { useSourcePlaces, openNearby, skipOnboarding, mockCowApi, gotoAndWaitForMap, denyGeolocationUnlessGranted, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, tapCanvasPoint, FIXTURE_TREE } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 // Free pan: on the Nearby map, a drag moves the map and it stays where the finger left it (no
 // easing home). A recentre button appears for the way back, the pins are paused while the map is

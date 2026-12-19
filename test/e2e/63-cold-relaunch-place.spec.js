@@ -4,7 +4,10 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 // The /find/<slug>/ pages are gitignored build output, written once by global-setup.js.
 
@@ -23,7 +26,7 @@ async function expectPlaceShown(page, name = PLACE_NAME) {
 }
 
 async function expectNearbyShown(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   await expect(page.locator("#inspectorBody > .place-detail")).toHaveCount(0);
 }
 
@@ -366,7 +369,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await launch.evaluate(() => failFix());
     await waitForBootToFinish(launch);
     await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
-    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     expect(new URL(launch.url()).hash).not.toContain("place=");
     expect(new URL(launch.url()).hash).toContain("cow=");
   });
@@ -425,7 +428,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await launch.evaluate(() => releaseFix());
     await waitForBootToFinish(launch);
     await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
     expect(await launch.evaluate(() => state.selected?.type)).toBe("cow");
     expect(new URL(launch.url()).hash).toContain("cow=");

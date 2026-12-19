@@ -12,6 +12,12 @@ in the main session. Only skip it for read-only questions.
   The lead dispatches, reviews, pushes once and opens one PR. Agents never approve or merge PRs. The `reviewer` runs locally on every head automatically, without asking the owner, and covers the whole diff (see `docs/agents/review-contract.md`). The owner merges by hand once the preview is checked and the ready gate is green.
 - Place facts are corrected in `data/**`, never documented in a spec.
 - CI owns `js/app-cache-version.js`, `js/data-cache-version.js` and screenshot baselines. Never edit them.
+- **Design system:** UI is built only from the design system (`/design-system/`; tokens at the top of
+  `css/base.css`). Reuse an existing shared component/class before writing new CSS. Use only tokens:
+  `--space-1..5` for padding/margin/gap, the colour and radius tokens, and `--motion-*`/`--ease-*` for
+  timing. No new hard-coded hex/rgb colours, off-scale px spacing or ad-hoc durations/easings
+  (`test/design-system.test.js` ratchets these down against `test/design-system-baseline.json`). A genuinely
+  new shared component or token is added to `design-system/index.html` and `design-system/js` in the same change.
 - Tests assert user-visible behaviour, never source text. Prove a regression test fails before the fix.
 - Every screen state a user can reach (loading, empty, error, success, signed in/out, first visit…)
   has a `"snapshot: ..."` test on mobile and desktop (documented desktop-only exceptions aside). A new

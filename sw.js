@@ -39,6 +39,7 @@ const APP_SHELL = [
   "./css/map-ui.css",
   "./css/onboarding.css",
   "./css/tracking.css",
+  "./assets/fonts/RobotoSlab-latin-var.woff2",
   "./js/theme.js",
   "./js/native.js",
   "./js/shared.js",
@@ -47,6 +48,11 @@ const APP_SHELL = [
   "./js/data-cache-version.js",
   "./js/normalize.js",
   "./js/router-rules.js",
+  "./js/section-tabs.js",
+  "./js/towns.js",
+  "./js/walks.js",
+  "./js/walk-progress.js",
+  "./js/walk-checkpoints.js",
   "./js/dom-elements.js",
   "./js/filter-state.js",
   "./js/loader.js",
@@ -84,6 +90,8 @@ const APP_SHELL = [
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
   "./data/trees/index.json",
+  "./data/forest-outline.json",
+  "./data/boot-places.json",
   "./data/epping-forest-land.geojson",
   "./data/epping-buffer-land.geojson",
   "./data/local-landmarks-food.geojson",
@@ -95,7 +103,9 @@ const DATA_SHELL = [
   "./data/local-landmarks-misc.geojson",
   "./data/epping_forest_folklore_locations.json",
   "./data/business-slugs.json",
+  "./data/plaque-slugs.json",
   "./data/named-trees.json",
+  "./data/towns.json",
   "./data/events.json",
   "./data/local-paths.geojson",
   "./data/local-environment.geojson",
@@ -127,10 +137,118 @@ const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/ash-fruit.webp",
 ];
 
+// Walk stop waymarks are small, optional assets: cache them after boot so offline walk screens keep their markers without blocking install.
+const WALK_STOP_BADGE_URLS = [
+  "./data/icons/walk-stops/round-waymark.png",
+  "./data/icons/walk-stops/waymark-ground-grass.png",
+  "./data/icons/walk-stops/blank.png",
+  "./data/icons/walk-stops/stop-01.png",
+  "./data/icons/walk-stops/stop-02.png",
+  "./data/icons/walk-stops/stop-03.png",
+  "./data/icons/walk-stops/stop-04.png",
+  "./data/icons/walk-stops/stop-05.png",
+  "./data/icons/walk-stops/stop-06.png",
+  "./data/icons/walk-stops/stop-07.png",
+  "./data/icons/walk-stops/stop-08.png",
+  "./data/icons/walk-stops/stop-09.png",
+  "./data/icons/walk-stops/stop-10.png",
+  "./data/icons/walk-stops/stop-11.png",
+  "./data/icons/walk-stops/stop-12.png",
+  "./data/icons/walk-stops/stop-13.png",
+  "./data/icons/walk-stops/stop-14.png",
+  "./data/icons/walk-stops/stop-15.png",
+  "./data/icons/walk-stops/stop-16.png",
+  "./data/icons/walk-stops/stop-17.png",
+  "./data/icons/walk-stops/stop-18.png",
+  "./data/icons/walk-stops/stop-19.png",
+  "./data/icons/walk-stops/stop-20.png",
+];
+
+// Walk badges are shown at 28–88 CSS pixels. Keep three responsive copies so a small
+// list row never downloads the 512px artwork used by the largest title treatment.
+const WALK_BADGE_SIZES = [96, 192, 384];
+const WALK_BADGE_IDS = [
+  "save-the-forest",
+  "royal-hunting-forest",
+  "turpins-trail",
+  "haunted-forest",
+  "boudica-and-the-hillforts",
+  "forest-at-war",
+  "loughton-pub-crawl",
+  "epping-pub-crawl",
+  "buckhurst-hill-pub-crawl",
+  "chingford-pub-crawl",
+  "loughton-pub-trail",
+  "pollard-trees-trail",
+  "lodge-and-connaught-water",
+  "forest-edge-ponds",
+  "chingford-cafe-stroll",
+  "turpin-in-the-suburbs",
+  "wanstead-flats-at-war",
+  "golden-hill-trail",
+  "warlies-park-trail",
+  "chestnut-trail",
+  "gifford-wood-trail",
+  "holly-trail",
+  "hornbeam-trail",
+  "lime-trail",
+  "oak-trail",
+  "rowan-trail",
+  "willow-trail",
+  "nazeing-country-walk",
+  "roydon-country-walk",
+  "sheering-country-walk",
+  "moreton-magdalen-laver-country-walk",
+  "ongar-to-moreton-country-walk",
+  "discovering-britain-chingford-plain-walk",
+  "green-link-walk-section-1",
+  "trxo-epping-forest-from-chingford",
+  "epping-forest-big-walk",
+  "big-walk-section-1",
+  "big-walk-section-2",
+  "big-walk-section-3",
+  "big-walk-section-4",
+  "big-walk-section-5",
+  "london-loop-section-19",
+  "london-loop-section-20",
+  "epping-theydon-country-walk",
+  "theydon-bois-country-walk",
+  "chigwell-country-walk",
+  "abridge-country-walk",
+  "lambourne-country-walk",
+  "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
+  "lee-valley-wild-fowl-walk",
+  "brambly-hedge-trail",
+  "greensted-country-walk",
+  "essex-way-epping-start",
+  "forest-way",
+  "beech-trail-legacy",
+];
+const WALK_BADGE_URLS = WALK_BADGE_IDS.flatMap((id) =>
+  WALK_BADGE_SIZES.map((size) => `./data/icons/walk-badges/${id}-${size}.png`)
+);
+const TOWN_BADGE_IDS = [
+  "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
+  "loughton", "theydon-bois", "wanstead", "woodford",
+];
+const TOWN_BADGE_URLS = TOWN_BADGE_IDS.flatMap((id) =>
+  WALK_BADGE_SIZES.map((size) => `./data/icons/town-${id}-badge-${size}.png`)
+);
+// Smallest sizes first: the install fetch and the data sync work through this list in order, so a visitor who taps Walks soon after
+// install finds every badge at its 96 and 192 px size (a few KB each) cached long before the 240 KB 384 px copies finish.
+const RESPONSIVE_BADGE_URLS = [...WALK_BADGE_SIZES].sort((a, b) => a - b).flatMap((size) =>
+  [...WALK_BADGE_URLS, ...TOWN_BADGE_URLS].filter((url) => url.endsWith(`-${size}.png`))
+);
+// Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
+// fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
+// (./data/walks.json, ./data/walks-trails.json and ./data/walk-checkpoints.json: only walk cards and screens read the last)
+
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
+  ...WALK_STOP_BADGE_URLS,
+  ...RESPONSIVE_BADGE_URLS,
 
   // Large GeoJSON data
   "./data/local-roads.geojson",
@@ -199,12 +317,25 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/art.png",
   "./data/icons/beer.png",
   "./data/icons/blue-plaques.png",
+  "./data/icons/boudica-hillforts.png",
   "./data/icons/bus.png",
   "./data/icons/cafe.png",
   "./data/icons/campsite.png",
   "./data/icons/celebreties.png",
   "./data/icons/church.png",
   "./data/icons/badges/epping-plaque-hunter-96.png",
+  "./data/icons/detail/access-v1.png",
+  "./data/icons/detail/address-v1.png",
+  "./data/icons/detail/distance-v1.png",
+  "./data/icons/detail/hours-v1.png",
+  "./data/icons/detail/phone-professional.png",
+  "./data/icons/detail/railway-v1.png",
+  "./data/icons/detail/record-v1.png",
+  "./data/icons/detail/register-match-v1.png",
+  "./data/icons/detail/source-v1.png",
+  "./data/icons/detail/surface-v1.png",
+  "./data/icons/detail/type-v1.png",
+  "./data/icons/detail/website-v1.png",
   "./data/icons/badges/epping-plaque-hunter-192.png",
   "./data/icons/badges/epping-plaque-hunter-384.png",
   "./data/icons/badges/fifty-checks-96.png",
@@ -292,6 +423,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/tree.png",
   "./data/icons/tree-dead.png",
   "./data/icons/monarchs/william-i.png",
+  "./data/icons/monarchs/edward-the-confessor.png",
   "./data/icons/monarchs/henry-viii.png",
   "./data/icons/monarchs/elizabeth-i.png",
   "./data/icons/monarchs/charles-i.png",
@@ -373,9 +505,12 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/oak.png",
   "./data/icons/pin.png",
   "./data/icons/plaques.png",
+  "./data/icons/pub-crawl.png",
   "./data/icons/politics.png",
   "./data/icons/ponds.png",
   "./data/icons/restaurant.png",
+  "./data/icons/royal-hunting-forest.png",
+  "./data/icons/save-forest.png",
   "./data/icons/science.png",
   "./data/icons/settings.png",
   "./data/icons/shop.png",
@@ -384,6 +519,47 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/stories.png",
   "./data/icons/theatre.png",
   "./data/icons/tick.png",
+  "./data/icons/town-buckhurst-hill-sign.png",
+  "./data/icons/town-buckhurst-hill-sign-no-post.png",
+  "./data/icons/town-buckhurst-hill-badge.png",
+  "./data/icons/town-buckhurst-hill.png",
+  "./data/icons/town-chingford-sign.png",
+  "./data/icons/town-chingford-sign-no-post.png",
+  "./data/icons/town-chingford-badge.png",
+  "./data/icons/town-chingford.png",
+  "./data/icons/town-epping-forest-sign.png",
+  "./data/icons/town-epping-sign.png",
+  "./data/icons/town-epping-sign-no-post.png",
+  "./data/icons/town-epping-badge.png",
+  "./data/icons/town-epping.png",
+  "./data/icons/town-high-beach-sign.png",
+  "./data/icons/town-high-beach-sign-no-post.png",
+  "./data/icons/town-high-beach-badge.png",
+  "./data/icons/town-high-beach.png",
+  "./data/icons/town-leytonstone-sign.png",
+  "./data/icons/town-leytonstone-sign-no-post.png",
+  "./data/icons/town-leytonstone-badge.png",
+  "./data/icons/town-leytonstone.png",
+  "./data/icons/epping-forest-sign.png",
+  "./data/icons/ui-search.png",
+  "./data/icons/ui-community.png",
+  "./data/icons/ui-settings-heritage.png",
+  "./data/icons/town-loughton-sign.png",
+  "./data/icons/town-loughton-sign-no-post.png",
+  "./data/icons/town-loughton-badge.png",
+  "./data/icons/town-loughton.png",
+  "./data/icons/town-theydon-bois-sign.png",
+  "./data/icons/town-theydon-bois-sign-no-post.png",
+  "./data/icons/town-theydon-bois-badge.png",
+  "./data/icons/town-theydon-bois.png",
+  "./data/icons/town-wanstead-sign.png",
+  "./data/icons/town-wanstead-sign-no-post.png",
+  "./data/icons/town-wanstead-badge.png",
+  "./data/icons/town-wanstead.png",
+  "./data/icons/town-woodford-sign.png",
+  "./data/icons/town-woodford-sign-no-post.png",
+  "./data/icons/town-woodford-badge.png",
+  "./data/icons/town-woodford.png",
   "./data/icons/trees/ash.png",
   "./data/icons/trees/beach.png",
   "./data/icons/trees/holly.png",
@@ -391,8 +567,21 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/trees/logo.png",
   "./data/icons/trees/oak.png",
   "./data/icons/trees/wild.png",
+  "./data/icons/turpins-trail.png",
   "./data/icons/underground.png",
   "./data/icons/walking.png",
+  "./data/icons/walking-small.png",
+  "./data/icons/walking-large.png",
+  "./data/icons/walks-walking.png",
+  "./data/icons/walk-start-large.png",
+  "./data/icons/walks-waymarked.png",
+  "./data/icons/map-you-are-here.png",
+  "./data/icons/external-link.png",
+  "./data/icons/difficulty-mountain.png",
+  "./data/icons/walk-stat-stops.png",
+  "./data/icons/walk-stat-distance.png",
+  "./data/icons/walk-stat-time.png",
+  "./data/icons/did-you-know.png",
   "./data/icons/waymarked.png",
   "./data/icons/wwII.png",
 ];
@@ -401,6 +590,25 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // revalidate the entries it already has. Keep this derived list next to the two source lists so
 // adding a new offline asset cannot make the refresh path forget to download it.
 const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
+
+// A phone shows each walk and town badge at one of three generated sizes, chosen by its own screen
+// density, so it needs one size cached, not all three (~14 MB of the 384 px copies alone). The page says
+// which size(s) it renders (js/nav.js deviceBadgeSizes) and the worker remembers it. A device that never
+// said falls back to every size. A size nobody precached is cached the first time it is used (the
+// runtime handler below), and offline a never-seen size is answered with a cached sibling.
+const BADGE_URL_SET = new Set(RESPONSIVE_BADGE_URLS);
+const BADGE_SIZE_PATTERN = /-(\d+)\.png$/;
+function normaliseBadgeSizes(sizes) {
+  if (!Array.isArray(sizes)) return null;
+  const valid = [...new Set(sizes.map(Number))].filter((size) => WALK_BADGE_SIZES.includes(size));
+  return valid.length > 0 ? valid.sort((a, b) => a - b) : null;
+}
+// The data URLs this device needs offline: everything, minus badge sizes it does not render.
+function neededDataUrls(sizes) {
+  const wanted = normaliseBadgeSizes(sizes);
+  if (!wanted) return ALL_DATA_URLS;
+  return ALL_DATA_URLS.filter((url) => !BADGE_URL_SET.has(url) || wanted.includes(Number(BADGE_SIZE_PATTERN.exec(url)[1])));
+}
 
 // Helper: determine if a path is app code vs data
 // The map application's own navigable URLs -- its five screen paths, each a pretty URL
@@ -418,8 +626,11 @@ function isStableAppShellPath(pathname) {
   return APP_SCREEN_PATHS.has(pathname) || pathname === "/app.html" || pathname.endsWith("/app.html");
 }
 
-// /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages) and /find/<slug>/
-// (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/)
+// /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages), /find/<slug>/
+// (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/), /plaques/<slug>/
+// (the same script -- one page per plaque, the same shell treatment as /find/<slug>/),
+// /places/<town>/ (scripts/generate-find-pages.js -- the app page itself, with the town as static markup) and
+// /places/<town>/<category>/ (the app page itself, pre-filtered to a town category)
 // are a different case: each one returns its OWN distinct HTML (a different <title>, JSON-LD and
 // initial inspector body), templated off app.html at build time but not identical to it or to
 // each other. Writing any single one of them into the shared "./app.html" cache slot the way the
@@ -428,9 +639,46 @@ function isStableAppShellPath(pathname) {
 // would then see that wrong page's title and JSON-LD. So these are never written to that cache
 // slot; they're read from it only as a last-resort offline fallback (see the navigate
 // branch below), keeping it exactly as generic as it already is for the five stable paths above.
-const FIND_PAGE_PATTERN = /^\/(nearby|find)\/[a-z0-9-]+\/?$/;
+const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find|plaques)\/[a-z0-9-]+|places(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
 function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
+}
+
+// How long a /walks, /places/ or /find/ page may wait on the network before the cached shell is
+// shown. Longer than a healthy mobile round trip, shorter than the app's own 4 s towns.json bound.
+const GENERATED_PAGE_TIMEOUT_MS = 3000;
+
+function generatedPageResponse(request, cachedShell) {
+  const network = fetch(request);
+  // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
+  network.catch(() => {});
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const timer = setTimeout(async () => {
+      const shell = await cachedShell().catch(() => undefined);
+      if (shell) settle(shell);
+    }, GENERATED_PAGE_TIMEOUT_MS);
+    network.then(
+      async (response) => {
+        clearTimeout(timer);
+        // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
+        const shell = response.status >= 500 ? await cachedShell().catch(() => undefined) : undefined;
+        settle(shell || response);
+      },
+      async () => {
+        clearTimeout(timer);
+        const shell = await cachedShell().catch(() => undefined);
+        // Offline with no shell cached: surface the network's own failure, as before.
+        if (shell) settle(shell);
+        else settle(network);
+      }
+    );
+  });
 }
 
 function isAppNavigation(pathname) {
@@ -505,6 +753,18 @@ async function writeDataSyncState(cache, patch) {
   );
 }
 
+// The badge sizes this device told us it needs: from this data cache, else from an older data cache
+// (an app or data release must keep what the page last said until the page says it again).
+async function readBadgeSizes(cache) {
+  const own = normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes);
+  if (own) return own;
+  for (const name of (await caches.keys()).filter((key) => key !== DATA_CACHE_NAME && /^forest-finds-(dev-)?data-/.test(key))) {
+    const older = normaliseBadgeSizes((await readDataSyncState(await caches.open(name))).badgeSizes);
+    if (older) return older;
+  }
+  return null;
+}
+
 // When DATA_CACHE_NAME moves, carry the previous cache's bodies into the new one instead of
 // letting activate drop them and install re-download everything. The user keeps a working offline
 // map for the whole of the upgrade, and the actual refresh happens later, off the critical path,
@@ -526,7 +786,10 @@ async function adoptPreviousDataCache(cache) {
     }
   }
 
-  if (adopted > 0) await writeDataSyncState(cache, { staleSince: Date.now() });
+  // The sizes the page last said it needs travel with the bodies, or the next sync would fetch every size.
+  const badgeSizes = await readBadgeSizes(cache);
+  if (adopted > 0) await writeDataSyncState(cache, badgeSizes ? { staleSince: Date.now(), badgeSizes } : { staleSince: Date.now() });
+  else if (badgeSizes && !normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes)) await writeDataSyncState(cache, { badgeSizes });
   return adopted;
 }
 
@@ -548,6 +811,10 @@ self.addEventListener("install", (event) => {
     .open(DATA_CACHE_NAME)
     .then(async (cache) => {
       await adoptPreviousDataCache(cache);
+      // Walk and town badge derivatives (RESPONSIVE_BADGE_URLS) are ~20 MB and optional (town badges are for
+      // every visitor, walk badges are used when walks are on). They are in DATA_CACHE_OPPORTUNISTIC, fired
+      // un-awaited after install's shell work, and syncData prioritises them, so a slow network or one
+      // missing image cannot fail or stall install.
       // A visitor's very first install (no older worker in this registration) has nothing to adopt, and
       // the page that registered this worker is already downloading the same map files itself
       // (js/loader.js hands each one to this cache as it lands). Fetching them here as well downloaded
@@ -558,8 +825,10 @@ self.addEventListener("install", (event) => {
       const missing = await missingFromCache(cache, DATA_SHELL);
       if (missing.length > 0) await cache.addAll(missing);
 
-      // Pre-cache optional data in the background, again only what is missing
-      missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC).then((optional) => {
+      // Pre-cache optional data in the background, again only what is missing. These files are not
+      // part of install's critical path because the app can render without them.
+      const wantedUrls = new Set(neededDataUrls(await readBadgeSizes(cache)));
+      missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC.filter((url) => wantedUrls.has(url))).then((optional) => {
         optional.forEach((url) => cache.add(url).catch(() => {}));
       });
     });
@@ -606,6 +875,15 @@ function responseChanged(cached, fresh) {
   return true;
 }
 
+// A copy the cache took in the last few minutes (the page hands over what it just downloaded on a first visit, and the
+// worker caches what passes through it) was fetched from the network a moment ago: asking the server again whether it
+// changed is a second request for nothing. Only a forced sync (Refresh) revalidates such a copy.
+const DATA_SYNC_FRESH_MS = 5 * 60 * 1000;
+function cachedCopyIsFresh(cached) {
+  const stamp = Date.parse(cached && cached.headers.get("Date"));
+  return Number.isFinite(stamp) && Math.abs(Date.now() - stamp) < DATA_SYNC_FRESH_MS;
+}
+
 let dataSyncInFlight = null;
 
 // Background freshness pass. The production fetch handler below is cache-first, so on its own it
@@ -613,14 +891,20 @@ let dataSyncInFlight = null;
 // load ever waiting on the network. The client asks for it once the map is up
 // (requestBackgroundDataSync in js/nav.js). Each entry is revalidated conditionally, so an
 // unchanged file costs a 304 and no bytes; only entries whose validators moved are written back.
-async function syncData({ force = false } = {}) {
+async function syncData({ force = false, badgeSizes = null } = {}) {
   if (dataSyncInFlight) return dataSyncInFlight;
 
   dataSyncInFlight = (async () => {
     const cache = await caches.open(DATA_CACHE_NAME);
     const syncState = await readDataSyncState(cache);
+    const told = normaliseBadgeSizes(badgeSizes);
+    const known = normaliseBadgeSizes(syncState.badgeSizes);
+    const sizesChanged = Boolean(told) && JSON.stringify(told) !== JSON.stringify(known);
+    if (sizesChanged) await writeDataSyncState(cache, { badgeSizes: told });
+    const sizes = told || (await readBadgeSizes(cache));
     const due =
       force ||
+      sizesChanged ||
       syncState.staleSince != null ||
       !syncState.lastSyncAt ||
       Date.now() - syncState.lastSyncAt >= DATA_SYNC_INTERVAL_MS;
@@ -628,14 +912,18 @@ async function syncData({ force = false } = {}) {
 
     const cachedRequests = (await cache.keys()).filter((request) => !isDataSyncStateRequest(request));
     const cachedUrls = new Set(cachedRequests.map((request) => request.url));
-    const missingUrls = ALL_DATA_URLS.filter((url) => {
+    const missingUrls = neededDataUrls(sizes).filter((url) => {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
     // Missing guide photos first (21 small files a walker needs offline), then revalidate what is cached, then
     // fill in the other missing files, which include the large map data.
-    const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
-    const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];
+    const isPriorityImage = (url) => GUIDE_PHOTO_URLS.includes(url) || BADGE_URL_SET.has(url);
+    const requests = [
+      ...missingUrls.filter(isPriorityImage),
+      ...cachedRequests,
+      ...missingUrls.filter((url) => !isPriorityImage(url)),
+    ];
     let next = 0;
     let changed = 0;
     let failed = 0;
@@ -660,6 +948,7 @@ async function syncData({ force = false } = {}) {
         const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
+          if (!force && syncState.staleSince == null && cachedCopyIsFresh(cached)) { clearTimeout(responseTimer); return "unchanged"; }
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
           const fresh = await fetch(requestUrl, {
@@ -721,6 +1010,31 @@ async function syncData({ force = false } = {}) {
   return dataSyncInFlight;
 }
 
+// How much of what this device needs offline is in this worker's own caches (never what a page happened to
+// load): the app shell in the app cache, the data in the data cache. The page shows it in Settings.
+const absoluteUrls = new Map();
+function absoluteWorkerUrl(url) {
+  let absolute = absoluteUrls.get(url);
+  if (absolute === undefined) {
+    absolute = new URL(url, self.location.href).href;
+    absoluteUrls.set(url, absolute);
+  }
+  return absolute;
+}
+
+async function saveStatus(badgeSizes) {
+  const [appCache, dataCache] = await Promise.all([caches.open(APP_CACHE_NAME), caches.open(DATA_CACHE_NAME)]);
+  const sizes = normaliseBadgeSizes(badgeSizes) || (await readBadgeSizes(dataCache));
+  const held = async (cache) => new Set((await cache.keys()).map((request) => request.url));
+  const [inApp, inData] = await Promise.all([held(appCache), held(dataCache)]);
+  const abs = absoluteWorkerUrl;
+  const appUrls = [...new Set(APP_SHELL)];
+  const dataUrls = neededDataUrls(sizes);
+  const cached = appUrls.filter((url) => inApp.has(abs(url))).length + dataUrls.filter((url) => inData.has(abs(url))).length;
+  const total = appUrls.length + dataUrls.length;
+  return { type: "SAVE_STATUS", cached, total, complete: cached === total };
+}
+
 async function notifyDataUpdated(changed) {
   const clients = await self.clients.matchAll({ includeUncontrolled: true });
   clients.forEach((client) => client.postMessage({ type: "DATA_UPDATED", changed }));
@@ -752,9 +1066,18 @@ self.addEventListener("message", (event) => {
     return;
   }
 
+  if (event.data?.type === "SAVE_STATUS") {
+    event.waitUntil(
+      saveStatus(event.data.badgeSizes)
+        .then((status) => { if (event.source) event.source.postMessage(status); })
+        .catch(() => {})
+    );
+    return;
+  }
+
   if (event.data?.type === "SYNC_DATA") {
     event.waitUntil(
-      syncData({ force: event.data.force === true })
+      syncData({ force: event.data.force === true, badgeSizes: event.data.badgeSizes })
         .then(async (result) => {
           if (result.ran && result.changed > 0) await notifyDataUpdated(result.changed);
           if (event.source) {
@@ -766,6 +1089,10 @@ self.addEventListener("message", (event) => {
               failed: result.failed || 0,
             });
           }
+          // Finished (or gave up): tell the asking page how much of the map is now saved.
+          try {
+            if (event.source) event.source.postMessage({ ...(await saveStatus(event.data.badgeSizes)), syncFinished: true });
+          } catch (error) {}
         })
         .catch(() => {
           if (event.source) {
@@ -865,13 +1192,19 @@ self.addEventListener("fetch", (event) => {
     // This worker's own release's shell only -- never a waiting release's page beside these scripts.
     const cachedShell = () => caches.open(APP_CACHE_NAME).then((cache) => cache.match("./app.html"));
 
-    // A /nearby/<slug>/ or /find/<slug>/ page's own HTML is never written into the shared
+    // A /nearby/<slug>/, /find/<slug>/ or /plaques/<slug>/ page's own HTML is never written into the shared
     // "./app.html" cache slot (see isGeneratedPageNavigation's comment above) -- it's fetched
     // network-first instead, so an online visitor always gets that page's real, specific content
     // rather than whatever happened to be cached, and only falls back to the generic shell if the
     // network truly isn't available.
+    //
+    // A network that neither answers nor fails (a captive portal, one bar of signal) would leave
+    // that fetch pending, so a visitor with a warm cache would see nothing at all. The fetch is
+    // raced against GENERATED_PAGE_TIMEOUT_MS: past it the cached shell is shown (the app reads the
+    // address and opens the right screen), and the slow request is left to finish unused. With no
+    // cached shell there is nothing to show instead, so the network is still waited for.
     if (isGeneratedPageNavigation(requestUrl.pathname)) {
-      event.respondWith(fetch(event.request).catch(cachedShell));
+      event.respondWith(generatedPageResponse(event.request, cachedShell));
       return;
     }
 
@@ -925,16 +1258,39 @@ self.addEventListener("fetch", (event) => {
   // Read from this worker's own cache only. caches.match() searches every cache, including a
   // waiting release's, so an older worker could hand out a newer release's file beside its own.
   event.respondWith(
-    caches.open(cacheName).then((cache) => cache.match(event.request)).then((cached) => {
+    caches.open(cacheName).then(async (cache) => {
+      const cached = await cache.match(event.request);
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
-        if (response.ok) {
+        // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
+        // path would leave the icon blank on every later visit.
+        const type = response.headers.get("content-type") || "";
+        const badIcon = /\/data\/icons\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
+        // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
+        const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
+        if (response.ok && !badIcon && !badData) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      });
+      }).catch((error) => badgeSiblingFromCache(cache, requestUrl, error));
     })
   );
 });
+
+// Offline, a badge size this device never saved (its screen density changed, or a size was only
+// ever shown in a view it has not opened) is answered with the nearest size it did save, larger
+// first, rather than a broken image. Anything else that fails stays a failure.
+async function badgeSiblingFromCache(cache, requestUrl, error) {
+  const match = /^(.*)-(\d+)\.png$/.exec(requestUrl.pathname);
+  if (!match || !/\/data\/icons\//.test(match[1]) || !WALK_BADGE_SIZES.includes(Number(match[2]))) throw error;
+  const wanted = Number(match[2]);
+  const others = WALK_BADGE_SIZES.filter((size) => size !== wanted)
+    .sort((a, b) => (a > wanted) === (b > wanted) ? Math.abs(a - wanted) - Math.abs(b - wanted) : (a > wanted ? -1 : 1));
+  for (const size of others) {
+    const hit = await cache.match(`${requestUrl.origin}${match[1]}-${size}.png`);
+    if (hit) return hit;
+  }
+  throw error;
+}

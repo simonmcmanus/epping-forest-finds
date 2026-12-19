@@ -113,12 +113,12 @@ test.describe("Nearby re-tap", () => {
 
     // Opening a place from the list moves the panel off the Nearby list.
     await listed(page).first().click();
-    await expect(title).not.toHaveText("Nearby");
+    await expect(title).not.toHaveText("Epping Forest");
 
     await nearbyButton(page).click();
 
     // One tap is enough: the panel is back on the Nearby list without a second press.
-    await expect(title).toHaveText("Nearby");
+    await expect(title).toHaveText("Epping Forest Finds");
     await expect(listed(page).first()).toBeVisible();
   });
   test("tapping Nearby after moving the browse origin updates the panel on the first tap", async ({ page }) => {
@@ -135,7 +135,7 @@ test.describe("Nearby re-tap", () => {
     await nearbyButton(page).click();
 
     // One tap is enough: the panel shows the Nearby list for the moved origin.
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(listed(page).first()).toBeVisible();
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
   });
@@ -223,7 +223,7 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 }
 
 // While a card holds the floating slot (the location and cookies ask or the 3D offer, depending on what this visitor has
-// answered) the Nearby sheet is shorter, a third of the screen (css/map-ui.css), and the rings fit to that. Answer whichever
+// answered) the Nearby sheet keeps its height (css/map-ui.css). Answer whichever
 // card is up, as a reader does (a second may follow the first), until the slot has been empty for a few reads.
 async function answerCardsInTheSlot(page) {
   const card = page.locator("#consentBanner");
@@ -240,10 +240,10 @@ async function answerCardsInTheSlot(page) {
 }
 
 // The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
-// and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
-// no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
+// so the sheet height does not change, but the card's closing can still move the camera. A Nearby tap
+// refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
-  // The reference is the fit with no card up, so it is the layout the sheet grows back to.
+  // The reference is the fit with no card up, so it is the settled layout.
   await answerCardsInTheSlot(page);
   await nearbyButton(page).click();
   // The location watch's first fix follows the camera once, a moment after boot: take the reference after it has landed.
@@ -290,9 +290,9 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     // Closing Map setup ends the first-run flow, and a card takes the floating slot (the location and cookies ask or the 3D
-    // offer, depending on what this visitor has already answered): while it is up the Nearby sheet is shorter (a third of the
-    // screen), so a Nearby tap would fit the rings to that layout rather than the one recorded above. Answer whichever card
-    // comes up, as a reader does (a second card may follow the first), and let the sheet grow back before reading the camera.
+    // offer, depending on what this visitor has already answered): the Nearby sheet keeps its height, but a
+    // Nearby tap could still refit the rings while it is up. Answer whichever card comes up, as a reader does (a second card
+    // may follow the first), and let the camera settle before reading it.
     await answerCardsInTheSlot(page);
     await expect.poll(() => page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height)).toBe(true);
     // The rings are refitted for the grown sheet as one eased move: let it land before zooming out, or it would undo the zoom.
@@ -331,7 +331,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
 // Plain Nearby: the title, the document title and the list heading name no category.
 async function expectPlainNearbyLabels(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   await expect(page).toHaveTitle("Nearby | Epping Forest Finds");
   await expect(page.locator(".nearby-category-results")).toHaveCount(0);
 }
@@ -513,7 +513,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 
     await page.locator("#inspectorBody [data-action='walk-radius']").click();
 
-    await expect.poll(() => page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    await expect.poll(() => page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
     expect(await savedRaw(page)).toBe(savedBefore);
 
     await page.reload();

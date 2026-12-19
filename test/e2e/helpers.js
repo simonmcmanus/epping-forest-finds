@@ -14,6 +14,14 @@ const FIXTURE_TREE = {
   legacyHashKey: "11383",
 };
 
+// The places load from data/boot-places.json, a build of the landmark, folklore and business-slugs files
+// (spec/spec-data-fetching.md "First-screen places file"). A spec that serves its own fixture for one of those source
+// files expects the app to read it, so it calls this: the boot file answers 404 and the loader takes the source-files
+// path, which is also what runs when the boot file is missing. Events are not baked into the boot file and need nothing.
+async function useSourcePlaces(page) {
+  await page.route("**/data/boot-places.json", (route) => route.fulfill({ status: 404, body: "" }));
+}
+
 /**
  * Set localStorage before the app boots so onboarding is skipped.
  * Must be called before page.goto().
@@ -419,6 +427,11 @@ async function waitForCameraStill(page) {
   }, null, { polling: "raf", timeout: 15000 });
 }
 
+// Waits on observable state, not the clock or a frame count: until the camera has landed and held still.
+async function settleCamera(page) {
+  await waitForCameraStill(page);
+}
+
 // Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
 // thing being measured (what is on screen at steady instants of a wall-clock slide), so it is kept
 // out of the Playwright round trip, whose latency grows on a loaded runner and would let a short
@@ -535,6 +548,7 @@ async function cameraMoves(page) {
 }
 
 module.exports = {
+  useSourcePlaces,
   startCameraTrace,
   cameraMoves,
   dimmedPinHeadPixels,
@@ -551,6 +565,7 @@ module.exports = {
   setup,
   waitForUiToSettle,
   waitForFrames,
+  settleCamera,
   sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,

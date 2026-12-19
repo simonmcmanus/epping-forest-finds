@@ -93,12 +93,16 @@ function searchEntryRank(entry, needle, tokens) {
 // named features a person could actually be looking for. Cows are deliberately absent: their
 // positions refresh on a timer, so they are scanned live in searchMapFeatures instead.
 let _searchIndex = null;
-let _searchIndexSources = null;
+// One segment per source array, in the order the index lists them: { array, length, entries }. A segment is kept
+// while its array is the same one and has not shrunk, grown arrays index only their new tail, and a replaced array
+// rebuilds that segment alone. A dataset landing therefore never re-indexes the ones that did not change (Search open
+// while the map loads used to rebuild every source, ~7,000 landmarks each with their ~35 filter labels, per arrival).
+let _searchIndexSegments = null;
 
-// The index is rebuilt when any source array is replaced or has grown -- which is what a
-// chunked load, a data refresh and a test fixture all look like. Both the array identity and
-// its length are compared, so neither swapping an array for a different one of the same size
-// nor pushing into the one already indexed can leave a stale index behind.
+// The index follows a source array being replaced or having grown -- which is what a chunked load, a data refresh and a
+// test fixture all look like. Both the array identity and its length are compared, so neither swapping an array for a
+// different one of the same size nor pushing into the one already indexed can leave a stale index behind. Arrays only
+// ever grow at their end (a load pushes, a refresh replaces), so a grown one needs just its new items indexed.
 function searchIndexSources() {
   return [
     state.trees,
@@ -108,14 +112,6 @@ function searchIndexSources() {
     state.waterFeatures,
     state.environmentFeatures,
   ];
-}
-
-function searchIndexSourcesChanged(sources) {
-  if (!_searchIndexSources || _searchIndexSources.length !== sources.length) return true;
-  return sources.some((source, index) => {
-    const previous = _searchIndexSources[index];
-    return previous.array !== source || previous.length !== source.length;
-  });
 }
 
 function searchIndexEntry(type, item, rawFields) {
@@ -164,41 +160,58 @@ function searchLandmarkFields(place) {
   return fields;
 }
 
-function buildSearchIndex() {
+// The index entries for items [from, array.length) of one source, in the order the source lists them. The sources are
+// the ones searchIndexSources() returns, by position.
+function searchSourceEntries(sourceIndex, array, from) {
   const entries = [];
   const push = (type, item, rawFields) => {
     const entry = searchIndexEntry(type, item, rawFields);
     if (entry) entries.push(entry);
   };
-
-  for (const tree of state.trees) {
-    push("tree", tree, ["tree", "trees", tree.commonName, tree.latinName, tree.tagNumber, tree.nationalDatabaseTagNumber, tree.recordNumber]);
-  }
-  for (const place of state.landmarks) {
-    push("landmark", place, searchLandmarkFields(place));
-  }
-  for (const path of state.paths) {
-    push("path", path, [path.name, path.ref, path.pathType, path.highway, path.foot, path.horse, path.access]);
-  }
-  for (const road of state.roads) {
-    push("road", road, [road.name, road.ref, road.roadType, road.highway, road.service]);
-  }
-  for (const water of state.waterFeatures) {
-    push("water", water, [water.name, water.featureType, water.waterway]);
-  }
-  for (const feature of state.environmentFeatures) {
-    const props = feature && feature.properties;
-    if (!props || props.featureType !== "railway") continue;
-    push("railway", feature, [props.name, props.ref, props.railway, props.service]);
+  for (let i = from; i < array.length; i += 1) {
+    const item = array[i];
+    switch (sourceIndex) {
+      case 0:
+        push("tree", item, ["tree", "trees", item.commonName, item.latinName, item.tagNumber, item.nationalDatabaseTagNumber, item.recordNumber]);
+        break;
+      case 1:
+        push("landmark", item, searchLandmarkFields(item));
+        break;
+      case 2:
+        push("path", item, [item.name, item.ref, item.pathType, item.highway, item.foot, item.horse, item.access]);
+        break;
+      case 3:
+        push("road", item, [item.name, item.ref, item.roadType, item.highway, item.service]);
+        break;
+      case 4:
+        push("water", item, [item.name, item.featureType, item.waterway]);
+        break;
+      default: {
+        const props = item && item.properties;
+        if (!props || props.featureType !== "railway") break;
+        push("railway", item, [props.name, props.ref, props.railway, props.service]);
+      }
+    }
   }
   return entries;
 }
 
 function ensureSearchIndex() {
   const sources = searchIndexSources();
-  if (_searchIndex && !searchIndexSourcesChanged(sources)) return _searchIndex;
-  _searchIndex = buildSearchIndex();
-  _searchIndexSources = sources.map((array) => ({ array, length: array.length }));
+  const previous = _searchIndexSegments;
+  let changed = !_searchIndex || !previous;
+  const segments = sources.map((array, index) => {
+    const kept = previous && previous[index];
+    if (kept && kept.array === array && kept.length === array.length) return kept;
+    changed = true;
+    if (kept && kept.array === array && kept.length < array.length) {
+      return { array, length: array.length, entries: kept.entries.concat(searchSourceEntries(index, array, kept.length)) };
+    }
+    return { array, length: array.length, entries: searchSourceEntries(index, array, 0) };
+  });
+  if (!changed) return _searchIndex;
+  _searchIndexSegments = segments;
+  _searchIndex = [].concat(...segments.map((segment) => segment.entries));
   return _searchIndex;
 }
 
@@ -431,22 +444,17 @@ function searchExamplesHtml() {
 function searchResultItemsHtml(results) {
   return results.map((result) => {
     const position = searchResultLatLon(result.type, result.item);
-    const walkChip = walkInfoHtml(result.metres);
+    const walkInfo = nearestWalkInfoHtml(result.metres);
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
-      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
-      </div>
-    </button></li>`;
+    return `<li>${nearestTileHtml({
+      attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
+      iconHtml: searchResultIconHtml(result.type, result.item),
+      name: searchResultName(result.type, result.item),
+      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}`],
+      arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
+    })}</li>`;
   }).join("");
 }
 
@@ -492,8 +500,9 @@ function searchResultsHtml(query) {
   if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
-  const loading = treesOrPlacesLoading();
-  const loadingHtml = loading ? `<p class="empty">Still loading trees, results may be incomplete</p>` : "";
+  // Roads and trails arrive after the places too, so a road or trail name can miss for the same reason.
+  const loading = treesOrPlacesLoading() || pathsOrRoadsLoading();
+  const loadingHtml = loading ? `<p class="empty">${treesOrPlacesLoading() ? "Still loading trees" : "Still loading paths and roads"}, results may be incomplete</p>` : "";
   const needle = normalizeSearchText(query);
   if (!needle) {
     updateSearchHighlight([]);
@@ -506,9 +515,11 @@ function searchResultsHtml(query) {
 
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
+  const townsHtml = searchTownsHtml(needle) + searchWalksHtml(needle);
+  if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
-    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
+    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p><p class="search-browse-towns"><a href="/places/" data-explore-forest data-browse-towns>Browse by town</a></p>`;
   }
 
   const itemsHtml = searchResultItemsHtml(results);
@@ -516,7 +527,31 @@ function searchResultsHtml(query) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${loadingHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+}
+
+// Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
+// label. An in-app link (the router opens the town sheet; no page load), and Back returns to Search at its own address. Nothing
+// until data/towns.json has arrived (the results re-run then: applyTowns, js/loader.js).
+function searchTownsHtml(needle) {
+  const towns = typeof loadedTowns === "function" ? loadedTowns() : null;
+  if (!towns) return "";
+  const hits = towns.filter((town) => normalizeSearchText(town.name).includes(needle));
+  if (!hits.length) return "";
+  return `<ul class="nearest-list search-towns">${hits.map((town) =>
+    `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
+    `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost))}</span>` : ""}` +
+    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
+}
+
+// Walks whose title contains the query (case- and punctuation-insensitive), each the standard walk tile the walks list shows
+// (walkCardTileHtml, js/app.js); tapping it opens the walk like any walk card (js/nav.js). Nothing until walks.json has arrived.
+function searchWalksHtml(needle) {
+  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+  if (!walks) return "";
+  const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
+  if (!hits.length) return "";
+  return `<ul class="walk-list search-walks">${hits.map((walk) => walkCardTileHtml(walk)).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the
@@ -530,11 +565,9 @@ function searchMissingHtml(query) {
   return searchMissingVisible(query) ? nearbyMissingToggleHtml() : "";
 }
 
-// The nav button's magnifier again, at title size. There is no search PNG in the icon
-// registry (js/categories.js) and the inspector's back arrow sets the precedent for a UI
-// glyph drawn inline; app.html carries its own copy because that file holds no logic.
-function searchIconHtml(className = "app-icon title-icon") {
-  return `<svg class="${className}" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><line x1="15" y1="15" x2="20" y2="20"/></svg>`;
+// The Search panel's title icon: a restrained monochrome UI glyph, matching Back and the forest sign.
+function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
+  return headerUiIconHtml("search", className);
 }
 
 function searchScreenHtml() {

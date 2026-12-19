@@ -29,6 +29,8 @@ const INCLUDE = [
   /^css\/[^/]+\.css$/,
   // Images the app shell references from CSS and markup.
   /^css\/img\/[^/]+\.(png|svg|jpg|webp)$/,
+  // The self-hosted heading font (precached by sw.js); the other files in assets/fonts are not app assets.
+  /^assets\/fonts\/RobotoSlab-latin-var\.woff2$/,
   /^data\/.+\.(json|geojson|png|svg|jpg|webp)$/,
 ];
 

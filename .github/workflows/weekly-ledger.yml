@@ -708,14 +708,18 @@ jobs:
                     python3 scripts/apply_weekly_changeset.py <changeset.json>
                     node scripts/sync-homepage-counts.js
                     node scripts/regenerate-business-slugs.js
+                    node scripts/generate-boot-places.js
 
-                  and confirm all three report success. Neither of the last
-                  two is optional: the homepage quotes how many food places
+                  and confirm all four report success. None of the last
+                  three is optional: the homepage quotes how many food places
                   the map has, and data/business-slugs.json (the committed
                   index behind every /find/<slug>/ business page, a map
                   pin's "Full details" link, and the Ledger's own business-name
                   links -- see spec-marketing.md section 6.7) must match the
-                  current place data byte-for-byte. A test holds each to the
+                  current place data byte-for-byte, and data/boot-places.json (the
+                  pre-built first-screen places list the page reads first) is
+                  built from the landmark, folklore and business-slugs files, so
+                  it is regenerated after them. A test holds each to the
                   real data, so a data change without these arrives with a
                   failing test on it. Check apply_weekly_changeset.py's "skipped" list -- an
                   entry there did NOT get applied, and saying in the report
@@ -755,7 +759,8 @@ jobs:
                   them, data/business-slugs.json (regenerate-business-slugs.js
                   above -- commit it every run, even when its own diff is
                   empty, the same as the other generated-but-committed files
-                  here), data/business-watch.json and data/verification.json
+                  here), data/boot-places.json (generate-boot-places.js above,
+                  likewise every run), data/business-watch.json and data/verification.json
                   (always -- they are this run's memory, and leaving them out
                   is what makes next week start from nothing),
                   data/road-closures.json, data/forest-notices.json and

@@ -5,7 +5,10 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 // The /find/<slug>/ pages are gitignored build output, written once by global-setup.js.
 
@@ -149,12 +152,12 @@ test.describe("leaving the place while the first location fix is still on its wa
       await expectPlaceShown(launchPage);
 
       await launchPage.locator("#nearbyToggle").click();
-      await expect(launchPage.locator("#inspectorTitle")).toHaveText("Nearby");
+      await expect(launchPage.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
 
       await launchPage.evaluate(() => releaseFix());
       await waitForBootToFinish(launchPage);
       await launchPage.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-      await expect(launchPage.locator("#inspectorTitle")).toHaveText("Nearby");
+      await expect(launchPage.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
       await expect(launchPage.locator("#inspectorBody > .place-detail")).toHaveCount(0);
       expect(new URL(launchPage.url()).pathname).toBe("/nearby");
       expect(new URL(launchPage.url()).hash).toBe("");

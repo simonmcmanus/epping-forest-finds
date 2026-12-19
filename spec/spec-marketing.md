@@ -452,6 +452,10 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
+The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the nine
+`/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
+`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+
 ### 6.5 Sitemap and robots
 
 `scripts/generate-sitemap.js` changes:
@@ -472,7 +476,8 @@ generated report links back to the homepage. This is what lifts both.
 category page with JS disabled, then forces the live Nearby renderer on the same
 page, and asserts the heading, type line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
 each card's name and footer text, and each arrow's starting angle match.
-Nearest-card footers carry the same parts as the live row: walk chip with its
+Nearest-card footers carry the same parts as the live row: passive `.nearest-walk`
+distance-and-walk-time metadata with its
 walking icon, type label, optional tree tag, and direction arrow. The static
 business list is capped at the same 10-item display limit as the live list, while
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
@@ -697,8 +702,8 @@ branches.
   `LANDING_PAGE_WALKING_DISTANCE_MINUTES` (30 min) radius a landing-page
   arrival widens to live — falling back to the nearest 3 overall when
   nothing falls inside that radius, so the list is never empty. Each card
-  gets the matching `.nearest-footer`/`.walk-chip` distance-and-walk-time
-  label (same `formatDistance`/walk-time formulas as the live Nearby list,
+  gets the matching `.nearest-footer`/`.nearest-walk` passive distance-and-
+  walk-time label (same `formatDistance`/walk-time formulas as the live Nearby list,
   replicated here since this script cannot load `js/app.js` into its `vm`
   sandbox — see `loadAppRules()`, `scripts/report/map-inventory.js`). Before
   this, a crawler or no-JS visitor saw every shop or pub in the dataset in
@@ -823,12 +828,65 @@ branches.
 One crawlable page per individual place, for the two groups where a
 place's own name is itself worth searching: **Food** (pubs, restaurants,
 cafés, shops) and **Locations** (churches, education, medical sites,
-campsites). Never trees, transport, history or stories — scoped out
+campsites), plus **plaques**, the one place in the History group that gets
+a page (at `/plaques/<slug>/`, below). Never trees, transport, stories or the rest of history — scoped out
 deliberately: trees alone are 24,906 records with no individual page of
 their own (an order of magnitude bigger than this whole feature, and far
 thinner — a tag number and a species, nothing else), and a bus stop or a
 war memorial has no comparable "find this exact one" search intent the way
 a named pub does.
+
+**Plaque pages (`/plaques/<slug>/`).** Every plaque on the map (the blue
+plaques in the folklore data, and any other plaque that classifies into the
+Plaques filter) has its own page at `/plaques/<subject>/`, for example
+`/plaques/ken-campbell/`, never under `/find/`: each has text no other page
+has (its inscription, its subject, the scheme that put it up and its sources)
+and people search for the person by name. The slug is the subject alone (the
+"Blue Plaque:" prefix dropped), deduped like a business slug (outward
+postcode, then an id fragment). Plaques have their own committed index,
+`data/plaque-slugs.json`, written by `npm run regen:business-slugs` beside
+`data/business-slugs.json` (which holds no plaque, so nothing that links
+businesses to `/find/` can meet one); `test/business-slugs.test.js` fails when
+it goes stale. That file is slim because the app downloads it at boot: only
+`slug`, `id` and `name` per plaque. The page details (`blue`, `subject`,
+`scheme`, `inscription`, `town`, `sources`, `externalLinks`, address, coordinates,
+summary) are rebuilt at build time from the folklore data by
+`buildPlaqueIndex()` (`scripts/regenerate-business-slugs.js`), never shipped to
+the app. A plaque reviewed
+and linked to an OpenStreetMap node is one place on the map, so it has one
+page (from the folklore record), not one per record. The page is
+`plaques/<slug>/index.html`, written by `scripts/generate-business-pages.js`
+(gitignored build output) from the business page's template with plaque copy:
+the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
+town only when the address names one the app has a page for). The title drops
+", <Town>" and then " blue plaque" when it would pass 60 characters. The meta
+description starts with the inscription, then says "Blue plaque for <subject>"
+with the scheme and the address. It ends with "Find it on the free offline
+Epping Forest Finds map." The tail and then the scheme are left out when the
+whole would pass 160 characters. An inscription that is still too long is
+trimmed at a word boundary with "…" as a last resort. The canonical URL
+and `og:url` are `https://www.eppingforestfinds.uk/plaques/<slug>/`, the header
+is the subject with the type "Blue plaque" and the Plaques icon, and the JSON-LD
+is `LandmarksOrHistoricalBuildings` (name, description, address, geo; never a
+telephone or opening hours). The body mirrors the live plaque screen: the
+inscription note, the Address row, Places close by, Nearby, Related (Plaques
+and History) and one Sources section, then External links. Every internal link
+to a plaque (Places close by on any page, `/nearby/plaques/`, `/nearby/history/`,
+the town History pages, the sitemap) is its `/plaques/<slug>/` address.
+
+In the app, a selected plaque's address is `/plaques/<slug>/` (the loader
+attaches `plaqueSlug`; `urlPartsForRouteValue` writes it and
+`routeValueFromLocation` reads it back on Back), and a cold landing there
+selects the plaque with the same protection as a `/find/<slug>/` landing (one
+shared `findLandingSlug`). An old `/nearby#place=<plaque key>` link opens the
+plaque and the address bar is replaced in place (no history entry) with
+`/plaques/<slug>/`; a business's `#place=` link keeps its address. Hosting
+(`netlify.toml`, mirrored by `server.js`): the generated file is served, a
+plaque with no file falls back to the app shell, and bare `/plaques` and
+`/plaques/` answer 301 to `/nearby/plaques/`. The pages are public and
+indexable (no alpha gate, no `noindex`, listed in `sitemap.xml`), and the
+service worker treats them like `/find/<slug>/` (network first, this
+release's shell offline, never written into the shell cache).
 
 **Why a committed index, not build-time-only output.** Every other `/find/`
 or `/nearby/` artifact (the pages themselves, `sitemap.xml`) is build-time
@@ -888,11 +946,12 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   no coordinates, no "Nearby" list of its own, never appearing in anyone
   else's either. `scripts/regenerate-business-slugs.js` now remaps this
   explicitly.
+- **Curated pub history is static and live.** A pub record with a sourced royal fact carries that fact and its monarch portrait into the generated `/find/<slug>/` page and the live place inspector through the shared `royalFactMarkup` card; pubs without the curated field do not show an empty card.
 - **Opening hours and a tappable phone number are not static-page-only —
   the live view shows the same thing.** Once JS boots and a place is
   selected (on `/find/<slug>/` itself, or anywhere else in the app),
   `showLandmarkDetails` (`js/inspector.js`) adds an "Opening hours" row
-  alongside Address/Type/Area/Confidence (gated on `place.openingHours`,
+  alongside Address/Type/Location (the folklore `area`, shown with the pin icon) and, for a legend only, "Confidence: High" (gated on `place.openingHours`,
   same as the static page — never shown when absent); `detailsHtml`'s
   generic row renderer wraps a `"Phone"` row's value in a `tel:` link
   rather than leaving it as inert text, matching the static page's own
@@ -901,7 +960,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   app's own ordinary deep-link path — no separate mechanism of its own.**
   `routeValueFromLocation()` (`js/router.js`) resolves the URL to the same
   `place=<hashKey>` value a `#place=<key>` hash already would (via
-  `findPlaceByFindSlug`, a reverse lookup over the loaded landmarks), so
+  `findPlaceByPageSlug(section, slug)`, a reverse lookup over the loaded landmarks; `findPlaceByFindSlug(slug)` is its `/find/` shorthand), so
   `applySelectionFromHash()` — the same boot step that opens a tree or place
   named by any other deep link — selects and shows it. (An earlier version
   of this page embedded its own coordinates for a dedicated
@@ -933,7 +992,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   and **Related** (this place's own subfilter and group, only when they have in-radius matches) — so the reader
   always knows which kind of link they're looking at. Both sections render
   the exact same `.nearest-item` card the Nearby list itself uses (icon,
-  name, and — Nearby only — a walk-time chip; Related has no distance of
+  name, and — Nearby only — passive walking metadata; Related has no distance of
   its own to show), not the mismatched pill-chip/card pairing an earlier
   version of this had: one visual language throughout, not two.
   `a.nearest-item` gets a small `text-decoration: none; color: inherit;`
@@ -1022,6 +1081,29 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   dozen category pages would otherwise dilute crawl budget away from the
   pages that actually drive discovery. `/find/events/` keeps the category
   pages' own priority (`0.5`) as a hub rather than one of the 1,500.
+
+## 6.8 Town pages (`/places/<slug>/`)
+
+**Walk pages (`/walks/<id>/`).** Every walk in `data/walks.json` and `data/walks-trails.json` with a title, a start name and at least one stop has a real page (`generateWalkPages`, `scripts/generate-find-pages.js`; ids that do not qualify are skipped and the app shell answers them). It is the app page itself (the same markup the app uses, so a refresh or a shared link shows the walk, and the live app takes over on load): one h1 (the walk title), a self canonical, `TouristTrip` JSON-LD, the walk's distance, time, difficulty and start, the stops as an ordered list (a one-stop trail lists its start only), a link to the town page and a no-script note that the walk opens in the app. Public pages carry no coins (`publicWalk`). Public like `/places/**`: indexable, in the sitemap, not on the alpha gate, no noindex header, except that pages for walks from `data/walks-trails.json` (reuse terms unconfirmed, `data/README.md`) carry `<meta name="robots" content="noindex, follow">` and are left out of the sitemap (`listWalkPagePaths` skips noindex pages), and a walk titled "verify before publishing" gets no page (`isUnpublishableWalk`); the noindex comes off once the owner confirms the terms (`netlify.toml` `/walks/:id` rewrites are only the fallback). At boot a beta visitor's walk page stays on screen until walks.json has answered (no Nearby list or skeleton in between; see spec-data-rendering.md "Loading states while data arrives"). Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js` (snapshots on mobile and desktop).
+
+**Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own page (`/walks/<id>/`, below) is public.
+
+Every v1 town in `data/towns.json` has public address kinds, all of them the **app page itself** (the real
+`app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/places/<slug>/`, a category page
+`/places/<slug>/<category>/` and the Nearby page `/places/<slug>/nearby/`, plus the forest-wide `/places/`. Walks are a beta: no static `/places/<slug>/walks/` page is generated (a walk's own `/walks/<id>/` page is) (`removeStaleTownWalksPages` deletes any left by an earlier build), the route is answered by the app, stays in robots.txt Disallow and carries `X-Robots-Tag: noindex`, and is not in the sitemap. There is no standalone town page, stylesheet or
+generator any more. `scripts/generate-find-pages.js` (run in `npm run build` before `generate-sitemap.js`; the output is
+gitignored and the e2e `global-setup.js` generates it once) writes each one with the town's content as static markup in
+the inspector for search engines and the moment before boot, and the live app takes over at boot (the town panel, which
+reads the town from the path). `/places/`'s list of towns likewise stays, with no skeleton over it, until the live places panel replaces it. The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the shared tab strip (Places current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story, the facts line (the town's count per category) the neighbouring places, an "Explore the forest" link to `/places/` and, last of all, the story's sources. The header matches the live town sheet too (the town's icon, its name and the tagline; no Explore button there, no "Places in <Town>" category list), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/places/`, not from the hub. Every link stays inside the app. The pages are public and indexable
+(`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and history | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts (a town with many categories names the first few and "more", so Buckhurst Hill and Leytonstone read differently from every other page; the generic wording is only a last resort), a
+canonical, Open Graph tags (`og:image` is the 512px app icon for now, with `og:image:alt` set on every `/places/**` page; the dedicated 1200x630 town card of section 10 still needs an asset and is a follow-up) and a `WebPage` JSON-LD block with every `<` escaped. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
+`town-transport.js`, `category-slug.js`).
+
+Tests: `test/town-category-pages.test.js` (the category pages: which pairs exist, who is listed, order and distance
+from the centre, addresses, counts equal to the town page's facts line, the way back, unique head tags, the sitemap, the
+shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spec.js` (the live list equals the
+static one, breadcrumb, sub-filter chip, empty state) and `test/town-hub-pages.test.js` (the hub is the app page, head tags, in-app links, the sitemap list) and the `snapshot: town-hub-loughton`
+Playwright test in `test/e2e/31-public-snapshots.spec.js` (the booted town hub, Loughton).
 
 ## 7. The hero image
 

@@ -19,6 +19,14 @@ test.describe("Settings screen", () => {
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
+  test("the Settings header shows the restrained settings glyph", async ({ page }) => {
+    const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--settings");
+    await expect(icon).toBeVisible();
+    // Half the 84px sign size used by the town and forest panels.
+    await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
+    expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
+  });
+
   test("the Your access section comes before Reminders", async ({ page }) => {
     const titles = await page.locator(".settings-section-title").allTextContents();
     expect(titles).not.toContain("Account");
@@ -356,7 +364,7 @@ test.describe("Settings screen", () => {
     await page.click("#nearbyToggle");
     // transitionInspectorBody() briefly creates two #inspectorTitle elements; use waitForFunction
     await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
     );
   });
 

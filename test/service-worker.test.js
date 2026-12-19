@@ -182,6 +182,19 @@ test.describe("installing", () => {
     assert.ok(synced.has(absolute("./data/local-environment.geojson")), "a file the page never handed over is fetched by the sync");
   });
 
+  test("the beta walks files are not downloaded by install or the first data sync", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA" });
+    await sw.settle();
+    const walks = sw.requested.filter((r) => /data\/walk/.test(r.url));
+    assert.deepEqual(walks, [], "a device without the beta never fetches the walks files");
+    for (const list of ["DATA_SHELL", "DATA_CACHE_OPPORTUNISTIC"]) {
+      assert.ok(!sw.constant(list).some((u) => /data\/walk/.test(u)), `${list} holds no walks file`);
+    }
+  });
+
   test("the lazily loaded buildings file is part of the data shell, cached by the first sync so buildings work offline", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");
@@ -362,7 +375,7 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: offline });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/nearby", "/nearby/search", "/settings", "/nearby/pubs/", "/find/the-forresters/"]) {
+    for (const pathname of ["/nearby", "/nearby/search", "/settings", "/nearby/pubs/", "/find/the-forresters/", "/plaques/ken-campbell/"]) {
       const { response } = await sw.request(pathname, { mode: "navigate" });
       assert.equal(await body(response), "cached shell", `${pathname} should open offline`);
     }
@@ -375,8 +388,10 @@ test.describe("serving requests", () => {
     await waiting.put("./app.html", new Response("waiting release shell"));
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    const { response } = await sw.request("/find/the-forresters/", { mode: "navigate" });
-    assert.equal(await body(response), "cached shell");
+    for (const pathname of ["/find/the-forresters/", "/plaques/ken-campbell/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", pathname);
+    }
   });
 
   test("online, a business or category page shows its own content rather than the generic shell", async () => {
@@ -385,6 +400,122 @@ test.describe("serving requests", () => {
     await appCache.put("./app.html", new Response("cached shell"));
     const { response } = await sw.request("/find/the-forresters/", { mode: "navigate" });
     assert.equal(await body(response), "the forresters page");
+    assert.equal(await body((await sw.request("/plaques/ken-campbell/", { mode: "navigate" })).response), "the forresters page", "a plaque page too");
+    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/plaques/")).length, 0, "a plaque page is never written into the shell cache");
+  });
+
+  test("every town's landmark and signpost icon is in the worker's offline data downloads", () => {
+    const sw = loadServiceWorker();
+    const downloads = new Set(sw.constant("ALL_DATA_URLS"));
+    const { loadTowns } = require("../scripts/lib/towns.js");
+    const { ICON_PATHS } = require("../scripts/report/map-inventory.js").loadAppRules();
+    const towns = loadTowns(root);
+    assert.ok(towns.length >= 9);
+    for (const town of towns) {
+      for (const name of [town.icon, town.signpost]) {
+        assert.ok(downloads.has(`./${ICON_PATHS[name]}`), `${name} is downloaded for offline use`);
+      }
+    }
+  });
+
+  test("online, a town page and a town category page show their own content rather than the generic shell", async () => {
+    const sw = loadServiceWorker({ network: (url) => new Response(`network ${new URL(url).pathname}`) });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/places/loughton/", "/places/loughton", "/places/buckhurst-hill/pubs/", "/places/loughton/national-rail"]) {
+      const { handled, response } = await sw.request(pathname, { mode: "navigate" });
+      assert.ok(handled, `${pathname} should be answered by the worker`);
+      assert.equal(await body(response), `network ${pathname}`, `${pathname} should come from the network`);
+    }
+    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/places/")).length, 0, "a town page is never written into the shell cache");
+  });
+
+  test("offline, a town page and a town category page fall back to this release's shell", async () => {
+    const sw = loadServiceWorker({ network: offline });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/places/loughton/", "/places/loughton/pubs/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", `${pathname} should open offline`);
+    }
+  });
+
+  test("online, a walk's own page shows its generated content, never the generic shell, and is never cached as the shell", async () => {
+    const sw = loadServiceWorker({ network: (url) => new Response(`network ${new URL(url).pathname}`) });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks/buckhurst-hill-pub-crawl/", "/walks/golden-hill-trail"]) {
+      const { handled, response } = await sw.request(pathname, { mode: "navigate" });
+      assert.ok(handled, `${pathname} should be answered by the worker`);
+      assert.equal(await body(response), `network ${pathname}`);
+    }
+    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/walks/")).length, 0, "a walk page is never written into the shell cache");
+  });
+
+  test("offline, a walk's own page, /walks/<id>, opens this release's app shell", async () => {
+    const sw = loadServiceWorker({ network: offline });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/walks/save-the-forest/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", `${pathname} should open offline`);
+    }
+  });
+
+  test("when the network never answers, a walk, town or business page still opens this release's shell", async () => {
+    // A hanging connection (a captive portal, one bar of signal): neither resolves nor rejects.
+    const sw = loadServiceWorker({ network: () => new Promise(() => {}), fastTimers: true });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/places/", "/places/loughton/", "/places/loughton/walks/", "/find/the-forresters/", "/plaques/ken-campbell/"]) {
+      const { handled, response } = await Promise.race([
+        sw.request(pathname, { mode: "navigate" }),
+        new Promise((resolve) => setTimeout(() => resolve({ handled: true, response: new Response("still waiting") }), 1500)),
+      ]);
+      assert.ok(handled, `${pathname} should be answered by the worker`);
+      assert.equal(await body(response), "cached shell", `${pathname} should not wait on a hanging network`);
+    }
+  });
+
+  test("when the origin answers a walk or town page with a 5xx, the cached shell opens instead", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("bad gateway", { status: 502 }) });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/walks", "/places/loughton/", "/find/the-forresters/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", `${pathname} should show the shell on a 5xx`);
+    }
+  });
+
+  test("a 5xx on a generated page is shown as it is when no shell is cached", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("bad gateway", { status: 502 }) });
+    const { response } = await sw.request("/walks", { mode: "navigate" });
+    assert.equal(response.status, 502);
+  });
+
+  test("a slow network is still waited for when there is no cached shell to show instead", async () => {
+    const sw = loadServiceWorker({
+      network: () => new Promise((resolve) => setTimeout(() => resolve(new Response("late network page")), 200)),
+      fastTimers: true,
+    });
+    const { response } = await sw.request("/walks/save-the-forest", { mode: "navigate" });
+    assert.equal(await body(response), "late network page");
+  });
+
+  test("only real town page paths are treated as generated pages", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("network") });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/places/loughton/pubs/extra/", "/places/Loughton/"]) {
+      assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, false, `${pathname} must be left to the network`);
+    }
+  });
+
+  test("the towns page is a generated page like the town pages", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("network") });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    for (const pathname of ["/places/", "/places"]) assert.equal((await sw.request(pathname, { mode: "navigate" })).handled, true, `${pathname} is a generated page`);
   });
 
   test("the marketing homepage and other site pages are left to the network", async () => {
@@ -442,6 +573,22 @@ test.describe("serving requests", () => {
     await sw.request("/data/trees/index.json");
     await sw.settle();
     assert.equal(await body((await sw.request("/data/trees/index.json")).response), "data");
+  });
+
+  test("a captive portal's HTML page answering a data file request is shown but never cached under the data URL", async () => {
+    let portal = true;
+    const sw = loadServiceWorker({
+      network: () => (portal
+        ? new Response("<html>Sign in to wifi</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } })
+        : new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } })),
+    });
+    for (const file of ["/data/trees/index.json", "/data/local-paths.geojson"]) {
+      portal = true;
+      await sw.request(file);
+      await sw.settle();
+      portal = false;
+      assert.equal(await body((await sw.request(file)).response), '{"ok":true}', `${file} is fetched again, not served the portal page`);
+    }
   });
 
   test("local dev prefers the network so edits show up, falling back to the cache offline", async () => {
@@ -621,6 +768,49 @@ test.describe("background data sync", () => {
     assert.ok(syncedUrls(sw).length > 0);
   });
 
+  const justNow = () => new Date().toUTCString();
+  const eventsRequests = (sw) => sw.requested.filter((r) => r.url.endsWith("/data/events.json"));
+
+  test("a copy the cache took in the last five minutes is not asked about again on a routine sync", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("x", { status: 404 }) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("fresh events", { headers: { ETag: '"v1"', Date: justNow() } }));
+    await sw.message({ type: "SYNC_DATA" });
+    assert.deepEqual(eventsRequests(sw), [], "no request for a copy fetched a moment ago");
+  });
+
+  test("a forced sync still revalidates a copy fetched a moment ago", async () => {
+    const sw = loadServiceWorker({ network: () => new Response(null, { status: 304 }) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("fresh events", { headers: { ETag: '"v1"', Date: justNow() } }));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const [events] = eventsRequests(sw);
+    assert.equal(events.init.headers.get("If-None-Match"), '"v1"');
+  });
+
+  test("a copy older than five minutes is revalidated on a routine sync", async () => {
+    const old = new Date(Date.now() - 10 * 60 * 1000).toUTCString();
+    const sw = loadServiceWorker({ network: () => new Response(null, { status: 304 }) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"', Date: old } }));
+    await sw.message({ type: "SYNC_DATA" });
+    const [events] = eventsRequests(sw);
+    assert.equal(events.init.headers.get("If-None-Match"), '"v1"');
+  });
+
+  test("data carried over a data version bump is refreshed even when it was fetched minutes before", async () => {
+    const network = (url) => (url.endsWith("/data/events.json")
+      ? new Response("new events", { headers: { ETag: '"v2"', Date: justNow() } })
+      : new Response("x", { status: 404 }));
+    const sw = loadServiceWorker({ update: true, network });
+    const previous = await sw.cacheStorage.open("forest-finds-data-0");
+    await previous.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"', Date: justNow() } }));
+    await sw.dispatchLifecycle("install");
+    await sw.message({ type: "SYNC_DATA" });
+    const current = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.equal(await body(await current.match("./data/events.json")), "new events", "the stale copy is replaced");
+  });
+
   test("a forced sync repairs files missing from a partial cache", async () => {
     const { sw, cache } = await seededWorker(() => new Response("downloaded"));
     await sw.message({ type: "SYNC_DATA", force: true });
@@ -787,6 +977,46 @@ test("every badge picture is precached so the badges still show offline", () => 
   for (const file of onDisk) assert.ok(urls.includes(`./data/icons/badges/${file}`), `${file} is precached`);
 });
 
+test("every detail-field picture is precached for offline location details", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "icons", "detail")).filter((f) => f.endsWith(".png"));
+  assert.equal(onDisk.length, 12, "the approved detail-field icon set is present");
+  for (const file of onDisk) assert.ok(urls.includes(`./data/icons/detail/${file}`), `${file} is precached`);
+});
+
+test("the compact and large walking pictures are precached for offline walk UI", () => {
+  const sw = loadServiceWorker();
+  const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
+  for (const file of ["walking-small.png", "walking-large.png", "walk-start-large.png"]) {
+    assert.ok(urls.includes(`./data/icons/${file}`), `${file} is precached`);
+  }
+});
+
+test("every walk badge has all three responsive sizes in the offline cache", () => {
+  const sw = loadServiceWorker();
+  const urls = new Set(sw.constant("WALK_BADGE_URLS"));
+  const ids = sw.constant("WALK_BADGE_IDS");
+  assert.ok(ids.length > 0, "walk badges should be registered");
+  for (const id of ids) {
+    for (const size of [96, 192, 384]) {
+      assert.ok(urls.has(`./data/icons/walk-badges/${id}-${size}.png`), `${id}-${size}.png is precached`);
+    }
+  }
+});
+
+test("every town badge has all three responsive sizes in the offline cache", () => {
+  const sw = loadServiceWorker();
+  const urls = new Set(sw.constant("TOWN_BADGE_URLS"));
+  const ids = sw.constant("TOWN_BADGE_IDS");
+  assert.equal(ids.length, 9, "all town badges should be registered");
+  for (const id of ids) {
+    for (const size of [96, 192, 384]) {
+      assert.ok(urls.has(`./data/icons/town-${id}-badge-${size}.png`), `${id}-${size}.png is precached`);
+    }
+  }
+});
+
 test("every level coin picture is precached so each level's coin still shows offline", () => {
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
@@ -810,4 +1040,159 @@ test("the species identification guide is bundled in the app shell and loads bef
   const scripts = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)/g)].map((m) => m[1]);
   assert.ok(scripts.includes("js/tree-guide.js"), "app.html loads the guide");
   assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
+});
+
+test("walk and town badges are fetched smallest size first", () => {
+  const sw = loadServiceWorker();
+  const urls = Array.from(sw.constant("RESPONSIVE_BADGE_URLS"));
+  const sizeOf = (url) => Number(/-(\d+)\.png$/.exec(url)[1]);
+  const sizes = urls.map(sizeOf);
+  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px, then 384 px");
+  assert.equal(new Set(urls).size, urls.length, "no badge listed twice");
+});
+
+test.describe("saving for offline: one badge size per device", () => {
+  const badgeSizeOf = (url) => { const m = /-(96|192|384)\.png$/.exec(url); return m ? Number(m[1]) : null; };
+  const isBadge = (sw) => { const all = new Set(sw.constant("RESPONSIVE_BADGE_URLS")); return (url) => all.has(url); };
+  const fetchedBadgeSizes = (sw) => new Set(sw.requested.map((r) => r.url)
+    .filter((u) => /\/data\/icons\/(walk-badges\/|town-).*-(96|192|384)\.png$/.test(u)).map(badgeSizeOf));
+
+  // sizes: what the page told the worker on an earlier visit, which an update's install reads from the data cache.
+  async function warmWorker(sw, sizes) {
+    if (sizes) await (await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"))).put("./__data-sync-state", new Response(JSON.stringify({ badgeSizes: sizes })));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+  }
+
+  test("a sync that is told this device needs 192 px badges downloads only that size", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw, [192]);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [192] });
+    assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.ok(await dataCache.match("./data/icons/town-epping-badge-192.png"), "the needed size is saved");
+    assert.equal(await dataCache.match("./data/icons/town-epping-badge-384.png"), undefined, "the unused size is not");
+  });
+
+  test("after a data cache version bump the device's badge sizes are kept, so the next sync still fetches only those", async () => {
+    const sw = loadServiceWorker({ update: true });
+    const previous = await sw.cacheStorage.open("forest-finds-data-0");
+    await previous.put("./data/local-roads.geojson", new Response("old roads"));
+    await previous.put("./__data-sync-state", new Response(JSON.stringify({ badgeSizes: [192] })));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    const current = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.deepEqual((await (await current.match("./__data-sync-state")).json()).badgeSizes, [192]);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
+  });
+
+  test("a device that never said what it needs still gets every badge size", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), [96, 192, 384]);
+  });
+
+  test("the sizes a device asked for are remembered by later syncs that do not repeat them", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw, [96]);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.deepEqual([...fetchedBadgeSizes(sw)], [96]);
+  });
+
+  test("a badge size nobody precached is saved when it is first used, and then works offline", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`); } });
+    await warmWorker(sw);
+    await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [96] });
+    const url = "/data/icons/town-epping-badge-384.png";
+    const first = await sw.request(url);
+    assert.equal(first.response.status, 200);
+    await sw.settle();
+    offline = true;
+    const served = await sw.request(url);
+    assert.equal(served.response.status, 200, "the copy kept on first use is served with no network");
+  });
+
+  test("offline, a badge size that was never saved is answered with a size that was, not a broken image", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`); } });
+    await warmWorker(sw, [192]);
+    await sw.message({ type: "SYNC_DATA", force: true });
+    offline = true;
+    const result = await sw.request("/data/icons/town-epping-badge-384.png");
+    assert.equal(result.response.status, 200);
+    assert.match(await body(result.response), /town-epping-badge-192\.png/);
+  });
+
+  test("the amount a device has to save drops by two thirds of the badges when it needs one size", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw);
+    const [all] = await sw.message({ type: "SAVE_STATUS" });
+    const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [192] });
+    const badges = Array.from(sw.constant("RESPONSIVE_BADGE_URLS")).length;
+    assert.equal(all.total - one.total, badges * 2 / 3);
+  });
+});
+
+test.describe("saving for offline: progress", () => {
+  async function warm(sw) {
+    await sw.dispatchLifecycle("activate");
+  }
+
+  test("progress counts what this worker's own caches hold against what this device needs", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warm(sw);
+    const [empty] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(empty.type, "SAVE_STATUS");
+    assert.equal(empty.complete, false);
+    assert.ok(empty.total > 0 && empty.cached < empty.total);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await dataCache.put("./data/events.json", new Response("[]"));
+    const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(one.cached, empty.cached + 1);
+    assert.equal(one.total, empty.total);
+  });
+
+  test("progress follows the cache itself: a file that leaves the cache stops counting", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warm(sw);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    const [before] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    await dataCache.put("./data/events.json", new Response("[]"));
+    const [kept] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(kept.cached, before.cached + 1);
+    dataCache.entries.delete(absolute("./data/events.json"));
+    const [gone] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(gone.cached, before.cached);
+  });
+
+  test("a finished sync tells the page that asked whether everything is saved", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await sw.dispatchLifecycle("install");
+    await warm(sw);
+    const replies = await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [192], requestId: "s1" });
+    const status = replies.find((m) => m.type === "SAVE_STATUS");
+    assert.ok(status, "the asker is told the save state");
+    assert.equal(status.complete, true);
+    assert.equal(status.cached, status.total);
+  });
+
+  test("a sync that could not fetch everything does not report complete", async () => {
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => (url.endsWith("/data/local-roads.geojson") ? new Response("no", { status: 500 }) : new Response(`body of ${url}`)),
+    });
+    await warm(sw);
+    const replies = await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [192] });
+    const status = replies.find((m) => m.type === "SAVE_STATUS");
+    assert.equal(status.complete, false);
+    assert.ok(status.cached < status.total);
+    assert.equal(status.syncFinished, true, "the page is told the sync is over, so it can stop asking");
+  });
 });

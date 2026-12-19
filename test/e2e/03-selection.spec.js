@@ -234,8 +234,8 @@ test.describe("Selection and Inspector", () => {
 
     test("expanded inspector keeps the same height across navigation and screen changes", async ({ page }) => {
       const panelHeight = () => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().height);
-      // setup() closes the first-visit card, which grows the sheet from a third to half the screen over a transition:
-      // measure the footprint once it has landed.
+      // setup() closes the first-visit card, which leaves the sheet at half the screen:
+      // measure the footprint once things have settled.
       await waitForUiToSettle(page);
       const expectedHeight = await panelHeight();
       const panelGeometry = await page.evaluate(() => {
@@ -288,7 +288,7 @@ test.describe("Selection and Inspector", () => {
       // transitionInspectorBody() briefly creates two #inspectorTitle elements during the slide animation;
       // use waitForFunction with getElementById (returns first match) to avoid strict-mode violations
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
       );
     });
 

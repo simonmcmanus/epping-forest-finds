@@ -160,6 +160,7 @@ The plugin replaces the heading *source*, not the pipeline: the existing smoothi
 Every dataset ships inside the binary, so the app is fully offline on first launch with nothing to download except live cows.
 
 - The sync strips whitespace from every JSON/GeoJSON file and rounds GeoJSON geometry to 6 decimal places (≈11cm); properties are never touched.
+- The first-screen places file (`data/boot-places.json`) is bundled as it is. Its record of each source file includes a hash of the file's canonical text (parsed, coordinates rounded to 6 places, re-serialised), which the re-serialised bundled copies share with the website's, so the page's idle check against the boot file passes and a native launch does not rebuild every place from the sources (spec-data-fetching.md "First-screen places file"; `test/boot-places-equivalence.test.js`). A downloaded data update that changes a landmark, folklore or business file still fails the check, and the places are rebuilt from the sources.
 - `local-roads.geojson` and `local-environment-buildings.geojson`, opportunistic in the service worker, are bundled too.
 - **Size (measured 27 Oct 2026):** 187 files, 58.1 MB on disk, about 9.5 MB compressed — well inside Apple's cellular download limit, so the fallback of leaving tree chunks out of the binary is not needed. Re-measure when a large dataset is added; the sync prints the total.
 

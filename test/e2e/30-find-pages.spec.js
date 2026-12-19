@@ -4,6 +4,7 @@
  */
 
 const path = require("node:path");
+const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
 
 const {
@@ -50,6 +51,43 @@ const EXAMPLE_WITH_HOURS = businessIndex.entries.find(
   (e) => e.openingHours && e.phone && e.lat != null
 );
 
+const ROYAL_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.royal && e.lat != null);
+
+test("a pub royal history uses the shared monarch box and portrait before and after boot", async ({ browser, baseURL, page }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const staticPage = await context.newPage();
+  await staticPage.goto("/find/" + ROYAL_PUB.slug + "/");
+  const staticRoyal = staticPage.locator("#inspectorBody [data-town-royal]");
+  await expect(staticRoyal).toContainText(ROYAL_PUB.royal.fact);
+  await expect(staticRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  const staticSources = staticPage.locator("#inspectorBody .sources-block");
+  await expect(staticPage.locator("#inspectorBody .sources-heading")).toHaveText("Sources");
+  for (const source of ROYAL_PUB.royal.sources) {
+    const link = staticSources.getByRole("link", { name: new RegExp(source.label) });
+    await expect(link).toHaveAttribute("href", source.url);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
+  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\\\.png$"));
+  await context.close();
+
+  await skipOnboarding(page);
+  await gotoAndWaitForMap(page, "/find/" + ROYAL_PUB.slug + "/");
+  await expect.poll(() => page.evaluate(() => state.selected != null)).toBe(true);
+  const liveRoyal = page.locator("#inspectorBody [data-town-royal]");
+  await expect(liveRoyal).toContainText(ROYAL_PUB.royal.fact);
+  await expect(liveRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  await expect(liveRoyal.locator(".tree-history-badge")).toBeVisible();
+  const liveSources = page.locator("#inspectorBody .sources-block");
+  await expect(page.locator("#inspectorBody .sources-heading")).toHaveText("Sources");
+  expect(await liveSources.evaluate((el) => el === el.parentElement.lastElementChild), "Sources is the last section of the page").toBe(true);
+  for (const source of ROYAL_PUB.royal.sources) {
+    const link = liveSources.getByRole("link", { name: new RegExp(source.label) });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", source.url);
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
+});
 test.describe("generated find/nearby pages", () => {
   // The category and business pages are gitignored build output, written once by global-setup.js.
 
@@ -92,6 +130,10 @@ test.describe("generated find/nearby pages", () => {
         await context.close();
         expect(staticRender.cards.length).toBeGreaterThan(0);
 
+        // The generated page is the page for someone without the walks beta (the beta answer is per person, so it cannot know), so the live
+        // screen it is compared with has the beta off too.
+        await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+        await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
         await gotoAndWaitForMap(page, landing);
         await expect.poll(() => page.evaluate(() => state.userLocation && state.userLocation.isDefault === true)).toBe(true);
         // The landing keeps its server-rendered list until a real fix (_serverRenderedNearbyList),
@@ -192,9 +234,9 @@ test.describe("generated find/nearby pages", () => {
 
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
-      expect(staticHtml).toContain("Nearest selected filters around High Beach");
-      // The radius pill is live-only: the static header ships its slot empty.
+      expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest<\/h[12]>/);
+      expect(staticHtml).toContain('<p class="source-note nearby-summary">Nearest selected filters around High Beach</p>');
+      // The radius pill is live-only and sits in the Nearby body: the header's action slot ships empty.
       expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
@@ -875,3 +917,24 @@ test.describe("bare /nearby static rail handoff", () => {
   });
 });
 
+
+// Every plaque on the map has its own crawlable /plaques/<slug>/ page. Its in-app routing (phone and desktop) is in 30-plaque-pages.spec.js.
+
+test.describe("plaque pages", () => {
+  test("a plaque page shows its inscription, address and sources with JavaScript off", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const page = await context.newPage();
+    await page.goto("/plaques/ken-campbell/");
+    await expect(page).toHaveTitle("Ken Campbell blue plaque, Loughton | Epping Forest Finds");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://www.eppingforestfinds.uk/plaques/ken-campbell/");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
+    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+    const body = page.locator("#inspectorBody");
+    await expect(body).toContainText("Actor, director and playwright Ken Campbell lived here.");
+    await expect(body).toContainText("40 Baldwins Hill, Loughton IG10 1SF");
+    await expect(body.locator(".sources-heading")).toHaveText("Sources");
+    await expect(body.locator('a[href="/nearby/plaques/"]')).toBeVisible();
+    await expect(body.locator('a[href="/nearby/history/"]')).toBeVisible();
+    await context.close();
+  });
+});

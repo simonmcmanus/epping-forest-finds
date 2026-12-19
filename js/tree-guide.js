@@ -6,7 +6,7 @@
 // LINKS: the Woodland Trust addresses were checked over the network on 2026-12-10 and returned HTTP 200. The two Epping Forest Heritage
 // Trust pages were opened and read on 2026-12-11. The pollards page explains pollard, coppice and coppard, and is linked only beside the form
 // note of a tree recorded as one of those. The main-trees page is the source the "In the Forest" notes are paraphrased from; it is credited in
-// the credits disclosure and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
+// the Sources block and is not a link row. The Woodland Trust site rejects a trailing slash, so none of these addresses may end
 // in "/". Re-check them before adding or changing any address.
 
 const TREE_GUIDE_WOODLAND_TRUST_BASE = "https://www.woodlandtrust.org.uk/trees-woods-and-wildlife/british-trees/a-z-of-british-trees/";
@@ -170,11 +170,12 @@ function treeGuideStackHtml(guide) {
 }
 
 
-// The credits disclosure: the plain-text attribution for the "In the Forest" notes. The images are made in-house and are not credited.
+// The shared Sources block crediting the "In the Forest" notes. The images are made in-house and are not credited.
 function treeGuideCreditsHtml() {
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
   const source = TREE_GUIDE_FOREST_NOTES_SOURCE;
-  const attribution = `<p class="tree-guide-forest-credit">Forest notes adapted from the <a href="${escapeHtml(source.url)}"${TREE_GUIDE_NEW_TAB} aria-label="${escapeHtml(source.label)}, source of the Forest notes (opens in a new tab)">${escapeHtml(source.label)}</a>.</p>`;
-  return `<details class="tree-guide-credits"><summary>Credits</summary>${attribution}</details>`;
+  return build([{ url: source.url, title: source.label }], { heading: "Sources", kind: "sources", level: 3 })
+    .replace("</ul></section>", `</ul><p class="source-note">Forest notes adapted from this source</p></section>`);
 }
 
 const treeGuideCardFailed = (card, kind) => card.classList.contains(`tree-guide-no-${kind}`);

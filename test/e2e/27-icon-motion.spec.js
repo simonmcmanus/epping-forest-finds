@@ -1,5 +1,8 @@
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { useSourcePlaces, setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 // Own the destination data so weekly place updates cannot change motion coverage.
 const DESTINATION = { route: "/nearby#place=id:motion-fixture-pub", name: "Motion test pub" };
 const placeFixture = {

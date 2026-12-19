@@ -72,3 +72,22 @@ test("the shipped road and path files have no null properties and 6 dp coordinat
     }
   }
 });
+
+// data/forest-outline.json: the tiny silhouette the forest-wide places map fills instead of drawing the detailed layers.
+test("the places-overview forest outline is tiny, precached and covers the forest's extent", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const root = path.join(__dirname, "..");
+  const outlinePath = path.join(root, "data", "forest-outline.json");
+  assert.ok(fs.statSync(outlinePath).size < 40 * 1024, "the outline stays under 40 KB");
+  const outline = JSON.parse(fs.readFileSync(outlinePath, "utf8"));
+  assert.ok(outline.polygons.length > 10);
+  assert.ok(outline.polygons.every((ring) => ring.length >= 6 && ring.length % 2 === 0));
+  const extent = (points) => points.reduce((box, [lon, lat]) => ({
+    minLon: Math.min(box.minLon, lon), maxLon: Math.max(box.maxLon, lon), minLat: Math.min(box.minLat, lat), maxLat: Math.max(box.maxLat, lat),
+  }), { minLon: Infinity, maxLon: -Infinity, minLat: Infinity, maxLat: -Infinity });
+  const land = JSON.parse(fs.readFileSync(path.join(root, "data", "epping-forest-land.geojson"), "utf8"));
+  const full = extent(land.features.flatMap((f) => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).flatMap((p) => p[0])));
+  const simple = extent(outline.polygons.flatMap((ring) => ring.reduce((acc, v, i) => (i % 2 ? (acc[acc.length - 1].push(v), acc) : (acc.push([v]), acc)), [])));
+  for (const key of ["minLon", "maxLon", "minLat", "maxLat"]) assert.ok(Math.abs(full[key] - simple[key]) < 0.03, `${key} matches the full forest to about 2 km (specks are left out)`);
+});

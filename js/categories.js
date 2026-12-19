@@ -67,6 +67,8 @@ const FILTER_GROUPS = [
       { key: "art", label: "Art", icon: "art", title: "art" },
     ],
   },
+  // Events is its own group on the Events icon. Walks are not a category: they are a list (js/walks.js) on the walks page and a
+  // town's Walks tab, never a chip in the rail (the "walks" filter key below is internal state for those views only).
   {
     key: "events",
     label: "Events",
@@ -83,15 +85,35 @@ const FILTER_SUBFILTERS = FILTER_GROUPS.flatMap((group) =>
 );
 const FILTER_SUBFILTERS_BY_KEY = new Map(FILTER_SUBFILTERS.map((subfilter) => [subfilter.key, subfilter]));
 const ALL_OVERVIEW_FILTER_KEYS = new Set(FILTER_SUBFILTERS.map((subfilter) => subfilter.key));
+// The internal "walks" filter key (the walks page and a town's Walks tab) is a beta feature: setWalksFilterAvailable(false) takes it
+// out of the key lookups, setWalksFilterAvailable(true) puts it back. It is never listed in a group, so no rail shows it.
+const WALKS_SUBFILTER = { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks" };
+const WALKS_FLAT_SUBFILTER = { ...WALKS_SUBFILTER, groupKey: "events", groupLabel: "Events" };
+function setWalksFilterAvailable(on) {
+  const has = FILTER_SUBFILTERS_BY_KEY.has("walks");
+  if (on === has) return false;
+  if (on) {
+    FILTER_SUBFILTERS_BY_KEY.set("walks", WALKS_FLAT_SUBFILTER);
+    ALL_OVERVIEW_FILTER_KEYS.add("walks");
+  } else {
+    FILTER_SUBFILTERS_BY_KEY.delete("walks");
+    ALL_OVERVIEW_FILTER_KEYS.delete("walks");
+  }
+  return true;
+}
+setWalksFilterAvailable(true);
+
 // Base layers (paths, hydrology, nature designations, buildings) are always visible
 const LAYER_FILTER_KEYS = new Set([]);
+// The chips that list walks rather than places, trees, cows or water: never a point filter (no map pins, no nearest entry).
+const WALK_FILTER_KEYS = new Set(["walks"]);
 const TREE_FILTER_KEYS = new Set(["trees"]);
 const COW_FILTER_KEYS = new Set(["cows"]);
 const PATH_FILTER_KEYS = new Set([]);
 const WATER_FILTER_KEYS = new Set(["ponds_streams"]);
 const PLACE_FILTER_KEYS = new Set(
   FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter(
-    (key) => !LAYER_FILTER_KEYS.has(key) && !TREE_FILTER_KEYS.has(key) &&
+    (key) => !LAYER_FILTER_KEYS.has(key) && !WALK_FILTER_KEYS.has(key) && !TREE_FILTER_KEYS.has(key) &&
              !COW_FILTER_KEYS.has(key) && !PATH_FILTER_KEYS.has(key) && !WATER_FILTER_KEYS.has(key)
   )
 );
@@ -162,9 +184,10 @@ function placeIconSlug(place) {
 // filterMeta() has no label for them and a royal site would read "Place".
 // The *icon* every surface shows comes from placeIconSlug, never from this, so
 // a place draws the same pin in the list as it does on the map.
+const PLACE_PRIMARY_FILTER_ORDER = [...PLACE_FILTER_PRIORITY, ...PLACE_FILTER_FALLBACK_PRIORITY];
 function placePrimaryFilterKey(place) {
   if (!place) return null;
-  return [...PLACE_FILTER_PRIORITY, ...PLACE_FILTER_FALLBACK_PRIORITY]
+  return PLACE_PRIMARY_FILTER_ORDER
     .find((filterKey) => matchesPlaceFilter(place, filterKey)) || null;
 }
 
@@ -200,6 +223,9 @@ const ICON_PATHS = {
   settings: "data/icons/settings.png",
   tick: "data/icons/tick.png",
   walking: "data/icons/walking.png",
+  "walking-small": "data/icons/walking-small.png",
+  "walking-large": "data/icons/walking-large.png",
+  "walk-start-large": "data/icons/walk-start-large.png",
 
   // Place types
   art: "data/icons/art.png",
@@ -236,6 +262,7 @@ const ICON_PATHS = {
   "tree-dead": "data/icons/tree-dead.png",
   // Tree detail history card, one per era
   "monarch-william-i": "data/icons/monarchs/william-i.png",
+  "monarch-edward-the-confessor": "data/icons/monarchs/edward-the-confessor.png",
   "monarch-henry-viii": "data/icons/monarchs/henry-viii.png",
   "monarch-elizabeth-i": "data/icons/monarchs/elizabeth-i.png",
   "monarch-charles-i": "data/icons/monarchs/charles-i.png",
@@ -278,6 +305,127 @@ const ICON_PATHS = {
   underground: "data/icons/underground.png",
   waymarked: "data/icons/waymarked.png",
   wwII: "data/icons/wwII.png",
+
+  // Walks and town pages (spec-icons.md "Walk, activity and town icons")
+  "boudica-hillforts": "data/icons/boudica-hillforts.png",
+  "pub-crawl": "data/icons/pub-crawl.png",
+  "royal-hunting-forest": "data/icons/royal-hunting-forest.png",
+  "save-forest": "data/icons/save-forest.png",
+  "turpins-trail": "data/icons/turpins-trail.png",
+  "walks-walking": "data/icons/walks-walking.png",
+  "walks-waymarked": "data/icons/walks-waymarked.png",
+  "map-you-are-here": "data/icons/map-you-are-here.png",
+  "external-link": "data/icons/external-link.png",
+  "difficulty-mountain": "data/icons/difficulty-mountain.png",
+  "walk-stat-stops": "data/icons/walk-stat-stops.png",
+  "walk-stat-distance": "data/icons/walk-stat-distance.png",
+  "walk-stat-time": "data/icons/walk-stat-time.png",
+  "walk-open-in-maps": "data/icons/walk-open-in-maps.png",
+  "walk-share": "data/icons/walk-share.png",
+  "walk-start": "data/icons/walk-start.png",
+  "did-you-know": "data/icons/did-you-know.png",
+
+  // Walk badges: one owner-drawn 512px badge per walk, named walk-badge-<walk id>
+  "walk-badge-save-the-forest": "data/icons/walk-badges/save-the-forest.png",
+  "walk-badge-royal-hunting-forest": "data/icons/walk-badges/royal-hunting-forest.png",
+  "walk-badge-turpins-trail": "data/icons/walk-badges/turpins-trail.png",
+  "walk-badge-haunted-forest": "data/icons/walk-badges/haunted-forest.png",
+  "walk-badge-boudica-and-the-hillforts": "data/icons/walk-badges/boudica-and-the-hillforts.png",
+  "walk-badge-forest-at-war": "data/icons/walk-badges/forest-at-war.png",
+  "walk-badge-loughton-pub-crawl": "data/icons/walk-badges/loughton-pub-crawl.png",
+  "walk-badge-epping-pub-crawl": "data/icons/walk-badges/epping-pub-crawl.png",
+  "walk-badge-buckhurst-hill-pub-crawl": "data/icons/walk-badges/buckhurst-hill-pub-crawl.png",
+  "walk-badge-chingford-pub-crawl": "data/icons/walk-badges/chingford-pub-crawl.png",
+  "walk-badge-loughton-pub-trail": "data/icons/walk-badges/loughton-pub-trail.png",
+  "walk-badge-pollard-trees-trail": "data/icons/walk-badges/pollard-trees-trail.png",
+  "walk-badge-lodge-and-connaught-water": "data/icons/walk-badges/lodge-and-connaught-water.png",
+  "walk-badge-forest-edge-ponds": "data/icons/walk-badges/forest-edge-ponds.png",
+  "walk-badge-chingford-cafe-stroll": "data/icons/walk-badges/chingford-cafe-stroll.png",
+  "walk-badge-turpin-in-the-suburbs": "data/icons/walk-badges/turpin-in-the-suburbs.png",
+  "walk-badge-wanstead-flats-at-war": "data/icons/walk-badges/wanstead-flats-at-war.png",
+  "walk-badge-golden-hill-trail": "data/icons/walk-badges/golden-hill-trail.png",
+  "walk-badge-warlies-park-trail": "data/icons/walk-badges/warlies-park-trail.png",
+  "walk-badge-chestnut-trail": "data/icons/walk-badges/chestnut-trail.png",
+  "walk-badge-gifford-wood-trail": "data/icons/walk-badges/gifford-wood-trail.png",
+  "walk-badge-holly-trail": "data/icons/walk-badges/holly-trail.png",
+  "walk-badge-hornbeam-trail": "data/icons/walk-badges/hornbeam-trail.png",
+  "walk-badge-lime-trail": "data/icons/walk-badges/lime-trail.png",
+  "walk-badge-oak-trail": "data/icons/walk-badges/oak-trail.png",
+  "walk-badge-rowan-trail": "data/icons/walk-badges/rowan-trail.png",
+  "walk-badge-willow-trail": "data/icons/walk-badges/willow-trail.png",
+  "walk-badge-nazeing-country-walk": "data/icons/walk-badges/nazeing-country-walk.png",
+  "walk-badge-roydon-country-walk": "data/icons/walk-badges/roydon-country-walk.png",
+  "walk-badge-sheering-country-walk": "data/icons/walk-badges/sheering-country-walk.png",
+  "walk-badge-moreton-magdalen-laver-country-walk": "data/icons/walk-badges/moreton-magdalen-laver-country-walk.png",
+  "walk-badge-ongar-to-moreton-country-walk": "data/icons/walk-badges/ongar-to-moreton-country-walk.png",
+  "walk-badge-discovering-britain-chingford-plain-walk": "data/icons/walk-badges/discovering-britain-chingford-plain-walk.png",
+  "walk-badge-green-link-walk-section-1": "data/icons/walk-badges/green-link-walk-section-1.png",
+  "walk-badge-trxo-epping-forest-from-chingford": "data/icons/walk-badges/trxo-epping-forest-from-chingford.png",
+  "walk-badge-epping-forest-big-walk": "data/icons/walk-badges/epping-forest-big-walk.png",
+  "walk-badge-big-walk-section-1": "data/icons/walk-badges/big-walk-section-1.png",
+  "walk-badge-big-walk-section-2": "data/icons/walk-badges/big-walk-section-2.png",
+  "walk-badge-big-walk-section-3": "data/icons/walk-badges/big-walk-section-3.png",
+  "walk-badge-big-walk-section-4": "data/icons/walk-badges/big-walk-section-4.png",
+  "walk-badge-big-walk-section-5": "data/icons/walk-badges/big-walk-section-5.png",
+  "walk-badge-london-loop-section-19": "data/icons/walk-badges/london-loop-section-19.png",
+  "walk-badge-london-loop-section-20": "data/icons/walk-badges/london-loop-section-20.png",
+  "walk-badge-epping-theydon-country-walk": "data/icons/walk-badges/epping-theydon-country-walk.png",
+  "walk-badge-theydon-bois-country-walk": "data/icons/walk-badges/theydon-bois-country-walk.png",
+  "walk-badge-chigwell-country-walk": "data/icons/walk-badges/chigwell-country-walk.png",
+  "walk-badge-abridge-country-walk": "data/icons/walk-badges/abridge-country-walk.png",
+  "walk-badge-lambourne-country-walk": "data/icons/walk-badges/lambourne-country-walk.png",
+  "walk-badge-waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows": "data/icons/walk-badges/waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows.png",
+  "walk-badge-lee-valley-wild-fowl-walk": "data/icons/walk-badges/lee-valley-wild-fowl-walk.png",
+  "walk-badge-brambly-hedge-trail": "data/icons/walk-badges/brambly-hedge-trail.png",
+  "walk-badge-greensted-country-walk": "data/icons/walk-badges/greensted-country-walk.png",
+  "walk-badge-essex-way-epping-start": "data/icons/walk-badges/essex-way-epping-start.png",
+  "walk-badge-forest-way": "data/icons/walk-badges/forest-way.png",
+  "walk-badge-beech-trail-legacy": "data/icons/walk-badges/beech-trail-legacy.png",
+
+  // Panel header icons for Search, Settings and Community (spec-icons.md "Panel header icons")
+  "ui-search": "data/icons/ui-search.png",
+  "ui-community": "data/icons/ui-community.png",
+  "ui-settings-heritage": "data/icons/ui-settings-heritage.png",
+
+  // Town pages: a landmark and a text-free signpost per v1 town (spec-icons.md "Town icons")
+  "town-loughton": "data/icons/town-loughton.png",
+  "epping-forest-sign": "data/icons/epping-forest-sign.png",
+  "town-loughton-sign": "data/icons/town-loughton-sign.png",
+  "town-epping-forest-sign": "data/icons/town-epping-forest-sign.png",
+  "town-loughton-sign-no-post": "data/icons/town-loughton-sign-no-post.png",
+  "town-loughton-badge": "data/icons/town-loughton-badge.png",
+  "town-epping": "data/icons/town-epping.png",
+  "town-epping-sign": "data/icons/town-epping-sign.png",
+  "town-epping-sign-no-post": "data/icons/town-epping-sign-no-post.png",
+  "town-epping-badge": "data/icons/town-epping-badge.png",
+  "town-buckhurst-hill": "data/icons/town-buckhurst-hill.png",
+  "town-buckhurst-hill-sign": "data/icons/town-buckhurst-hill-sign.png",
+  "town-buckhurst-hill-sign-no-post": "data/icons/town-buckhurst-hill-sign-no-post.png",
+  "town-buckhurst-hill-badge": "data/icons/town-buckhurst-hill-badge.png",
+  "town-theydon-bois": "data/icons/town-theydon-bois.png",
+  "town-theydon-bois-sign": "data/icons/town-theydon-bois-sign.png",
+  "town-theydon-bois-sign-no-post": "data/icons/town-theydon-bois-sign-no-post.png",
+  "town-theydon-bois-badge": "data/icons/town-theydon-bois-badge.png",
+  "town-chingford": "data/icons/town-chingford.png",
+  "town-chingford-sign": "data/icons/town-chingford-sign.png",
+  "town-chingford-sign-no-post": "data/icons/town-chingford-sign-no-post.png",
+  "town-chingford-badge": "data/icons/town-chingford-badge.png",
+  "town-woodford": "data/icons/town-woodford.png",
+  "town-woodford-sign": "data/icons/town-woodford-sign.png",
+  "town-woodford-sign-no-post": "data/icons/town-woodford-sign-no-post.png",
+  "town-woodford-badge": "data/icons/town-woodford-badge.png",
+  "town-wanstead": "data/icons/town-wanstead.png",
+  "town-wanstead-sign": "data/icons/town-wanstead-sign.png",
+  "town-wanstead-sign-no-post": "data/icons/town-wanstead-sign-no-post.png",
+  "town-wanstead-badge": "data/icons/town-wanstead-badge.png",
+  "town-leytonstone": "data/icons/town-leytonstone.png",
+  "town-leytonstone-sign": "data/icons/town-leytonstone-sign.png",
+  "town-leytonstone-sign-no-post": "data/icons/town-leytonstone-sign-no-post.png",
+  "town-leytonstone-badge": "data/icons/town-leytonstone-badge.png",
+  "town-high-beach": "data/icons/town-high-beach.png",
+  "town-high-beach-sign": "data/icons/town-high-beach-sign.png",
+  "town-high-beach-sign-no-post": "data/icons/town-high-beach-sign-no-post.png",
+  "town-high-beach-badge": "data/icons/town-high-beach-badge.png",
 
   // Landmarks
   gate: "data/icons/gate.png",
@@ -395,10 +543,27 @@ function buildOsmCategoryTags(properties) {
   return Array.from(tags);
 }
 
+// hasPlaceTag runs a dozen times per place per filter pass, each an Array.includes over the tag list. The list is
+// turned into a Set once per array; the array's length is compared on every call, so tags pushed into it (or the
+// array replaced by a reload) rebuild the Set. Short lists stay on includes, where a Set would cost more than it saves.
+const _placeTagSetCache = new WeakMap();
+const PLACE_TAG_SET_MIN = 6;
+function placeTagLookup(tags) {
+  if (tags.length < PLACE_TAG_SET_MIN) return null;
+  const hit = _placeTagSetCache.get(tags);
+  if (hit && hit.length === tags.length) return hit.set;
+  const set = new Set(tags);
+  _placeTagSetCache.set(tags, { length: tags.length, set });
+  return set;
+}
+
 function hasPlaceTag(place, tag) {
   if (!place) return false;
+  const tags = place.categoryTags;
+  if (!Array.isArray(tags)) return false;
   const normalized = normalizeTag(tag);
-  return Array.isArray(place.categoryTags) && place.categoryTags.includes(normalized);
+  const set = placeTagLookup(tags);
+  return set ? set.has(normalized) : tags.includes(normalized);
 }
 
 // --- Folklore classification ---
@@ -567,10 +732,70 @@ function landmarkIconSlug(place) {
 // The checkbox-like circle at a Nearby rail chip's end, after its label: always drawn so a chip is the same width on or off (hollow ring off, filled disc with a tick on). The one definition: js/app.js's live chips and scripts/generate-find-pages.js's static ones both use it (the generator reads it through loadAppRules). Styled by css/inspector.css (.rail-chip-ring, .rail-chip-tick) and listed in spec/spec-icons.md.
 const RAIL_CHIP_CHECK = `<svg class="rail-chip-check" viewBox="0 0 16 16" aria-hidden="true"><circle class="rail-chip-ring" cx="8" cy="8" r="7.25"/><path class="rail-chip-tick" pathLength="1" d="m4.6 8.3 2.3 2.3 4.5-4.9"/></svg>`;
 
-function appIconHtml(name, className = "app-icon") {
+// An icon in a list, rail or chip loads lazily (the browser fetches it when it nears the screen, so a list's below-the-fold
+// icons do not compete with the data the page is waiting on). The header's icon (a "title-icon" class, or the town crumb's,
+// which passes { eager: true }) is on the first screen and loads at once. An "app-icon" has its size in CSS (1em); the
+// width/height attributes only give the box its square shape before the stylesheet applies, so nothing shifts as it loads.
+// A lazy icon has no decoding="async": an already-cached icon must paint as the list is inserted, and an async decode leaves it blank for a frame or more (the flash on every list rebuild).
+// Walk and town badges have three generated sizes. Keep the registry path as the stable master
+// fallback for town badges (their CSS and static-page tests use that canonical name), while
+// allowing browsers with srcset support to select the smallest suitable served copy.
+const RESPONSIVE_BADGE_SIZES = [96, 192, 384];
+function badgeImageAttributes(src, className) {
+  const isWalkBadge = src.includes("/walk-badges/");
+  const isTownBadge = /\/town-[a-z-]+-badge\.png$/.test(src);
+  if ((!isWalkBadge && !isTownBadge) || !src.endsWith(".png")) return { src, srcset: "", sizes: "" };
+  const stem = src.slice(0, -4);
+  const displaySize = /(^|\s)walk-card-app-icon(\s|$)/.test(className) ? "88px"
+    : /(^|\s)walk-title-icon(\s|$)/.test(className) ? "80px"
+      : /(^|\s)walk-panel-icon(\s|$)/.test(className) ? "56px"
+        : /(^|\s)walk-next-icon(\s|$)/.test(className) ? "40px"
+          : /(^|\s)walk-share-icon(\s|$)/.test(className) ? "28px"
+            : /(^|\s)title-icon(\s|$)/.test(className) ? "84px"
+              : /(^|\s)walk-place-shield-icon(\s|$)/.test(className) ? "64px"
+                : isTownBadge ? "48px" : "64px";
+  return {
+    src: isTownBadge ? src : `${stem}-${RESPONSIVE_BADGE_SIZES[0]}.png`,
+    srcset: RESPONSIVE_BADGE_SIZES.map((size) => `${stem}-${size}.png ${size}w`).join(", "),
+    sizes: displaySize,
+  };
+}
+function iconImgHtml(src, className, eager) {
+  const size = /(^|\s)app-icon(\s|$)/.test(className) ? ' width="64" height="64"' : "";
+  const load = eager || /(^|\s)title-icon(\s|$)/.test(className) ? 'loading="eager" decoding="sync"' : 'loading="lazy"';
+  const image = badgeImageAttributes(src, className);
+  const srcset = image.srcset ? ` srcset="${image.srcset}" sizes="${image.sizes}"` : "";
+  return `<img class="${className}" src="${image.src}" alt=""${size}${srcset} ${load}>`;
+}
+
+function appIconHtml(name, className = "app-icon", options = {}) {
   const src = iconPath(name);
   if (!src) return "";
-  return `<img class="${className}" src="${src}" alt="" loading="eager" decoding="sync">`;
+  return iconImgHtml(src, className, Boolean(options.eager));
+}
+
+// Screen-header controls use the same restrained monochrome line language as the Back arrow and
+// the dark forest sign: no gradients, bevels or character faces. Artwork remains PNG-based for
+// map/place imagery; these three small UI marks are deliberately semantic inline SVGs.
+const HEADER_UI_GLYPHS = {
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+  settings: '<path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+  community: '<circle cx="12" cy="8" r="3"/><path d="M5 20c.7-3.5 3-5.3 7-5.3s6.3 1.8 7 5.3"/><circle cx="5.3" cy="10.4" r="2"/><path d="M2.8 19c.4-2.1 1.3-3.4 3.2-4"/><circle cx="18.7" cy="10.4" r="2"/><path d="M21.2 19c-.4-2.1-1.3-3.4-3.2-4"/>',
+};
+
+function headerUiIconHtml(name, className = "app-icon title-icon title-icon-sm") {
+  const glyph = HEADER_UI_GLYPHS[name];
+  if (!glyph) return "";
+  return `<svg class="${className} header-ui-icon header-ui-icon--${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyph}</svg>`;
+}
+
+// A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
+function townButtonIconName(signpost) {
+  // The UI badge (the no-post sign filling its square) first, then the no-post sign, then the sign itself.
+  const noPost = signpost ? `${signpost}-no-post` : "";
+  const badge = signpost ? signpost.replace(/-sign$/, "-badge") : "";
+  if (badge !== signpost && iconPath(badge)) return badge;
+  return noPost && iconPath(noPost) ? noPost : signpost || null;
 }
 
 function treeSpeciesIconPath(commonName, latinName) {
@@ -581,7 +806,7 @@ function treeSpeciesIconPath(commonName, latinName) {
 
 function treeSpeciesIconHtml(commonName, latinName, className = "app-icon tree-species-icon") {
   const src = treeSpeciesIconPath(commonName, latinName);
-  return src ? `<img class="${className}" src="${src}" alt="" loading="eager" decoding="sync">` : "";
+  return src ? iconImgHtml(src, className, false) : "";
 }
 
 function filterKindColor(kind) {
@@ -724,12 +949,26 @@ function isTransportCategory(place) {
 // artwork a plaque draws is decided by PLACE_FILTER_PRIORITY instead:
 // `blue_plaques` sits ahead of `plaques`, so a blue one gets the roundel and
 // anything else gets the bronze plate.
+// Run for every place, for every filter, on every pass, so the answer is kept per place. It is a pure function of
+// five raw fields, which are compared on each call (five string compares, no normalising): a place whose fields
+// change (a correction, a reload that replaces the value) recomputes, and a new object has no entry.
+const _osmPlaqueKindCache = new WeakMap();
 function osmPlaqueKind(place) {
   if (!place) return null;
-  const kinds = [place.memorial, place["memorial:type"], place.historic, place.category].map(normalizeTag);
-  if (kinds.includes("blue_plaque")) return "blue_plaque";
-  if (!kinds.includes("plaque")) return null;
-  return normalizeTag(place.colour) === "blue" ? "blue_plaque" : "plaque";
+  const memorial = place.memorial;
+  const memorialType = place["memorial:type"];
+  const historic = place.historic;
+  const category = place.category;
+  const colour = place.colour;
+  const hit = _osmPlaqueKindCache.get(place);
+  if (hit && hit.memorial === memorial && hit.memorialType === memorialType && hit.historic === historic
+    && hit.category === category && hit.colour === colour) return hit.kind;
+  const kinds = [memorial, memorialType, historic, category].map(normalizeTag);
+  let kind = null;
+  if (kinds.includes("blue_plaque")) kind = "blue_plaque";
+  else if (kinds.includes("plaque")) kind = normalizeTag(colour) === "blue" ? "blue_plaque" : "plaque";
+  _osmPlaqueKindCache.set(place, { memorial, memorialType, historic, category, colour, kind });
+  return kind;
 }
 
 function osmPlaqueProperties(place) {
@@ -870,8 +1109,12 @@ const BLUE_PLAQUE_EXCLUDED_FILTER_KEYS = new Set([
   "theatre", "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
 ]);
 
-function matchesPlaceFilter(place, filterKey) {
+function computePlaceFilterMatch(place, filterKey) {
   if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey) && isBluePlaqueCategory(place)) return false;
+  return placeFilterMatchBody(place, filterKey);
+}
+
+function placeFilterMatchBody(place, filterKey) {
   switch (filterKey) {
     case "events": return isEventCategory(place);
     case "pubs": return isPubCategory(place);
@@ -917,6 +1160,70 @@ function matchesPlaceFilter(place, filterKey) {
   }
 }
 
+// Which filters a place is in is asked once per place, per filter, per scan: a list scan, the map's pin lookup and the
+// search index each walk every place (about 7,000) against every selected filter, and again when a dataset lands. A
+// place's answer is a pure function of the fields listed below, so each answer is remembered on the place itself under a
+// non-enumerable symbol (so a spread, a JSON copy or a structured clone leaves it behind, a reloaded or replaced place
+// object starts empty, and nothing outlives its place). The fields are compared on
+// every call, which costs a few property reads rather than the predicate chain: a place whose category, name, plaque
+// colour and so on are corrected in place is classified afresh. The two arrays (categoryTags, folkloreTopics) are
+// compared by identity and length, and the loader replaces them rather than editing their items.
+const PLACE_FILTER_MATCH_KEY = Symbol("placeFilterMatch");
+
+function placeFilterMatchRecord(place) {
+  const record = place[PLACE_FILTER_MATCH_KEY];
+  if (record
+    && record.category === place.category
+    && record.name === place.name
+    && record.shop === place.shop
+    && record.historic === place.historic
+    && record.memorial === place.memorial
+    && record.memorialType === place["memorial:type"]
+    && record.colour === place.colour
+    && record.dataSource === place.dataSource
+    && record.folkloreCategory === place.folkloreCategory
+    && record.folkloreTopics === place.folkloreTopics
+    && record.categoryTags === place.categoryTags
+    && record.folkloreTopicsLength === (place.folkloreTopics ? place.folkloreTopics.length : -1)
+    && record.categoryTagsLength === (place.categoryTags ? place.categoryTags.length : -1)) return record;
+  const fresh = {
+    category: place.category,
+    name: place.name,
+    shop: place.shop,
+    historic: place.historic,
+    memorial: place.memorial,
+    memorialType: place["memorial:type"],
+    colour: place.colour,
+    dataSource: place.dataSource,
+    folkloreCategory: place.folkloreCategory,
+    folkloreTopics: place.folkloreTopics,
+    categoryTags: place.categoryTags,
+    folkloreTopicsLength: place.folkloreTopics ? place.folkloreTopics.length : -1,
+    categoryTagsLength: place.categoryTags ? place.categoryTags.length : -1,
+    blue: undefined,
+    results: Object.create(null),
+  };
+  Object.defineProperty(place, PLACE_FILTER_MATCH_KEY, { value: fresh, writable: true, configurable: true, enumerable: false });
+  return fresh;
+}
+
+function matchesPlaceFilter(place, filterKey) {
+  if (!place || typeof place !== "object" || !Object.isExtensible(place)) return computePlaceFilterMatch(place, filterKey);
+  const record = placeFilterMatchRecord(place);
+  let match = record.results[filterKey];
+  if (match === undefined) {
+    // The blue plaque test leads 19 of the ~35 filters, so it is worked out once per place, not once per filter.
+    if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey)) {
+      if (record.blue === undefined) record.blue = Boolean(isBluePlaqueCategory(place));
+      match = record.blue ? false : placeFilterMatchBody(place, filterKey);
+    } else {
+      match = placeFilterMatchBody(place, filterKey);
+    }
+    record.results[filterKey] = match;
+  }
+  return match;
+}
+
 function getTransportType(place) {
   if (isUndergroundCategory(place)) return "underground";
   if (isNationalRailCategory(place)) return "national_rail";
@@ -924,3 +1231,30 @@ function getTransportType(place) {
   if (isParkingCategory(place)) return "parking";
   return "other";
 }
+
+// An icon <img> that fails to load (dropped request, 5xx) is retried with backoff so list rows, chips and
+// panels do not stay blank for the whole session after one transient failure. Error events do not bubble,
+// so the listener runs in the capture phase on the document.
+(function installIconRetry() {
+  if (typeof document === "undefined" || !document.addEventListener) return;
+  const DELAYS = [800, 2500, 7000, 20000];
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!img || img.tagName !== "IMG") return;
+    const src = img.getAttribute("src") || "";
+    if (!/(^|\/)data\/icons\//.test(src)) return;
+    const attempt = Number(img.dataset.iconRetry || 0);
+    if (attempt >= DELAYS.length) return;
+    img.dataset.iconRetry = String(attempt + 1);
+    setTimeout(() => {
+      if (!img.isConnected || img.getAttribute("src") !== src) return;
+      img.removeAttribute("src");
+      img.setAttribute("src", src);
+    }, DELAYS[attempt]);
+  }, true);
+  // A load that succeeds (the retry, or later a new src on the same element) starts the count afresh.
+  document.addEventListener("load", (event) => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.dataset && img.dataset.iconRetry) delete img.dataset.iconRetry;
+  }, true);
+})();

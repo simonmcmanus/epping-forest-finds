@@ -12,7 +12,7 @@ function openSettings() {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   state.selected = { type: "settings", item: null };
-  setInspectorSelectionChrome({ emoji: appIconHtml("settings", "app-icon title-icon"), showBack: true, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: headerUiIconHtml("settings"), showBack: true, preserveNavHighlight: true });
   setNavScreenActive(els.settingsToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Settings";
@@ -249,6 +249,7 @@ function settingsFormHtml() {
     <section class="settings-section">
       <h3 class="settings-section-title">About</h3>
       <p class="settings-description">App version: <span id="appVersionDisplay" class="app-version-display">${escapeHtml(state.swVersion || APP_VERSION)}</span></p>
+      ${Native.isNative ? "" : offlineSaveStatusHtml()}
       ${Native.isNative ? "" : appUpdateStatusHtml()}
       <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
       <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
@@ -501,6 +502,10 @@ function bindSettingsHandlers() {
   window.removeEventListener("online", updateRefreshButtonsOnlineState);
   window.removeEventListener("offline", updateRefreshButtonsOnlineState);
   window.addEventListener("online", updateRefreshButtonsOnlineState);
+  window.addEventListener("online", renderOfflineSaveStatus);
+  window.addEventListener("online", resumeOfflineSavePolling);
+  window.addEventListener("offline", renderOfflineSaveStatus);
   window.addEventListener("offline", updateRefreshButtonsOnlineState);
   updateRefreshButtonsOnlineState();
+  resumeOfflineSavePolling();
 }
