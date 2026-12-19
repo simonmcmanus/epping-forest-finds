@@ -3541,13 +3541,16 @@ test.describe("Map reach", () => {
       // Records what each draw is handed as the roads: whether it is the live array, and how many roads reach beyond.
       await page.evaluate(() => {
         window.__roadDraws = [];
-        const original = itemsOverlappingView;
-        itemsOverlappingView = (items, view) => {
-          if (items === state.roads) {
+        // A graded-detail pass hands the draw its base or extra half of state.roads (lodItems), not the live array, so
+        // the roads a draw walks are read where it picks them: the list it asked for, or the half of it.
+        const original = lodItems;
+        lodItems = (list, isExtra) => {
+          const items = original(list, isExtra);
+          if (list === state.roads) {
             const shape = mapReachShape();
             window.__roadDraws.push({ shape: Boolean(shape), beyond: shape ? items.filter((road) => road.segments.some((segment) => segment.some((point) => !withinMapReach(point)))).length : -1 });
           }
-          return original(items, view);
+          return items;
         };
       });
       const before = await page.evaluate(() => state.roads.length);

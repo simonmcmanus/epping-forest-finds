@@ -73,7 +73,7 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
     await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed) < 5);
     await settleCamera(page);
     return page.evaluate(() => {
-      const rect = townMapBadgeFocusRect(); // the map the town is framed in (the sheet, nav and, on a desktop, the crest left out)
+      const rect = townFocusRect(); // the map the town is framed in (the sheet and nav left out)
       const [west, south, east, north] = townFrameScope().town.bounds;
       const centre = worldToScreen(projectLonLat((west + east) / 2, (south + north) / 2));
       const corners = [[west, north], [east, north], [east, south], [west, south]].map(([lon, lat]) => worldToScreen(projectLonLat(lon, lat)));
