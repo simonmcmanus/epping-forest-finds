@@ -685,7 +685,7 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 
 **Walks pages stay 2D and still.** `/walks` and a town's Walks tab hold the map flat whatever the phone's pitch (`tiltFlatScreenActive` includes `walksPageShowing()`), and the 3D view returns on leaving. A new location fix never rebuilds the list: the walk cards (and their badge pictures) are kept as the same nodes unless the list itself changes, as on the other town tabs (`selectOverview`'s same-markup check also covers `.nearby-walks`). A card's badge is its own stacking context (`.walk-card`); the filter bar scrolls away with the list.
 
-**Town pages stay 2D.** A town's page (`/places/<town>/`) holds the map flat on every tab (Places, Nearby and Walks), and while a place inside that town is open, whatever the phone's pitch (`tiltFlatScreenActive` includes `townFrameScope()`), like the forest-wide places map (`/places/`) and the walks pages; the 3D view returns on leaving the town.
+**Town pages stay 2D.** A town's page (`/places/<town>/`) holds the map flat on every tab (Places, Nearby and Walks), whatever the phone's pitch (`tiltFlatScreenActive` includes `townFrameScope()`), like the forest-wide places map (`/places/`) and the walks pages; a place opened inside the town (a pub, a tree or any other place; not a walk, which stays flat) follows the phone's pitch like any other location, and the 3D view returns on leaving the town.
 
 **A walk's own address.** `/walks/<id>/` is a real, server-rendered page for every walk with a title, a start name and a stop (`generateWalkPages`): a refresh or a direct visit shows the walk's facts and stops before the app boots, and the booted app takes over for the beta. Public and indexable; see spec-marketing.md "Walk pages".
 

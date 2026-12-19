@@ -1054,6 +1054,21 @@ test.describe("town map badge", () => {
     await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
   });
 
+  test.describe("with a real location", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  test("a place opened inside a town tilts to 3D when the phone is lifted, and the town's own page stays flat", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = 60; startCompassSmoothing(); });
+    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), { message: "the town page eases to flat" }).toBe(0);
+    await page.evaluate(() => {
+      const place = state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms");
+      focusOverviewItem("landmark", placeHashKey(place));
+    });
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => tiltActive()), { message: "the place is in 3D", timeout: 20000 }).toBe(true);
+  });
+  });
+
   test("keeps the settled town badge while moving between places in the same town", async ({ page }) => {
     test.skip((page.viewportSize()?.width || 0) <= 760, "the town badge is desktop-only");
     await page.emulateMedia({ reducedMotion: "no-preference" });
