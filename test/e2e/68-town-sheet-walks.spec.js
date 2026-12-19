@@ -1216,7 +1216,7 @@ test.describe("the towns page", () => {
     const figures = await page.locator(".walk-detail .walk-stats .walk-chip").first().boundingBox();
     // Every chip has the shared minimum height and a chip with a 28px icon grows to it; the coin earn display ("coin +N") is sized to its text, so the coins chip may sit up to 2px under the figure chips.
     expect(chip.height, "the coins chip is no taller than the walk's figure chips").toBeLessThanOrEqual(figures.height + 1);
-    expect(figures.height - chip.height, "the coins chip is within 2px of the figure chips").toBeLessThanOrEqual(2.5);
+    expect(figures.height - chip.height, "the coins chip is within two pixels of the figure chips").toBeLessThanOrEqual(2.5);
   });
 
   test("in dark mode the walk's Start the walk button text is readable on the button", async ({ page }) => {
