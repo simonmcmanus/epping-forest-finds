@@ -18348,7 +18348,7 @@
       "lat": 51.5533018,
       "lon": 0.0545755,
       "distanceToForestBoundaryMetres": 251.5,
-      "openingHours": null,
+      "openingHours": "Mo-Su 06:00-24:00",
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/5337276830"
@@ -19740,7 +19740,7 @@
       "lat": 51.6344635,
       "lon": 0.0185061,
       "distanceToForestBoundaryMetres": 176.7,
-      "openingHours": null,
+      "openingHours": "09:00-17:00",
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/305923353"
@@ -21048,7 +21048,7 @@
       "name": "Tuscany/Chaipan",
       "address": null,
       "phone": null,
-      "website": "http://tuscanychaipan.com/",
+      "website": null,
       "lat": 51.6450973,
       "lon": 0.0530804,
       "distanceToForestBoundaryMetres": 38.6,
