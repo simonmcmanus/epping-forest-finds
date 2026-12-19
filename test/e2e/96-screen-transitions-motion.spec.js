@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleCamera } = require("./helpers");
 
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -208,7 +208,7 @@ test.describe("town About tab entrance", () => {
     await mockCowApi(page);
     // Record the entrance from the first frame the tiles exist (it is over within a second of the page opening).
     await page.addInitScript(() => {
-      window.__about = { delays: [], first: 0, last: 0, plays: 0 };
+      window.__about = { delays: [], first: 0, last: 0, plays: 0, span: 0 };
       const seen = new Map();
       const tick = () => {
         const running = document.getAnimations().filter((a) => a.playState === "running" && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".town-about"));
@@ -219,25 +219,89 @@ test.describe("town About tab entrance", () => {
           for (const a of running) { if (!seen.has(a)) { seen.set(a, now); window.__about.plays += 1; } if (!a.effect.target.matches(".town-about.town-enter, .town-stats-list > li, .free-text, .town-royal")) continue; const ct = a.effect.getComputedTiming(); window.__about.longest = Math.max(window.__about.longest || 0, ct.delay + ct.duration); }
           for (const a of running) if (a.effect.target.matches(".town-stats-list > li")) window.__about.delays.push(a.effect.getComputedTiming().delay);
         }
+        const timer = document.getAnimations().find((a) => a.animationName === "town-about-timer" && a.playState === "running");
+        if (timer) { if (!window.__about.t0) window.__about.t0 = now; window.__about.t1 = now; }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     await gotoAndWaitForMap(page, "/places/loughton/");
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => window.__about.plays > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
     const rec = await page.evaluate(() => window.__about);
     expect(new Set(rec.delays).size, "tiles start staggered").toBeGreaterThan(2);
-    expect(rec.longest, "every animation, delay included, is over within 700ms of mounting").toBeLessThan(700);
+    // The section's own timer runs the whole sequence (delays included): measured from the first to the last frame it was running.
+    expect(rec.t1 - rec.t0, "the whole entrance takes roughly 600ms").toBeGreaterThan(400);
+    expect(rec.t1 - rec.t0, "the whole entrance is over well within a second").toBeLessThan(900);
     const tile = await page.locator(".town-stats-list > li").first().evaluate((el) => { const cs = getComputedStyle(el); return { opacity: +cs.opacity, transform: cs.transform }; });
-    expect(tile).toEqual({ opacity: 1, transform: "none" });
+    expect(tile.opacity).toBe(1);
+    expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(tile.transform);
 
     await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
     await waitForUiToSettle(page);
     await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
-    await page.waitForTimeout(150);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(await page.evaluate(aboutRunning).then((r) => r.length), "no About animation on the second visit").toBe(0);
+  });
+
+  test("an About render replaced mid-sequence replays the whole sequence, and only the section's end marks it played", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      window.__timers = new Set();
+      window.__timerEnds = 0;
+      document.addEventListener("animationend", (event) => { if (event.animationName === "town-about-timer") window.__timerEnds += 1; }, true);
+      const tick = () => {
+        for (const a of document.getAnimations()) if (a.animationName === "town-about-timer") window.__timers.add(a);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      // At the first tile's end (the section's timer is still running) the reader leaves About and comes straight back.
+      let done = false;
+      document.addEventListener("animationend", (event) => {
+        if (done || !event.target.matches || !event.target.matches(".town-stats-list > li")) return;
+        done = true;
+        window.__tileEnded = true;
+        // Hold the section's timer so the round trip cannot be outrun by it ending (the slide between tabs takes a while on a phone).
+        for (const a of document.getAnimations()) if (a.animationName === "town-about-timer") a.pause();
+        const tab = (name) => [...document.querySelectorAll("#inspectorBody .town-tab")].find((el) => el.textContent.trim() === name);
+        tab("Nearby").click();
+        const back = () => { const nearby = tab("Nearby"); const about = tab("About"); if (nearby && about && nearby.getAttribute("aria-current") === "page") about.click(); else requestAnimationFrame(back); };
+        requestAnimationFrame(back);
+      }, true);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__tileEnded);
+    await page.waitForFunction(() => window.__timers.size >= 2);
+    // The replayed section is a new one and its timer runs to its end.
+    await page.waitForFunction(() => window.__timerEnds >= 1);
+  });
+
+  test("the About pictures keep their nodes once the entrance has played and a location fix redraws the tab", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The pictures as they are the moment the entrance ends (before any later render can replace them).
+    await page.addInitScript(() => {
+      window.__removed = 0;
+      document.addEventListener("animationend", (event) => {
+        if (event.animationName !== "town-about-timer" || window.__imgs) return;
+        window.__imgs = [...document.querySelectorAll("#inspectorBody .town-about img")];
+        new MutationObserver((records) => { for (const rec of records) for (const n of rec.removedNodes) if (n.nodeType === 1 && (n.matches("img") || n.querySelector("img"))) window.__removed += 1; }).observe(document.getElementById("inspector"), { childList: true, subtree: true });
+      }, true);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__imgs);
+    for (const step of [1, 2, 3]) {
+      await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780, accuracy: 10 });
+      await settleCamera(page);
+    }
+    await page.evaluate(() => { syncTownTabsStrip(); applyFeatureGates(); });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => window.__imgs.length), "the About has pictures").toBeGreaterThan(0);
+    expect(await page.evaluate(() => ({ removed: window.__removed, same: window.__imgs.every((img) => img.isConnected) }))).toEqual({ removed: 0, same: true });
   });
 
   test("under reduced motion the About tab shows at once with no animation", async ({ page }) => {
@@ -246,5 +310,17 @@ test.describe("town About tab entrance", () => {
     await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest && a.effect.target.closest(".town-about")).length)).toBe(0);
     expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+  });
+
+  test("with motion on the same page does animate the About tab", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      window.__sawAbout = false;
+      const tick = () => { if (document.getAnimations().some((a) => /^town-about-/.test(a.animationName || ""))) window.__sawAbout = true; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__sawAbout);
   });
 });

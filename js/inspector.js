@@ -1367,9 +1367,10 @@ function selectOverview(animate = false) {
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
   // The pill row replaces the "Nearest ... around X" sentence: with the pill on screen the type line stays empty.
   else els.inspectorType.textContent = lastOverviewRadiusChipHtml ? "" : overviewHeadingText();
-  // The pill's label is patched in place below, so a label-only change is not a different list.
+  // The pill's label is patched in place below, so a label-only change is not a different list. Nor is the town entrance class dropping
+  // once it has played (it is not content): the About pictures keep their nodes.
   // Whether the pill row is there is part of the key: it appearing or going away is a different list.
-  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : ""));
+  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "").replace(/ town-enter| data-enter="[^"]*"/g, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : ""));
 
   // Same list as on screen (only the pill's label moved): patching the pill is the whole update.
   if (!animate && listKey === _overviewListKey) patchBodyRadiusPill(lastOverviewRadiusChipHtml);
