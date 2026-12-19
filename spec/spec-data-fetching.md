@@ -50,6 +50,7 @@ Data fetching is **not** responsible for:
 | Buildings | `data/local-environment-buildings.geojson` | GeoJSON (lazy) |
 | Forest boundary | `data/epping-forest-land.geojson` | GeoJSON |
 | Buffer land | `data/epping-buffer-land.geojson` | GeoJSON |
+| Forest outline (places overview) | `data/forest-outline.json` | JSON, simplified outer rings (`scripts/generate-forest-outline.js`; rebuild whenever `epping-forest-land.geojson` changes), precached |
 
 Landmark feature properties can include an optional `ledgerUrl`: a same-site,
 dated Ledger-edition path carried through normalisation to identify the edition

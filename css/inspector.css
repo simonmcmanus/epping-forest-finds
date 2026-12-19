@@ -5339,7 +5339,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
-.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
+.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: normal; overflow-wrap: normal; word-break: normal; }
+/* On a narrow phone the three stat boxes shrink their icon, gap and padding so "3 stops" stays on one line. */
+@media (max-width: 380px) {
+  .walk-detail .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
+  .walk-stat-icon { width: 20px; height: 20px; }
+}
 /* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
 .walk-detail-chips { margin-bottom: 0; }
 .walk-coins-badge, .walk-difficulty-chip { gap: var(--space-2); }

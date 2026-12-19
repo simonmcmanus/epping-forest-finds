@@ -124,4 +124,36 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
   return `${head}${icon}\n      <div class="nearest-content">\n        <div class="nearest-header">\n          <span class="nearest-name">${escape(name)}</span>${nameExtraHtml}\n        </div>${footer}${tailHtml}\n      </div>${chevron ? '<span class="town-row-chevron" aria-hidden="true">\u203a</span>' : "\n    "}</${tag === "a" ? "a" : tag === "div" ? "div" : "button"}>`;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { sourcesSectionHtml, nearestTileHtml };
+const DETAIL_FIELD_ICON_NAMES = {
+  Address: "address-v1",
+  Website: "website-v1",
+  Phone: "phone-professional",
+  "Opening hours": "hours-v1",
+  "Record number": "record-v1",
+  "Match status": "register-match-v1",
+  "Register match": "register-match-v1",
+  Source: "source-v1",
+  Type: "type-v1",
+  "Road type": "type-v1",
+  Access: "access-v1",
+  Foot: "access-v1",
+  Surface: "surface-v1",
+  Railway: "railway-v1",
+  Distance: "distance-v1",
+  "Approx length": "distance-v1",
+  Note: "record-v1",
+};
+
+function detailFieldIconHtml(label) {
+  const name = DETAIL_FIELD_ICON_NAMES[label];
+  return name
+    ? `<img class="detail-field-icon" src="data/icons/detail/${name}.png" width="28" height="28" alt="" aria-hidden="true">`
+    : "";
+}
+
+// A place's description paragraph, the same markup live (showLandmarkDetails) and static (/find/<slug>/) pages draw.
+function detailNoteHtml(text, escape = escapeHtml) {
+  return `<p class="details-description details-description--note">${detailFieldIconHtml("Note")}<span class="details-description-copy">${escape(text)}</span></p>`;
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { sourcesSectionHtml, nearestTileHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };
