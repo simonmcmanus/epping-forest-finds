@@ -2564,7 +2564,8 @@ test.describe("Free pan on a selected place", () => {
     await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
     // The pan began while the recentre's return was still pending: it settles that at once (the ring's fade back in
     // starts now and takes its short fade to finish, so it is read as arriving, not as already complete).
-    await expect.poll(() => page.evaluate(() => ({ ring: walkingRingOpacity(), panPause: _markerPauseSources.has("pan") })), { message: "the pan settles the recentre's ring and pin return at once" }).toEqual({ ring: 1, panPause: false });
+    expect(await page.evaluate(() => _markerPauseSources.has("pan")), "the pan's pin pause is already settled").toBe(false);
+    await expect.poll(() => page.evaluate(() => walkingRingOpacity()), { message: "the ring fades back in" }).toBe(1);
     await page.evaluate(() => goToInitialView());
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
     await expect.poll(() => page.evaluate(() => walkingRingOpacity() === 1 && !markerGroupingPaused() && !_markerPauseSources.has("pan")), { message: "the ring and the pins are back on Nearby" }).toBe(true);
