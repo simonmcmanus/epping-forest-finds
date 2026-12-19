@@ -577,6 +577,65 @@ function townLabelsFit(boxes, spots, view, tolerance, avoid = []) {
   return true;
 }
 
+// Badge pills (the one connected label of a town on the places map: a name chip with the town's painted badge breaking out of one end).
+// `towns` come in any order, each { slug, x, y (the town's anchor), size, current, width (the whole pill with its badge), height (the badge's
+// height, the tallest part), badgeWidth }. Every town keeps its badge: first each badge alone is reserved on the anchor (nudged just clear of
+// `avoid`, the reader's dot and "You" chip, and kept in `view`). Then, current town first and then larger towns, a town takes its whole pill at
+// the first spot, nearest its anchor, that stays in view and covers nothing reserved, placed or avoided: badge on the anchor with the pill
+// running right, then the mirror with the pill running left, then the same two at each grid offset within `reach`. A town with no such spot
+// stays badge-only (named false), so names are dropped, never overlapped. Returns { slug: { x, y, side, named } } as top-left corners of
+// the badge alone, or of the whole pill, with side "right" (badge at the left end) or "left".
+function placeTownBadgePills(towns, view, { margin = 0, gap = 0, step = 4, reach = 24, avoid = [] } = {}) {
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const inView = (r) => r.x >= view.x + margin - 0.01 && r.y >= view.y + margin - 0.01 && r.x + r.w <= view.x + view.width - margin + 0.01 && r.y + r.h <= view.y + view.height - margin + 0.01;
+  const hits = (a, b, g) => a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
+  const rank = (a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
+  const order = towns.slice().sort(rank);
+  const offsets = [{ dx: 0, dy: 0, d: 0 }];
+  const rings = Math.ceil(reach / step);
+  for (let ix = -rings; ix <= rings; ix += 1) for (let iy = -rings; iy <= rings; iy += 1) {
+    const d = Math.hypot(ix, iy) * step;
+    if ((ix || iy) && d <= reach) offsets.push({ dx: ix * step, dy: iy * step, d });
+  }
+  offsets.sort((a, b) => a.d - b.d || a.dy - b.dy || a.dx - b.dx);
+  // Each badge alone, on its anchor.
+  const badges = {};
+  for (const t of order) {
+    const w = t.badgeWidth, h = t.height;
+    const home = { x: clamp(t.x - w / 2, view.x + margin, view.x + view.width - w - margin), y: clamp(t.y - h / 2, view.y + margin, view.y + view.height - h - margin), w, h };
+    let rect = home;
+    if (avoid.some((r) => hits(rect, r, 0))) {
+      for (const o of offsets) {
+        const r = { ...home, x: home.x + o.dx, y: home.y + o.dy };
+        if (inView(r) && !avoid.some((a) => hits(r, a, 0))) { rect = r; break; }
+      }
+    }
+    badges[t.slug] = rect;
+  }
+  const out = {};
+  for (const t of order) out[t.slug] = { x: badges[t.slug].x, y: badges[t.slug].y, side: "right", named: false };
+  const placed = [];
+  for (const t of order) {
+    const w = t.width, h = t.height;
+    const home = badges[t.slug];
+    const others = order.filter((o) => o !== t).map((o) => badges[o.slug]);
+    for (const o of offsets) {
+      let spot = null;
+      for (const side of ["right", "left"]) {
+        const x = side === "right" ? t.x - t.badgeWidth / 2 + o.dx : t.x + t.badgeWidth / 2 - w + o.dx;
+        const r = { x, y: clamp(t.y - h / 2, view.y + margin, view.y + view.height - h - margin) + o.dy, w, h };
+        if (!inView(r)) continue;
+        if (avoid.some((a) => hits(r, a, 0)) || others.some((b) => hits(r, b, gap)) || placed.some((b) => hits(r, b, gap))) continue;
+        spot = { x: r.x, y: r.y, side, named: true };
+        break;
+      }
+      if (spot) { out[t.slug] = spot; placed.push({ x: spot.x, y: spot.y, w, h }); break; }
+    }
+    if (!out[t.slug].named) placed.push(home);
+  }
+  return out;
+}
+
 // Places each town's name beside its pin on the smallest towns-map form. `pins` come in priority order, each { slug, x, y, nameWidth,
 // nameHeight } (pin centre); `icon` is the pin's size and `gap` the space between pin and name. A name takes the first of below, right,
 // left, above that stays inside `view` and clears every pin and every name already placed; with no such spot it is dropped (null) and
@@ -663,6 +722,7 @@ if (typeof module !== "undefined" && module.exports) {
     townLabelAnchorInView,
     townLabelDecision,
     placeTownPinNames,
+    placeTownBadgePills,
     nudgeTownPinsClear,
     townLabelTierNames,
     TOWN_PLAQUE_ZOOM_FACTOR,

@@ -688,3 +688,44 @@ test("each town's About picture is shown at its own proportions, so it never str
     assert.ok(Math.abs(match[1] / match[2] - ratio) / ratio < 0.03, `${town.slug} width/height match the picture`);
   }
 });
+
+// Badge pills: a town's badge and name are one label; names that do not fit are dropped, never overlapped, and the badge always stays.
+const phoneView = { x: 0, y: 0, width: 390, height: 600 };
+const pillTown = (slug, x, y, width = 150, current = false) => ({ slug, x, y, size: 100, current, width, height: 34, badgeWidth: 22 });
+const pillRect = (t, s) => ({ x: s.x, y: s.y, w: s.named ? t.width : t.badgeWidth, h: t.height });
+const pillOptions = { margin: 6, gap: 3, step: 4, reach: 24 };
+const rectsClash = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("every town keeps its badge on a phone and names never overlap, even when towns crowd together", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const towns = [
+    pillTown("loughton", 250, 200), pillTown("epping", 330, 80), pillTown("buckhurst-hill", 200, 260), pillTown("theydon-bois", 340, 150),
+    pillTown("chingford", 120, 330), pillTown("woodford", 110, 345), pillTown("wanstead", 150, 520), pillTown("leytonstone", 190, 522), pillTown("x", 170, 521), pillTown("high-beach", 190, 120),
+  ];
+  const spots = placeTownBadgePills(towns, phoneView, pillOptions);
+  assert.equal(Object.keys(spots).length, towns.length);
+  const named = towns.filter((t) => spots[t.slug].named);
+  assert.ok(named.length >= 4, `only ${named.length} names kept`);
+  assert.ok(named.length < towns.length, "this crowded layout should drop some names");
+  for (const t of towns) {
+    const r = pillRect(t, spots[t.slug]);
+    assert.ok(r.x >= 0 && r.x + r.w <= phoneView.width && r.y >= 0 && r.y + r.h <= phoneView.height, `${t.slug} stays in view`);
+    for (const o of towns) if (o !== t && spots[t.slug].named) assert.equal(rectsClash(r, pillRect(o, spots[o.slug])), false, `${t.slug} overlaps ${o.slug}`);
+  }
+});
+
+test("a badge pill sits on its town with the pill running right, then mirrors left at the screen edge", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const roomy = placeTownBadgePills([pillTown("a", 100, 200, 100)], phoneView, pillOptions).a;
+  assert.deepEqual([roomy.side, roomy.named, roomy.x], ["right", true, 100 - 11]);
+  const edge = placeTownBadgePills([pillTown("b", 370, 200, 100)], phoneView, pillOptions).b;
+  assert.deepEqual([edge.side, edge.named], ["left", true]);
+});
+
+test("badge pills keep clear of the reader's dot and You chip", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const you = { x: 140, y: 190, w: 60, h: 36 };
+  const towns = [pillTown("a", 150, 205), pillTown("b", 300, 205)];
+  const spots = placeTownBadgePills(towns, phoneView, { ...pillOptions, avoid: [you] });
+  for (const t of towns) assert.equal(rectsClash(pillRect(t, spots[t.slug]), you), false, `${t.slug} covers You`);
+});
