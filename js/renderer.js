@@ -1282,8 +1282,11 @@ function walkScreenRuns(pieces, toScreen) {
 
 // Traces a route as one path made of its drawable runs (see walkScreenRuns), so it breaks where the projection cannot place a point.
 function traceScreenRoute(ctx, pieces, toScreen) {
+  traceRuns(ctx, walkScreenRuns(pieces, toScreen));
+}
+function traceRuns(ctx, runs) {
   ctx.beginPath();
-  for (const points of walkScreenRuns(pieces, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
+  for (const points of runs) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
 }
 
 // The walk the pointer is on (mouse hover) or the finger is long-pressing on the walks map, or null: the other walks fade so it stands out.
@@ -1306,10 +1309,13 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+  const projected = new Map();
   for (const { walk, pieces, colour } of lines) {
-    if (!walkScreenRuns(pieces, toScreen).length) continue;
+    const runs = walkScreenRuns(pieces, toScreen);
+    if (!runs.length) continue;
+    projected.set(walk.id, runs);
     const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
-    const trace = () => traceScreenRoute(ctx, pieces, toScreen);
+    const trace = () => traceRuns(ctx, runs);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
     ctx.globalAlpha = 0.7 * fade;
@@ -1321,7 +1327,7 @@ function drawWalkStarts(ctx, toScreen) {
     ctx.lineWidth = 2 * dpr;
     ctx.stroke();
   }
-  if (typeof walksPageSurvey === "function" && walksPageSurvey()) drawWalkExitCues(ctx, lines, toScreen, focused, dpr);
+  if (typeof walksPageSurvey === "function" && walksPageSurvey()) drawWalkExitCues(ctx, lines, projected, focused, dpr);
   ctx.restore();
 }
 
@@ -1329,7 +1335,7 @@ function drawWalkStarts(ctx, toScreen) {
 // one does with a small arrowhead in the route's colour, set just inside the visible map and pointing the way the route goes. Only
 // where a drawn line really crosses out of the visible map (not for a route wholly inside), one per spot, a few at most.
 const WALK_EXIT_CUE_LIMIT = 20;
-function drawWalkExitCues(ctx, lines, toScreen, focused, dpr) {
+function drawWalkExitCues(ctx, lines, projected, focused, dpr) {
   const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
   if (!rect || !(rect.width > 0 && rect.height > 0)) return;
   const inset = 6 * dpr;
@@ -1339,9 +1345,12 @@ function drawWalkExitCues(ctx, lines, toScreen, focused, dpr) {
   const grid = 16 * dpr;
   const taken = new Set();
   let count = 0;
-  for (const { walk, pieces, colour } of lines) {
+  // The focused walk is drawn last in `lines`; its cues are placed first so the limit never leaves it without one.
+  const ordered = focused ? lines.filter(({ walk }) => walk.id === focused).concat(lines.filter(({ walk }) => walk.id !== focused)) : lines;
+  for (const { walk, colour } of ordered) {
+    if (count >= WALK_EXIT_CUE_LIMIT) return;
     const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
-    for (const run of walkScreenRuns(pieces, toScreen)) {
+    for (const run of projected.get(walk.id) || []) {
       for (let i = 1; i < run.length && count < WALK_EXIT_CUE_LIMIT; i += 1) {
         const a = run[i - 1];
         const b = run[i];

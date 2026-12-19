@@ -3050,8 +3050,8 @@ function refitFillScreenIfBelowFloor() {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
     animate: false,
-    customFocusRect: choosing ? undefined : surveyFocusRect(),
-    padding: choosing ? OVERVIEW_FIT_PADDING_PX : DEFAULT_FIT_PADDING_PX,
+    customFocusRect: choosing ? undefined : walksPageFocusRect(),
+    padding: choosing ? OVERVIEW_FIT_PADDING_PX : WALKS_PAGE_FIT_PADDING_PX,
     fillScreen: true,
   });
 }
@@ -10699,6 +10699,13 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   requestDraw();
 }
 
+// The all-walks page frames the forest in the whole map the sheet leaves (no pin headroom: its lines carry no pins) with a small margin,
+// so the forest fills the visible map; the fill-screen floor still applies.
+const WALKS_PAGE_FIT_PADDING_PX = 16;
+function walksPageFocusRect() {
+  return bestVisibleCanvasRect({ assumeInspectorOpen: true });
+}
+
 // The visible map area (canvas minus the inspector panel or sheet) less the pin headroom at the top.
 function surveyFocusRect() {
   const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
@@ -10763,13 +10770,13 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
-      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
       // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
       fillScreen: walksPageSurvey() || undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
       minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
-      padding: radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
+      padding: walksPageSurvey() ? WALKS_PAGE_FIT_PADDING_PX : radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
       // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
       maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
     });
