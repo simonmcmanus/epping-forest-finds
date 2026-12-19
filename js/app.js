@@ -5888,20 +5888,10 @@ let _surveyFitCache = null;
 function walksPageSurvey() {
   return Boolean(state.walksPage && state.overviewFilters.length === 1 && state.overviewFilters[0] === WALKS_FILTER_KEY && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
 }
-let _walksFitCache = null;
+// The all-walks page frames the forest itself (the towns' bounds, as the Places map does), not the union of every route: a few
+// walks run well beyond the forest, and fitting them left the forest a small island. Those routes simply run off the edge of the map.
 function walksPageFitPoints() {
-  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
-  // Until the walks arrive, frame the whole forest (the towns' bounds) rather than a walking-radius area with no ring.
-  if (!walks) return allTownsFitPoints();
-  if (_walksFitCache && _walksFitCache.walks === walks) return _walksFitCache.points;
-  const points = [];
-  for (const walk of walks) {
-    for (const [lon, lat] of walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat]))) {
-      if (Number.isFinite(lon) && Number.isFinite(lat)) points.push(projectLonLat(lon, lat));
-    }
-  }
-  _walksFitCache = { walks, points };
-  return points;
+  return allTownsFitPoints();
 }
 function categorySurveyFitPoints() {
   if (walksPageSurvey()) return walksPageFitPoints();
