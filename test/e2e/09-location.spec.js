@@ -517,7 +517,7 @@ test.describe("Location and GPS — happy path", () => {
       expect(origin.lat).toBeCloseTo(51.667591, 4);
       expect(origin.lon).toBeCloseTo(0.037454, 4);
       expect(origin.you).toBeCloseTo(51.508, 3);
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
+      await expect(page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']")).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
     });
 
@@ -996,7 +996,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
 
     test("while the High Beach stand-in is active the list shows the radius pill row, not the summary sentence", async ({ page }) => {
       // The pill row replaces the "Nearest ... around X" summary sentence whenever the list has places to show.
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
+      await expect(page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']")).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
     });
 

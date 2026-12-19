@@ -1215,15 +1215,16 @@ function swapStaticChipsForRail() {
   railAfterInsert();
 }
 
-// The kept static list prints the "Nearest ... around X" sentence (`.nearby-summary`); the live list puts the
-// walking-radius pill row there instead. Once JS runs, adopt the pill in place of the sentence (idempotent).
+// The kept static list reserves room for the walking-radius pill in its slim bar; once JS runs, adopt the pill there (idempotent).
 function adoptStaticRadiusPill() {
   const body = els.inspectorBody;
-  const summary = body && body.querySelector(".nearby-summary");
-  if (!summary || typeof overviewRadiusChipHtml !== "function") return;
+  const strip = body && body.querySelector(".filter-rail .rail-strip");
+  if (!strip || strip.querySelector(".walk-chip-toggle") || typeof overviewRadiusChipHtml !== "function") return;
+  // The generated bare /nearby has no sentence: only the chip arrives, in the room the bar already keeps for it.
+  if (!body.hasAttribute("data-server-rendered-nearby")) return;
   const chip = overviewRadiusChipHtml();
   if (!chip) return;
-  summary.outerHTML = `<div class="nearby-radius-row">${chip}</div>`;
+  strip.querySelector(".rail-fold").insertAdjacentHTML("afterend", chip);
   lastOverviewRadiusChipHtml = chip;
   if (els.inspectorType) els.inspectorType.textContent = "";
 }
@@ -1411,7 +1412,7 @@ function selectOverview(animate = false) {
   // The pill's label is patched in place below, so a label-only change is not a different list. Nor is the town entrance class dropping
   // once it has played (it is not content): the About pictures keep their nodes.
   // Whether the pill row is there is part of the key: it appearing or going away is a different list.
-  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "").replace(/ town-enter| data-enter="[^"]*"/g, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : ""));
+  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : ""));
 
   // Same list as on screen (only the pill's label moved): patching the pill is the whole update.
   if (!animate && listKey === _overviewListKey) patchBodyRadiusPill(lastOverviewRadiusChipHtml);
@@ -1514,7 +1515,7 @@ function syncTownCrumb(html) {
 // pill again (a radius change that only moves its label, a GPS refresh) keeps its node and its icon <img>: only text, class,
 // aria-pressed and title are patched, so nothing repaints blank. The list key leaves the pill out for the same reason.
 function patchBodyRadiusPill(chipHtml, existing = null) {
-  const pill = existing || (els.inspectorBody && els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle"));
+  const pill = existing || (els.inspectorBody && els.inspectorBody.querySelector(".filter-rail .walk-chip-toggle"));
   if (!pill || !chipHtml) return;
   const next = document.createElement("div");
   next.innerHTML = chipHtml;
@@ -1561,20 +1562,6 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   });
 
   patchRail(oldRail, newRail, { animate: motion });
-
-  // The pill row keeps its node (and the pill's icon <img>) like the rail: the old row is lifted out and stands in for the new
-  // markup's row, its pill patched to the new label/state.
-  const oldRow = body.querySelector(".nearby-radius-row");
-  const newRow = tpl.content.querySelector(".nearby-radius-row");
-  if (oldRow && newRow) {
-    const freshPill = newRow.querySelector(".walk-chip-toggle");
-    const keptPill = oldRow.querySelector(".walk-chip-toggle");
-    if (freshPill && keptPill) {
-      patchBodyRadiusPill(freshPill.outerHTML, keptPill);
-      oldRow.remove();
-      newRow.replaceWith(oldRow);
-    }
-  }
 
   // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
@@ -2073,6 +2060,12 @@ function patchRail(nav, fresh, { animate = true } = {}) {
   const summary = fold.querySelector(".rail-summary");
   const nextSummary = nextFold.querySelector(".rail-summary");
   if (summary.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+  // The walking-radius pill is a sibling of the fold button in the strip: kept (node and icon <img>) and patched, added or removed.
+  const chip = nav.querySelector(".walk-chip-toggle");
+  const nextChip = fresh.querySelector(".walk-chip-toggle");
+  if (chip && nextChip) patchBodyRadiusPill(nextChip.outerHTML, chip);
+  else if (chip) chip.remove();
+  else if (nextChip) fold.insertAdjacentElement("afterend", nextChip.cloneNode(true));
   // The live count lives on the nav, outside the (possibly hidden) card, and is edited in place.
   setTextIfChanged(nav.querySelector(".rail-peek-count"), fresh.querySelector(".rail-peek-count").textContent);
   nav._railSignature = signature;
@@ -2648,13 +2641,13 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   _serverRenderedNearbyList = false;
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   stashOverviewRows();
-  const oldPill = els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle");
+  const oldPill = els.inspectorBody.querySelector(".filter-rail .walk-chip-toggle");
   if (!preserveScroll) materializeScreenSnapshot(newHtml);
   else _pendingSnapshotScreen = null;
   els.inspectorBody.innerHTML = newHtml;
   restoreStashedOverviewRows();
   // A pill already on screen is adopted by the new row, not replaced (its icon <img> does not reload).
-  const freshPill = oldPill && els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle");
+  const freshPill = oldPill && els.inspectorBody.querySelector(".filter-rail .walk-chip-toggle");
   if (freshPill) {
     patchBodyRadiusPill(freshPill.outerHTML, oldPill);
     freshPill.replaceWith(oldPill);

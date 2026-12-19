@@ -5832,7 +5832,7 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius pill is the first row of the Nearby list area, under the rail and above the list", () => {
+test("the walking-radius pill sits in the filter rail strip, beside the fold button, not in its own row", () => {
   resetData(app);
   app.state.overviewFilters = ["pubs"];
   app.location.pathname = "/nearby/pubs/";
@@ -5841,8 +5841,9 @@ test("the walking-radius pill is the first row of the Nearby list area, under th
   app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
   assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  assert.equal(queryHtmlAll(html, '.nearby-radius-row button[data-action="toggle-radius"]').length, 1, "one radius toggle in the pill row");
-  assert.ok(html.indexOf("nearby-radius-row") < html.indexOf("overview-list"), "the pill row sits above the list");
+  assert.equal(queryHtmlAll(html, '.filter-rail .rail-strip > button[data-action="toggle-radius"]').length, 1, "one radius toggle in the rail strip");
+  assert.equal(queryHtmlAll(html, '.rail-fold button').length, 0, "the pill is not nested in the fold button");
+  assert.ok(html.indexOf("toggle-radius") < html.indexOf("overview-list"), "the pill sits above the list");
   app.state.showAllOutsideRadius = false;
 });
 

@@ -1538,36 +1538,74 @@ textarea.report-textarea {
   transition: background 120ms, border-color 120ms, color 120ms;
 }
 
-/* Nearby's pill row: the pill under the filter rail, above the list. The pill is a little over 20px tall; ::after stretches its tap
+/* The pill lives in the filter rail's strip (a sibling after the fold button). It is a little over 20px tall; ::after stretches its tap
    area to 44px without changing how it looks. */
-.nearby-radius-row {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-}
-
-/* The generated page's sentence stands where the pill row will be adopted (adoptStaticRadiusPill), so boot does not move the list. */
-[data-server-rendered-nearby] .nearby-summary {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 var(--space-4);
-}
-
-.nearby-radius-row .walk-chip {
+.rail-strip > .walk-chip {
   position: relative;
+  align-self: center;
 }
 
-.nearby-radius-row .walk-chip::after {
+.rail-strip > .walk-chip::after {
   content: "";
   position: absolute;
-  top: -9px;
-  bottom: -9px;
+  top: -12px;
+  bottom: -12px;
   left: -4px;
   right: -4px;
+}
+
+/* Unfolded the icons fill the row, so the pill takes the strip's first row, at the end. */
+.rail-strip > .walk-chip {
+  order: -2;
+  margin: 0 0 8px auto;
+}
+
+.rail-strip:has(> .walk-chip)::before {
+  content: "";
+  order: -1;
+  flex: 0 0 100%;
+  height: 0;
+}
+
+/* Folded (and the generated page's stand-in bar), the pill sits between the summary and the chevron: the bar keeps its right
+   padding for it, so the pill's arrival at boot moves nothing. */
+.filter-rail.is-collapsed .rail-strip > .walk-chip {
+  position: absolute;
+  top: 50%;
+  right: 44px;
+  order: 0;
+  margin: 0;
+  transform: translateY(-50%);
+}
+
+.filter-rail.is-collapsed .rail-strip:has(> .walk-chip)::before {
+  display: none;
+}
+
+.filter-rail.is-collapsed .rail-strip:has(> .walk-chip) .rail-fold {
+  padding-right: calc(44px + 6.8em + 8px);
+}
+
+.filter-rail.is-collapsed .rail-strip:has(> .walk-chip) .rail-fold .rail-chevron {
+  position: absolute;
+  right: 16px;
+}
+
+/* The generated bare /nearby: its stand-in bar already keeps the pill's room (adoptStaticRadiusPill puts the pill there). */
+.rail-start-folded [data-server-rendered-nearby] .nearby-category-nav .rail-fold.rail-ph {
+  padding-right: calc(44px + 6.8em + 8px);
+}
+
+.rail-start-folded [data-server-rendered-nearby] .nearby-category-nav .rail-fold.rail-ph .rail-chevron {
+  position: absolute;
+  right: 16px;
+}
+
+@media (max-width: 420px) {
+  .filter-rail.is-collapsed .rail-strip:has(> .walk-chip) .rail-summary-icons,
+  .rail-start-folded [data-server-rendered-nearby] .nearby-category-nav .rail-fold.rail-ph .rail-summary-icons {
+    display: none;
+  }
 }
 
 .walk-chip-toggle--off {

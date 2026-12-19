@@ -46,6 +46,6 @@ test.describe("Nearby list refresh while scrolling", () => {
     // The list content is unchanged, so the refresh may patch nothing; what matters is that selectOverview still runs its
     // render at rest (the walking-radius pill tap re-renders through it), shown by the title staying in step with the screen.
     await page.evaluate(() => { state.walkingDistanceMinutes = 10; selectOverview(); });
-    await expect(page.locator("#inspectorBody .nearby-radius-row")).toContainText("10");
+    await expect(page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']")).toContainText("10");
   });
 });

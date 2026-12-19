@@ -736,11 +736,9 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   // Same list the live Nearby screen shows for trees, with the same radius-or-nearest-3 fallback
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
-  const typeLine = "Nearest selected filters around High Beach";
   // The forest-wide Nearby tab keeps the header every top-level tab shares (the product name, nothing under it); its summary line is
   // the first line of the content (overviewSummaryHtml, js/app.js).
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
-    `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
 
   let html = appHtml;

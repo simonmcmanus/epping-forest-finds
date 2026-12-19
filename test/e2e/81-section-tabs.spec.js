@@ -134,7 +134,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
     await setup(page, "/nearby");
-    const pill = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
+    const pill = page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']");
     await expect(pill).toBeVisible();
     await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
     await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);

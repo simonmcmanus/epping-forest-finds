@@ -6400,7 +6400,7 @@ function repaintRail({ animate = true } = {}) {
   const nav = railNavElement();
   if (!nav) return;
   const tpl = document.createElement("template");
-  const html = filterRailHtml();
+  const html = railWithRadiusChip(filterRailHtml(), lastOverviewRadiusChipHtml);
   tpl.innerHTML = html;
   const fresh = tpl.content.querySelector(".filter-rail");
   if (fresh) patchRail(nav, fresh, { animate });
@@ -6535,8 +6535,15 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
-// The walking-radius pill of the list built last: it sits in a row at the top of the list (.nearby-radius-row), and is "" wherever the list has none (no location, no places).
+// The walking-radius pill of the list built last: it sits in the filter rail's strip (railWithRadiusChip), and is "" wherever the list has none (no location, no places).
 let lastOverviewRadiusChipHtml = "";
+
+// Puts the walking-radius pill in the rail's strip as a sibling after the fold button (a button cannot nest in a button): collapsed it reads
+// between the summary and the chevron (css/inspector.css lays it there), unfolded it leads the strip.
+function railWithRadiusChip(railHtml, chipHtml) {
+  if (!railHtml || !chipHtml) return railHtml;
+  return railHtml.replace(/(<button class="rail-fold"[\s\S]*?<\/button>)/, `$1${chipHtml}`);
+}
 
 // The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
 function overviewRadiusChipHtml() {
@@ -6623,7 +6630,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  let navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
   const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
@@ -6705,8 +6712,12 @@ function overviewPlacesListHtml() {
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
   lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
-  // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
-  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  // The pill joins the rail's strip (and the summary sentence goes) only where it is actually rendered (here, with a list to show).
+  if (lastOverviewRadiusChipHtml) {
+    lastOverviewRailHtml = railWithRadiusChip(lastOverviewRailHtml, lastOverviewRadiusChipHtml);
+    navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  }
+  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

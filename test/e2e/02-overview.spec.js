@@ -257,7 +257,7 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorTitle")).toHaveText("Trees");
       await expect(page.locator("#inspectorType")).toBeEmpty();
       await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Trees nearby");
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toContainText("5 min");
+      await expect(page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']")).toContainText("5 min");
     });
 
     test("distant fallback cows are not counted as within the walking radius", async ({ page }) => {
@@ -275,7 +275,7 @@ test.describe("Overview / Nearby screen", () => {
       });
 
       await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Cows nearby");
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toContainText("30 min");
+      await expect(page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']")).toContainText("30 min");
       await expect(page.locator("#inspectorBody")).toContainText("Nothing found within 30 min walking distance");
       await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });
@@ -291,7 +291,7 @@ test.describe("Overview / Nearby screen", () => {
 
     test("the walking-radius pill in the Nearby body switches between the walk time and All", async ({ page }) => {
       await setup(page);
-      const chip = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
+      const chip = page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']");
       await expect(page.locator(".inspector-title-section [data-action='toggle-radius']"), "the pill is not in the header").toHaveCount(0);
       await expect(chip).toBeVisible();
       await expect(page.locator("#inspectorType"), "the pill replaces the sub-line sentence; only the forest's tagline sits under the title").toHaveText("Explore the forest and its history");

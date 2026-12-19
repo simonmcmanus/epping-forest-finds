@@ -1619,7 +1619,7 @@ function setupSearchAndNavHandlers() {
     setSearchQuery(input.value);
   });
 
-  // The walking-radius pill sits in the Nearby body (.nearby-radius-row), which is replaced whole: delegated here.
+  // The walking-radius pill sits in the Nearby body's filter rail strip, which is replaced whole: delegated here.
   els.inspectorBody.addEventListener("click", (event) => {
     if (!event.target.closest("[data-action='toggle-radius']")) return;
     state.showAllOutsideRadius = !state.showAllOutsideRadius;

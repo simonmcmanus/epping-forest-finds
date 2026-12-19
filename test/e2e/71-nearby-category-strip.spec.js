@@ -2817,16 +2817,16 @@ test.describe("Nearby rail selected and unselected states", () => {
 
 // The walking-radius pill ("5 min" / "All") is the first row of the Nearby body, under the filter rail, never in the header.
 test.describe("Nearby radius pill in the panel body", () => {
-  const pill = (page) => page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
+  const pill = (page) => page.locator("#inspectorBody .filter-rail [data-action='toggle-radius']");
   const tag = (page) => page.evaluate(() => {
-    const el = document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
+    const el = document.querySelector("#inspectorBody .filter-rail [data-action='toggle-radius']");
     const icon = el && el.querySelector("img, svg");
     const pin = document.querySelector("#inspectorTitleEmoji img");
     window.__pill = el; window.__pillIcon = icon; window.__pin = pin;
     return Boolean(el && icon && pin);
   });
   const sameNodes = (page) => page.evaluate(() => ({
-    pill: window.__pill === document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']") && window.__pill.isConnected,
+    pill: window.__pill === document.querySelector("#inspectorBody .filter-rail [data-action='toggle-radius']") && window.__pill.isConnected,
     icon: window.__pillIcon === window.__pill.querySelector("img, svg") && window.__pillIcon.isConnected,
     pin: window.__pin === document.querySelector("#inspectorTitleEmoji img") && window.__pin.isConnected,
   }));
@@ -2851,9 +2851,9 @@ test.describe("Nearby radius pill in the panel body", () => {
     await expect(pill(page)).toContainText("All");
     await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
     expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
-    // The pill row sits under the rail and above the list.
-    const rows = await page.evaluate(() => ({ rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom, pill: document.querySelector("#inspectorBody .nearby-radius-row").getBoundingClientRect(), list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top }));
-    expect(rows.pill.top).toBeGreaterThanOrEqual(rows.rail - 1);
+    // The pill sits inside the rail, above the list, and is not nested in the fold button.
+    const rows = await page.evaluate(() => ({ rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom, pill: document.querySelector("#inspectorBody .filter-rail [data-action='toggle-radius']").getBoundingClientRect(), list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top }));
+    expect(rows.pill.bottom).toBeLessThanOrEqual(rows.rail + 1);
     expect(rows.pill.bottom).toBeLessThanOrEqual(rows.list + 1);
   });
 
@@ -2913,7 +2913,7 @@ test.describe("Nearby radius pill in the panel body", () => {
       await waitForUiToSettle(page);
       const box = await page.evaluate(() => {
         const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right }; };
-        return { pill: r("#inspectorBody .nearby-radius-row [data-action='toggle-radius']"), body: r("#inspectorBody") };
+        return { pill: r("#inspectorBody .filter-rail [data-action='toggle-radius']"), body: r("#inspectorBody") };
       });
       expect(box.pill.l).toBeGreaterThanOrEqual(box.body.l - 0.5);
       expect(box.pill.r).toBeLessThanOrEqual(box.body.r + 0.5);
