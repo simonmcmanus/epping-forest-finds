@@ -421,7 +421,7 @@ test("the About count tiles end with a walks tile only when walks start in the t
   const town = { slug: "loughton", name: "Loughton" };
   assert.doesNotMatch(townAboutMarkup(town, [], 0, escape, icon, { stats }), /walks/);
   const html = townAboutMarkup(town, [], 3, escape, icon, { stats });
-  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-walking"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-waymarked"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
   assert.match(townAboutMarkup(town, [], 1, escape, icon, { stats }), />walk<\/span>/);
 });
 
@@ -436,12 +436,14 @@ test("a town row ends in a decorative chevron, as button and as link", () => {
 
 
 
-test("the plaque tier is offered only once the map is zoomed well past the towns overview", () => {
-  const { townLabelTierNames } = require("../js/towns.js");
-  assert.deepEqual(townLabelTierNames(2, 2), ["chip"], "the overview uses chips");
-  assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
-  assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
-  assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+test("a town label keeps one size per screen class, set by the map width alone", () => {
+  const { townLabelTierFor, TOWN_PHONE_MAX_WIDTH } = require("../js/towns.js");
+  assert.equal(TOWN_PHONE_MAX_WIDTH, 760, "the phone class is the app's bottom-sheet breakpoint");
+  assert.equal(townLabelTierFor(390), "compact");
+  assert.equal(townLabelTierFor(760), "compact");
+  assert.equal(townLabelTierFor(761), "chip");
+  assert.equal(townLabelTierFor(1440), "chip");
+  assert.equal(townLabelTierFor(0), "chip", "an unmeasured map falls back to the wide size");
 });
 
 test("every town in data/towns.json has a short tagline of at most six words", () => {
@@ -628,11 +630,30 @@ test("badges that crowd a tiny view are still nudged apart, not stacked", () => 
   for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) assert.equal(rectsClash(rects[i], rects[j]), false);
 });
 
-test("the label tier is the largest where every name fits, else the one keeping most names, larger winning ties", () => {
-  const { chooseTownLabelTier } = require("../js/towns.js");
-  const run = (table) => chooseTownLabelTier(["plaque", "chip", "compact"], (name) => table[name]).name;
-  assert.equal(run({ plaque: { named: 9, total: 9 }, chip: { named: 9, total: 9 }, compact: { named: 9, total: 9 } }), "plaque", "all fit in the largest");
-  assert.equal(run({ plaque: { named: 6, total: 9 }, chip: { named: 9, total: 9 }, compact: { named: 9, total: 9 } }), "chip", "the largest where every name fits");
-  assert.equal(run({ plaque: { named: 5, total: 9 }, chip: { named: 7, total: 9 }, compact: { named: 8, total: 9 } }), "compact", "otherwise the most names");
-  assert.equal(run({ plaque: { named: 7, total: 9 }, chip: { named: 7, total: 9 }, compact: { named: 6, total: 9 } }), "plaque", "a tie goes to the larger tier");
+
+test("town label hit: a point on a drawn label picks it, the grown 44px margin catches near misses, a neighbour's visible label wins, a miss is null", () => {
+  const { townLabelAt } = require("../js/towns.js");
+  const labels = [
+    { slug: "epping", x: 100, y: 100, w: 90, h: 30 },
+    { slug: "loughton", x: 200, y: 100, w: 90, h: 30 },
+  ];
+  assert.equal(townLabelAt(labels, 120, 115, 44).slug, "epping");
+  // 30px tall label grown to 44: 7px above and below.
+  assert.equal(townLabelAt(labels, 120, 94, 44).slug, "epping");
+  assert.equal(townLabelAt(labels, 120, 90, 44), null);
+  // A label already wider than 44 is not grown sideways.
+  assert.equal(townLabelAt(labels, 195, 115, 44), null);
+  // A narrow badge-only label grows to 44 wide, centred.
+  const badge = [{ slug: "wanstead", x: 100, y: 100, w: 20, h: 34 }];
+  assert.equal(townLabelAt(badge, 90, 117, 44).slug, "wanstead");
+  assert.equal(townLabelAt(badge, 85, 117, 44), null);
+  // The grown area of one label never steals a point on its neighbour's drawn rect.
+  const near = [
+    { slug: "a", x: 100, y: 100, w: 20, h: 34 },
+    { slug: "b", x: 125, y: 100, w: 60, h: 34 },
+  ];
+  assert.equal(townLabelAt(near, 122, 117, 44).slug, "a");
+  assert.equal(townLabelAt(near, 130, 117, 44).slug, "b");
+  assert.equal(townLabelAt(near, 5000, 5000, 44), null);
+  assert.equal(townLabelAt(null, 1, 1, 44), null);
 });

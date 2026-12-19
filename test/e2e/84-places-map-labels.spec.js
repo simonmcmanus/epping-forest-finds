@@ -1,10 +1,10 @@
 /**
- * Town labels on the /places/ map are badge pills (the painted badge breaking out of a name chip) that scale with the room (plaque, chip, compact): a phone shows compact pills, badge-only where a name does not fit, a desktop window the larger chips.
+ * Town labels on the /places/ map are badge pills (the painted badge breaking out of a name chip) whose size is fixed by the screen (compact on a phone, chip wider): a phone shows compact pills, badge-only where a name does not fit, a desktop window the larger chips.
  * spec/spec-data-rendering.md, the towns map labels paragraph.
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, sampleEvery } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -29,6 +29,68 @@ test.describe("places map town names", () => {
     test.skip(testInfo.project.name !== "desktop", "The chip pill is what a desktop window shows");
     await openPlacesMap(page);
     await expect(page).toHaveScreenshot("places-map-labels-chips.png");
+  });
+
+  test("town names keep one size while the map zooms in and out", async ({ page }, testInfo) => {
+    const expectedPill = testInfo.project.name === "mobile" ? 24 : 31;
+    await openPlacesMap(page);
+    const seen = await sampleEvery(page, () => {
+      window.__pillHeights = [];
+      const plan = townLabelPlan;
+      townLabelPlan = function (...args) {
+        const result = plan.apply(this, args);
+        window.__pillHeights.push(result.tier.pill);
+        return result;
+      };
+      const centre = { x: window.innerWidth / 2, y: window.innerHeight / 3 };
+      [2, 2, 1.6, 0.4, 0.5, 2.5].forEach((factor, i) => setTimeout(() => zoomAt(factor, centre), i * 120));
+    }, () => ({ scale: state.viewport.scale, pills: window.__pillHeights.splice(0) }), 60, 25);
+    const scales = new Set(seen.map((s) => s.scale.toFixed(3)));
+    expect(scales.size, "the map actually zoomed").toBeGreaterThan(2);
+    const pills = seen.flatMap((s) => s.pills);
+    expect(pills.length, "labels were drawn during the zoom").toBeGreaterThan(5);
+    expect(new Set(pills)).toEqual(new Set([expectedPill]));
+  });
+
+  // A point on a drawn label (its pill end, clear of the badge) that lies outside that town's own area, found from the recorded rects and the area test only, so a tap or hover there can only choose the town through label priority.
+  async function pointOnLabelOutsideItsArea(page) {
+    return page.evaluate(() => {
+      const rects = townLabelHitRects || [];
+      const view = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const rect = els.canvas.getBoundingClientRect();
+      const dpr = pixelRatio();
+      const areaOf = (x, y) => { const at = unprojectPoint(screenToWorld(x, y)); return townForPoint(loadedTowns(), at.longitude, at.latitude)?.slug || null; };
+      const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      for (let k = 0; k < rects.length; k += 1) {
+        const l = rects[k];
+        for (let i = 1; i < 12; i += 1) {
+          const x = l.x + (l.w * i) / 12, y = l.y + l.h * 0.7;
+          if (x < view.x || x > view.x + view.width || y < view.y || y > view.y + view.height) continue;
+          if (rects.slice(k + 1).some((r) => inside(r, x, y))) continue;
+          if (areaOf(x, y) === l.slug) continue;
+          return { slug: l.slug, outside: true, clientX: rect.left + x / dpr, clientY: rect.top + y / dpr };
+        }
+      }
+      return { outside: false };
+    });
+  }
+
+  test("tapping a town's name on the map opens that town, even where the name sits outside the town's own area", async ({ page }) => {
+    await openPlacesMap(page);
+    const target = await pointOnLabelOutsideItsArea(page);
+    expect(target.outside, "a drawn label with a point outside its own town area").toBe(true);
+    await page.mouse.click(target.clientX, target.clientY);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe(target.slug);
+  });
+
+  test("hovering a town's name on the map highlights that town and its list row (desktop)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "hover is a desktop pointer behaviour");
+    await openPlacesMap(page);
+    const target = await pointOnLabelOutsideItsArea(page);
+    expect(target.outside, "a drawn label with a point outside its own town area").toBe(true);
+    await page.mouse.move(target.clientX, target.clientY);
+    await expect.poll(() => page.evaluate(() => state.townHover)).toBe(target.slug);
+    await expect(page.locator(`[data-forest-town="${target.slug}"].town-row`)).toHaveClass(/is-map-hover/);
   });
 
   test.describe("with the reader inside Loughton", () => {
@@ -176,5 +238,72 @@ test.describe("places map town names", () => {
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("places-map-hover-desktop.png");
     });
+  });
+});
+
+test.describe("touch taps on the places map", () => {
+  // A finger drifts a few pixels during a real tap. Drives the whole nav.js pointer pipeline with synthetic touch events.
+  async function touchPress(page, label, moves) {
+    return page.evaluate(({ slug, moves }) => {
+      const canvas = els.canvas;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      const rects = townLabelHitRects || [];
+      const l = rects.find((r) => r.slug === slug);
+      if (!l) return { found: false };
+      const rect = els.canvas.getBoundingClientRect();
+      const dpr = pixelRatio();
+      const x0 = rect.left + (l.x + l.w / 2) / dpr, y0 = rect.top + (l.y + l.h / 2) / dpr;
+      const before = { tx: state.viewport.tx, ty: state.viewport.ty };
+      const fire = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: "touch" }));
+      fire("pointerdown", x0, y0);
+      fire("pointermove", x0 + moves.dx, y0 + moves.dy);
+      // The first move past the slop takes the drag over from the finger's position there; the next one pans.
+      if (moves.dx > 10) fire("pointermove", x0 + moves.dx + 5, y0 + moves.dy);
+      // Read before release: opening a town moves the camera on its own, which is not the finger panning.
+      const panned = state.viewport.tx !== before.tx || state.viewport.ty !== before.ty;
+      fire("pointerup", x0 + moves.dx, y0 + moves.dy);
+      return { found: true, panned };
+    }, { slug: label, moves });
+  }
+
+  test("a touch tap that drifts a few pixels still opens the town, and does not nudge the map", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "a finger is a phone input");
+    await openPlacesMap(page);
+    const result = await touchPress(page, "epping", { dx: 5, dy: 4 });
+    expect(result.found, "an Epping label is drawn").toBe(true);
+    expect(result.panned, "the map did not move under a tap").toBe(false);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe("epping");
+  });
+
+  test("a touch drag of 30px pans the map and opens no town", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "a finger is a phone input");
+    await openPlacesMap(page);
+    const result = await touchPress(page, "epping", { dx: 30, dy: 0 });
+    expect(result.found, "an Epping label is drawn").toBe(true);
+    expect(result.panned, "the map followed the finger").toBe(true);
+    expect(await page.evaluate(() => state.townSlug || null)).toBeNull();
+  });
+
+  test("a touch tap on a town name just above the sheet's top edge opens the town", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "a finger is a phone input");
+    await openPlacesMap(page);
+    // Pan the map so the Epping label sits 8px above the sheet's top edge, inside the strip beside the sheet that drops taps.
+    const placed = await page.evaluate(() => {
+      const l = (townLabelHitRects || []).find((r) => r.slug === "epping");
+      const sheet = els.inspector.getBoundingClientRect();
+      if (!l || !sheet.height) return false;
+      const dpr = pixelRatio();
+      const canvasTop = els.canvas.getBoundingClientRect().top;
+      const wantY = (sheet.top - 8 - canvasTop) * dpr;
+      state.viewport.ty += wantY - (l.y + l.h / 2);
+      requestDraw();
+      return true;
+    });
+    expect(placed, "the sheet is open and an Epping label is drawn").toBe(true);
+    await settleMapIconsAndDraw(page);
+    const result = await touchPress(page, "epping", { dx: 0, dy: 0 });
+    expect(result.found, "an Epping label is still drawn").toBe(true);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe("epping");
   });
 });

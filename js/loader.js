@@ -225,6 +225,17 @@ function businessForPlace(businessById, place) {
   return businessById.get(place.id) || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
 }
 
+// A business's page is /find/<slug>/ (findSlug); a plaque's is /plaques/<slug>/ (plaqueSlug) -- never both.
+function pageSlugFields(business) {
+  return business && business.plaque ? { plaqueSlug: business.slug } : { findSlug: (business && business.slug) || null };
+}
+
+// The slug files as one list: business-slugs.json, then plaque-slugs.json whose entries are all plaques (the file stays slim,
+// so the flag is added here). Shared by the source path and the generator of the boot file.
+function businessIndexEntries(businessData, plaqueData) {
+  return [...((businessData && businessData.entries) || []), ...(((plaqueData && plaqueData.entries) || []).map((entry) => ({ ...entry, plaque: true })))];
+}
+
 function normalizeOsmLandmarks(data, businessFor) {
   return (data.features || [])
     .filter((feature) => feature.geometry && feature.geometry.type === "Point")
@@ -240,7 +251,7 @@ function normalizeOsmLandmarks(data, businessFor) {
         latitude,
         longitude,
         point: projectLonLat(longitude, latitude),
-        findSlug: business?.slug || null,
+        ...pageSlugFields(business),
         verifiedAt: business?.verifiedAt || null,
         businessAddress: business?.address || null,
         royal: business?.royal || properties.royal || null,
@@ -251,7 +262,7 @@ function normalizeOsmLandmarks(data, businessFor) {
 function normalizeFolklorePlaces(data, businessFor) {
   return normalizeFolkloreLocations(data).map((place) => {
     const business = businessFor(place);
-    return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
+    return { ...place, ...pageSlugFields(business), verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
   });
 }
 
@@ -572,7 +583,7 @@ async function loadMapData() {
     state.landmarks = state.landmarks.map((place) => {
       const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null } : place;
+      return business ? { ...place, ...pageSlugFields(business), verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null } : place;
     });
     if (state.selected?.type === "landmark") {
       const updated = state.landmarks.find((place) => place.id === state.selected.item.id);
@@ -603,11 +614,12 @@ async function loadMapData() {
   // list replaces them in one step (a progressive rebuild would shrink the list to its first file and grow it back).
   const loadPlacesFromSources = ({ swapOnce = false } = {}) => {
     const businessFor = (place) => businessForPlace(businessById, place);
-    const businessSlugsPromise = fetchMapData(BUSINESS_SLUGS_URL)
+    const fetchSlugIndex = (url) => fetchMapData(url)
       .then((r) => (r.ok ? r.json() : { entries: [] }))
-      .catch(() => ({ entries: [] }))
-      .then((data) => {
-        applyBusinessMetadata(data.entries);
+      .catch(() => ({ entries: [] }));
+    const businessSlugsPromise = Promise.all([fetchSlugIndex(BUSINESS_SLUGS_URL), fetchSlugIndex(PLAQUE_SLUGS_URL)])
+      .then(([data, plaqueData]) => {
+        applyBusinessMetadata(businessIndexEntries(data, plaqueData));
         return data;
       });
 

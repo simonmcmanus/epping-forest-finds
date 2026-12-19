@@ -136,7 +136,7 @@ test.describe("a blue plaque's detail page", () => {
   test("links its Plaques category under Related", async ({ page }) => {
     const related = page.locator("#inspectorBody .detail-section-heading", { hasText: "Related" });
     await expect(related).toBeVisible();
-    await expect(page.locator("#inspectorBody .related-cards a", { hasText: "Plaques" })).toBeVisible();
+    await expect(page.locator('#inspectorBody .related-cards a[href^="/nearby/plaques/"]').filter({ hasText: "Plaques" })).toBeVisible();
   });
 
   test("uses the plaque subject as its title and puts its description above the address", async ({ page }) => {

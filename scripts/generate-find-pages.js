@@ -35,7 +35,7 @@ const path = require("node:path");
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
+const { listBusinessesForFilterKey, loadEvents, entryPagePath } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
@@ -43,7 +43,7 @@ const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -93,6 +93,11 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
 const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
+// The header that carries a back chip. A short title is drawn centred beside the chip ("inline"), a long one below it ("stacked");
+// js/inspector.js fitTownCrumb measures the real lines and corrects this length guess once the app boots.
+function crumbSection(heading) {
+  return APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="${String(heading).length <= 16 ? "inline" : "stacked"}">`);
+}
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
 // slugFor lives in scripts/lib/category-slug.js so the town pages (scripts/lib/town-categories.js) share it.
@@ -124,7 +129,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, 
 
 // The forest-wide header and its tagline, as the live forest header draws it (selectOverview, js/inspector.js).
 function forestHeadingHtml(html, rules, heading) {
-  html = inspectorHeadingHtml(html, rules, heading, "", heading ? "Epping Forest" : "Epping Forest Finds", forestSheetLineMarkup(escapeHtml));
+  html = inspectorHeadingHtml(html, rules, heading, "", FOREST_TOP_LEVEL_TITLE, forestSheetLineMarkup(escapeHtml));
   return replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type forest-sheet-line">', "forest sheet line class");
 }
 
@@ -503,7 +508,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const nearestBusinesses = nearestWithinWalkingRadius(businesses, (b) => ({ latitude: b.lat, longitude: b.lon }));
   const businessListHtml = businesses.length
     ? nearestListHtml(nearestBusinesses.slice(0, NEAREST_ITEMS_COUNT).map(({ item: b, metres }) =>
-        nearestItemCardHtml(`/find/${b.slug}/`, rules.filterKindEmoji(b.key), b.name, metres, {
+        nearestItemCardHtml(entryPagePath(b), rules.filterKindEmoji(b.key), b.name, metres, {
           rules, typeLabel: page.label, latitude: b.lat, longitude: b.lon,
         })
       ))
@@ -733,7 +738,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
   const typeLine = "Nearest selected filters around High Beach";
-  // The forest-wide Nearby tab keeps the header every top-level tab shares ("Epping Forest", nothing under it); its summary line is
+  // The forest-wide Nearby tab keeps the header every top-level tab shares (the product name, nothing under it); its summary line is
   // the first line of the content (overviewSummaryHtml, js/app.js).
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
     `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +
@@ -826,7 +831,7 @@ function renderTownCategoryPage(appHtml, context) {
   const cards = entries.map(({ place, metres }) => {
     const business = businessesById.get(place.id) || (place.aliasIds || []).map((id) => businessesById.get(id)).find(Boolean);
     return nearestItemCardHtml(
-      business && business.slug ? `/find/${business.slug}/` : "",
+      business && business.slug ? entryPagePath(business) : "",
       rules.filterKindEmoji(rules.placeLabelFilterKey(place)),
       townPlaceName(place),
       metres,
@@ -859,7 +864,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   if (!nearby) html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
   // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION}${townCrumbHtml(town, rules)}`, "inspector title section");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${townCrumbHtml(town, rules)}`, "inspector title section");
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
   return titleAsH1(html);
 }
@@ -871,14 +876,14 @@ function renderTownCategoryPage(appHtml, context) {
  */
 function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
   const { loadPlaces } = require("./report/map-inventory.js");
-  const { loadBusinessIndex } = require("./generate-business-pages.js");
+  const { loadPageIndex } = require("./generate-business-pages.js");
   const rules = loadAppRules();
   const towns = loadTowns(siteRoot);
   const places = loadPlaces(rules, siteRoot);
   const categories = townCategories(rules);
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const businessesById = new Map();
-  for (const entry of loadBusinessIndex()) businessesById.set(entry.id, entry);
+  for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
   const written = [];
   for (const town of towns) {
     const perCategory = categories.map((category) => ({ category, entries: townCategoryEntries(town, category, towns, places, rules) }));
@@ -911,14 +916,14 @@ const TOWN_NEARBY_LIMIT = 60;
  */
 function generateTownNearbyPages(siteRoot = path.join(__dirname, "..")) {
   const { loadPlaces } = require("./report/map-inventory.js");
-  const { loadBusinessIndex } = require("./generate-business-pages.js");
+  const { loadPageIndex } = require("./generate-business-pages.js");
   const rules = loadAppRules();
   const towns = loadTowns(siteRoot);
   const places = loadPlaces(rules, siteRoot);
   const category = townNearbyCategory(rules);
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const businessesById = new Map();
-  for (const entry of loadBusinessIndex()) businessesById.set(entry.id, entry);
+  for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
   return towns.map((town) => {
     const all = townCategoryEntries(town, category, towns, places, rules);
     const entries = all.slice(0, TOWN_NEARBY_LIMIT);
@@ -1028,7 +1033,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION}${forestCrumbMarkup()}`, "town page forest crumb");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${forestCrumbMarkup()}`, "town page forest crumb");
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markServerRenderedTown(html, town));
 }
@@ -1107,8 +1112,20 @@ function walkHasPage(walk) {
 }
 
 /**
+ * Walks whose title still says "verify before publishing" are placeholders, not publishable: they get no page.
+ * Reuse terms for the walks in data/walks-trails.json are unconfirmed (data/README.md, "link and credit only").
+ */
+function isUnpublishableWalk(walk) {
+  return /verify before publishing/i.test(String(walk && walk.title));
+}
+
+/** The robots meta every trail page carries until the publishers confirm reuse terms (data/README.md). */
+const TRAIL_ROBOTS_META = '<meta name="robots" content="noindex, follow">';
+const ROBOTS_META = /<meta\s+name="robots"[^>]*>/i;
+
+/**
  * Every walk (data/walks.json, then the trails in data/walks-trails.json) split into the ones that get a page and the ids
- * skipped. Returns { pages: [{ walk, town }], skipped: [id] }; the walks are already public (no coins).
+ * skipped. Returns { pages: [{ walk, town, trail }], skipped: [id] }; `trail` is true for a walk from data/walks-trails.json; the walks are already public (no coins).
  */
 function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = path.join(siteRoot, WALK_TRAILS_FILE) } = {}) {
   const towns = loadTowns(siteRoot);
@@ -1116,13 +1133,15 @@ function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = 
   const seen = new Set();
   const pages = [];
   const skipped = [];
-  for (const raw of [...loadWalks(siteRoot), ...trails]) {
+  const mainWalks = loadWalks(siteRoot);
+  const mainIds = new Set(mainWalks.map((walk) => walk && walk.id));
+  for (const raw of [...mainWalks, ...trails]) {
     if (!raw || seen.has(raw.id)) continue;
     seen.add(raw.id);
     const walk = publicWalk(raw);
     const town = towns.find((candidate) => candidate.slug === walk.town);
-    if (!walkHasPage(walk) || !town) { skipped.push(raw.id); continue; }
-    pages.push({ walk, town });
+    if (!walkHasPage(walk) || !town || isUnpublishableWalk(walk)) { skipped.push(raw.id); continue; }
+    pages.push({ walk, town, trail: !mainIds.has(raw.id) });
   }
   return { pages, skipped };
 }
@@ -1137,7 +1156,7 @@ function walkFacts(walk) {
 
 /** One walk's page. `context` is { walk, town, rules }; `walk` is already public. */
 function renderWalkPage(appHtml, context) {
-  const { walk, town, rules } = context;
+  const { walk, town, rules, trail } = context;
   const canonical = `${SITE_ORIGIN}/${WALK_DIR_NAME}/${walk.id}/`;
   const { kmText, duration } = walkFacts(walk);
   const titleTag = `${walk.title}: a walk near ${town.name} | ${SITE_NAME}`;
@@ -1169,6 +1188,7 @@ function renderWalkPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  if (trail) html = ROBOTS_META.test(html) ? html.replace(ROBOTS_META, TRAIL_ROBOTS_META) : replaceOnce(html, "</head>", `  ${TRAIL_ROBOTS_META}\n</head>`, "</head>");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, walk.title, `Starts at ${walk.start.name}`, walk.title);
@@ -1182,20 +1202,21 @@ function generateWalkPages(siteRoot = path.join(__dirname, "..")) {
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const { pages, skipped } = collectWalkPages(siteRoot);
   fs.rmSync(path.join(siteRoot, WALK_DIR_NAME), { recursive: true, force: true });
-  for (const { walk, town } of pages) {
+  for (const { walk, town, trail } of pages) {
     const dir = path.join(siteRoot, WALK_DIR_NAME, walk.id);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "index.html"), renderWalkPage(appHtml, { walk, town, rules }), "utf8");
+    fs.writeFileSync(path.join(dir, "index.html"), renderWalkPage(appHtml, { walk, town, rules, trail }), "utf8");
   }
   return { written: pages.map(({ walk }) => walk.id), skipped };
 }
 
-/** The public paths of every generated walk page on disk (/walks/<id>/), for the sitemap. */
+/** The public paths of every indexable generated walk page on disk (/walks/<id>/), for the sitemap; noindex trail pages are left out. */
 function listWalkPagePaths(siteRoot) {
   const base = path.join(siteRoot, WALK_DIR_NAME);
   if (!fs.existsSync(base)) return [];
   return fs.readdirSync(base, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(base, entry.name, "index.html")))
+    .filter((entry) => !/<meta\s+name="robots"[^>]*noindex/i.test(fs.readFileSync(path.join(base, entry.name, "index.html"), "utf8")))
     .map((entry) => `/${WALK_DIR_NAME}/${entry.name}/`).sort();
 }
 

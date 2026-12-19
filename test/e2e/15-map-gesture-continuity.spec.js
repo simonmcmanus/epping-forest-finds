@@ -233,7 +233,7 @@ test.describe("Panning a selected location", () => {
       overrideActive: manualCameraOverrideActive(),
       autoReposition: shouldAutoRepositionSelection(),
     }));
-    expect(Math.abs(panned.tx - before.tx), "the drag moved the map").toBeGreaterThan(80);
+    expect(Math.abs(panned.tx - before.tx), "the drag moved the map less only the tap slop it crossed").toBeGreaterThan(100);
     expect(panned.selectedType, "and kept the selection").toBe("tree");
     expect(panned.overrideActive, "the user now owns the camera for this selection").toBe(true);
     expect(panned.autoReposition, "so the follow stands down").toBe(false);

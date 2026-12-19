@@ -112,6 +112,26 @@ function townForPoint(towns, lon, lat) {
 }
 
 /**
+ * The town label under a point on the places map, or null. `labels` are the drawn label rects { slug, x, y, w, h } in draw order
+ * (the last is on top), `minSize` the smallest tap target in the same units. A point inside a label's drawn rect belongs to
+ * the topmost such label; otherwise a label's rect grown to at least minSize x minSize (centred) catches it, topmost first,
+ * so a grown margin never steals from a neighbour's visible label.
+ */
+function townLabelAt(labels, x, y, minSize = 0) {
+  if (!labels) return null;
+  for (let i = labels.length - 1; i >= 0; i -= 1) {
+    const l = labels[i];
+    if (x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h) return l;
+  }
+  for (let i = labels.length - 1; i >= 0; i -= 1) {
+    const l = labels[i];
+    const gx = Math.max(0, (minSize - l.w) / 2), gy = Math.max(0, (minSize - l.h) / 2);
+    if (x >= l.x - gx && x <= l.x + l.w + gx && y >= l.y - gy && y <= l.y + l.h + gy) return l;
+  }
+  return null;
+}
+
+/**
  * Every place the town categories could list, grouped by the town it is in: Map<town slug, [{ place, key }]> in the
  * order of `places`. `keys` are the chips of interest (a place under any other chip is left out); `key` is the chip
  * `labelKeyFor` (the app's placeLabelFilterKey) gives the place. A place's town is townForPoint, so overlapping
@@ -259,7 +279,7 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   // Veteran trees are not a place category with a page of their own: the tile opens the town's Nearby list with the Trees chip on (data-town-chip).
   const trees = Number(town.treeCount) || 0;
   if (trees > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees, label: trees === 1 ? "veteran tree" : "veteran trees", chip: "trees", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
-  if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-walking", "app-icon") : "" });
+  if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-waymarked", "app-icon") : "" });
   const entries = selectTownStatTiles(all);
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
@@ -340,7 +360,7 @@ function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
 /** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the tagline
  *  on one line. The forest Places list (a button that opens the town in place) and a town's
  *  Neighbouring places (a link) both draw it. */
-function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
+function townRowMarkup({ href, slug, name, tagline, iconHtml, distance }, escape) {
   const build = typeof nearestTileHtml === "function" ? nearestTileHtml : require("./shared.js").nearestTileHtml;
   return build({
     tag: href ? "a" : "button",
@@ -349,10 +369,36 @@ function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
     attrs: `data-forest-town="${escape(slug)}"`,
     iconHtml: iconHtml || undefined,
     name,
-    metaParts: tagline ? [escape(tagline)] : [],
+    metaParts: [distance, tagline].filter(Boolean).map((part) => escape(part)),
     chevron: true,
     escape,
   });
+}
+
+/** How far the reader must move from the fix the Places list was last sorted for before it sorts again (metres), so rows do not reshuffle on every GPS tick. */
+const TOWN_ORDER_HYSTERESIS_METRES = 250;
+
+/**
+ * The fix the Places list is sorted for: `anchor` kept while `fix` ({ latitude, longitude }) is within the hysteresis of it,
+ * else `fix` (the first real fix, or one more than 250 m away). No fix gives null, so the list falls back to file order.
+ * `distance` is distanceMetres (lat1, lon1, lat2, lon2), passed in so this file stays free of other scripts.
+ */
+function nextTownAnchor(anchor, fix, distance) {
+  if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return null;
+  if (anchor && distance(anchor.latitude, anchor.longitude, fix.latitude, fix.longitude) <= TOWN_ORDER_HYSTERESIS_METRES) return anchor;
+  return { latitude: fix.latitude, longitude: fix.longitude };
+}
+
+/** [{ town, metres }] nearest first by distance from `anchor` to each town's centre; ties keep file order. With no anchor: file order, metres null. */
+function townsNearestFirst(towns, anchor, distance) {
+  const rows = (towns || []).map((town, index) => ({
+    town,
+    index,
+    metres: anchor && town.centre ? distance(anchor.latitude, anchor.longitude, town.centre.lat, town.centre.lon) : null,
+  }));
+  if (!anchor) return rows.map(({ town }) => ({ town, metres: null }));
+  rows.sort((a, b) => (a.metres === null) - (b.metres === null) || (a.metres - b.metres) || (a.index - b.index));
+  return rows.map(({ town, metres }) => ({ town, metres }));
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
@@ -462,7 +508,10 @@ function townSheetLineMarkup(town, escape) {
   return sheetTaglineMarkup(townTagline(town), escape);
 }
 
-/** What people can do in the forest: the line under "Epping Forest" in the forest-wide headers (Places, Nearby, Walks). 34 characters so it fits one line beside the sign on a 360px phone. */
+/** The one heading Places, Nearby and Walks show across the whole forest (the product name), so switching between the tabs changes only the content. */
+const FOREST_TOP_LEVEL_TITLE = "Epping Forest Finds";
+
+/** What people can do in the forest: the line under the forest-wide title in the forest-wide headers (Places, Nearby, Walks). 34 characters so it fits one line beside the sign on a 360px phone. */
 const FOREST_TAGLINE = "Explore the forest and its history";
 
 /** The forest-wide header's line: the same markup as a town's tagline. */
@@ -561,23 +610,12 @@ function placeTownBadgePills(towns, view, { margin = 0, gap = 0, step = 4, reach
   return out;
 }
 
-// Picks the tier to draw. `tierNames` run largest first; `attempt(name)` places that tier and returns { named, total }. The first (largest)
-// tier that keeps every name wins; otherwise the tier keeping the most names, a larger tier winning a tie. Returns { name, result }.
-function chooseTownLabelTier(tierNames, attempt) {
-  let best = null;
-  for (const name of tierNames) {
-    const result = attempt(name);
-    if (!best || result.named > best.result.named) best = { name, result };
-    if (result.named === result.total) return { name, result };
-  }
-  return best;
-}
-
-// The plaque tier is offered only once the map is zoomed well past the towns overview (`overviewScale`, the scale that frames every town), so the
-// overview itself always shows compact chips (or pins) and never the large plaques, however much room a wide screen leaves.
-const TOWN_PLAQUE_ZOOM_FACTOR = 1.6;
-function townLabelTierNames(scale, overviewScale, factor = TOWN_PLAQUE_ZOOM_FACTOR) {
-  return overviewScale > 0 && scale >= overviewScale * factor ? ["plaque", "chip"] : ["chip"];
+// A town label's size is a property of the screen, never of the zoom, the pan or how crowded the map is: phones (the map no wider than the
+// app's bottom-sheet breakpoint, 760 css px, the same one the inspector's media query uses) always use the compact tier, wider screens always the
+// chip tier. Names that do not fit drop to badge-only per town (`placeTownBadgePills`); nothing else adapts.
+const TOWN_PHONE_MAX_WIDTH = 760;
+function townLabelTierFor(viewWidthCss) {
+  return viewWidthCss > 0 && viewWidthCss <= TOWN_PHONE_MAX_WIDTH ? "compact" : "chip";
 }
 
 // The whole label decision (tier and spots) from the last frame, reused while its key (view, dpr, each town's anchor, size and current flag) is
@@ -615,10 +653,10 @@ if (typeof module !== "undefined" && module.exports) {
     townLabelAnchorInView,
     townLabelDecision,
     placeTownBadgePills,
-    chooseTownLabelTier,
-    townLabelTierNames,
-    TOWN_PLAQUE_ZOOM_FACTOR,
+    townLabelTierFor,
+    TOWN_PHONE_MAX_WIDTH,
     townForPoint,
+    townLabelAt,
     townPlaceIndex,
     townIndexPlaces,
     townCategoryPlaces,
@@ -644,12 +682,16 @@ if (typeof module !== "undefined" && module.exports) {
     townRoyalMarkup,
     townLocatedInMarkup,
     townRowMarkup,
+    nextTownAnchor,
+    townsNearestFirst,
+    TOWN_ORDER_HYSTERESIS_METRES,
     listCtaMarkup,
     townTagline,
     townSheetLineMarkup,
     sheetTaglineMarkup,
     forestSheetLineMarkup,
     FOREST_TAGLINE,
+    FOREST_TOP_LEVEL_TITLE,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,

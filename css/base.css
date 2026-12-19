@@ -36,6 +36,8 @@
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --icon-scale: 1;
+  /* The one walker size, a box for the walking-large artwork (it fills ~84% of its square, so the figure reads ~20px). Every .walk-icon uses it; never size a walker per screen. */
+  --walker-size: 24px;
   /* Display face for shared inspector panel headings and the town names in lists: Roboto Slab, self-hosted (see the @font-face rules
      at the top of this file). The metric-matched fallback face keeps the first paint close to the final layout, and the system
      serif covers a missing font file. */

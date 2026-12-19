@@ -559,7 +559,8 @@ test.describe("Free pan, leaving in heading-up", () => {
     const angle = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
     window.__heading = { last: state.renderedNavigationHeading, at: performance.now(), maxRate: 0, between: 0 };
     const history = [];
-    const sample = (now) => {
+    const sample = () => {
+      const now = performance.now();
       const heading = state.renderedNavigationHeading;
       if (Number.isFinite(heading) && Number.isFinite(window.__heading.last)) {
         if (angle(heading, window.__heading.last) > 0.5) window.__heading.between += 1;
@@ -578,6 +579,16 @@ test.describe("Free pan, leaving in heading-up", () => {
     };
     requestAnimationFrame(sample);
   });
+  // The eases and the pin fade run on the page clock, so a frame that lands late on a loaded machine skips
+  // part of them, and how many frames show them varies with CPU load. Make the page clock advance a fixed
+  // step per painted frame instead: every ease then takes the same number of frames however slowly they
+  // come, and what is recorded no longer depends on the machine.
+  const stepPageClock = (page, stepMs = 50) => page.evaluate((step) => {
+    let now = performance.now();
+    performance.now = () => now;
+    const tick = () => { now += step; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }, stepMs);
   const turnPhone = (page) => page.evaluate(() => { state.compassHeading = 200; state.compassHeadingTarget = 200; state.compassLastEventAt = performance.now(); });
 
   async function panAway(page, box) {
@@ -592,21 +603,26 @@ test.describe("Free pan, leaving in heading-up", () => {
       window.__painted = [];
       const original = window.drawItemPin;
       window.drawItemPin = function recorded(ctx, ...args) { window.__painted.push(performance.now()); return original.call(this, ctx, ...args); };
+      // The outgoing set as the exit paint is handed it: it is cleared once the fade ends, which a late read may follow.
+      window.__outgoing = 0;
+      const originalExit = window.drawSelectionExitMarkers;
+      window.drawSelectionExitMarkers = function recordedExit(...args) {
+        const lookup = state.selectionTransition.outgoingIconLookup;
+        if (lookup) window.__outgoing = Math.max(window.__outgoing, lookup.outOfRadius.size);
+        return originalExit.apply(this, args);
+      };
     });
     await dragMap(page, box, -150, -60);
     await waitForPanSettled(page);
     expect(await pinsBeyondRing(page)).toBeGreaterThan(0);
+    await stepPageClock(page);
     await turnPhone(page);
     await startHeadingSampler(page);
     await page.evaluate(() => { window.__painted.length = 0; });
     await page.locator("#inspectorBody .nearest-item").first().click();
-    const outgoing = await page.evaluate(() => {
-      const lookup = state.selectionTransition.outgoingIconLookup;
-      return lookup ? lookup.outOfRadius.size : -1;
-    });
-    expect(outgoing, "the outgoing set is the pan-reach set the reader was looking at").toBeGreaterThan(0);
     await expect.poll(() => page.evaluate(() => state.selected?.type ?? null)).not.toBeNull();
     await waitForUiToSettle(page);
+    expect(await page.evaluate(() => window.__outgoing), "the outgoing set is the pan-reach set the reader was looking at").toBeGreaterThan(0);
     const heading = await page.evaluate(() => window.__heading);
     expect(heading.maxRate, "the rotation never steps in one frame").toBeLessThan(1);
     expect(heading.between, "the rotation is seen in between").toBeGreaterThan(1);

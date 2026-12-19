@@ -117,7 +117,7 @@ test.describe("Design system page", () => {
 
   const SNAPSHOT_SECTIONS = [
     "spacing", "colours", "typography", "radii-shadows", "motion", "panel-header", "section-tabs", "nearby-tile",
-    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "icons", "states",
+    "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "icons", "states", "coins-to-earn",
   ];
   for (const scheme of ["light", "dark"]) {
     test(`snapshot: design system sections, ${scheme}`, async ({ page }) => {

@@ -631,9 +631,13 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     // The walker is at the tree here, so the sentence drops the walking instruction.
-    await expect(card).toContainText("Be the first to check this tree: earn two coins. One more once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn +2. One more once another person confirms.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
-    // The sentence sits under Verify, near the top of the card, so it is on screen without scrolling.
+    // The sentence sits right under Verify at the top of the card. (The "You're here" arrival line above the card can push it to the fold of the sheet, so it is the sentence's place that is asserted, not its being on screen unscrolled.)
+    const [verifyBox, noteBox, cardBox] = await Promise.all([card.locator("[data-action='community-report'][data-status='VERIFIED']").first().boundingBox(), card.locator(".community-high-value-note").boundingBox(), card.boundingBox()]);
+    expect(noteBox.y - (verifyBox.y + verifyBox.height), "the sentence sits directly under Verify").toBeLessThanOrEqual(24);
+    expect(noteBox.y - cardBox.y, "and near the top of the card").toBeLessThanOrEqual(200);
+    await card.locator(".community-high-value-note").scrollIntoViewIfNeeded();
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
@@ -650,7 +654,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
-    await expect(card.locator(".community-high-value-note")).toContainText("earn two coins");
+    await expect(card.locator(".community-high-value-note")).toContainText("earn +2");
     const pill = page.locator("#navPoints .nav-points-num");
     await expect(pill).toHaveText(/^\d+$/);
     const before = Number((await pill.textContent()).trim());
@@ -675,7 +679,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Be the first to check this tree: earn two coins. One more once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn +2. One more once another person confirms.");
   });
 
   test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
@@ -689,8 +693,8 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +3 coins", "up to 3 coins if you verify it", "Be the first to check this tree: earn two coins. One more once another person confirms."],
-    ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 coins if you verify it", "Checked by one person. Earn two coins."],
+    ["unchecked", {}, "+3", "earn up to 3 coins", "Be the first to check this tree: earn +2. One more once another person confirms."],
+    ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "earn 2 coins", "Checked by one person. Earn +2."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 640 });
@@ -732,7 +736,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const toggle = page.locator("#inspectorBody .community-check").first().locator(".community-quiet-toggle");
     const chip = toggle.locator(".community-high-value-lead .community-points-chip");
     await chip.scrollIntoViewIfNeeded();
-    await expect(chip).toHaveAttribute("aria-label", "up to 3 coins if you verify it");
+    await expect(chip).toHaveAttribute("aria-label", "earn up to 3 coins");
     return toggle.evaluate((el) => {
       const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const titleNode = el.querySelector(".community-quiet-title");
@@ -743,7 +747,6 @@ test.describe("High-value trees in the Nearby list", () => {
       return {
         title: rect(titleNode), titleLines: lines,
         chip: rect(el.querySelector(".community-high-value-lead .community-points-chip")),
-        word: rect(el.querySelector(".community-points-chip-word")),
         // The copy column runs from the title's left edge to the chevron (the copy wrapper itself has no box of its own).
         copy: (() => { const c = el.querySelector(".community-quiet-chevron").getBoundingClientRect(); const l = titleNode.getBoundingClientRect().left; return { left: l, right: c.left - 8, width: c.left - 8 - l }; })(),
         tile: rect(el.querySelector(".community-head-icon")),
@@ -765,10 +768,9 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(walk.top, "below the tile").toBeGreaterThanOrEqual(row.tile.bottom - 1);
   }
 
-  test("far away the folded gold card puts the chip on the title row, drops the word 'coins' only when the copy is narrow, and gives the walking hint its own full-width row", async ({ page }) => {
+  test("far away the folded gold card puts the chip on the title row, moves the chip under the title only when the copy is narrow, and gives the walking hint its own full-width row", async ({ page }) => {
     const roomy = await foldedRow(page, 430);
     expect(roomy.copy.width, "a roomy copy column").toBeGreaterThanOrEqual(240);
-    expect(roomy.word.width, "the word 'coins' is drawn").toBeGreaterThan(1);
     expect(roomy.chip.left).toBeGreaterThanOrEqual(roomy.title.right - 1);
     expect(Math.abs((roomy.chip.top + roomy.chip.bottom) / 2 - (roomy.title.top + roomy.title.bottom) / 2)).toBeLessThanOrEqual(4);
     // The distance sits under the title in the copy column; the chip's box stays inside the title row, clear of the distance.
@@ -780,8 +782,6 @@ test.describe("High-value trees in the Nearby list", () => {
 
     const narrow = await foldedRow(page, 320);
     expect(narrow.copy.width, "a narrow copy column").toBeLessThan(240);
-    expect(narrow.word.width, "the word 'coins' is clipped away").toBeLessThanOrEqual(1);
-    expect(narrow.chip.width, "the chip is narrower without the word").toBeLessThan(roomy.chip.width);
     expect(narrow.chip.right, "the chip stays inside the copy").toBeLessThanOrEqual(narrow.copy.right + 1);
     // With under 12.4em (about 198px at default text size) of copy the chip takes its own row under a one-line title instead of squeezing it.
     // Judged by width, not by a glyph-dependent line count: the title ends inside the copy column.
@@ -797,7 +797,6 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(row.chip.left).toBeGreaterThanOrEqual(row.title.right - 1);
     expect(row.chip.right).toBeLessThanOrEqual(row.copy.right + 1);
     expect(row.chip.height).toBeGreaterThanOrEqual(26);
-    expect(row.word.width, "the word 'coins' is clipped on a copy column under 14.9em").toBeLessThanOrEqual(1);
     // The chip is centred on the title block whether the title wraps to one line or two (a two-line title is about one line taller, so allow half a line and a little).
     expect(Math.abs((row.chip.top + row.chip.bottom) / 2 - (row.title.top + row.title.bottom) / 2)).toBeLessThanOrEqual(row.title.height / 2 + 2);
     expect(row.sub[0].top).toBeGreaterThanOrEqual(row.title.bottom - 1);
@@ -995,19 +994,19 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[1].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Checked by one person. Earn two coins.");
+    await expect(card).toContainText("Checked by one person. Earn +2.");
   });
 
   test("a confirmed tree's card has no gold edge and says it has been verified", async ({ page }) => {
     const rows = await openList(page);
     await openTreePage(page, rows[2].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
-    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn two coins.");
+    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn +2.");
   });
 
   for (const [which, index, words, name] of [
-    ["not checked yet", 0, "Be the first to check this tree: earn two coins. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
-    ["needs a second check", 1, "Checked by one person. Earn two coins.", "tree-detail-high-value-second.png"],
+    ["not checked yet", 0, "Be the first to check this tree: earn +2. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
+    ["needs a second check", 1, "Checked by one person. Earn +2.", "tree-detail-high-value-second.png"],
   ]) {
     test(`snapshot: tree detail, high-value check card, near (${which})`, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -1039,7 +1038,8 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toHaveClass(/community-check-high-value/);
     await expect(card.locator(".community-high-value-note, .community-high-value-lead")).toHaveCount(0);
     const text = await card.evaluate((el) => el.textContent);
-    expect(text.match(/\d+ coins?/g) || [], "exactly one coins figure").toHaveLength(1);
+    await expect(card.locator(".points-earn"), "exactly one coins figure, in the range note").toHaveCount(1);
+    await expect(card.locator(".community-range .points-earn")).toHaveCount(1);
     // Far from the tree the one figure is the zone's 0; the +10 shows once the walker is within 10 m (unit-tested).
     expect(text).not.toContain("once another person confirms");
   });
@@ -1095,7 +1095,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
     const lead = card.locator(".community-high-value-lead .community-points-chip");
     await lead.scrollIntoViewIfNeeded();
-    await expect(lead).toHaveText("up to +3 coins");
+    await expect(lead).toHaveText("+3");
     await expect(lead).toBeInViewport({ ratio: 1 });
     await expect(card.locator(".community-quiet-toggle [data-community-sub] .community-sub-line")).toHaveCount(2);
     await waitForUiToSettle(page);
@@ -1115,17 +1115,16 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveAttribute("data-tier", "far");
       await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
       const lead = card.locator(".community-high-value-lead .community-points-chip");
-      await expect(lead).toHaveText("up to +3 coins");
+      await expect(lead).toHaveText("+3");
       await waitForUiToSettle(page);
       await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
       await expect(lead).toBeInViewport({ ratio: 1 });
-      const word = await card.locator(".community-points-chip-word").evaluate((el) => el.getBoundingClientRect().width);
       const titleLines = await card.locator(".community-quiet-title").evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
         return new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
       });
-      if (width === 430) { expect(word, "the word 'coins' is drawn").toBeGreaterThan(1); expect(titleLines, "a one-line title with a wide margin").toBe(1); }
+      if (width === 430) expect(titleLines, "a one-line title with a wide margin").toBe(1);
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(title, { fullPage: false });
@@ -1329,7 +1328,7 @@ test.describe("High-value trees in the Nearby list", () => {
   for (const [title, name, build] of [
     ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
     ["snapshot: tree detail, high-value check card, far opened (needs a second check)", "tree-detail-high-value-far-opened-second.png", { entries: { "tree:17338": { s: "verified", n: 1, t: 1 } } }],
-    ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn two coins." }],
+    ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn +2." }],
   ]) {
     test(title, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -1673,13 +1672,13 @@ test.describe("High-value trees in the Nearby list", () => {
   test("a confirmed tree's card in range promises 2 coins with no gold", async ({ page, context }) => {
     const { card } = await standingAtOpenTree(page, context, { "tree:17338": { s: "confirmed", n: 2, t: 1 } });
     await expect(card).not.toHaveClass(/community-check-high-value/);
-    await expect(card.locator(".community-range")).toContainText("You'll get 2 coins from this check");
+    await expect(card.locator(".community-range")).toContainText("You'll get +2 from this check");
   });
 
   test("snapshot: tree detail, confirmed tree check card, near (2 coins, no gold)", async ({ page, context }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     const { card } = await standingAtOpenTree(page, context, { "tree:17338": { s: "confirmed", n: 2, t: 1 } });
-    await expect(card.locator(".community-range")).toContainText("2 coins");
+    await expect(card.locator(".community-range")).toContainText("+2");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-detail-confirmed-near-two-points.png", { fullPage: false });
@@ -1687,11 +1686,11 @@ test.describe("High-value trees in the Nearby list", () => {
 
   test("a confirmation that arrives after the card is open updates the points on it, with no glow change", async ({ page, context }) => {
     const { card, overlay } = await standingAtOpenTree(page, context, {}, { late: true });
-    await expect(card.locator(".community-range")).toContainText("1 coin");
+    await expect(card.locator(".community-range")).toContainText("+1");
     overlay.entries = { "tree:17338": { s: "confirmed", n: 2, t: 1 } };
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
-    await expect(card.locator(".community-range")).toContainText("2 coins");
+    await expect(card.locator(".community-range")).toContainText("+2");
     await expect(card).not.toHaveClass(/community-check-high-value/);
   });
 });

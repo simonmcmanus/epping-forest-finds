@@ -1646,7 +1646,7 @@ function setupRailPressGuards() {
 // a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
 // settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
 // inside the card goes to its icon.
-const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0, lastScrollAt: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
 const RAIL_PULL_WHEEL_PX = 4;
@@ -1730,6 +1730,7 @@ function setupRailScrollClose() {
 
   scroller.addEventListener("scroll", () => {
     const top = scroller.scrollTop;
+    railScroll.lastScrollAt = performance.now();
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
@@ -1945,7 +1946,7 @@ function setupSearchAndNavHandlers() {
     if (typeof handleWalkScreenClick === "function" && walkScreen() && handleWalkScreenClick(event)) return;
     // "On the <walk>" on a place and a walk card in the list both open that walk's screen.
     const walkRow = event.target.closest("[data-walk-open]");
-    if (walkRow) { openWalk(walkRow.dataset.walkId); return; }
+    if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
@@ -3359,8 +3360,61 @@ function beginMapDrag(clientX, clientY) {
 // is pointed.
 const PANEL_EDGE_TAP_MARGIN_PX = 16;
 
+// ?debugtap=1 (kept for the session): a readout of the last map press, to see why a tap did or did not open a place on a real
+// phone. Nothing is created, and nothing runs per press, unless the flag is on.
+const tapDebug = (() => {
+  if (typeof window === "undefined" || !window.location || !window.document || !window.document.body) return null;
+  const flagged = /[?&]debugtap=1\b/.test(window.location.search);
+  let on = flagged;
+  try {
+    if (flagged) window.sessionStorage.setItem("ff-debugtap", "1");
+    on = flagged || window.sessionStorage.getItem("ff-debugtap") === "1";
+  } catch (e) { /* storage blocked: the URL flag alone */ }
+  if (!on) return null;
+  // TEMPORARY diagnostic for taps on a real phone; to be removed once the tap issue is closed.
+  let box = null;
+  let from = null;
+  const show = (lines) => {
+    if (!box) {
+      box = document.createElement("pre");
+      box.id = "tapDebug";
+      box.style.cssText = "position:fixed;top:var(--space-2);left:var(--space-2);z-index:9999;margin:0;padding:var(--space-2);pointer-events:none;"
+        + "font:inherit;font-size:smaller;line-height:1.3;color:var(--surface);background:var(--ink);border-radius:var(--stat-chip-radius);white-space:pre-wrap;max-width:80vw";
+      document.body.appendChild(box);
+    }
+    box.textContent = lines.join("\n");
+  };
+  const swVersion = () => { try { return state.swVersion || "-"; } catch (e) { return "-"; } };
+  const build = () => `build ${typeof APP_CACHE_VERSION === "string" ? APP_CACHE_VERSION : "?"} sw ${swVersion()} page ${document.lastModified}`;
+  show([build(), "press the map"]);
+  return {
+    press(event) { from = { x: event.clientX, y: event.clientY }; },
+    record(event, { wasClick, besidePanel }) {
+      const dx = from ? event.clientX - from.x : 0;
+      const dy = from ? event.clientY - from.y : 0;
+      let hit = "none";
+      if (state.townChoosing && typeof townLabelHitRects !== "undefined" && townLabelHitRects) {
+        const p = canvasPoint(event);
+        const label = townLabelAt(townLabelHitRects, p.x, p.y, 44 * pixelRatio());
+        if (label) hit = `label ${label.slug}`;
+        else if (typeof townAtScreenPoint === "function") { const t = townAtScreenPoint(p); if (t) hit = `area ${t.slug}`; }
+      }
+      show([build(), `pointer ${event.pointerType}  moved ${Math.hypot(dx, dy).toFixed(1)}px (dx ${dx.toFixed(1)} dy ${dy.toFixed(1)})`,
+        `counted as tap: ${wasClick}  beside panel rejected: ${besidePanel}`, `hit: ${hit}  townChoosing: ${Boolean(state.townChoosing)}`]);
+    },
+  };
+})();
+
+function tapIsOnTownLabel(event) {
+  if (!state.townChoosing || typeof townLabelHitRects === "undefined" || !townLabelHitRects) return false;
+  const screen = canvasPoint(event);
+  return Boolean(townLabelAt(townLabelHitRects, screen.x, screen.y, 44 * pixelRatio()));
+}
+
 function isTouchTapBesidePanel(event) {
   if (event.pointerType === "mouse") return false;
+  // A town label on the places map is a target in its own right: it wins over the strip beside the sheet.
+  if (tapIsOnTownLabel(event)) return false;
   const m = PANEL_EDGE_TAP_MARGIN_PX;
   return [els.inspector, els.inspectorActions].some((el) => {
     if (!el || el.hidden) return false;
@@ -3764,6 +3818,7 @@ function setupMapCanvasHandlers() {
     els.walkBackButton.addEventListener("click", walkBackToRoute);
   }
   els.canvas.addEventListener("pointerdown", (event) => {
+    if (tapDebug) tapDebug.press(event);
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
     // ending it the gesture would never finish (stale target, notice and settle never run).
@@ -3847,7 +3902,25 @@ function setupMapCanvasHandlers() {
     // the release point (or resetting to Nearby) instead of just panning/re-fitting.
     let dx = event.clientX - state.dragStart.x;
     let dy = event.clientY - state.dragStart.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) {
+    // A press stays a tap (and the map stays put) until it wanders past the slop for its pointer type; a finger drifts
+    // several pixels during an ordinary tap. Once past it the drag follows the finger from the press point, as before.
+    if (!state.moved && pressIsTap(event.pointerType, dx, dy)) return;
+    // A finger's first drag frame would otherwise jump by the slop it already travelled: rebase the drag to the point where
+    // the finger's path crossed the slop circle (press point + unit direction * slop) and the viewport as it stands (nothing
+    // was panned while the press was still a tap). The map then pans by the distance beyond the slop at once, losing none.
+    const rebaseTouchDrag = !state.moved && event.pointerType !== "mouse";
+    if (rebaseTouchDrag) {
+      const len = Math.hypot(dx, dy) || 1;
+      state.dragStart = {
+        x: state.dragStart.x + (dx / len) * TOUCH_TAP_SLOP_PX,
+        y: state.dragStart.y + (dy / len) * TOUCH_TAP_SLOP_PX,
+        tx: state.viewport.tx,
+        ty: state.viewport.ty,
+      };
+      dx = event.clientX - state.dragStart.x;
+      dy = event.clientY - state.dragStart.y;
+    }
+    if (!state.moved || Math.abs(dx) + Math.abs(dy) > 4) {
       if (!state.moved && !state.anchoredDragHold && navigationAnchorActive()) {
         // The press has become a drag on the anchored map: from here the finger owns the camera
         // until release. Any refit that ran during the first few pixels is taken as the starting
@@ -3857,13 +3930,15 @@ function setupMapCanvasHandlers() {
         state.anchoredDragHold = true;
         // The view the refit left is where this drag begins, so the limit is judged from there.
         beginPanLimitGesture();
-        const applied = state.dragApplied || { dx: 0, dy: 0 };
-        state.dragStart = {
-          x: state.dragStart.x,
-          y: state.dragStart.y,
-          tx: state.viewport.tx - applied.dx,
-          ty: state.viewport.ty - applied.dy,
-        };
+        if (!rebaseTouchDrag) {
+          const applied = state.dragApplied || { dx: 0, dy: 0 };
+          state.dragStart = {
+            x: state.dragStart.x,
+            y: state.dragStart.y,
+            tx: state.viewport.tx - applied.dx,
+            ty: state.viewport.ty - applied.dy,
+          };
+        }
       }
       state.moved = true;
       markWalkMapExplored();
@@ -3966,7 +4041,9 @@ function setupMapCanvasHandlers() {
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
     const afterLongPress = state.walkLongPressed;
     state.walkLongPressed = false;
-    if (wasClick && !afterLongPress && !isTouchTapBesidePanel(event)) handleMapClick(event);
+    const besidePanel = wasClick && !afterLongPress && isTouchTapBesidePanel(event);
+    if (tapDebug) tapDebug.record(event, { wasClick, besidePanel });
+    if (wasClick && !afterLongPress && !besidePanel) handleMapClick(event);
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
@@ -4203,7 +4280,7 @@ function setupInspectorDragResize() {
   syncInspectorDragHandleValue();
   // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
   if (typeof ResizeObserver === "function") {
-    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); refitFillScreenIfBelowFloor(); });
+    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); refitFramesIfOff(); });
     watch.observe(els.inspector);
     if (els.inspectorActions) watch.observe(els.inspectorActions);
   }
@@ -4211,6 +4288,7 @@ function setupInspectorDragResize() {
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") {
       syncInspectorDragHandleValue();
+      refitFramesIfOff();
       if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
     }
   });
@@ -4260,8 +4338,6 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout()) return;
     event.preventDefault();
     capturePointerSafely(dragHandle, event.pointerId);
-    // A walk-stop height glide in flight must not hold an inline height over the drag.
-    if (typeof endWalkStopGlide === "function") endWalkStopGlide();
     state.inspectorDragging = true;
     els.inspector.classList.add("is-dragging");
     state.inspectorDragStart = {
@@ -4327,7 +4403,6 @@ function springInspectorBack(options = {}) {
 function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
-  if (typeof endWalkStopGlide === "function") endWalkStopGlide();
   els.inspector.classList.toggle("minimized", minimized);
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {

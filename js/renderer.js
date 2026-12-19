@@ -608,9 +608,8 @@ function detailRevealReady(ctx) {
 // so no single frame carries the whole paint. A change of inputs restarts it.
 const STATIC_DETAIL_STAGES = [
   (c) => { for (const layer of state.layers) drawLayer(c, layer); drawCowPastures(c); },
-  (c) => drawEnvironment(c),
-  (c) => drawRoads(c),
-  (c) => drawPaths(c),
+  (c) => inLodPass("base", () => drawEnvironment(c)),
+  (c) => inLodPass("base", () => drawRoads(c)),
 ];
 let _staticDetailBuild = null;
 function buildStaticDetailStep(ctx, key) {
@@ -646,6 +645,7 @@ function buildStaticDetailStep(ctx, key) {
 const detailFadeCurve = (t) => 1 - Math.pow(1 - t, 3);
 function overviewDetailMix(ctx) {
   const target = overviewDetailTarget();
+  lodExtrasWanted(); // keeps the full-detail hysteresis current even while only the silhouette shows
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
   const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
@@ -655,9 +655,9 @@ function overviewDetailMix(ctx) {
   }
   const step = Math.min(0.35, (now - _overviewDetail.at) / (target < _overviewDetail.value ? OVERVIEW_DETAIL_FADE_OUT_MS : OVERVIEW_DETAIL_FADE_MS));
   _overviewDetail.at = now;
-  // Zooming out to the overview: the detail is gone from the first frame (it is what makes those frames slow), not faded out
-  // over frames that each still paint it.
-  if (target === 0 && state.viewportAnimationTo) _overviewDetail.value = 0;
+  // Past the threshold (a pinch, a wheel turn or a camera move alike) the detail is gone from the first frame (it is what makes
+  // those frames slow), not faded out over frames that each still paint it.
+  if (target === 0) _overviewDetail.value = 0;
   else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
   else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
@@ -684,12 +684,102 @@ function drawForestOverviewFill(ctx, alpha) {
   ctx.restore();
 }
 
+// Graded detail. Below DETAIL_HIDE_METRES_PER_PX the map is the silhouette alone; from there in to DETAIL_FULL_HIDE_METRES_PER_PX
+// it is the "base": the land, the big areas (water, nature, open ground) and the major roads (motorway to tertiary), which is
+// all a town-level view needs; closer than that the "extras" join it and fade in: minor roads, paths, rail, gardens and
+// buildings. Draw functions read _lodPass: "base" and "extra" each draw their own share, null draws everything. The road and
+// environment lists are split once into a base and an extra array, so no feature is walked twice.
+const DETAIL_FULL_SHOW_METRES_PER_PX = 7;
+const DETAIL_FULL_HIDE_METRES_PER_PX = 8.5;
+const DETAIL_EXTRAS_FADE_MS = 300;
+const LOD_MAJOR_ROADS = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
+let _lodPass = null;
+let _lodFull = null;
+let _lodExtraMix = 0;
+let _lodExtraAt = 0;
+function inLodPass(pass, draw) {
+  const before = _lodPass;
+  _lodPass = pass;
+  try { draw(); } finally { _lodPass = before; }
+}
+function lodExtrasWanted() {
+  const now = metresPerPixelAt(state.viewport.scale);
+  if (_lodFull === null) _lodFull = now <= DETAIL_FULL_SHOW_METRES_PER_PX;
+  else if (_lodFull && now >= DETAIL_FULL_HIDE_METRES_PER_PX) _lodFull = false;
+  else if (!_lodFull && now <= DETAIL_FULL_SHOW_METRES_PER_PX) _lodFull = true;
+  return _lodFull;
+}
+// The array a pass walks: the whole list when no pass is set, else its base or extra half (split once per list and length).
+const _lodSplits = new WeakMap();
+function lodItems(list, isExtra) {
+  if (!_lodPass) return list;
+  let split = _lodSplits.get(list);
+  if (!split || split.length !== list.length) {
+    split = { length: list.length, base: [], extra: [] };
+    for (const item of list) (isExtra(item) ? split.extra : split.base).push(item);
+    _lodSplits.set(list, split);
+  }
+  return _lodPass === "base" ? split.base : split.extra;
+}
+function lodRoadIsExtra(road) { return !LOD_MAJOR_ROADS.has(road.roadType); }
+function lodEnvironmentIsExtra(feature) {
+  const type = feature.properties && feature.properties.featureType;
+  return type === "garden" || type === "railway" || type === "hydrology_line";
+}
 function drawOverviewDetail(ctx) {
   for (const layer of state.layers) drawLayer(ctx, layer);
   drawCowPastures(ctx);
-  drawEnvironment(ctx);
-  drawRoads(ctx);
-  drawPaths(ctx);
+  inLodPass("base", () => { drawEnvironment(ctx); drawRoads(ctx); });
+}
+// The extras (minor roads, paths, rail, gardens) are kept as their own bitmap under the same key as the static detail, so a repaint
+// with the camera at rest (a pin fading, a panel opening) blits it instead of re-stroking them, and the fade-in is an alpha blit.
+let _lodExtraLayer = null;
+let _lodExtraLastKey = null;
+function releaseOverviewExtras() {
+  _lodExtraLastKey = null;
+  if (!_lodExtraLayer) return;
+  _lodExtraLayer.canvas.width = 0;
+  _lodExtraLayer.canvas.height = 0;
+  _lodExtraLayer = null;
+}
+function drawOverviewExtras(ctx) {
+  const wanted = lodExtrasWanted();
+  const now = performance.now();
+  const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (!wanted) { _lodExtraMix = 0; _lodExtraAt = now; }
+  else if (reduced) _lodExtraMix = 1;
+  else _lodExtraMix = Math.min(1, _lodExtraMix + Math.min(0.35, (_lodExtraMix > 0 ? now - (_lodExtraAt || now) : 0) / DETAIL_EXTRAS_FADE_MS) + 0.02);
+  _lodExtraAt = now;
+  if (_lodExtraMix <= 0) { releaseOverviewExtras(); return; }
+  const draw = (c) => inLodPass("extra", () => { drawEnvironment(c); drawRoads(c); drawPaths(c); });
+  const fading = _lodExtraMix < 1;
+  if (fading) requestDraw();
+  const key = staticDetailKey(ctx);
+  if (key && _lodExtraLayer && sameStaticDetailKey(_lodExtraLayer.key, key)) { blitStaticDetail(ctx, _lodExtraLayer, _lodExtraMix); return; }
+  // At full mix the first paint at a new camera goes straight to the screen (a pan never pays for the copy); the repeat is cached.
+  const repeat = !!key && sameStaticDetailKey(_lodExtraLastKey, key);
+  _lodExtraLastKey = key;
+  if (!fading && !repeat) { draw(ctx); return; }
+  if (typeof document === "undefined" || !ctx.canvas) { draw(ctx); return; }
+  if (!_lodExtraLayer) {
+    const canvas = document.createElement("canvas");
+    const c2 = canvas.getContext && canvas.getContext("2d");
+    if (!c2) { draw(ctx); return; }
+    _lodExtraLayer = { canvas, ctx: c2, key: null, hits: [] };
+  }
+  const layer = _lodExtraLayer;
+  layer.key = null;
+  if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+  if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  draw(layer.ctx);
+  layer.hits = _mapLabelHitRegions.slice(hitsBefore);
+  _mapLabelHitRegions.length = hitsBefore;
+  layer.key = key;
+  blitStaticDetail(ctx, layer, _lodExtraMix);
 }
 // The land, pastures, environment, roads and paths only change with the camera, the stage size, the theme and their data, yet every
 // repaint (a tab or nav switch asks for several while the camera is already at rest, and pins fading or a panel opening ask for
@@ -850,9 +940,11 @@ function drawFrame() {
   // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
   const detail = overviewDetailMix(ctx);
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
-  if (detail === 0) warmOverviewDetail();
+  if (detail === 0) { releaseOverviewExtras(); warmOverviewDetail(); }
+  if (detail > 0 && detail < 1) releaseOverviewExtras();
   if (detail >= 1) {
     paintOverviewDetailCached(ctx);
+    drawOverviewExtras(ctx);
   } else if (detail > 0) {
     // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
     // own alpha) fades together rather than only the fills and strokes.
@@ -884,6 +976,8 @@ function drawFrame() {
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
     drawSelectionExitMarkers(ctx, worldToScreen);
+    // The town names sit above the reader's dot and the pins.
+    drawTownChoiceNames(ctx);
   }
   drawSelectedRoadOverlay(ctx);
   drawSelectedPathOverlay(ctx);
@@ -973,12 +1067,14 @@ function drawOverlay() {
     drawUser(ctx, toScreen, isTilted, "dot");
     drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
+    drawTownChoiceNames(ctx);
   }
   if (!state.townChoosing) drawFilterTransitionPins(ctx, toScreen);
   // The label is placed after the pins so it remains readable; its collision check uses the
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
+  if (DEBUG_FRAME) drawDebugFrame(ctx);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (!useOverlayForPins) {
@@ -1298,6 +1394,34 @@ function setWalkFocus(id) {
   if (next === walkFocusId) return;
   walkFocusId = next;
   if (typeof requestDraw === "function") requestDraw();
+}
+
+// ?debugframe=1: outlines the visible map the camera frames into (magenta, the rect a fit aims at) and the town box or the forest-wide
+// extent being framed (cyan), with their numbers, so a screenshot of a wrong-looking frame says what the camera thought.
+const DEBUG_FRAME = typeof location !== "undefined" && /[?&]debugframe=1\b/.test(location.search);
+function drawDebugFrame(ctx) {
+  const dpr = pixelRatio();
+  const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
+  ctx.save();
+  ctx.lineWidth = 2 * dpr;
+  ctx.font = `${11 * dpr}px monospace`;
+  if (rect) {
+    ctx.strokeStyle = "#d0198f";
+    ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+    ctx.fillStyle = "#d0198f";
+    ctx.fillText(`rect ${Math.round(rect.x)},${Math.round(rect.y)} ${Math.round(rect.width)}x${Math.round(rect.height)} dpr ${dpr} scale ${Math.round(state.viewport.scale)}`, rect.x + 4 * dpr, rect.y + 14 * dpr);
+  }
+  if (scope && scope.town && scope.town.bounds) {
+    const [west, south, east, north] = scope.town.bounds;
+    const a = worldToScreen(projectLonLat(west, north));
+    const b = worldToScreen(projectLonLat(east, south));
+    ctx.strokeStyle = "#0891b2";
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.fillStyle = "#0891b2";
+    ctx.fillText(`${scope.town.slug} ${Math.round(a.x)},${Math.round(a.y)} to ${Math.round(b.x)},${Math.round(b.y)}`, Math.max(4, a.x) + 4 * dpr, Math.max(28 * dpr, a.y + 14 * dpr));
+  }
+  ctx.restore();
 }
 
 function drawWalkStarts(ctx, toScreen) {
@@ -1655,16 +1779,12 @@ function drawTownChoiceAreas(ctx) {
   const towns = loadedTowns();
   if (!towns) return;
   const dpr = pixelRatio();
-  // Plaques go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
-  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
-    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
   ctx.save();
   ctx.lineJoin = "round";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = `700 ${17 * dpr}px ${TOWN_NAME_FONT_STACK}`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-  const labels = [];
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
     const ring = townBorderWorld(town.border);
@@ -1686,18 +1806,31 @@ function drawTownChoiceAreas(ctx) {
     ctx.lineWidth = (town.slug === state.townSlug || hovered ? 2.5 : 1.5) * dpr;
     ctx.stroke();
     ctx.setLineDash([]);
-    labels.push(town);
   }
+  ctx.restore();
+}
+// The town names are drawn after the reader's dot and the map pins, so they sit above both (the "You" chip is kept clear by the layout).
+function drawTownChoiceNames(ctx) {
+  if (!state.townChoosing) { townLabelHitRects = null; return; }
+  const towns = loadedTowns();
+  if (!towns) { townLabelHitRects = null; return; }
+  const dpr = pixelRatio();
+  // Labels go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
+    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
+  const labels = towns.filter((town) => Array.isArray(town.border) && town.border.length >= 2);
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
   drawTownChoiceLabels(ctx, labels, view, dpr);
   ctx.restore();
 }
 
 // Town labels on the places map: each town's name and painted badge are one object, a slim name pill with the badge breaking out of its
-// left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label: the plaque only when zoomed well
-// in, the chip when every town's pill fits, else the compact phone size. A town whose pill cannot fit shows its badge alone, never nothing.
+// left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label and is fixed by the screen
+// (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
 const TOWN_BADGE_ASPECT = 63 / 96;
 const TOWN_LABEL_TIERS = {
-  plaque: { pill: 38, font: 19, badge: 54, overlap: 16, padL: 22, padR: 16, reach: 32, blur: 12 },
   chip: { pill: 31, font: 17, badge: 44, overlap: 13, padL: 18, padR: 13, reach: 28, blur: 10 },
   compact: { pill: 24, font: 13, badge: 34, overlap: 10, padL: 14, padR: 10, reach: 24, blur: 8 },
 };
@@ -1802,27 +1935,34 @@ function townLabelPlan(ctx, labels, view, dpr) {
   }).filter((item) => townLabelAnchorInView(item, view));
   const userLayout = townUserLayout(ctx, dpr);
   const avoid = userLayout ? userLayout.rects : [];
-  const tierNames = [...townLabelTierNames(state.viewport.scale, state.fitScale), "compact"];
-  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
+  // The tier follows the screen class alone: the full map width in css px against the phone breakpoint.
+  const fullView = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : view;
+  const tierName = townLabelTierFor(fullView.width / dpr);
+  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierName, avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
-    // tierNames run largest first: the first tier that keeps every name wins, else the one keeping the most, a larger tier winning a tie.
-    const attempts = {};
-    const chosen = chooseTownLabelTier(tierNames, (name) => {
-      const tier = TOWN_LABEL_TIERS[name];
-      const boxes = townLabelBoxes(ctx, items, tier, dpr);
-      const spots = placeTownBadgePills(boxes, view, { margin: 6 * dpr, gap: 3 * dpr, step: 4 * dpr, reach: tier.reach * dpr, avoid });
-      const named = boxes.filter((box) => spots[box.slug].named).length;
-      attempts[name] = { tier, boxes, spots, named };
-      return { named, total: boxes.length };
-    });
-    const best = attempts[chosen.name];
+    const tier = TOWN_LABEL_TIERS[tierName];
+    const boxes = townLabelBoxes(ctx, items, tier, dpr);
+    const spots = placeTownBadgePills(boxes, view, { margin: 6 * dpr, gap: 3 * dpr, step: 4 * dpr, reach: tier.reach * dpr, avoid });
+    const best = { tier, boxes, spots };
     best.boxes.sort((a, b) => (a.current || a.hover ? 1 : 0) - (b.current || b.hover ? 1 : 0));
     return best;
   });
 }
+// The label rects of the last drawn frame, bottom to top, { slug, x, y, w, h } in canvas device px (what canvasPoint returns), for
+// taps and hover; null when no labels are drawn. Built once per plan, so a frame with an unchanged plan allocates nothing.
+let townLabelHitRects = null;
+function townLabelRectsFor(plan) {
+  if (plan.hitRects) return plan.hitRects;
+  plan.hitRects = plan.boxes.map((box) => {
+    const spot = plan.spots[box.slug];
+    return { slug: box.slug, x: spot.x, y: spot.y, w: spot.named ? box.width : box.badgeWidth, h: box.height };
+  });
+  return plan.hitRects;
+}
 function drawTownChoiceLabels(ctx, labels, view, dpr) {
   const plan = townLabelPlan(ctx, labels, view, dpr);
   const pad = TOWN_LABEL_PAD * dpr;
+  townLabelHitRects = townLabelRectsFor(plan);
   for (const box of plan.boxes) {
     const spot = plan.spots[box.slug];
     ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
@@ -1921,7 +2061,7 @@ function traceAllPath(ctx, worldPoints, minStep = 0) {
 }
 
 function drawPaths(ctx) {
-  if (!state.paths.length) return;
+  if (!state.paths.length || _lodPass === "base") return;
 
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
@@ -2026,7 +2166,7 @@ function drawRoads(ctx) {
   ctx.lineJoin = "round";
 
   const view = motionDetailFloor({ minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin }, maxWorldX - minWorldX);
-  for (const road of itemsOverlappingView(state.roads, view)) {
+  for (const road of itemsOverlappingView(lodItems(state.roads, lodRoadIsExtra), view)) {
 
     let roadColor, roadWidth;
     switch (road.roadType) {
@@ -2103,7 +2243,7 @@ function drawEnvironment(ctx) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  for (const feature of environmentFeaturesInView(state.environmentFeatures, view)) {
+  for (const feature of environmentFeaturesInView(lodItems(state.environmentFeatures, lodEnvironmentIsExtra), view)) {
     const geometry = feature.geometry || {};
     const type = feature.properties && feature.properties.featureType;
 
@@ -2178,7 +2318,7 @@ function drawEnvironment(ctx) {
   if (namedWaterLabels.length) drawWaterFeatureLabels(ctx, namedWaterLabels, dpr, zoomLevel);
 
   loadBuildingsIfNeeded();
-  if (state.buildingFeatures.length) {
+  if (state.buildingFeatures.length && _lodPass !== "base") {
     const BUILDINGS_FADE_MS = BUILDINGS_REVEAL_MS;
     const fadeAlpha = state.buildingsRevealStartTime
       ? Math.min(1, (performance.now() - state.buildingsRevealStartTime) / BUILDINGS_FADE_MS)

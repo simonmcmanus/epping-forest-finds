@@ -126,6 +126,7 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
 
 const DETAIL_FIELD_ICON_NAMES = {
   Address: "address-v1",
+  Location: "address-v1",
   Website: "website-v1",
   Phone: "phone-professional",
   "Opening hours": "hours-v1",
@@ -156,4 +157,14 @@ function detailNoteHtml(text, escape = escapeHtml) {
   return `<p class="details-description details-description--note">${detailFieldIconHtml("Note")}<span class="details-description-copy">${escape(text)}</span></p>`;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { sourcesSectionHtml, nearestTileHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };
+// How far a press may wander before it stops being a tap and becomes a drag, in CSS px from where it landed. A mouse lands
+// where it is pointed (summed axis distance, as it always was); a finger drifts several pixels on the glass (iOS and
+// Android treat roughly 8-10 as still a tap), so touch and pen use straight-line distance.
+const MOUSE_TAP_SLOP_PX = 4;
+const TOUCH_TAP_SLOP_PX = 10;
+function pressIsTap(pointerType, dx, dy) {
+  if (pointerType === "mouse") return Math.abs(dx) + Math.abs(dy) <= MOUSE_TAP_SLOP_PX;
+  return Math.hypot(dx, dy) <= TOUCH_TAP_SLOP_PX;
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { pressIsTap, MOUSE_TAP_SLOP_PX, TOUCH_TAP_SLOP_PX, sourcesSectionHtml, nearestTileHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };

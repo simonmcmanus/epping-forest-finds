@@ -10,7 +10,7 @@
  * (spec/spec-data-fetching.md "First-screen places file"). The classification is not re-implemented here: the
  * app's own js/categories.js and js/normalize.js run in a vm, so the file can never disagree with the app.
  *
- * What is baked in: OSM landmarks (category tags, plaque properties, business metadata from business-slugs.json),
+ * What is baked in: OSM landmarks (category tags, plaque properties, business metadata from business-slugs.json and plaque-slugs.json),
  * normalised folklore places, and the reconcile step that merges a folklore place into its OSM place. Events are
  * not (they depend on today's date) and stay a runtime fetch. Null properties and the OSM bookkeeping nothing
  * reads (distance-to-boundary, osmType) are dropped; coordinates are rounded to 6 decimal places (about 0.1 m).
@@ -42,7 +42,8 @@ const LANDMARK_FILES = [
 ];
 const FOLKLORE_FILE = "data/epping_forest_folklore_locations.json";
 const BUSINESS_FILE = "data/business-slugs.json";
-const SOURCE_FILES = [...LANDMARK_FILES, FOLKLORE_FILE, BUSINESS_FILE];
+const PLAQUE_FILE = "data/plaque-slugs.json";
+const SOURCE_FILES = [...LANDMARK_FILES, FOLKLORE_FILE, BUSINESS_FILE, PLAQUE_FILE];
 
 // Properties the app never reads (js/ has no reference) and that only inflate the file.
 const DROPPED_OSM_PROPERTIES = new Set(["osmType", "distanceToForestBoundaryMetres", "distanceLimitFromForestBoundaryMetres"]);
@@ -56,7 +57,7 @@ function loadAppRules(root) {
     vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
   }
   return vm.runInContext(
-    "({ reconcileLinkedLandmarks, businessForPlace, normalizeOsmLandmarks, normalizeFolklorePlaces, canonicalDataText })",
+    "({ reconcileLinkedLandmarks, businessForPlace, normalizeOsmLandmarks, normalizeFolklorePlaces, canonicalDataText, pageSlugFields, businessIndexEntries })",
     context
   );
 }
@@ -82,7 +83,7 @@ function compact(place) {
 function buildBootPlaces(root = APP_ROOT) {
   const rules = loadAppRules(root);
   const businessById = new Map();
-  for (const entry of readJson(root, BUSINESS_FILE).entries || []) businessById.set(entry.id, entry);
+  for (const entry of rules.businessIndexEntries(readJson(root, BUSINESS_FILE), readJson(root, PLAQUE_FILE))) businessById.set(entry.id, entry);
 
   // The loader's own builders, in the same order as its source path.
   const businessFor = (place) => rules.businessForPlace(businessById, place);
@@ -93,7 +94,7 @@ function buildBootPlaces(root = APP_ROOT) {
   const places = rules.reconcileLinkedLandmarks(sources).map((place) => {
     const business = businessFor(place);
     return compact(business
-      ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null }
+      ? { ...place, ...rules.pageSlugFields(business), verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null }
       : place);
   });
 

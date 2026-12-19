@@ -56,7 +56,7 @@ test.describe("Nearby filter rail", () => {
     expect(await page.evaluate(() => railNextFilters(["pubs"], ["pubs"]).includes("walks"))).toBe(false);
   });
 
-  test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", async ({ page }, testInfo) => {
+  test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", async ({ page }) => {
     const m = await page.evaluate(() => {
       const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
       const railBox = rect("#inspectorBody .filter-rail");
@@ -67,11 +67,11 @@ test.describe("Nearby filter rail", () => {
         gap: document.querySelector("#inspectorBody .filter-rail").nextElementSibling.getBoundingClientRect().top - railBox.bottom,
       };
     });
-    const mobile = testInfo.project.name === "mobile";
     expect(m.icon).toBeGreaterThanOrEqual(44);
-    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(66); // 48px disc + 8px padding each side + the two rules on a wide sheet
-    expect(m.title, "title section height").toBeLessThanOrEqual(mobile ? 82 : 88);
-    expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(9);
+    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(76); // up-to-48px disc + 8px icon padding each side + 8px strip air above and below + the two rules on a wide sheet
+    // The shared panel header: the 84px icon box plus its 8px above and below (and a rule), the same on every panel.
+    expect(m.title, "title section height").toBeLessThanOrEqual(104);
+    expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(16); // --space-4, as the spec says
   });
 
   test("the server-rendered Nearby header and rail are as tall before the app boots as after", async ({ page, browser }) => {

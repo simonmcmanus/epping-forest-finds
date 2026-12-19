@@ -25,7 +25,7 @@ function loadLoader() {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), context, { filename: file });
   }
   return vm.runInContext(
-    "({ reconcileLinkedLandmarks, businessForPlace, normalizeOsmLandmarks, normalizeFolklorePlaces, normalizeEventLocations, bootPlacesAreCurrent })",
+    "({ reconcileLinkedLandmarks, businessForPlace, normalizeOsmLandmarks, normalizeFolklorePlaces, normalizeEventLocations, bootPlacesAreCurrent, pageSlugFields, businessIndexEntries })",
     context
   );
 }
@@ -36,7 +36,7 @@ const boot = JSON.parse(fs.readFileSync(OUTPUT_PATH, "utf8"));
 // What the source path of js/loader.js ends with: every landmark file, then folklore, reconciled, then business metadata.
 function placesFromSources(loader) {
   const businessById = new Map();
-  for (const entry of JSON.parse(read("data/business-slugs.json")).entries || []) businessById.set(entry.id, entry);
+  for (const entry of loader.businessIndexEntries(JSON.parse(read("data/business-slugs.json")), JSON.parse(read("data/plaque-slugs.json")))) businessById.set(entry.id, entry);
   const businessFor = (place) => loader.businessForPlace(businessById, place);
   const sources = [];
   for (const file of SOURCE_FILES.filter((f) => /local-landmarks-.*\.geojson$/.test(f))) {
@@ -46,7 +46,7 @@ function placesFromSources(loader) {
   return loader.reconcileLinkedLandmarks(sources).map((place) => {
     const business = businessFor(place);
     return business
-      ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null }
+      ? { ...place, ...loader.pageSlugFields(business), verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null }
       : place;
   });
 }

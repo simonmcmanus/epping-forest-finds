@@ -379,6 +379,31 @@ test.describe("How to identify card", () => {
     await expect(summary).toHaveAccessibleName(/^How to identify\s+Common Beech\s+Explore\s+Smooth, silver-grey bark/);
   });
 
+  test("the closed card's stack photos load straight away, even with the card below the first screen", async ({ page }) => {
+    // The card is pushed far below the first screen (further than a browser's lazy-load margin), as a long species
+    // description would. The row thumbnails inside the closed card are the same image files and would fill the browser cache
+    // for the stack, so they are left out here: only the stack photos' own loading is under test.
+    await page.addInitScript(() => {
+      const rowPhoto = /<img class="tree-guide-row-photo"[^>]*>/g;
+      const innerHTML = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+      Object.defineProperty(Element.prototype, "innerHTML", { ...innerHTML, set(html) { innerHTML.set.call(this, typeof html === "string" ? html.replace(rowPhoto, "") : html); } });
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = ".tree-detail .tree-guide { margin-top: calc(100vh * 12) !important; }";
+        document.head.append(style);
+      });
+    });
+    await openTree(page, BEECH);
+    const photos = page.locator(".tree-detail .tree-guide .tree-guide-stack-photo");
+    await expect(photos).toHaveCount(3);
+    await expect(page.locator(".tree-detail .tree-guide .tree-guide-row-photo"), "the row thumbnails really are left out, so they cannot fill the cache").toHaveCount(0);
+    // No scrolling first: scrolling would start a lazy image loading by itself. The card must really sit below the first screen.
+    const below = await page.locator(".tree-detail .tree-guide").evaluate((card) => card.getBoundingClientRect().top >= window.innerHeight);
+    expect(below, "the closed card starts below the first screen").toBe(true);
+    // A lazy image would still be waiting for the scroll position; an eager one is already decoded.
+    await expect.poll(() => photos.evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+  });
+
   // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): a pointer press leaves no outline.
   test("a press on the closed stack leaves no outline round the card, its title row or anything in it, in light and dark", async ({ page }) => {
     for (const theme of ["light", "dark"]) {
@@ -930,6 +955,9 @@ test.describe("How to identify card", () => {
     await page.setViewportSize({ width: 375, height: 1300 });
     await openTree(page, BEECH);
     await waitForGuidePhotos(guide);
+    await settled(page);
+    // the card sits at the foot of the sheet's scroll, under the tab bar until it is scrolled to, as it is for a visitor reaching it
+    await guide.locator("summary").scrollIntoViewIfNeeded();
     await settled(page);
     if (direction === "close") { await expandGuide(guide); await noAnimations(guide); }
     return guide.evaluate((card, { slices, direction }) => {
@@ -2823,21 +2851,21 @@ test.describe("How to identify card", () => {
   test("dark: the photo borders (closed stack, row thumbnails, viewer photo) are white,", async ({ page }) => {
     const borderOf = (loc) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
     const guide = await openBeechInDark(page);
-    const surfaceColour = await guide.evaluate(() => {
+    const whiteBorder = await guide.evaluate(() => {
       const probe = document.createElement("span");
-      probe.style.borderTopColor = "var(--surface)";
+      probe.style.borderTopColor = "white";
       document.body.appendChild(probe);
       const colour = getComputedStyle(probe).borderTopColor;
       probe.remove();
       return colour;
     });
-    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(surfaceColour);
+    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(whiteBorder);
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    expect(await borderOf(rowButton(guide, "bark"))).toBe(surfaceColour);
+    expect(await borderOf(rowButton(guide, "bark"))).toBe(whiteBorder);
     await openViewerOnPhoto(guide, "bark");
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(surfaceColour);
+    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(whiteBorder);
   });
 
   test("light: the row thumbnail border is not white", async ({ page }) => {

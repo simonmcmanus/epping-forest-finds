@@ -45,7 +45,7 @@
 
   /** The panel header, as app.html writes it. The app's CSS keys the title on #inspectorTitle, so each demo repeats that id. */
   function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "", typeHtml = "", typeClass = "", signOut = false, crumb = "" }) {
-    return `<div class="inspector-title-section panel-header">` +
+    return `<div class="inspector-title-section panel-header"${crumb ? ` data-crumb="${title.length <= 16 ? "inline" : "stacked"}"` : ""}>` +
       `<span class="inspector-title-emoji" aria-hidden="true"${emojiHtml ? "" : " hidden"}>${emojiHtml}</span>` +
       `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type${typeClass ? ` ${typeClass}` : ""}">${typeHtml || esc(sub)}</p></div>` +
       `<span class="inspector-header-action"${action ? "" : " hidden"}>${action}</span>` +
@@ -226,6 +226,7 @@
       ["Phone sheet height", "The sheet glides between its resting height and a walk stop's content height (420ms sheet transition).", "420ms sheet transition", "The sheet jumps to its height."],
       ["Map detail", "Place detail fades in on the map after the camera moves and the slide ends (450ms).", "450ms fade", "Detail appears without the fade."],
       ["List and chip entrances", "Rows and chips ease in as a list or screen appears (rail chips run 260ms on the rail's own deceleration curve).", "260ms rail chips, rail ease", "Shown at once."],
+      ["Town page entrance", "The sign settles in, the tab strip drops in, the About tiles stagger in, then the story and monarch card rise. Once per town: never on a refresh, GPS fix or tab change.", "--motion-slow, --ease-out", "Shown at once."],
       ["Press feedback", "A pressed button or tile changes colour or scale.", "--motion-fast, --ease-out", "Kept, as a state change without movement."],
     ];
     demo("motion", { title: "Screen transitions", html: `<table class="ds-motion-table" style="border-collapse:collapse;width:100%;text-align:left"><thead><tr><th>Transition</th><th>What moves</th><th>Token</th><th>Reduced motion</th></tr></thead><tbody>${transitions.map((row) => `<tr>${row.map((cell) => `<td style="vertical-align:top;padding:var(--space-1) var(--space-2) var(--space-1) 0">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`, source: "js/inspector.js applyScreenTransition, js/section-tabs.js" });
@@ -262,7 +263,7 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, title and subtitle are vertically centred. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "Back chip", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a quiet chip (the walk-chip look, 0.72rem, weight 500) in its own thin row above the title, right-aligned over the title column. The badge spans both rows, so the header stays 101px even for long names. The label is one line; the tap area is 44px through an invisible ::after, and the link's aria-label is \"Back to Epping\"." },
+      { title: "Back chip", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a quiet chip (the walk-chip look, 0.72rem, weight 500) in its own thin row above the title, right-aligned over the title column. A short title is centred against the badge with the chip in the top-right corner (data-crumb=\"inline\"); a title long enough to run under the chip drops below the chip's row (data-crumb=\"stacked\"), measured by js/inspector.js fitTownCrumb. The header stays 101px either way. The label is one line; the tap area is 44px through an invisible ::after, and the link's aria-label is \"Back to Epping\"." },
       { title: "Back chip, town page", html: header({ ...base, title: "Loughton", sub: "Town tagline", crumb: forestCrumbMarkup() }), note: "The same chip on a town page: \"‹ Epping Forest\", back to the Places overview. Same row, same tap area." },
       { title: "Small icon", html: header({ ...base, emojiHtml: headerUiIconHtml("search"), title: "Search", sub: "Search, Community and Settings" }), note: "A restrained monochrome line glyph, centred in the same icon box; the title-copy block is centred against it. The title column and header height do not change." },
     ];
@@ -294,7 +295,7 @@
   }
 
   function nearbyTiles(towns) {
-    const walkInfo = (values) => `<span class="nearest-walk"><span class="nearest-walk-values">${values}</span> ${icon("walking", "app-icon walk-icon")}</span>`;
+    const walkInfo = (values) => `<span class="nearest-walk"><span class="nearest-walk-values">${values}</span> ${icon("walking-large", "app-icon walk-icon")}</span>`;
     const verifiedClue = `<span class="nearest-community-slot"><span class="nearest-community-clue" aria-hidden="true">\u2713</span></span>`;
     // Every tile is the real shared builder (nearestTileHtml, js/shared.js), the one the Nearby list, Search and a place's Places close by draw with.
     const tile = (opts) => `<li>${nearestTileHtml({ iconHtml: icon("beer"), name: "The Crown", arrow: { lat: 51.65, lon: 0.05 }, ...opts })}</li>`;
@@ -357,6 +358,33 @@
     });
   }
 
+  function walkRow(walks) {
+    if (!walks || !walks.length) { placeholder("walk-row", "Walk row", [".place-walk-row", ".place-walk-text"], "js/walks.js walkStopRowMarkup()", "data/walks.json could not be loaded, so the sample walk is not drawn."); return; }
+    const walk = walks[0];
+    demo("walk-row", {
+      title: "On a place that is a stop of a walk",
+      html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
+      classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
+      source: "js/walks.js walkStopRowMarkup()",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+    });
+  }
+
+  function coinsToEarn() {
+    const row = (label, html, aria) => `<div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2)"><span style="min-width:48px">${esc(label)}</span>${html}<code>aria-label="${esc(aria)}"</code></div>`;
+    const sizes = ["sm", "md", "lg"].map((size) => row(size, pointsCurrencyEarnHtml(3, { size }), pointsCurrencyEarnLabel(3))).join("");
+    const counts = [1, 3, 10].map((n) => row(`+${n}`, pointsCurrencyEarnHtml(n, { size: "md" }), pointsCurrencyEarnLabel(n))).join("");
+    const upTo = row("up to", pointsCurrencyEarnHtml(2, { size: "md", upTo: true }), pointsCurrencyEarnLabel(2, { upTo: true }));
+    const sentence = `<p style="margin:0">Verify to earn ${pointsCurrencyEarnHtml(2, { size: "sm", prefix: false, className: "community-points-inline" })} once you are within 10m.</p>`;
+    demo("coins-to-earn", {
+      title: "Sizes, counts, up to and in a sentence",
+      html: `${sizes}${counts}${upTo}${sentence}`,
+      classes: [".points-earn", ".points-earn--sm", ".points-earn--md", ".points-earn--lg", ".points-earn-coin"],
+      source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
+      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
+    });
+  }
+
   function stats(towns, walks) {
     const walk = walks && walks[0];
     const chips = [
@@ -365,7 +393,7 @@
       `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">Working out the walking route\u2026</span></span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
       walk ? walkStatTiles(walk, undefined, 80).map((tile) => `<span class="walk-chip walk-chip--ready walk-stat" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></span>`).join("") : "",
-      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIcon())}<span class="walk-chip-values"><strong>${esc(walkCoinsPhrase(3))} to earn</strong></span></span>` : "",
+      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge"><span class="walk-chip-values"><strong>${walkEarnHtml(3, coinIcon())}</strong></span></span>` : "",
     ].join("");
     demo("stats", {
       title: "Chips",
@@ -375,11 +403,18 @@
       note: "Ready, pending (working out the walk), route-pending (<code>.walk-chip--route-pending</code>: the same pending chip with the words \"Working out the walking route\u2026\" while paths and roads load, so a straight-line figure is never shown as a walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
     demo("stats", {
-      title: "Walking artwork sizes",
-      html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-small", "app-icon walk-icon")}</span></div>`, { cls: "" }),
-      classes: [".walk-icon", ".walk-chip .walk-icon", ".nearest-walk .walk-icon"],
-      source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); js/categories.js ICON_PATHS",
-      note: "The large, tightly framed walker is used in the selected-place chip; the compact framing is used for passive walking metadata in location tiles and lists.",
+      title: "Place action row",
+      html: frame(`<article class="place-detail"><div class="detail-top-row"><span class="walk-chip walk-chip--ready" data-live-field="distance"><span class="walk-chip-values">275m · 3 min</span> ${icon("walking-large", "app-icon walk-icon")}</span><span class="detail-top-actions"><span class="community-pointer-slot is-shown"><span class="community-pointer-inner"><button type="button" class="community-check-pointer"><span class="community-check-pointer-label">Check</span></button></span></span><a class="detail-map-link detail-map-link--icon" href="#" aria-label="Open in Maps"></a><button type="button" class="detail-map-link detail-map-link--icon" aria-label="Share"></button></span></div></article>`, { cls: "" }),
+      classes: [".detail-top-row", ".detail-top-actions", ".walk-chip", ".community-check-pointer", ".detail-map-link--icon", "--stat-chip-radius", "--place-control"],
+      source: "js/inspector.js placeDetailMarkup(); css/inspector.css .place-detail .detail-top-row",
+      note: "Every control in the row is 40px tall (with a 44px hit area through an invisible <code>::after</code>), shares <code>--stat-chip-radius</code> corners, the <code>--place-control</code> fill and the accent border, and sits 8px from its neighbour. Icon content is centred; every glyph reads about 18-20px: the walker is 24px (--walker-size), Check, Maps and Share 24-32px boxes sized to their artwork. Check shows its label when it fits and collapses to a 40px square otherwise.",
+    });
+    demo("stats", {
+      title: "Walker icon",
+      html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span></div>`, { cls: "" }),
+      classes: [".walk-icon", "--walker-size"],
+      source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); css/map-ui.css .walk-icon; css/base.css --walker-size",
+      note: "One walker everywhere (place pill, result rows, radius chip, static pages): the <code>walking-large</code> artwork in <code>.walk-icon</code>, sized by <code>--walker-size</code> (24px, the figure reads about 20px, level with the 24px Check, Maps and Share glyphs). Never size a walker per screen.",
     });
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
@@ -420,10 +455,10 @@
     });
     demo("detail-fields", {
       title: "Value-only facts",
-      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("website-v1", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
+      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("address-v1", "Hollow Ponds, Leytonstone")}${valueRow("website-v1", "eppingforest.gov.uk")}<div class="row row--value-only"><dd>Confidence: High</dd></div></dl></article>`, { cls: "" }),
       classes: [".row.row--value-only.row--with-icon", ".detail-field-icon"],
       source: "js/inspector.js detailsHtml(rows, { labels: false })",
-      note: "Value-only rows keep the same icon column and divider treatment when the field label is omitted.",
+      note: "Value-only rows keep the same icon column and divider treatment when the field label is omitted. Address and Location share the pin picture; a legend's certainty reads \"Confidence: High\" in the same row form.",
     });
   }
 
@@ -442,7 +477,7 @@
     });
     demo("filters", {
       title: "Radius pill",
-      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
+      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
       classes: [".nearby-radius-row", ".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/app.js overviewRadiusChipHtml(), patched by js/inspector.js patchBodyRadiusPill()",
     });
   }
@@ -527,6 +562,13 @@
       title: "Walk stop plaques",
       html: `<div class="ds-row" style="gap:var(--space-3)">${plaques}</div>`,
       classes: [".walk-stop-num", ".walk-stop-num.is-reached", ".walk-stop-check"], source: "js/walks.js walkStopBadgeMarkup()", note: "Stops 1 and 2 reached, 3 to 5 not yet. Past stop 20 the blank plaque carries its number.",
+    });
+    const pill = (n, zero) => `<span class="ds-pair" style="justify-items:center"><span class="nav-points" style="position:static;transform:none"><span class="nav-points-body${zero ? " is-zero" : ""}"><span class="nav-points-coin-slot" aria-hidden="true">${coinIcon()}</span><span class="nav-points-num" aria-hidden="true">${n}</span></span></span><span>${zero ? "Zero" : n > 99 ? "Three digits" : "Some coins"}</span></span>`;
+    demo("shields-badges", {
+      title: "Points count (above the Community tab)",
+      html: `<div class="ds-row" style="gap:var(--space-5)">${pill(0, true)}${pill(12)}${pill(248)}</div>`,
+      classes: [".nav-points", ".nav-points-body", ".nav-points-body.is-zero", ".nav-points-coin-slot", ".nav-points-num"], source: "css/inspector.css .nav-points; js/points-hud.js",
+      note: "The coin total in a pill over the Community tab: 24px tall, <code>--space-2</code> side padding, a 16px coin, digits at 0.95rem (held to 16px) in weight 800 with tabular numerals so they do not jitter while counting. It grows from a circle to a pill with more digits, and rests muted at zero.",
     });
     if (walks && walks.length) {
       demo("shields-badges", {
@@ -650,7 +692,7 @@
       title: "With a picture set in, and without",
       html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${withPicture}</div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top left with a <code>--space-3</code> gap to the words, which wrap on its right; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top right with a <code>--space-3</code> gap to the words, which wrap on its left; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 
@@ -660,7 +702,7 @@
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
       classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom right, the text wrapping around it.`,
+      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom left (mirrored so the monarch faces the words), the text wrapping around it.`,
     });
   }
 
@@ -893,6 +935,8 @@
     nearbyTiles(towns);
     townLabels(towns);
     walkTiles(walks);
+    walkRow(walks);
+    coinsToEarn();
     stats(towns, walks);
     detailFields();
     filters();

@@ -3,74 +3,10 @@
 // stop is served in, so the transport lookup drops them before they reach here.
 const HAS_DIRECTIONAL_WORDING_REGEX = /bound|towards|via/i;
 
-// The sheet rests at a percentage height but a walk stop is as tall as its content (`height: auto`), and height cannot
-// transition to or from auto. So the change glides here: pin the old rendered height, flip the class, pin the new natural
-// height once the new panel has settled so the sheet's own height transition runs, then hand the resting height back to the CSS rule.
-let _walkStopGlideCleanup = null;
-// Looks for the new resting height now; the screen slide calls it when it ends (the slide locks the scroller's height, so the
-// new panel's height cannot be read before then).
-let _walkStopGlideSettle = null;
-function endWalkStopGlide() {
-  if (_walkStopGlideCleanup) _walkStopGlideCleanup();
-}
+// The sheet is never resized by the walk. A stop or checkpoint keeps the sheet at its resting height (50% on a phone, or the
+// height the reader dragged it to): the class only marks the compact card, and never sets a height.
 function setWalkStopClass(on) {
-  const sheet = els.inspector;
-  const next = Boolean(on);
-  if (sheet.classList.contains("is-walk-stop") === next) return;
-  const bottomSheet = window.matchMedia("(max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  if (!bottomSheet || prefersReducedMotion() || sheet.classList.contains("minimized") || state.inspectorDragging) {
-    if (_walkStopGlideCleanup) _walkStopGlideCleanup();
-    sheet.classList.toggle("is-walk-stop", next);
-    return;
-  }
-  const from = sheet.getBoundingClientRect().height; // mid-glide this is the in-flight height, so a repeated toggle starts from there
-  if (_walkStopGlideCleanup) _walkStopGlideCleanup();
-  sheet.classList.toggle("is-walk-stop", next);
-  if (!(from > 0)) return;
-  // Hold the old height through this render (the screen's content is swapped after the class), then measure the new one.
-  sheet.style.transition = "none";
-  sheet.style.height = `${from}px`;
-  let frame = 0;
-  let timer = 0;
-  const done = () => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
-    sheet.removeEventListener("transitionend", onEnd);
-    sheet.style.removeProperty("transition");
-    sheet.style.removeProperty("height");
-    _walkStopGlideCleanup = null;
-    _walkStopGlideSettle = null;
-  };
-  const onEnd = (event) => {
-    if (event.target === sheet && event.propertyName === "height") done();
-  };
-  _walkStopGlideCleanup = done;
-  // The new panel settles over the next few hundred ms (its content is built after the class and the screen change
-  // itself animates), so look for the new resting height on a short, bounded poll; no change by the end means none is needed.
-  const started = performance.now();
-  const settle = () => {
-    clearTimeout(timer);
-    // The reader took the sheet over (minimised or dragging it): never hold an inline height over that.
-    if (sheet.classList.contains("minimized") || state.inspectorDragging) { done(); return; }
-    // A running slide locks the scroller at the old height: the slide's end calls this again.
-    if (screenSlideRunning()) { timer = setTimeout(settle, 100); return; }
-    sheet.style.removeProperty("height");
-    const to = sheet.getBoundingClientRect().height; // transitions are off, so this is the resting height
-    sheet.style.height = `${from}px`;
-    if (Math.abs(to - from) <= 1) {
-      if (performance.now() - started < 1200) timer = setTimeout(settle, 100);
-      else done();
-      return;
-    }
-    void sheet.offsetHeight;
-    sheet.style.removeProperty("transition");
-    sheet.style.height = `${to}px`;
-    _walkStopGlideSettle = null;
-    sheet.addEventListener("transitionend", onEnd);
-    timer = setTimeout(done, 700);
-  };
-  _walkStopGlideSettle = settle;
-  timer = setTimeout(settle, 100);
+  els.inspector.classList.toggle("is-walk-stop", Boolean(on));
 }
 
 // --- Hit detection & map click ---
@@ -683,6 +619,17 @@ function hasBluePlaqueTitle(place) {
   return /^blue plaque:\s*/i.test(String(place && place.name || ""));
 }
 
+// How sure the dataset is of a specific story. Only a legend is a claim whose certainty matters; history,
+// film/TV and plain place entries and plaques say nothing. Only a plain level (low, medium, high or a pair
+// such as medium-high) shows; a qualified value ("high for X, low for Y") shows nothing, as any one word
+// of it would mislead without its qualifiers.
+function legendConfidenceText(place) {
+  if (!place || place.folkloreCategory !== "legend" || !place.confidence) return null;
+  const value = String(place.confidence).trim().toLowerCase();
+  if (!/^(low|medium|high)([- ](low|medium|high))?$/.test(value)) return null;
+  return `Confidence: ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
+
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
@@ -702,8 +649,8 @@ function showLandmarkDetails(place, distance) {
     : [
         ["Address", place.address],
         ["Type", place.type],
-        ["Area", place.area],
-        ["Confidence", isPlaqueCategory(place) ? null : place.confidence],
+        ["Location", place.area],
+        ["Confidence", legendConfidenceText(place)],
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],
@@ -741,7 +688,7 @@ function showLandmarkDetails(place, distance) {
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
-  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), findSlug: place.findSlug });
+  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
@@ -1132,9 +1079,12 @@ function nearbySkeletonHtml() {
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
+  // The shared tab strip sits above the real rail, so it is drawn for real (outside the hidden placeholder) and the swap moves nothing.
+  let tabs = "";
+  try { tabs = typeof townTabsHtml === "function" ? townTabsHtml() : ""; } catch { tabs = ""; }
   // The shapes are decoration; the one status line is what a screen reader gets.
   announceLoadingStatus("Loading places\u2026", ".nearby-skeleton");
-  return `<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul></div>`;
+  return `${tabs}<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -1321,6 +1271,23 @@ function overviewScreenKey() {
   return `${context.town.slug}:${typeof townSheetContext === "function" && townSheetContext() ? "town" : "category"}`;
 }
 
+const OVERVIEW_SCROLL_REST_MS = 200;
+let _overviewRefreshTimer = null;
+// True while a reader's own Show more activation redraws the list: it is a deliberate act, so the scroll-rest hold below must not delay it.
+let overviewRefreshNow = false;
+function overviewListIsScrolling() {
+  return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
+}
+function deferOverviewRefreshUntilScrollRests() {
+  if (_overviewRefreshTimer != null) return;
+  const wait = () => {
+    _overviewRefreshTimer = null;
+    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (isOverviewScreenActive()) selectOverview();
+  };
+  _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
+}
+
 // `animate` is false (a refresh in place), true (a screen entry that reads as going back: the list returns) or "forward"
 // (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
@@ -1344,6 +1311,13 @@ function selectOverview(animate = false) {
   _overviewScreenLeft = false;
   if (routeNavDirection && routeApplyDepth > 0 && (animate || screenChanged)) animate = routeNavDirection;
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
+  // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
+  // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
+  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
+  if (preserveScroll && overviewListIsScrolling() && !overviewRefreshNow) {
+    deferOverviewRefreshUntilScrollRests();
+    return;
+  }
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace() || syncServerRenderedWalkNotice()) return;
@@ -1366,6 +1340,7 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    watchTownCrumbFit(); // the kept page's own back chip still gets its title measured
     // The kept list has no pill of its own: a town's Walks button still belongs in the header.
     if (typeof townCategoryContext === "function" && townCategoryContext()) {
       els.inspectorBack.disabled = false;
@@ -1414,14 +1389,13 @@ function selectOverview(animate = false) {
   const townPending = forestView ? false : townCategoryPending();
   // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
-  // Places, Nearby and Walks across the whole forest share one header treatment: the forest chooser keeps "Epping Forest", while the
-  // homepage and its top-level tabs use the product name with the forest tagline under it, so
+  // Places, Nearby and Walks across the whole forest share one header treatment: the forest chooser, the
+  // homepage and the other top-level tabs all use the product name (FOREST_TOP_LEVEL_TITLE) with the forest tagline under it, so
   // moving between the tabs changes only the content (the Nearby summary line moves into the content, js/app.js overviewSummaryHtml).
   const forestWideTopLevel = !forestView && forestTopLevelHeader();
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
-  else if (forestView) els.inspectorTitle.textContent = "Epping Forest";
-  else if (forestWideTopLevel) els.inspectorTitle.textContent = "Epping Forest Finds";
-  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || "Epping Forest Finds";
+  else if (forestView || forestWideTopLevel) els.inspectorTitle.textContent = FOREST_TOP_LEVEL_TITLE;
+  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || FOREST_TOP_LEVEL_TITLE;
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
   // On a town the back button leaves the town for the whole forest and says so.
@@ -1450,9 +1424,10 @@ function selectOverview(animate = false) {
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
   // The pill row replaces the "Nearest ... around X" sentence: with the pill on screen the type line stays empty.
   else els.inspectorType.textContent = lastOverviewRadiusChipHtml ? "" : overviewHeadingText();
-  // The pill's label is patched in place below, so a label-only change is not a different list.
+  // The pill's label is patched in place below, so a label-only change is not a different list. Nor is the town entrance class dropping
+  // once it has played (it is not content): the About pictures keep their nodes.
   // Whether the pill row is there is part of the key: it appearing or going away is a different list.
-  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : "") + (nearbyTreesStillLoading() ? "|trees-loading" : ""));
+  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "").replace(/ town-enter| data-enter="[^"]*"/g, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : "") + (nearbyTreesStillLoading() ? "|trees-loading" : ""));
 
   // Same list as on screen (only the pill's label moved): patching the pill is the whole update.
   if (!animate && listKey === _overviewListKey) patchBodyRadiusPill(lastOverviewRadiusChipHtml);
@@ -1502,9 +1477,42 @@ function overviewListKeyOf(listHtml) {
 // The town category's "‹ <Town>" breadcrumb is the first thing in the panel header (above the heading), not part of the
 // list body. `html` "" removes it, null leaves whatever is there, and the same markup again keeps the node (the
 // generated page's own crumb survives the handoff untouched).
+// A short title sits centred against the badge with the chip in the corner beside it ("inline"); a title long enough to run
+// under the chip drops below the chip's row ("stacked", the CSS default). Measured, not guessed: the title's real lines
+// against the chip's box, again whenever the title text, the width or the fonts change.
+let crumbFitWatching = false;
+function fitTownCrumb() {
+  const section = els.inspectorTitleSection;
+  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
+  const title = document.getElementById("inspectorTitle");
+  if (!crumb || !title) return;
+  section.dataset.crumb = "inline";
+  const chip = crumb.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const gap = 8;
+  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
+  if (collides) section.dataset.crumb = "stacked";
+}
+function watchTownCrumbFit() {
+  const section = els.inspectorTitleSection;
+  if (crumbFitWatching || !section || typeof MutationObserver !== "function") return;
+  crumbFitWatching = true;
+  let queued = false;
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; fitTownCrumb(); });
+  };
+  new MutationObserver(queue).observe(section, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("resize", queue);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+  queue();
+}
 function syncTownCrumb(html) {
   const section = els.inspectorTitleSection;
   if (html === null || !section || typeof section.querySelector !== "function") return;
+  watchTownCrumbFit();
   const current = section.querySelector(":scope > .town-crumb");
   if (!html) {
     if (current) current.remove();
@@ -2493,8 +2501,8 @@ function nearbyCueForRow(type, key, isTop) {
 // --- Screen transition ---
 
 let _transitionSnapshot = null;
-// Whether the page itself was opened on a /find/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
-const _openedOnFindLanding = /^\/find\/(?!events\/?$)[a-z0-9-]+\/?$/.test(window.location.pathname);
+// Whether the page itself was opened on a /find/<slug>/ or /plaques/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
+const _openedOnFindLanding = /^\/(?:find\/(?!events\/?$)|plaques\/)[a-z0-9-]+\/?$/.test(window.location.pathname);
 let _placeScreenDrawn = false;
 // The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
 let _lastPlaceDrawnKey = null;
@@ -2609,7 +2617,6 @@ function applyScreenTransition(direction, onDone) {
   inAnim.finished.then(() => {
     if (_transitionAnimation === inAnim) endScreenSlide();
     _cleanupTransition();
-    if (_walkStopGlideSettle) _walkStopGlideSettle();
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
   }).catch(() => { /* cancelled by next transition */ });
@@ -3068,7 +3075,7 @@ function walkInfoHtml(distance) {
 function nearestWalkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-small", "app-icon walk-icon")}</span>`;
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
@@ -3248,12 +3255,12 @@ function nearbyCountCopy(noun, { within, beyond = 0 }, placeName) {
 // offering only "Everything".
 // The places within 1 km (straight line) of a /find/ business, as links to their own pages, so the
 // live panel lists the same neighbours the static page does (generate-business-pages.js). Only
-// places with a findSlug qualify, and the business itself is left out.
+// places with their own page (a /find/ business or a /plaques/ plaque) qualify, and the place itself is left out.
 const NEARBY_PLACES_RADIUS_METRES = 1000;
 const NEARBY_PLACES_MAX = 6;
-function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
+function nearbyPlacesSectionHtml(latitude, longitude, pagePath) {
   const places = state.landmarks
-    .filter((place) => place.findSlug && place.findSlug !== findSlug && place.latitude != null && place.longitude != null)
+    .filter((place) => placePagePath(place) && placePagePath(place) !== pagePath && place.latitude != null && place.longitude != null)
     .map((place) => ({ place, metres: distanceMetres(latitude, longitude, place.latitude, place.longitude) }))
     .filter(({ metres }) => metres <= NEARBY_PLACES_RADIUS_METRES)
     .sort((a, b) => a.metres - b.metres)
@@ -3264,13 +3271,13 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
   const cards = places
     .map(({ place, metres }) => {
       const entry = { type: "landmark", kind: placeLabelFilterKey(place), item: place, metres };
-      return `<li>${nearestEntryTileHtml(entry, { href: `/find/${place.findSlug}/`, cues: false })}</li>`;
+      return `<li>${nearestEntryTileHtml(entry, { href: placePagePath(place), cues: false })}</li>`;
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
 }
 
-function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, findSlug = null }) {
+function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, pagePath = null }) {
   if (latitude == null || longitude == null) return "";
   const placeName = name || "this spot";
 
@@ -3342,7 +3349,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
     ? `<h3 class="detail-section-heading">Related</h3><ul class="nearest-list related-cards">${relatedCards.join("")}</ul>`
     : "";
 
-  const placesHtml = findSlug ? nearbyPlacesSectionHtml(latitude, longitude, findSlug) : "";
+  const placesHtml = pagePath ? nearbyPlacesSectionHtml(latitude, longitude, pagePath) : "";
   return placesHtml + nearestSectionHtml + relatedSectionHtml;
 }
 

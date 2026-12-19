@@ -196,7 +196,7 @@ test.describe("Loading experience", () => {
     await expect(page.locator("[data-step-count='cows']")).toContainText("2");
   });
 
-  test("installs as Forest Finds with the homepage's oak as its logo", async ({ page, request }) => {
+  test("installs as Forest Finds with the trees logo on the loading screen", async ({ page, request }) => {
     await page.goto("/nearby");
     await expect(page.locator(".loading-logo")).toBeVisible();
 
@@ -219,12 +219,12 @@ test.describe("Loading experience", () => {
       expect(size).toBe(icon.sizes);
     }
 
-    // The app's logo is the same oak the homepage shows top left.
-    const bytesOf = async (src) => (await request.get(new URL(src, page.url()).href)).body();
-    const appLogo = await bytesOf(await page.locator(".loading-logo").getAttribute("src"));
-    await page.goto("/");
-    const homepageMark = await bytesOf(await page.locator(".brand-mark").getAttribute("src"));
-    expect(appLogo.equals(homepageMark)).toBe(true);
+    // The loading logo is the app's own trees logo (the homepage keeps its own oak; the two surfaces are independent).
+    const logoSize = await page.locator(".loading-logo").evaluate(async (img) => {
+      await img.decode();
+      return img.naturalWidth > 0 && img.naturalHeight > 0;
+    });
+    expect(logoSize).toBe(true);
   });
 
   test("snapshot: boot loading state, inline progress over the map shell", async ({ page }) => {

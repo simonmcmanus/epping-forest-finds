@@ -66,13 +66,20 @@ function communityPointsCoinShimmerHtml() {
 
 function communityPointsChipHtml(points, { upTo = false } = {}) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
-  const label = `${upTo ? "up to " : ""}${pointsCurrencyPhrase(n)}`;
-  return `<span class="community-points-chip${n ? "" : " is-zero"}" role="img" aria-label="${label}">${communityPointsCoinHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
+  return pointsCurrencyEarnHtml(n, { upTo, className: `community-points-chip${n ? "" : " is-zero"}`, coinHtml: communityPointsCoinHtml() });
 }
 
-// Puts the coin before each "N point(s)" in an already-escaped sentence so the figure reads as points at a glance.
+// Replaces each earn amount ("2 coins", "up to 2 coins", "two coins") in an already-escaped sentence with the shared earn component ([coin] +2).
 function communityCoinPointsHtml(escaped) {
-  return String(escaped).replace(new RegExp(`(\\d+|one|two|three) (?:${POINTS_CURRENCY.plural}|${POINTS_CURRENCY.singular})\\b`, "g"), (m) => `<span class="community-points-inline">${communityPointsCoinHtml()}${m}</span>`);
+  const words = { one: 1, two: 2, three: 3 };
+  return String(escaped).replace(new RegExp(`(up to )?(\\d+|one|two|three) (?:${POINTS_CURRENCY.plural}|${POINTS_CURRENCY.singular})\\b`, "g"), (m, upTo, count) => communityEarnInlineHtml(words[count] || Number(count), { upTo: Boolean(upTo) }));
+}
+
+// An earn amount inside a sentence: the shared [coin] +N component at the sentence's own size.
+// The sentence around it already carries the verb ("earn", "Worth", "You'll get"), so the accessible name is just the amount;
+// `prefix: true` is for an amount standing alone in a list row, where the name keeps "earn".
+function communityEarnInlineHtml(n, { upTo = false, prefix = false } = {}) {
+  return pointsCurrencyEarnHtml(n, { upTo, prefix, className: "community-points-inline", coinHtml: communityPointsCoinHtml() });
 }
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
@@ -1159,8 +1166,7 @@ function communityMovedFigureHtml(moved) {
 
 // The "+10 coins" chip: the points figure and the currency word, from the one currency constant.
 function communityMovedChipHtml() {
-  const n = COMMUNITY_POINTS.movedConfirm;
-  return `<span class="community-points-chip community-moved-chip" role="img" aria-label="${escapeHtml(pointsCurrencyPhrase(n))}">${communityPointsCoinHtml()}+${n}<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span></span>`;
+  return pointsCurrencyEarnHtml(COMMUNITY_POINTS.movedConfirm, { className: "community-points-chip community-moved-chip", coinHtml: communityPointsCoinHtml() });
 }
 
 function communityMovedVerifyNow(moved) {
@@ -1403,7 +1409,7 @@ function communityNearestClueInnerHtml(target, localReports, place, reportedHere
   // A tree that could still earn this walker something carries its gold edge's meaning in words too.
   const highValue = target.startsWith("tree:") ? communityRowKind(target, place || null, reportedHere) : "";
   // The leading full stop keeps the row's spoken name sensible after "Verified by 1 person".
-  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
+  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${communityCoinPointsHtml(COMMUNITY_HIGH_VALUE_TEXT[highValue])}</span>`;
   // The offer at the reported spot shows its prize in the row itself, as the gold chip the check card uses.
   if (highValue === "moved") html += communityMovedChipHtml();
   return html;
@@ -2100,9 +2106,8 @@ function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false
 // It leads the sub-row so it can float to the right of the first line of the distance reason (css/inspector.css).
 function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
-  const max = communityMaxVerifyPoints(highValue);
-  const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
-  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsCoinShimmerHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
+  const chip = pointsCurrencyEarnHtml(communityMaxVerifyPoints(highValue), { upTo: highValue === "unchecked", className: "community-points-chip", coinHtml: communityPointsCoinShimmerHtml() });
+  return `<span class="community-high-value-lead">${chip}</span>`;
 }
 
 // Put the chip in, or take it out, and keep the folded row's supporting line in step with the card.
@@ -2147,7 +2152,7 @@ function communityCardParts(kind, item) {
     return { target, tier, kind, html: communityCardHtml({
       kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
       sectionClass: " community-check-place",
-      attrs: ` data-kind="place" data-name="${escapeHtml(item.name)}" data-category="${escapeHtml(category)}" data-slug="${escapeHtml(item.findSlug || "")}"`,
+      attrs: ` data-kind="place" data-name="${escapeHtml(item.name)}" data-category="${escapeHtml(category)}" data-path="${escapeHtml(placePagePath(item) || "")}"`,
       title: "Help check this place", sub: "Is this listing still right?",
       body: communityPlaceInnerHtml({ dataset: { communityTarget: target, lat: String(item.latitude), lon: String(item.longitude) } }),
     }) };
@@ -3365,7 +3370,7 @@ function communityAdventureCueHtml(tree) {
   return `<span class="nearest-cue-title">A tree worth finding</span>`
     + communityAdventureAgeHtml(tree)
     + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
-    + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
+    + (points ? `<span class="nearest-cue-note">${communityCoinPointsHtml(escapeHtml(points))}</span>` : "")
     + `</span>`;
 }
 
@@ -3390,7 +3395,7 @@ function communityNudgeCueText(tree) {
 function communityNudgeShow(tree, onShown) {
   return nearbyCueRequest({
     kind: "nudge", type: "tree", key: treeHashKey(tree), topOnly: true,
-    target: communityTreeTarget(tree), text: communityNudgeCueText(tree), onShown,
+    target: communityTreeTarget(tree), text: communityNudgeCueText(tree), html: communityCoinPointsHtml(escapeHtml(communityNudgeCueText(tree))), onShown,
   });
 }
 
@@ -3884,9 +3889,9 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   const category = section.dataset.category || "";
   const id = communityRandomId();
   const local = communityReadLocal();
-  // The place's own /find/<slug>/ page is what the log links to; kept with the report so it survives a reload.
-  const slug = section.dataset.slug || "";
-  local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(slug ? { slug } : {}) };
+  // The place's own page (/find/<slug>/ or /plaques/<slug>/) is what the log links to; kept with the report so it survives a reload.
+  const pagePath = section.dataset.path || "";
+  local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(pagePath ? { path: pagePath } : {}) };
   communityWriteLocal(local);
   // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.
   if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
@@ -4232,10 +4237,10 @@ function communityTargetLabel(key, entry) {
   if (key.startsWith("place:")) {
     // "place:id:<osm or manual id>" selects the place on the map (the same route as #place=id:...).
     // Coordinate-only keys have no id to select by, so they stay plain text.
-    // A place with its own /find/<slug>/ page links there, the same as the rest of the app; older entries
-    // without a slug fall back to the map selection.
+    // A place with its own page (/find/<slug>/ or /plaques/<slug>/) links there, the same as the rest of the app; older
+    // entries keep their /find/ slug, and any other falls back to the map selection.
     const placeId = key.startsWith("place:id:") ? key.slice("place:".length) : null;
-    const href = entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
+    const href = entry && entry.path ? entry.path : entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
     return { text: (entry && entry.name) || "Place", href, issueUrl: entry && entry.issueUrl };
   }
   if (key.startsWith("tree:") && typeof findTreeByHashKey === "function") {
@@ -4330,7 +4335,7 @@ function communityActionsHtml() {
       <div class="community-action-card">
         <a class="community-action-row" href="/nearby/trees"${communityCheckRowHidden(Object.keys(communityReadLocal()).length) ? " hidden" : ""}>
           <span class="community-action-icon">${communityIcon("locate")}</span>
-          <span class="community-action-text"><strong>Check trees near you</strong><span>${located ? `Walk up to a tree and tap Verify to earn a ${POINTS_CURRENCY.singular}` : `Turn on location to earn ${POINTS_CURRENCY.plural} for checks`}</span></span>
+          <span class="community-action-text"><strong>Check trees near you</strong><span>${located ? `Walk up to a tree and tap Verify to earn ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)}` : `Turn on location to earn ${POINTS_CURRENCY.plural} for checks`}</span></span>
           ${communityIcon("chevron")}
         </a>
         <a class="community-intro" href="${COMMUNITY_EXPLAINER_URL}" target="_blank" rel="noopener"><span>Help keep the map right: check, add and fix data to earn ${POINTS_CURRENCY.plural}.</span> <u>How it works</u></a>
@@ -4492,7 +4497,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     final = true;
   } else if (kind === "feedback") {
     if (outcome === "fixed") earned.push(["Your feedback was fixed", P.fix]);
-    else { none = `Feedback earns a ${POINTS_CURRENCY.singular} once it is fixed.`; later.push(["Feedback fixed", P.fix]); }
+    else { none = `Feedback earns ${communityPointsPhrase(P.fix)} once it is fixed.`; later.push(["Feedback fixed", P.fix]); }
   } else if (kind === "place") {
     if (entry.status === "OPEN_CONFIRMED") { none = `Confirming a place earns no ${POINTS_CURRENCY.plural}.`; final = true; }
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
@@ -4568,13 +4573,13 @@ function communityFindPointsHtml(points, id, open) {
   const list = points.earned.length
     ? `<ul class="community-find-reasons">${points.earned.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
-  const none = points.none ? `<p class="community-find-none">${escapeHtml(points.none)}</p>` : "";
+  const none = points.none ? `<p class="community-find-none">${communityCoinPointsHtml(escapeHtml(points.none))}</p>` : "";
   const unknown = points.unknown.map((text) => `<p class="community-find-none">${escapeHtml(text)}: not known yet</p>`).join("");
   const maybe = points.maybe.length
     ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const later = points.later.length
-    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityPointsCoinHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
+    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityEarnInlineHtml(n, { upTo, prefix: true })}</strong></li>`).join("")}</ul>`
     : "";
   return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-coin", 16)}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }
@@ -4701,7 +4706,7 @@ function communityPaintContributions(waitingIds) {
   const filters = entries.length >= 3
     ? `<div class="community-filter" role="group" aria-label="Filter your reports">${[["all", "All"], ["attention", `Needs attention${attention ? ` (${attention})` : ""}`], ["done", "Completed"]].map(([id, text]) => `<button type="button" class="community-filter-btn${filter === id ? " is-active" : ""}" data-action="community-log-filter" data-filter="${id}" aria-pressed="${filter === id}">${text}</button>`).join("")}</div>`
     : "";
-  const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
+  const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)} for each tree you check, and another when someone else agrees.</span></p></div>`;
   const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
   const medalHtml = communityLevelCoinHtml(rank);
