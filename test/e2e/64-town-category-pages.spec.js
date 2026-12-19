@@ -78,7 +78,7 @@ test.describe("town category pages", () => {
       const count = Number((await page.locator("#inspectorType").textContent()).split(" ")[0]);
       expect(names).toHaveLength(count);
       // A way back to the town page, and the distances are from the town centre (no location was asked for).
-      await expect(page.getByRole("link", { name: /‹ Loughton/ })).toHaveAttribute("href", "/places/loughton/");
+      await expect(page.getByRole("link", { name: "Back to Loughton" })).toHaveAttribute("href", "/places/loughton/");
       await expect(page.locator(".nearest-item .nearest-walk").first()).toBeVisible();
     } finally {
       await context.close();
@@ -204,7 +204,7 @@ test.describe("town category pages", () => {
     await openLive(page, PUBS);
     await expect(page.locator(CRUMB)).not.toContainText("Place page");
     await page.evaluate(() => { window.__noReload = true; });
-    await page.getByRole("link", { name: /‹ Loughton/ }).click();
+    await page.getByRole("link", { name: "Back to Loughton" }).click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("#mapCanvas")).toHaveCount(1);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
@@ -289,7 +289,7 @@ test.describe("town category pages", () => {
     await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
     await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
-    await expect(page.getByRole("link", { name: /‹ High Beach/ })).toHaveAttribute("href", "/places/high-beach/");
+    await expect(page.getByRole("link", { name: "Back to High Beach" })).toHaveAttribute("href", "/places/high-beach/");
     expect(await listed(page)).toEqual([]);
   });
 

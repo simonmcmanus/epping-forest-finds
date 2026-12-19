@@ -35,9 +35,9 @@ for (const snapshot of SNAPSHOTS) {
       await expect(page.locator(snapshot.ready)).toBeVisible();
       if (snapshot.name === "town-category-page") {
         // Prove the page is the Loughton pubs list, not just an app shell with a title: the heading, the way back
-        // above it, and a real first card.
+        // in the header corner, and a real first card.
         await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
-        await expect(page.locator(".inspector-title-section .town-crumb")).toContainText("Loughton");
+        await expect(page.getByRole("link", { name: "Back to Loughton" })).toBeVisible();
         await expect(page.locator("#inspectorBody .nearby-category-results")).toHaveAttribute("aria-label", "Pubs, nearest the centre first");
     await expect(page.locator("#inspectorBody .nearby-category-results h2")).toHaveCount(0);
         await expect(page.locator("#inspectorBody .nearest-item").first().locator(".nearest-name")).not.toBeEmpty();
