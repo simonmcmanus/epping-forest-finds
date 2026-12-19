@@ -333,51 +333,7 @@ test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
   }
 });
 
-test("town names on a 390x844 phone map never cover each other, and the open town stays put and on top", () => {
-  const { placeTownPlaques } = require("../js/towns.js");
-  const wanted = [
-    ["epping", 291, 68, 130], ["theydon-bois", 268, 136, 180], ["high-beach", 158, 157, 162], ["loughton", 211, 180, 148],
-    ["chingford", 101, 237, 152], ["buckhurst-hill", 175, 244, 180], ["woodford", 150, 310, 150], ["wanstead", 163, 380, 152],
-    ["leytonstone", 123, 387, 170],
-  ].map(([slug, x, y, width]) => ({ slug, x, y, width, height: 58, current: slug === "loughton" }));
-  const view = { x: 0, y: 0, width: 390, height: 456 };
-  const spots = placeTownPlaques(wanted, view, { margin: 6, gap: 3, step: 6, reach: 320 });
-  const boxes = wanted.map((p) => ({ slug: p.slug, ...spots[p.slug], width: p.width, height: p.height }));
-  for (const a of boxes) {
-    assert.ok(a.x >= 6 && a.y >= 6 && a.x + a.width <= 384 && a.y + a.height <= 450, `${a.slug} is inside the map`);
-    for (const b of boxes) {
-      if (a.slug >= b.slug) continue;
-      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-      assert.ok(apart, `${a.slug} and ${b.slug} do not overlap`);
-    }
-  }
-  const loughton = boxes.find((b) => b.slug === "loughton");
-  assert.deepEqual([loughton.x, loughton.y], [211 - 74, 180 - 29], "the open town keeps its place");
-  for (const p of wanted) {
-    const b = boxes.find((x) => x.slug === p.slug);
-    assert.ok(Math.hypot(b.x + b.width / 2 - p.x, b.y + 29 - p.y) <= 250, `${p.slug} stays near its town`);
-  }
-  assert.deepEqual(placeTownPlaques(wanted.slice().reverse(), view, { margin: 6, gap: 3, step: 6, reach: 320 }), spots, "order of input does not matter");
-});
 
-test("town name placement is reused for an unchanged map and redone when the view, a name or the open town changes", () => {
-  const { placeTownPlaques } = require("../js/towns.js");
-  const options = { margin: 6, gap: 3, step: 6, reach: 320 };
-  const wanted = (current) => [["a-town", 100, 100, 140], ["b-town", 120, 110, 140], ["c-town", 110, 120, 140]]
-    .map(([slug, x, y, width]) => ({ slug, x, y, width, height: 58, current: slug === current }));
-  const view = { x: 0, y: 0, width: 390, height: 456 };
-  const first = placeTownPlaques(wanted("a-town"), view, options);
-  assert.equal(placeTownPlaques(wanted("a-town"), { ...view }, { ...options }), first, "a redraw with nothing moved reuses the placement");
-  assert.notEqual(placeTownPlaques(wanted("a-town"), { ...view, width: 380 }, options), first, "a resized map is placed again");
-  const moved = wanted("a-town"); moved[1].x += 30;
-  const shifted = placeTownPlaques(moved, { ...view, width: 380 }, options);
-  assert.notEqual(shifted, first, "a panned town is placed again");
-  const reopened = placeTownPlaques(wanted("c-town"), { ...view, width: 380 }, options);
-  assert.notEqual(reopened, shifted, "a different open town is placed again");
-  assert.deepEqual(Object.keys(reopened).sort(), ["a-town", "b-town", "c-town"]);
-  const wider = wanted("c-town"); wider[0].width = 200;
-  assert.notEqual(placeTownPlaques(wider, { ...view, width: 380 }, options), reopened, "a changed name width is placed again");
-});
 
 test("the About tab reads count tiles, story, royal card, then the neighbouring places", () => {
   const { townAboutMarkup } = require("../js/towns.js");
@@ -421,72 +377,14 @@ test("the About tab shows one count tile per category, each linking to its categ
   assert.doesNotMatch(townAboutMarkup(town, ["10 pubs"], 0, escape, null, {}), /town-stat/, "no stats, the old sentence");
 });
 
-// Town labels on the places map: a tier is used only when every label sits beside its own town.
-const labelView = { x: 0, y: 0, width: 300, height: 600 };
-const labelBox = (slug, x, y, width = 100, height = 30) => ({ slug, x, y, width, height, current: false });
-const labelOptions = { margin: 6, gap: 3, step: 4, reach: 26 };
+// Town labels on the places map.
 
-test("plaques are kept when they all fit beside their towns", () => {
-  const { placeTownPlaques, townLabelsFit } = require("../js/towns.js");
-  const boxes = [labelBox("a", 80, 100), labelBox("b", 200, 300), labelBox("c", 100, 500)];
-  const spots = placeTownPlaques(boxes, labelView, labelOptions);
-  assert.equal(townLabelsFit(boxes, spots, labelView, 18), true);
-});
 
-test("town names drop to pins when plaques would sit far from their towns", () => {
-  const { placeTownPlaques, townLabelsFit } = require("../js/towns.js");
-  const boxes = Array.from({ length: 6 }, (_, i) => labelBox(`t${i}`, 150, 300 + i * 6));
-  const spots = placeTownPlaques(boxes, labelView, { ...labelOptions, reach: 300 });
-  assert.equal(townLabelsFit(boxes, spots, labelView, 18), false);
-});
 
-test("a label that cannot stay clear of another is not accepted as fitting", () => {
-  const { townLabelsFit } = require("../js/towns.js");
-  const boxes = [labelBox("a", 100, 100), labelBox("b", 110, 105)];
-  const spots = { a: { x: 50, y: 85 }, b: { x: 60, y: 90 } };
-  assert.equal(townLabelsFit(boxes, spots, labelView, 18), false);
-});
 
-test("a pin's name goes below its pin when there is room", () => {
-  const { placeTownPinNames } = require("../js/towns.js");
-  const out = placeTownPinNames([{ slug: "a", x: 150, y: 100, nameWidth: 60, nameHeight: 15 }], labelView, { icon: 30, gap: 1 });
-  assert.deepEqual(out.a, { x: 120, y: 116 });
-});
 
-test("a pin's name is dropped rather than drawn over another pin", () => {
-  const { placeTownPinNames } = require("../js/towns.js");
-  const view = { x: 0, y: 0, width: 120, height: 40 };
-  // Pin a fills the view's height and b sits right of it, so a's name has no clear side.
-  const out = placeTownPinNames([
-    { slug: "a", x: 20, y: 20, nameWidth: 80, nameHeight: 15 },
-    { slug: "b", x: 60, y: 20, nameWidth: 30, nameHeight: 15 },
-  ], view, { icon: 30, gap: 1 });
-  assert.equal(out.a, null);
-});
 
-test("pin names never overlap each other or a pin", () => {
-  const { placeTownPinNames } = require("../js/towns.js");
-  const pins = [0, 1, 2, 3, 4].map((i) => ({ slug: `p${i}`, x: 60 + i * 40, y: 100 + (i % 2) * 20, nameWidth: 70, nameHeight: 15 }));
-  const out = placeTownPinNames(pins, labelView, { icon: 30, gap: 1 });
-  const rects = [];
-  for (const pin of pins) {
-    rects.push({ x: pin.x - 15, y: pin.y - 15, w: 30, h: 30 });
-    if (out[pin.slug]) rects.push({ ...out[pin.slug], w: 70, h: 15 });
-  }
-  for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) {
-    const a = rects[i], b = rects[j];
-    assert.equal(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, false);
-  }
-});
 
-test("town labels off screen do not stop a tier fitting, and an empty list fits", () => {
-  const { townLabelsFit } = require("../js/towns.js");
-  // Two towns off the left edge would be clamped on top of each other; the visible one sits where it is wanted.
-  const boxes = [labelBox("seen", 150, 300), labelBox("off1", -400, 300), labelBox("off2", -420, 305)];
-  const spots = { seen: { x: 100, y: 285 }, off1: { x: 6, y: 285 }, off2: { x: 6, y: 290 } };
-  assert.equal(townLabelsFit(boxes, spots, labelView, 18), true);
-  assert.equal(townLabelsFit([], {}, labelView, 18), true);
-});
 
 test("the town label decision is reused for an unchanged frame and recomputed when the view moves", () => {
   const { townLabelDecision } = require("../js/towns.js");
@@ -500,12 +398,6 @@ test("the town label decision is reused for an unchanged frame and recomputed wh
   assert.equal(runs, 2);
 });
 
-test("a pin's name keeps clear of a ring larger than its icon", () => {
-  const { placeTownPinNames } = require("../js/towns.js");
-  // Ring box 36 (icon 30 plus ring and stroke): the name starts below 100 + 18 + gap, not below the 30px icon.
-  const out = placeTownPinNames([{ slug: "a", x: 150, y: 100, nameWidth: 60, nameHeight: 15 }], labelView, { icon: 36, gap: 2 });
-  assert.deepEqual(out.a, { x: 120, y: 120 });
-});
 test("townStatEntries drops empty categories, reads singular or plural, and the history tile uses its title noun", () => {
   const { townStatEntries } = require("../js/towns.js");
   const town = { slug: "loughton" };
@@ -541,43 +433,8 @@ test("a town row ends in a decorative chevron, as button and as link", () => {
   }
 });
 
-test("a pin's name is never placed over the reader's dot or its You chip", () => {
-  const { placeTownPinNames } = require("../js/towns.js");
-  const view = { x: 0, y: 0, width: 390, height: 456 };
-  const pin = { slug: "loughton", x: 200, y: 200, nameWidth: 60, nameHeight: 15 };
-  const dot = { x: 160, y: 218, w: 80, h: 60 }; // sits where the name goes by default (below the pin)
-  const free = placeTownPinNames([pin], view, { icon: 36, gap: 2 });
-  assert.ok(free.loughton.y > 200, "with nothing there the name goes under the pin");
-  const spot = placeTownPinNames([pin], view, { icon: 36, gap: 2, avoid: [dot] }).loughton;
-  const name = spot && { x: spot.x, y: spot.y, w: 60, h: 15 };
-  assert.ok(name, "a clear spot exists, so the name is still placed");
-  assert.ok(name.x >= dot.x + dot.w || dot.x >= name.x + name.w || name.y >= dot.y + dot.h || dot.y >= name.y + name.h, "the name clears the dot");
-});
 
-test("a pin that would cover the reader's dot is nudged just clear of it", () => {
-  const { nudgeTownPinsClear } = require("../js/towns.js");
-  const view = { x: 0, y: 0, width: 390, height: 456 };
-  const dot = { x: 180, y: 180, w: 40, h: 40 };
-  const [near, far] = nudgeTownPinsClear([{ slug: "a", x: 200, y: 200 }, { slug: "b", x: 50, y: 50 }], view, { icon: 36, pad: 2, avoid: [dot] });
-  const box = { x: near.x - 18, y: near.y - 18, w: 36, h: 36 };
-  assert.ok(box.x >= dot.x + dot.w || dot.x >= box.x + box.w || box.y >= dot.y + dot.h || dot.y >= box.y + box.h, "the pin no longer covers the dot");
-  assert.ok(Math.hypot(near.x - 200, near.y - 200) < 60, "it moves only as far as it must");
-  assert.deepEqual([far.x, far.y], [50, 50], "a pin already clear stays put");
-});
 
-test("chips do not count as fitting when one covers the reader's dot, and plaques are placed around it", () => {
-  const { placeTownPlaques, townLabelsFit } = require("../js/towns.js");
-  const view = { x: 0, y: 0, width: 390, height: 456 };
-  const boxes = [{ slug: "loughton", x: 200, y: 200, width: 100, height: 30 }];
-  const options = { margin: 6, gap: 3, step: 4, reach: 40 };
-  const clear = placeTownPlaques(boxes, view, options);
-  assert.ok(townLabelsFit(boxes, clear, view, 30), "fits with the dot elsewhere");
-  const dot = [{ x: 190, y: 185, w: 80, h: 60 }];
-  assert.equal(townLabelsFit(boxes, clear, view, 30, dot), false, "a label over the dot does not fit");
-  const around = placeTownPlaques(boxes, view, { ...options, reach: 80, avoid: dot });
-  assert.ok(townLabelsFit(boxes, around, view, 80, dot), "moved clear of the dot it fits again");
-  assert.notDeepEqual(around, clear);
-});
 
 test("the plaque tier is offered only once the map is zoomed well past the towns overview", () => {
   const { townLabelTierNames } = require("../js/towns.js");
@@ -687,4 +544,72 @@ test("each town's About picture is shown at its own proportions, so it never str
     assert.ok(match, `${town.slug} shows its picture`);
     assert.ok(Math.abs(match[1] / match[2] - ratio) / ratio < 0.03, `${town.slug} width/height match the picture`);
   }
+});
+
+// Badge pills: a town's badge and name are one label; names that do not fit are dropped, never overlapped, and the badge always stays.
+const phoneView = { x: 0, y: 0, width: 390, height: 600 };
+const pillTown = (slug, x, y, width = 150, current = false) => ({ slug, x, y, size: 100, current, width, height: 34, badgeWidth: 22 });
+const pillRect = (t, s) => ({ x: s.x, y: s.y, w: s.named ? t.width : t.badgeWidth, h: t.height });
+const pillOptions = { margin: 6, gap: 3, step: 4, reach: 24 };
+const rectsClash = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("every town keeps its badge on a phone and names never overlap, even when towns crowd together", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const towns = [
+    pillTown("loughton", 250, 200), pillTown("epping", 330, 80), pillTown("buckhurst-hill", 200, 260), pillTown("theydon-bois", 340, 150),
+    pillTown("chingford", 120, 330), pillTown("woodford", 110, 345), pillTown("wanstead", 150, 520), pillTown("leytonstone", 190, 522), pillTown("x", 170, 521), pillTown("high-beach", 190, 120),
+  ];
+  const spots = placeTownBadgePills(towns, phoneView, pillOptions);
+  assert.equal(Object.keys(spots).length, towns.length);
+  const named = towns.filter((t) => spots[t.slug].named);
+  assert.equal(named.length, 8, "the crowded layout keeps this many names and drops the rest");
+  for (const t of towns) {
+    const r = pillRect(t, spots[t.slug]);
+    assert.ok(r.x >= 0 && r.x + r.w <= phoneView.width && r.y >= 0 && r.y + r.h <= phoneView.height, `${t.slug} stays in view`);
+    for (const o of towns) if (o !== t && spots[t.slug].named) assert.equal(rectsClash(r, pillRect(o, spots[o.slug])), false, `${t.slug} overlaps ${o.slug}`);
+  }
+});
+
+test("a badge pill sits on its town with the pill running right, then mirrors left at the screen edge", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const roomy = placeTownBadgePills([pillTown("a", 100, 200, 100)], phoneView, pillOptions).a;
+  assert.deepEqual([roomy.side, roomy.named], ["right", true]);
+  assert.ok(Math.abs(roomy.x + 11 - 100) <= 2 && Math.abs(roomy.y + 17 - 200) <= 2, "the badge end of the pill is centred on the town");
+  const edge = placeTownBadgePills([pillTown("b", 370, 200, 100)], phoneView, pillOptions).b;
+  assert.deepEqual([edge.side, edge.named], ["left", true]);
+});
+
+test("badge pills keep clear of the reader's dot and You chip", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const you = { x: 140, y: 190, w: 60, h: 36 };
+  const towns = [pillTown("a", 150, 205), pillTown("b", 300, 205)];
+  const spots = placeTownBadgePills(towns, phoneView, { ...pillOptions, avoid: [you] });
+  for (const t of towns) assert.equal(rectsClash(pillRect(t, spots[t.slug]), you), false, `${t.slug} covers You`);
+});
+
+test("two towns with near-identical anchors keep their badges visible and apart", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const towns = [pillTown("a", 50, 300, 150), pillTown("b", 52, 301, 150)];
+  const narrow = { x: 0, y: 0, width: 100, height: 600 }; // no room for a name, so both stay badge-only
+  const spots = placeTownBadgePills(towns, narrow, { ...pillOptions, reach: 40 });
+  const [ra, rb] = towns.map((t) => ({ x: spots[t.slug].x, y: spots[t.slug].y, w: spots[t.slug].named ? t.width : t.badgeWidth, h: t.height }));
+  for (const r of [ra, rb]) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= narrow.width && r.y + r.h <= narrow.height, "stays in view");
+  assert.equal(rectsClash(ra, rb), false, "the two labels do not overlap");
+});
+
+test("badges that crowd a tiny view are still nudged apart, not stacked", () => {
+  const { placeTownBadgePills } = require("../js/towns.js");
+  const towns = [pillTown("a", 100, 100, 150), pillTown("b", 101, 100, 150), pillTown("c", 100, 102, 150)];
+  const spots = placeTownBadgePills(towns, { x: 0, y: 0, width: 100, height: 600 }, { ...pillOptions, reach: 60 });
+  const rects = towns.map((t) => ({ x: spots[t.slug].x, y: spots[t.slug].y, w: spots[t.slug].named ? t.width : t.badgeWidth, h: t.height }));
+  for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) assert.equal(rectsClash(rects[i], rects[j]), false);
+});
+
+test("the label tier is the largest where every name fits, else the one keeping most names, larger winning ties", () => {
+  const { chooseTownLabelTier } = require("../js/towns.js");
+  const run = (table) => chooseTownLabelTier(["plaque", "chip", "compact"], (name) => table[name]).name;
+  assert.equal(run({ plaque: { named: 9, total: 9 }, chip: { named: 9, total: 9 }, compact: { named: 9, total: 9 } }), "plaque", "all fit in the largest");
+  assert.equal(run({ plaque: { named: 6, total: 9 }, chip: { named: 9, total: 9 }, compact: { named: 9, total: 9 } }), "chip", "the largest where every name fits");
+  assert.equal(run({ plaque: { named: 5, total: 9 }, chip: { named: 7, total: 9 }, compact: { named: 8, total: 9 } }), "compact", "otherwise the most names");
+  assert.equal(run({ plaque: { named: 7, total: 9 }, chip: { named: 7, total: 9 }, compact: { named: 6, total: 9 } }), "plaque", "a tie goes to the larger tier");
 });

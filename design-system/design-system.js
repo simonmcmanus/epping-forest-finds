@@ -329,6 +329,19 @@
     }
   }
 
+  /** The map's town label as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
+  function townLabels(towns) {
+    const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 2);
+    const label = (t, named) => `<span class="ds-town-label${named ? "" : " is-badge-only"}"><img class="ds-town-label-badge" src="data/icons/town-${esc(t.slug)}-badge-96.png" alt="">${named ? `<span class="ds-town-label-name">${esc(t.name)}</span>` : ""}</span>`;
+    const row = list.map((t) => label(t, true)).join("") + label(list[0], false);
+    demo("town-label", {
+      title: "Badge pill: light and dark",
+      html: `<div class="ds-town-label-panels"><div class="ds-town-label-panel is-light">${row}</div><div class="ds-town-label-panel is-dark">${row}</div></div>`,
+      classes: [".ds-town-label"], source: "js/renderer.js townLabelSprite(), placement in js/towns.js placeTownBadgePills()",
+      note: "Sizes: compact (phone), chip and plaque scale the whole label. The last label is the badge-only fallback.",
+    });
+  }
+
   function walkTiles(walks) {
     if (!walks || !walks.length) { placeholder("walk-tile", "Walk tile", [".walk-card", ".walk-card-map", ".walk-progress-ring", ".walk-card-chips"], "js/walks.js walkCardMarkup()", "data/walks.json could not be loaded, so the sample walks are not drawn."); return; }
     const chosen = walks.slice(0, 3);
@@ -902,6 +915,7 @@
     panelHeaders();
     sectionTabs(towns);
     nearbyTiles(towns);
+    townLabels(towns);
     walkTiles(walks);
     stats(towns, walks);
     detailFields();

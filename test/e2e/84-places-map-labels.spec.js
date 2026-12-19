@@ -1,5 +1,5 @@
 /**
- * Town names on the /places/ map shrink with the room (plaque, chip, pins): a phone shows signpost pins, a desktop window the compact chips.
+ * Town labels on the /places/ map are badge pills (the painted badge breaking out of a name chip) that scale with the room (plaque, chip, compact): a phone shows compact pills, badge-only where a name does not fit, a desktop window the larger chips.
  * spec/spec-data-rendering.md, the towns map labels paragraph.
  */
 
@@ -19,14 +19,14 @@ async function openPlacesMap(page) {
 }
 
 test.describe("places map town names", () => {
-  test("snapshot: places map, town names as signpost pins on a phone", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "mobile", "The pins tier is what a phone shows");
+  test("snapshot: places map, town names as compact badge pills on a phone", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "The compact badge pill is what a phone shows");
     await openPlacesMap(page);
     await expect(page).toHaveScreenshot("places-map-labels-pins.png");
   });
 
-  test("snapshot: places map, town names as compact chips on desktop", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "The chip tier is what a desktop window shows");
+  test("snapshot: places map, town names as badge pill chips on desktop", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "The chip pill is what a desktop window shows");
     await openPlacesMap(page);
     await expect(page).toHaveScreenshot("places-map-labels-chips.png");
   });

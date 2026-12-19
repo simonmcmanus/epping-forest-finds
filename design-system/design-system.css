@@ -139,3 +139,13 @@ body:has(.onboarding-overlay:not([hidden])) .ds-stage .consent-banner { visibili
 .ds-icon-used summary { cursor: pointer; font-size: 0.78rem; color: var(--muted); min-height: 24px; }
 .ds-icon-used ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); max-height: 160px; overflow: auto; font-size: 0.75rem; }
 p.ds-icon-used { margin: 0; }
+
+/* Map town label: the badge breaks out of the left end of a name pill. */
+.ds-town-label-panels { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.ds-town-label-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--stat-chip-radius); }
+.ds-town-label-panel.is-light { background: var(--surface); color: var(--ink); }
+.ds-town-label-panel.is-dark { background: var(--ink); color: var(--surface); }
+.ds-town-label { display: inline-flex; align-items: flex-end; }
+.ds-town-label-badge { position: relative; z-index: 1; height: calc(var(--space-5) + var(--space-3)); width: auto; filter: drop-shadow(0 calc(var(--space-1) / 4) calc(var(--space-1) / 2) var(--tile-border)); }
+.ds-town-label-name { margin-left: calc(var(--space-2) * -1); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); margin-bottom: calc(var(--space-1) / 2); border: 1px solid var(--tile-border); border-radius: calc(var(--tile-radius) * 2); background: var(--surface); color: var(--ink); font-family: var(--panel-heading-font); font-weight: 700; font-size: var(--tile-name-size); }
+@media (max-width: 40rem) { .ds-town-label-panels { grid-template-columns: 1fr; } }

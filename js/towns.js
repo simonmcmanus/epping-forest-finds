@@ -464,159 +464,94 @@ function setLoadedTowns(doc) {
   townsRegistry.failed = !townsRegistry.towns;
 }
 
-// Places the plaques that name each town on the towns map so none covers another. Pure geometry, in whatever unit the caller uses
-// (canvas px). Each plaque is { slug, x, y, width, height, current } with (x, y) its wanted centre. A plaque goes where it is wanted
-// when that is clear (clamped inside `view`), otherwise to the nearest free spot on a `step` grid, so it stays beside its town. The
-// current town is placed first; several fixed greedy orders are tried and the one that clears every plaque with the least total movement wins, so the result never depends
-// on the order given. Returns
-// { slug: { x, y } } as top-left corners. A plaque with no free spot within `reach` keeps its clamped wanted spot.
-const _placeSpotCache = new Map();
-// The last placement, kept for the next frame: the map redraws every animation frame, most with nothing moved. The key is every input the
-// placement reads (each plaque's slug, wanted centre, size and current flag; the view; the options), so a pan, zoom, resize, new name width
-// or a different open town is a miss and the result is always what a fresh run would give. The returned object is shared: callers read it only.
-let _placedPlaques = null;
-function townPlaquesKey(plaques, view, options) {
-  return [view.x, view.y, view.width, view.height, options.margin, options.gap, options.step, options.reach, townRectsKey(options.avoid),
-    ...plaques.map((p) => `${p.slug}:${p.x}:${p.y}:${p.width}:${p.height}:${p.current ? 1 : 0}`)].join("|");
-}
-// `avoid` is a list of { x, y, w, h } rectangles (the reader's dot and its "You" chip) that no plaque may cover.
-function townRectsKey(rects) {
-  return (rects || []).map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";");
-}
-function townRectsOverlap(a, b) {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}
-function placeTownPlaques(plaques, view, options = {}) {
-  const { margin = 0, gap = 0, step = 8, reach = 220, avoid = [] } = options;
-  const key = townPlaquesKey(plaques, view, { margin, gap, step, reach, avoid });
-  if (_placedPlaques && _placedPlaques.key === key) return _placedPlaques.result;
-  const result = placeTownPlaquesUncached(plaques, view, { margin, gap, step, reach, avoid });
-  _placedPlaques = { key, result };
-  return result;
-}
-function placeTownPlaquesUncached(plaques, view, { margin = 0, gap = 0, step = 8, reach = 220, avoid = [] } = {}) {
-  const rings = Math.ceil(reach / step);
-  const spotKey = `${rings}|${step}`;
-  let spots = _placeSpotCache.get(spotKey);
-  if (!spots) {
-    spots = [];
-    for (let ix = -rings; ix <= rings; ix += 1) {
-      for (let iy = -rings; iy <= rings; iy += 1) {
-        const d = Math.hypot(ix, iy);
-        if (d <= rings) spots.push({ dx: ix * step, dy: iy * step, d, ix, iy });
-      }
-    }
-    spots.sort((a, b) => a.d - b.d || a.iy - b.iy || a.ix - b.ix);
-    _placeSpotCache.clear();
-    _placeSpotCache.set(spotKey, spots);
-  }
-  const bySlug = (a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
-  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
-  // One greedy pass in a given order; counts the plaques it could not clear.
-  const attempt = (order) => {
-    const placed = avoid.map((r) => ({ x: r.x, y: r.y, width: r.w, height: r.h }));
-    const out = {};
-    let stuck = 0, moved = 0;
-    for (const plaque of order) {
-      const { width, height } = plaque;
-      const fits = (left, top) => left >= view.x + margin - 0.01 && top >= view.y + margin - 0.01
-        && left + width <= view.x + view.width - margin + 0.01 && top + height <= view.y + view.height - margin + 0.01
-        && !placed.some((o) => left < o.x + o.width + gap && o.x < left + width + gap && top < o.y + o.height + gap && o.y < top + height + gap);
-      const wantLeft = clamp(plaque.x - width / 2, view.x + margin, view.x + view.width - width - margin);
-      const wantTop = clamp(plaque.y - height / 2, view.y + margin, view.y + view.height - height - margin);
-      let left = wantLeft, top = wantTop, found = false;
-      for (const spot of spots) {
-        if (fits(wantLeft + spot.dx, wantTop + spot.dy)) { left = wantLeft + spot.dx; top = wantTop + spot.dy; found = true; break; }
-      }
-      if (!found) stuck += 1;
-      moved += Math.hypot(left - wantLeft, top - wantTop) ** 2;
-      placed.push({ x: left, y: top, width, height });
-      out[plaque.slug] = { x: left, y: top };
-    }
-    return { out, stuck, moved };
-  };
-  const first = (a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0);
-  const orders = [
-    (a, b) => first(a, b) || a.y - b.y || bySlug(a, b),
-    (a, b) => first(a, b) || b.y - a.y || bySlug(a, b),
-    (a, b) => first(a, b) || b.width - a.width || a.y - b.y || bySlug(a, b),
-    (a, b) => first(a, b) || a.x - b.x || a.y - b.y || bySlug(a, b),
-    (a, b) => first(a, b) || b.x - a.x || a.y - b.y || bySlug(a, b),
-    (a, b) => first(a, b) || a.width - b.width || a.y - b.y || bySlug(a, b),
-    (a, b) => first(a, b) || Math.abs(a.y - view.y - view.height / 2) - Math.abs(b.y - view.y - view.height / 2) || bySlug(a, b),
-  ];
-  let best = null;
-  for (const compare of orders) {
-    const result = attempt(plaques.slice().sort(compare));
-    if (!best || result.stuck < best.stuck || (result.stuck === best.stuck && result.moved < best.moved)) best = result;
-  }
-  return best.out;
-}
-
-// Whether one tier of plaques is good enough to draw: every label whose anchor is inside `view` ends within `tolerance` (plus half its
-// height) of that anchor, and no two overlap. `boxes` carry { slug, x, y, width, height } (wanted centre), `spots` is placeTownPlaques' result.
-// A label that sits far from its town reads as another town's, so the caller drops to a smaller tier instead.
 function townLabelAnchorInView(box, view) {
   return box.x >= view.x && box.x <= view.x + view.width && box.y >= view.y && box.y <= view.y + view.height;
 }
-// Labels whose anchor is outside the view are ignored: they are clamped to the view edge, where they would stack and fail a tier for towns the
-// user cannot see. An empty list fits.
-// `avoid` rectangles (the reader's dot and "You" chip) must stay uncovered: a tier with a label over one does not fit.
-function townLabelsFit(boxes, spots, view, tolerance, avoid = []) {
-  const shown = boxes.filter((box) => townLabelAnchorInView(box, view));
-  for (const box of shown) {
-    const spot = spots[box.slug];
-    if (avoid.some((r) => townRectsOverlap({ x: spot.x, y: spot.y, w: box.width, h: box.height }, r))) return false;
-    if (Math.hypot(spot.x + box.width / 2 - box.x, spot.y + box.height / 2 - box.y) > tolerance + box.height / 2) return false;
-    for (const other of shown) {
-      if (other === box) continue;
-      const o = spots[other.slug];
-      if (spot.x < o.x + other.width && o.x < spot.x + box.width && spot.y < o.y + other.height && o.y < spot.y + box.height) return false;
-    }
+// Grid offsets (nearest first, then upward, then leftward) within `reach`, built once per step and reach: placement runs for every tier on a miss.
+const _badgeOffsets = new Map();
+function townBadgeOffsets(step, reach) {
+  const key = `${step}|${reach}`;
+  let offsets = _badgeOffsets.get(key);
+  if (offsets) return offsets;
+  offsets = [{ dx: 0, dy: 0, d: 0 }];
+  const rings = Math.ceil(reach / step);
+  for (let ix = -rings; ix <= rings; ix += 1) for (let iy = -rings; iy <= rings; iy += 1) {
+    const d = Math.hypot(ix, iy) * step;
+    if ((ix || iy) && d <= reach) offsets.push({ dx: ix * step, dy: iy * step, d });
   }
-  return true;
+  offsets.sort((a, b) => a.d - b.d || a.dy - b.dy || a.dx - b.dx);
+  if (_badgeOffsets.size > 8) _badgeOffsets.clear();
+  _badgeOffsets.set(key, offsets);
+  return offsets;
 }
 
-// Places each town's name beside its pin on the smallest towns-map form. `pins` come in priority order, each { slug, x, y, nameWidth,
-// nameHeight } (pin centre); `icon` is the pin's size and `gap` the space between pin and name. A name takes the first of below, right,
-// left, above that stays inside `view` and clears every pin and every name already placed; with no such spot it is dropped (null) and
-// the pin stays. Returns { slug: { x, y } | null } as top-left corners.
-function placeTownPinNames(pins, view, { icon = 0, gap = 0, avoid = [] } = {}) {
-  const taken = pins.map((pin) => ({ x: pin.x - icon / 2, y: pin.y - icon / 2, w: icon, h: icon })).concat(avoid);
-  const clear = (r) => r.x >= view.x && r.x + r.w <= view.x + view.width && r.y >= view.y && r.y + r.h <= view.y + view.height
-    && !taken.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
+// Badge pills (the one connected label of a town on the places map: a name chip with the town's painted badge breaking out of one end).
+// `towns` come in any order, each { slug, x, y (the town's anchor), size, current, width (the whole pill with its badge), height (the badge's
+// height, the tallest part), badgeWidth }. Every town keeps its badge: first each badge alone is reserved on the anchor (nudged just clear of
+// `avoid`, the reader's dot and "You" chip, and kept in `view`). Then, current town first and then larger towns, a town takes its whole pill at
+// the first spot, nearest its anchor, that stays in view and covers nothing reserved, placed or avoided: badge on the anchor with the pill
+// running right, then the mirror with the pill running left, then the same two at each grid offset within `reach`. A town with no such spot
+// stays badge-only (named false), so names are dropped, never overlapped. Returns { slug: { x, y, side, named } } as top-left corners of
+// the badge alone, or of the whole pill, with side "right" (badge at the left end) or "left". Reserved badges also keep a `gap` apart from each other.
+// (A badge with no free spot within `reach` stays on its anchor.)
+function placeTownBadgePills(towns, view, { margin = 0, gap = 0, step = 4, reach = 24, avoid = [] } = {}) {
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const inView = (r) => r.x >= view.x + margin - 0.01 && r.y >= view.y + margin - 0.01 && r.x + r.w <= view.x + view.width - margin + 0.01 && r.y + r.h <= view.y + view.height - margin + 0.01;
+  const hits = (a, b, g) => a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
+  const rank = (a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || b.size - a.size || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);
+  const order = towns.slice().sort(rank);
+  const offsets = townBadgeOffsets(step, reach);
+  // Each badge alone, on its anchor, nudged clear of the avoided rectangles and of the badges already reserved (a small pad apart).
+  const badges = {};
+  const reserved = [];
+  for (const t of order) {
+    const w = t.badgeWidth, h = t.height;
+    const home = { x: clamp(t.x - w / 2, view.x + margin, view.x + view.width - w - margin), y: clamp(t.y - h / 2, view.y + margin, view.y + view.height - h - margin), w, h };
+    const clear = (r) => !avoid.some((a) => hits(r, a, 0)) && !reserved.some((b) => hits(r, b, gap));
+    let rect = home;
+    if (!clear(home)) {
+      for (const o of offsets) {
+        const r = { ...home, x: home.x + o.dx, y: home.y + o.dy };
+        if (inView(r) && clear(r)) { rect = r; break; }
+      }
+    }
+    badges[t.slug] = rect;
+    reserved.push(rect);
+  }
   const out = {};
-  for (const pin of pins) {
-    const w = pin.nameWidth, h = pin.nameHeight;
-    const spot = [
-      { x: pin.x - w / 2, y: pin.y + icon / 2 + gap },
-      { x: pin.x + icon / 2 + gap, y: pin.y - h / 2 },
-      { x: pin.x - icon / 2 - gap - w, y: pin.y - h / 2 },
-      { x: pin.x - w / 2, y: pin.y - icon / 2 - h - gap },
-    ].map((o) => ({ ...o, w, h })).find(clear);
-    if (spot) taken.push(spot);
-    out[pin.slug] = spot ? { x: spot.x, y: spot.y } : null;
+  for (const t of order) out[t.slug] = { x: badges[t.slug].x, y: badges[t.slug].y, side: "right", named: false };
+  const placed = [];
+  for (const t of order) {
+    const w = t.width, h = t.height;
+    const homeY = clamp(t.y - h / 2, view.y + margin, view.y + view.height - h - margin);
+    const touchesOtherBadge = (r) => { for (const o of order) if (o !== t && hits(r, badges[o.slug], gap)) return true; return false; };
+    for (const o of offsets) {
+      let spot = null;
+      for (const side of ["right", "left"]) {
+        const x = side === "right" ? t.x - t.badgeWidth / 2 + o.dx : t.x + t.badgeWidth / 2 - w + o.dx;
+        const r = { x, y: homeY + o.dy, w, h };
+        if (!inView(r)) continue;
+        if (avoid.some((a) => hits(r, a, 0)) || touchesOtherBadge(r) || placed.some((b) => hits(r, b, gap))) continue;
+        spot = { x: r.x, y: r.y, side, named: true };
+        break;
+      }
+      if (spot) { out[t.slug] = spot; placed.push({ x: spot.x, y: spot.y, w, h }); break; }
+    }
+    if (!out[t.slug].named) placed.push(badges[t.slug]);
   }
   return out;
 }
 
-// Moves each pin whose `icon`-sized box covers an `avoid` rectangle the shortest way that leaves it just clear (`pad` extra), staying
-// inside `view` where it can. Returns new pins; those already clear are returned unchanged.
-function nudgeTownPinsClear(pins, view, { icon = 0, pad = 0, avoid = [] } = {}) {
-  return pins.map((pin) => {
-    let { x, y } = pin;
-    for (const r of avoid) {
-      const box = () => ({ x: x - icon / 2, y: y - icon / 2, w: icon, h: icon });
-      if (!townRectsOverlap(box(), r)) continue;
-      const options = [
-        { x: r.x - pad - icon / 2, y }, { x: r.x + r.w + pad + icon / 2, y },
-        { x, y: r.y - pad - icon / 2 }, { x, y: r.y + r.h + pad + icon / 2 },
-      ].map((o) => ({ ...o, d: Math.hypot(o.x - x, o.y - y), inside: o.x - icon / 2 >= view.x && o.x + icon / 2 <= view.x + view.width && o.y - icon / 2 >= view.y && o.y + icon / 2 <= view.y + view.height }))
-        .sort((a, b) => (b.inside ? 1 : 0) - (a.inside ? 1 : 0) || a.d - b.d);
-      x = options[0].x; y = options[0].y;
-    }
-    return x === pin.x && y === pin.y ? pin : { ...pin, x, y };
-  });
+// Picks the tier to draw. `tierNames` run largest first; `attempt(name)` places that tier and returns { named, total }. The first (largest)
+// tier that keeps every name wins; otherwise the tier keeping the most names, a larger tier winning a tie. Returns { name, result }.
+function chooseTownLabelTier(tierNames, attempt) {
+  let best = null;
+  for (const name of tierNames) {
+    const result = attempt(name);
+    if (!best || result.named > best.result.named) best = { name, result };
+    if (result.named === result.total) return { name, result };
+  }
+  return best;
 }
 
 // The plaque tier is offered only once the map is zoomed well past the towns overview (`overviewScale`, the scale that frames every town), so the
@@ -658,12 +593,10 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryHeading,
     pointInRing,
     pointInTown,
-    placeTownPlaques,
-    townLabelsFit,
     townLabelAnchorInView,
     townLabelDecision,
-    placeTownPinNames,
-    nudgeTownPinsClear,
+    placeTownBadgePills,
+    chooseTownLabelTier,
     townLabelTierNames,
     TOWN_PLAQUE_ZOOM_FACTOR,
     townForPoint,

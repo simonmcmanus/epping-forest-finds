@@ -248,6 +248,8 @@ function refitHeadingUpOnGlide({ landing = false } = {}) {
 function overviewFollowsUser() {
   if (!state.dataLoaded) return false;
   if (!state.userLocation) return false;
+  // The forest-wide places map keeps showing every town: it does not follow the reader.
+  if (state.townChoosing) return false;
   if (state.selected && !secondaryScreenActive()) return false;
   if (state.clusterZoomed) return false;
   if (els.inspector.classList.contains("minimized")) return false;
