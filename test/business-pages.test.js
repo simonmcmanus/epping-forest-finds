@@ -203,3 +203,113 @@ test("static business page detail rows and note carry the same icon markup as th
   const tile = require("../scripts/lib/static-nearest-tile.js").staticNearestTileHtml(rules, "/x/", "", "X", 120);
   assert.ok(tile.includes(rules.appIconHtml("walking-large", "app-icon walk-icon")), "the walking chip uses the live walking-large icon");
 });
+
+const PLAQUE_ENTRY = {
+  slug: "ken-campbell", key: "plaques", groupKey: "history", name: "Blue Plaque: Ken Campbell",
+  address: "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF", lat: 51.65946, lon: 0.06252,
+  summary: "Actor, director and playwright Ken Campbell lived here.",
+  plaque: {
+    blue: true, subject: "Ken Campbell", scheme: "Loughton Town Council blue plaques", inscription: "Actor, director and playwright Ken Campbell lived here.", town: "Loughton",
+    sources: [{ url: "https://example.org/loughton.pdf", title: "Loughton list" }, { url: "https://example.org/openplaques", title: null }],
+    externalLinks: [],
+  },
+  verifiedAt: null, id: "folklore-12",
+};
+
+test("a plaque page names its subject, inscription, scheme and address in its title, description and body", () => {
+  const rules = loadAppRules();
+  const html = renderBusinessPage(PLAQUE_ENTRY, APP_HTML, rules, [PLAQUE_ENTRY, ...FAKE_INDEX]);
+  assert.match(html, /<title>Ken Campbell blue plaque, Loughton \| Epping Forest Finds<\/title>/);
+  const description = /<meta name="description" content="([^"]*)"/.exec(html)[1];
+  for (const part of ["Ken Campbell lived here", "40 Baldwins Hill"]) assert.ok(description.includes(part), `description has ${part}`);
+  assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
+  assert.match(html, /<h2 id="inspectorTitle">Ken Campbell<\/h2>/);
+  assert.match(html, /<p id="inspectorType" class="type">Blue plaque<\/p>/);
+  assert.match(html, /<span id="inspectorTitleEmoji"[^>]*><img class="app-icon" src="data\/icons\/blue-plaques\.png"/);
+  const body = html.slice(html.indexOf('id="inspectorBody"'));
+  assert.match(body, /Actor, director and playwright Ken Campbell lived here\./);
+  assert.match(body, /Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF/);
+  assert.match(body, /href="\/nearby\/plaques\/"/);
+  assert.match(body, /href="\/nearby\/history\/"/);
+  assert.doesNotMatch(body, /telephone|Opening hours/);
+});
+
+test("a plaque page has a LandmarksOrHistoricalBuildings JSON-LD with no business fields, and one Sources section", () => {
+  const rules = loadAppRules();
+  const html = renderBusinessPage(PLAQUE_ENTRY, APP_HTML, rules, [PLAQUE_ENTRY]);
+  const jsonLd = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)[1]);
+  assert.equal(jsonLd["@type"], "LandmarksOrHistoricalBuildings");
+  assert.equal(jsonLd.name, "Ken Campbell blue plaque");
+  assert.equal(jsonLd.url, "https://www.eppingforestfinds.uk/plaques/ken-campbell/");
+  assert.equal(jsonLd.geo.latitude, 51.65946);
+  assert.match(jsonLd.description, /Ken Campbell lived here/);
+  assert.equal(jsonLd.telephone, undefined);
+  assert.equal(jsonLd.openingHours, undefined);
+  assert.equal((html.match(/sources-heading/g) || []).length, 1, "one Sources heading");
+  assert.match(html, /Loughton list/);
+  assert.match(html, /sources-row-title">example\.org/, "an untitled source shows its host");
+});
+
+test("a plaque that is not blue is a plain plaque, and a town it cannot name is left out of the title", () => {
+  const rules = loadAppRules();
+  const entry = { ...PLAQUE_ENTRY, slug: "x", name: "Plaque: X", plaque: { ...PLAQUE_ENTRY.plaque, blue: false, subject: "X", town: null } };
+  const html = renderBusinessPage(entry, APP_HTML, rules, [entry]);
+  assert.match(html, /<title>X plaque \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<p id="inspectorType" class="type">Plaque<\/p>/);
+});
+
+test("Places close by links a neighbouring plaque to its /plaques/ page and a business to its /find/ page", () => {
+  const rules = loadAppRules();
+  const near = { ...PLAQUE_ENTRY, slug: "near-plaque", name: "Blue Plaque: Near", lat: 51.6502, lon: 0.0502, id: "folklore-99" };
+  const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, [...FAKE_INDEX, near]);
+  assert.match(html, /href="\/plaques\/near-plaque\/"/);
+  assert.match(html, /href="\/find\/the-oak-cafe\/"/);
+  assert.doesNotMatch(html, /\/find\/near-plaque/);
+});
+
+test("generate writes a /plaques/<slug>/ page for every plaque on the map, none under /find/, and lists them in the sitemap", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaque-pages-"));
+  fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
+  const { loadPlaqueIndex, listPlaqueSlugs } = require("../scripts/generate-business-pages.js");
+  const plaques = loadPlaqueIndex();
+  assert.ok(plaques.length >= 68);
+  generate(dir);
+  const slugs = listPlaqueSlugs(dir);
+  for (const plaque of plaques) assert.ok(slugs.includes(plaque.slug), `${plaque.slug} has a page`);
+  assert.equal(listBusinessSlugs(dir).some((slug) => /ken-campbell/.test(slug)), false, "no plaque page under /find/");
+  const page = fs.readFileSync(path.join(dir, "plaques", "ken-campbell", "index.html"), "utf8");
+  assert.match(page, /Ken Campbell lived here/);
+  const { collectUrls } = require("../scripts/generate-sitemap.js");
+  const locs = collectUrls(dir).map((url) => url.loc);
+  assert.ok(locs.includes("/plaques/ken-campbell/"), "the sitemap lists it");
+  assert.equal(locs.filter((loc) => /^\/find\/.*plaque/.test(loc)).length, 0, "and no plaque under /find/");
+});
+
+test("a plaque page's meta description stays within 160 characters, dropping the tail, then the scheme, then trimming the inscription", () => {
+  const { plaquePageCopy } = require("../scripts/generate-business-pages.js");
+  const base = plaquePageCopy(PLAQUE_ENTRY).description;
+  assert.ok(base.length <= 160, `short plaque fits (${base.length})`);
+  assert.match(base, /Ken Campbell lived here\./);
+  assert.match(base, /40 Baldwins Hill/);
+  const mid = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, inscription: `${"Actor and playwright who lived here ".repeat(2).trim()}.` }, address: "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF" };
+  const midCopy = plaquePageCopy(mid).description;
+  assert.ok(midCopy.length <= 160, `mid fits (${midCopy.length})`);
+  assert.doesNotMatch(midCopy, /Find it on the free offline/);
+  const long = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, inscription: `${"A very long inscription about a person who lived and worked here for many years ".repeat(5).trim()}.` } };
+  const longCopy = plaquePageCopy(long).description;
+  assert.ok(longCopy.length <= 160, `long fits (${longCopy.length})`);
+  assert.match(longCopy, /…/);
+  assert.match(longCopy, /40 Baldwins Hill/, "the address is kept");
+  const trimmed = longCopy.slice(0, longCopy.indexOf("…"));
+  assert.ok(long.plaque.inscription.startsWith(trimmed) && long.plaque.inscription[trimmed.length] === " ", "trimmed at a word boundary");
+});
+
+test("a plaque page's title stays within 60 characters, dropping the town, then 'blue plaque'", () => {
+  const { plaquePageCopy } = require("../scripts/generate-business-pages.js");
+  assert.equal(plaquePageCopy(PLAQUE_ENTRY).titleTag, "Ken Campbell blue plaque, Loughton | Epping Forest Finds");
+  const longName = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Sir Alexander Fleming" } };
+  assert.equal(plaquePageCopy(longName).titleTag, "Sir Alexander Fleming blue plaque | Epping Forest Finds");
+  const longer = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Reverend Doctor Alexander Fleming Smith-Jones" } };
+  assert.equal(plaquePageCopy(longer).titleTag, "Reverend Doctor Alexander Fleming Smith-Jones | Epping Forest Finds");
+});

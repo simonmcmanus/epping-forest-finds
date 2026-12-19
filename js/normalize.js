@@ -439,7 +439,11 @@ function normalizeFolkloreLocations(data) {
         ...(folkloreCategory === "plaque" ? {} : { confidence: item.confidence || null }),
         address: item.address || null,
         // A plaque in the dataset: what the plaque collections are built from (js/collections.js).
-        ...(item.plaque ? { folklorePlaque: true } : {}),
+        ...(item.plaque ? { folklorePlaque: true, plaqueDetails: {
+          subject: item.plaque.subject || null,
+          scheme: item.plaque.scheme_or_authority || null,
+          inscription: item.plaque.inscription_or_summary || null,
+        } } : {}),
         latitude: coords.latitude,
         longitude: coords.longitude,
         point: projectLonLat(coords.longitude, coords.latitude),
@@ -475,6 +479,7 @@ function reconcileLinkedLandmarks(places) {
       categoryLabel: isBluePlaqueCategory(curated) ? "Blue plaque" : curated.categoryLabel,
       categoryTags: Array.from(new Set([...(merged.categoryTags || []), ...(curated.categoryTags || [])])),
       findSlug: osm?.findSlug || curated.findSlug || null,
+      ...(curated.plaqueSlug ? { plaqueSlug: curated.plaqueSlug } : {}),
       verifiedAt: osm?.verifiedAt || curated.verifiedAt || null,
       folkloreTopics: curated.folkloreTopics,
       folkloreSummary: curated.folkloreSummary,

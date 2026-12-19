@@ -375,7 +375,7 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: offline });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/nearby", "/nearby/search", "/settings", "/nearby/pubs/", "/find/the-forresters/"]) {
+    for (const pathname of ["/nearby", "/nearby/search", "/settings", "/nearby/pubs/", "/find/the-forresters/", "/plaques/ken-campbell/"]) {
       const { response } = await sw.request(pathname, { mode: "navigate" });
       assert.equal(await body(response), "cached shell", `${pathname} should open offline`);
     }
@@ -388,8 +388,10 @@ test.describe("serving requests", () => {
     await waiting.put("./app.html", new Response("waiting release shell"));
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    const { response } = await sw.request("/find/the-forresters/", { mode: "navigate" });
-    assert.equal(await body(response), "cached shell");
+    for (const pathname of ["/find/the-forresters/", "/plaques/ken-campbell/"]) {
+      const { response } = await sw.request(pathname, { mode: "navigate" });
+      assert.equal(await body(response), "cached shell", pathname);
+    }
   });
 
   test("online, a business or category page shows its own content rather than the generic shell", async () => {
@@ -398,6 +400,8 @@ test.describe("serving requests", () => {
     await appCache.put("./app.html", new Response("cached shell"));
     const { response } = await sw.request("/find/the-forresters/", { mode: "navigate" });
     assert.equal(await body(response), "the forresters page");
+    assert.equal(await body((await sw.request("/plaques/ken-campbell/", { mode: "navigate" })).response), "the forresters page", "a plaque page too");
+    assert.equal((await appCache.keys()).filter((key) => key.url.includes("/plaques/")).length, 0, "a plaque page is never written into the shell cache");
   });
 
   test("every town's landmark and signpost icon is in the worker's offline data downloads", () => {
@@ -463,7 +467,7 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ network: () => new Promise(() => {}), fastTimers: true });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("cached shell"));
-    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/places/", "/places/loughton/", "/places/loughton/walks/", "/find/the-forresters/"]) {
+    for (const pathname of ["/walks", "/walks/buckhurst-hill-pub-crawl", "/places/", "/places/loughton/", "/places/loughton/walks/", "/find/the-forresters/", "/plaques/ken-campbell/"]) {
       const { handled, response } = await Promise.race([
         sw.request(pathname, { mode: "navigate" }),
         new Promise((resolve) => setTimeout(() => resolve({ handled: true, response: new Response("still waiting") }), 1500)),

@@ -687,7 +687,7 @@ function showLandmarkDetails(place, distance) {
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
-  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), findSlug: place.findSlug });
+  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
@@ -1331,14 +1331,13 @@ function selectOverview(animate = false) {
   const townPending = forestView ? false : townCategoryPending();
   // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
   const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
-  // Places, Nearby and Walks across the whole forest share one header treatment: the forest chooser keeps "Epping Forest", while the
-  // homepage and its top-level tabs use the product name with the forest tagline under it, so
+  // Places, Nearby and Walks across the whole forest share one header treatment: the forest chooser, the
+  // homepage and the other top-level tabs all use the product name (FOREST_TOP_LEVEL_TITLE) with the forest tagline under it, so
   // moving between the tabs changes only the content (the Nearby summary line moves into the content, js/app.js overviewSummaryHtml).
   const forestWideTopLevel = !forestView && forestTopLevelHeader();
   if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
-  else if (forestView) els.inspectorTitle.textContent = "Epping Forest";
-  else if (forestWideTopLevel) els.inspectorTitle.textContent = "Epping Forest Finds";
-  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || "Epping Forest Finds";
+  else if (forestView || forestWideTopLevel) els.inspectorTitle.textContent = FOREST_TOP_LEVEL_TITLE;
+  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || FOREST_TOP_LEVEL_TITLE;
   // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
   // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
   // On a town the back button leaves the town for the whole forest and says so.
@@ -2438,8 +2437,8 @@ function nearbyCueForRow(type, key, isTop) {
 // --- Screen transition ---
 
 let _transitionSnapshot = null;
-// Whether the page itself was opened on a /find/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
-const _openedOnFindLanding = /^\/find\/(?!events\/?$)[a-z0-9-]+\/?$/.test(window.location.pathname);
+// Whether the page itself was opened on a /find/<slug>/ or /plaques/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
+const _openedOnFindLanding = /^\/(?:find\/(?!events\/?$)|plaques\/)[a-z0-9-]+\/?$/.test(window.location.pathname);
 let _placeScreenDrawn = false;
 // The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
 let _lastPlaceDrawnKey = null;
@@ -3176,12 +3175,12 @@ function nearbyCountCopy(noun, { within, beyond = 0 }, placeName) {
 // offering only "Everything".
 // The places within 1 km (straight line) of a /find/ business, as links to their own pages, so the
 // live panel lists the same neighbours the static page does (generate-business-pages.js). Only
-// places with a findSlug qualify, and the business itself is left out.
+// places with their own page (a /find/ business or a /plaques/ plaque) qualify, and the place itself is left out.
 const NEARBY_PLACES_RADIUS_METRES = 1000;
 const NEARBY_PLACES_MAX = 6;
-function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
+function nearbyPlacesSectionHtml(latitude, longitude, pagePath) {
   const places = state.landmarks
-    .filter((place) => place.findSlug && place.findSlug !== findSlug && place.latitude != null && place.longitude != null)
+    .filter((place) => placePagePath(place) && placePagePath(place) !== pagePath && place.latitude != null && place.longitude != null)
     .map((place) => ({ place, metres: distanceMetres(latitude, longitude, place.latitude, place.longitude) }))
     .filter(({ metres }) => metres <= NEARBY_PLACES_RADIUS_METRES)
     .sort((a, b) => a.metres - b.metres)
@@ -3192,13 +3191,13 @@ function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
   const cards = places
     .map(({ place, metres }) => {
       const entry = { type: "landmark", kind: placeLabelFilterKey(place), item: place, metres };
-      return `<li>${nearestEntryTileHtml(entry, { href: `/find/${place.findSlug}/`, cues: false })}</li>`;
+      return `<li>${nearestEntryTileHtml(entry, { href: placePagePath(place), cues: false })}</li>`;
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
 }
 
-function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, findSlug = null }) {
+function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, pagePath = null }) {
   if (latitude == null || longitude == null) return "";
   const placeName = name || "this spot";
 
@@ -3270,7 +3269,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
     ? `<h3 class="detail-section-heading">Related</h3><ul class="nearest-list related-cards">${relatedCards.join("")}</ul>`
     : "";
 
-  const placesHtml = findSlug ? nearbyPlacesSectionHtml(latitude, longitude, findSlug) : "";
+  const placesHtml = pagePath ? nearbyPlacesSectionHtml(latitude, longitude, pagePath) : "";
   return placesHtml + nearestSectionHtml + relatedSectionHtml;
 }
 

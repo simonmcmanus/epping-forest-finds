@@ -309,32 +309,27 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/loughton/walks/");
     const opener = page.locator("#inspectorTitle .town-sheet-name");
     await opener.click();
-    const bar = page.getByRole("region", dialogName);
-    await expect(bar).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Cancel" })).toBeVisible();
-    await expect(bar, "no instruction text or whole-forest button on the choosing bar").not.toContainText(/Tap a town|whole forest/);
-    await expect(bar.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
-    expect((await bar.boundingBox()).height, "a slim bar, not a panel").toBeLessThan(70);
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+    await expect(page.getByRole("button", { name: "Cancel" }), "no Cancel button: the tab strip is the way out").toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Show the whole forest" })).toHaveCount(0);
     await expect(page.getByRole("dialog", dialogName)).toHaveCount(0);
-    await expect(bar.getByRole("button", { name: "Epping", exact: true }), "no by-name list: towns are chosen on the map").toHaveCount(0);
     await expect(page.getByText("Pick by name")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(bar).toHaveCount(0);
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await opener.click();
     await tapTown(page, "epping");
-    await expect(bar).toHaveCount(0);
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await expect(page).toHaveURL(/\/places\/epping\/$/);
   });
 
-  test("Cancel from the choosing map restores the same town sheet and address with no extra history entry", async ({ page }) => {
+  test("Back from the choosing map restores the same town sheet and address with no extra history entry", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     const before = await page.evaluate(() => history.length);
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    const bar = page.getByRole("region", dialogName);
-    await expect(bar).toBeVisible();
-    await bar.getByRole("button", { name: "Cancel" }).click();
-    await expect(bar).toHaveCount(0);
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
+    await page.goBack();
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
@@ -675,7 +670,7 @@ test.describe("town sheet and walks", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.getByRole("region", dialogName)).toBeVisible();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-choose-dark.png");
   });
@@ -778,7 +773,7 @@ test.describe("town sheet and walks", () => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.getByRole("region", { name: "Choose a place" })).toBeVisible();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-picker.png");
   });
@@ -951,10 +946,10 @@ test.describe("town sheet and walks", () => {
     await expect(accept).toBeVisible();
     // Through the real controls: the town's name in the panel header opens the map choice.
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    await expect(page.getByRole("region", dialogName)).toBeVisible();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
     await expect(accept, "the bar is not covered by the card").toBeHidden();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("region", dialogName)).toHaveCount(0);
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await expect(accept).toBeVisible();
   });
 
@@ -1018,23 +1013,20 @@ test.describe("town sheet and walks", () => {
   test("Forward onto the picker's own history entry opens the picker again rather than showing nothing", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await page.locator("#inspectorTitle .town-sheet-name").click();
-    const dialog = page.getByRole("region", { name: "Choose a place" });
-    await expect(dialog).toBeVisible();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
     await page.goBack();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await page.goForward();
-    // /places/ has no Cancel bar of its own (the places list beside the map is the choice), so the picker is the places list on the map.
+    // The picker has no bar of its own (the places list beside the map is the choice), so it is the places list on the map.
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
-    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toBeVisible();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
   });
 
   test("the town name opens the picker and choosing another town sets it", async ({ page }) => {
     await open(page, "/places/loughton/");
     await page.locator(".town-sheet-name").click();
-    const dialog = page.getByRole("region", { name: "Choose a place" });
-    await expect(dialog).toBeVisible();
+    await expect(page.locator("body"), "the choosing map is open").toHaveClass(/town-choosing/);
     await tapTown(page, "epping");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Epping");
     await expect(page).toHaveURL(/\/places\/epping\/$/);
@@ -1148,7 +1140,7 @@ test.describe("the towns page", () => {
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
-    await expect(page.getByRole("region", { name: "Places in Epping Forest" })).toHaveCount(0);
+    await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await page.goForward();
     await expect(page).toHaveURL(/\/places\/$/);
     await expect(page.locator("[data-forest-town]").first()).toBeVisible();

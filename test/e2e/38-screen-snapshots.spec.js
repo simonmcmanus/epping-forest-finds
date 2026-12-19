@@ -973,6 +973,17 @@ for (const [name, pickPub, file] of [
   });
 }
 
+// A blue plaque's own /plaques/ page once the app has booted: the plaque header, its inscription, address and Sources.
+test("snapshot: plaque page", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await setup(page, "/plaques/ken-campbell/");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
+  await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+  await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
+  await settle(page);
+  await expect(page).toHaveScreenshot("plaque-page.png", { fullPage: false });
+});
+
 // The public-page notice on the feedback and add-a-place forms (the tree form has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
 // scroll it into view rather than changing the existing form snapshots above.
 for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place"]]) {
