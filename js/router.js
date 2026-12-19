@@ -659,7 +659,11 @@ function applyRouteToScreen(raw, announceMissing) {
     const leavingWalk = typeof walkScreen === "function" ? walkScreen() : null;
     // /places/ is the towns map: open it when the address names it, close it when the address names anything else.
     if (typeof syncTownsPageWithAddress === "function") syncTownsPageWithAddress();
-    goToInitialView(false);
+    // The filter pass above already drew the list and started its slide for this Back: drawing it again would cancel that slide
+    // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
+    const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
+    const slideStarted = (!state.overviewFiltersEphemeral || walksList) && typeof screenSlideRunning === "function" && screenSlideRunning();
+    goToInitialView(false, { render: !slideStarted });
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
     return true;
   }
