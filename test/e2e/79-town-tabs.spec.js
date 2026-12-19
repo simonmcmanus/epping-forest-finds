@@ -1084,6 +1084,15 @@ test.describe("town map badge", () => {
     await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled")), { timeout: 3000 }).toBe(true);
     await expect(badge).toBeVisible();
   });
+
+  test("snapshot: town map badge, Loughton place map", async ({ page }) => {
+    test.skip((page.viewportSize()?.width || 0) <= 760, "the town badge is desktop-only");
+    await open(page, "/places/loughton/nearby/");
+    await expect(page.locator("#townMapBadge")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled"))).toBe(true);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-map-badge-loughton.png", { fullPage: false });
+  });
 });
 
 test.describe("the town About tab's layout and stability", () => {
@@ -1590,12 +1599,12 @@ test.describe("the places page (/places/)", () => {
     const tile = await page.locator(".town-row .nearest-icon").first().boundingBox();
     const crest = await icon.boundingBox();
     expect(crest.width, "the crest is nearly twice the tile width").toBeGreaterThan(tile.width * 1.5);
-    expect(crest.left, "the crest bursts through the tile's left edge").toBeLessThan(tile.left);
-    expect(crest.top, "the crest bursts through the tile's top edge").toBeLessThan(tile.top);
+    expect(crest.x, "the crest bursts through the tile's left edge").toBeLessThan(tile.x);
+    expect(crest.y, "the crest bursts through the tile's top edge").toBeLessThan(tile.y);
     const name = await page.locator(".town-row .nearest-name").first().boundingBox();
-    expect(crest.right, "the crest stays left of the name column").toBeLessThan(name.left);
+    expect((crest.x + crest.width), "the crest stays left of the name column").toBeLessThan(name.x);
     const nextRow = await page.locator(".town-row").nth(1).boundingBox();
-    expect(crest.bottom, "the crest stays clear of the next stacked row").toBeLessThan(nextRow.top);
+    expect((crest.y + crest.height), "the crest stays clear of the next stacked row").toBeLessThan(nextRow.y);
     const fonts = await page.evaluate(() => ({
       town: getComputedStyle(document.querySelector(".town-row .nearest-name")).fontFamily,
       panel: getComputedStyle(document.querySelector("#inspectorTitle")).fontFamily,

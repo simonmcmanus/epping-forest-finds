@@ -5340,7 +5340,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
-.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; }
+.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: normal; overflow-wrap: normal; word-break: normal; }
+/* On a narrow phone the three stat boxes shrink their icon, gap and padding so "3 stops" stays on one line. */
+@media (max-width: 380px) {
+  .walk-detail .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
+  .walk-stat-icon { width: 20px; height: 20px; }
+}
 /* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
 .walk-detail-chips { margin-bottom: 0; }
 .walk-coins-badge, .walk-difficulty-chip { gap: var(--space-2); }
@@ -5833,14 +5838,14 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
    read like a loose paper badge layered over the edge. */
 /* Badge art is 84px on a 38px well, so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
    Only the gap needs :has(); the badge lift has a fallback on the transform, so it still applies without :has() support. */
-.nearest-list:has(> li > .town-row) { gap: var(--space-5); }
+.nearest-list:has(> li > .town-row) { gap: calc(var(--space-5) + var(--space-2)); }
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-3); }
 /* The well is the ordinary row icon height (so the card matches other tiles) while the 84px artwork deliberately bursts through its top and left
    edges. The art is shifted up and left so it bleeds about 7-9px above the tile's top and 9-11px below its bottom, and off its left edge,
-   without touching the tile above (the --space-5 gap clears it; z-index 1 keeps it over its own tile). */
+   without touching the tile above (the gap of --space-5 plus --space-2 clears it; z-index 1 keeps it over its own tile). */
 .inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; width: var(--town-badge-w); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
 .inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-24px, var(--town-badge-y, -22px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 50% 50%; }
 /* A stable sequence gives stacked badges the requested hand-placed variation without making them jump on every render. */
@@ -5854,7 +5859,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .town-row .nearest-meta { color: var(--muted); }
 .town-row-chevron { align-self: center; justify-self: end; color: var(--muted); font-size: 1.25rem; line-height: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  .town-row .nearest-icon .app-icon { transition: transform var(--motion-fast) var(--ease-out); }
+  .town-row .nearest-icon .app-icon { transition: transform var(--motion-base) var(--ease-out); }
   .town-row { transition: transform var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
   .town-row:active { transform: scale(0.98); }
 }
