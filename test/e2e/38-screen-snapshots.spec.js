@@ -953,6 +953,18 @@ test("snapshot: place with community reports expanded to their GitHub link", asy
   await expect(page).toHaveScreenshot("place-community-reports-expanded.png", { fullPage: false });
 });
 
+test("snapshot: pub place page with its monarch history card", async ({ page }) => {
+  const pub = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.royal && e.lat != null);
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await setup(page, `/nearby#place=id:${pub.id}`);
+  const royal = page.locator("#inspectorBody [data-town-royal]");
+  await expect(royal).toContainText(pub.royal.fact);
+  await expect(royal.locator(".tree-history-badge")).toBeVisible();
+  await royal.scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("place-pub-monarch-history.png", { fullPage: false });
+});
+
 // The public-page notice on the feedback and add-a-place forms (the tree form has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
 // scroll it into view rather than changing the existing form snapshots above.
 for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place"]]) {

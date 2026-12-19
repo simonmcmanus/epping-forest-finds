@@ -1084,6 +1084,15 @@ test.describe("town map badge", () => {
     await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled")), { timeout: 3000 }).toBe(true);
     await expect(badge).toBeVisible();
   });
+
+  test("snapshot: town map badge, Loughton place map", async ({ page }) => {
+    test.skip((page.viewportSize()?.width || 0) <= 760, "the town badge is desktop-only");
+    await open(page, "/places/loughton/nearby/");
+    await expect(page.locator("#townMapBadge")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.querySelector("#townMapBadge").classList.contains("is-settled"))).toBe(true);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-map-badge-loughton.png", { fullPage: false });
+  });
 });
 
 test.describe("the town About tab's layout and stability", () => {
