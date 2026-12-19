@@ -663,7 +663,7 @@
       title: "With a picture set in, and without",
       html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${withPicture}</div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top left with a <code>--space-3</code> gap to the words, which wrap on its right; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top right with a <code>--space-3</code> gap to the words, which wrap on its left; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 
@@ -673,7 +673,7 @@
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
       classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom right, the text wrapping around it.`,
+      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom left (mirrored so the monarch faces the words), the text wrapping around it.`,
     });
   }
 

@@ -1105,7 +1105,7 @@ test.describe("the town About tab's layout and stability", () => {
       const figure = document.querySelector(".town-about [data-town-figure]").getBoundingClientRect();
       const para = document.querySelector(".town-about .free-text");
       const box = para.getBoundingClientRect();
-      const pad = { left: parseFloat(getComputedStyle(para).paddingLeft), top: parseFloat(getComputedStyle(para).paddingTop) };
+      const pad = { left: parseFloat(getComputedStyle(para).paddingLeft), right: parseFloat(getComputedStyle(para).paddingRight), top: parseFloat(getComputedStyle(para).paddingTop) };
       // Measure only the words: one Range per text node, so the picture's own boxes never count as text.
       const lines = [];
       const walker = document.createTreeWalker(para, NodeFilter.SHOW_TEXT);
@@ -1115,17 +1115,17 @@ test.describe("the town About tab's layout and stability", () => {
         lines.push(...[...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2));
       }
       return {
-        figure: { left: figure.left, right: figure.right, top: figure.top, bottom: figure.bottom, width: figure.width }, box: { left: box.left, top: box.top }, pad,
-        beside: lines.some((r) => r.left >= figure.right - 1 && r.top < figure.bottom - 4 && r.bottom > figure.top + 4),
+        figure: { left: figure.left, right: figure.right, top: figure.top, bottom: figure.bottom, width: figure.width }, box: { left: box.left, right: box.right, top: box.top }, pad,
+        beside: lines.some((r) => r.right <= figure.left + 1 && r.top < figure.bottom - 4 && r.bottom > figure.top + 4),
         overlap: lines.some((r) => r.left < figure.right - 1 && r.right > figure.left + 1 && r.top < figure.bottom - 4 && r.bottom > figure.top + 4),
         firstLineTop: Math.min(...lines.map((r) => r.top)),
       };
     });
-    expect(Math.abs(layout.box.left + layout.pad.left - layout.figure.left), "the picture starts at the text's left edge").toBeLessThanOrEqual(2);
+    expect(Math.abs(layout.box.right - layout.pad.right - layout.figure.right), "the picture ends at the text's right edge").toBeLessThanOrEqual(2);
     expect(Math.abs(layout.box.top + layout.pad.top - layout.figure.top), "the picture sits at the top of the story").toBeLessThanOrEqual(2);
     expect(Math.abs(layout.firstLineTop - layout.figure.top), "the first line of words is level with the top of the picture").toBeLessThanOrEqual(8);
     expect(layout.figure.width, "a modest share of the width").toBeLessThanOrEqual(170);
-    expect(layout.beside, "text lines sit to the right of the picture").toBe(true);
+    expect(layout.beside, "text lines sit to the left of the picture").toBe(true);
     expect(layout.overlap, "no words run under the picture").toBe(false);
     expect(await page.evaluate(() => document.querySelector("[data-town-royal]").getBoundingClientRect().top >= document.querySelector(".town-about .free-text").getBoundingClientRect().bottom - 1), "the royal fact sits under the story text").toBe(true);
   });
@@ -1247,7 +1247,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box shows the monarch's badge at the bottom right with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
       await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
@@ -1267,11 +1267,11 @@ test.describe("the town About tab's content", () => {
           box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, pad,
           badge: { left: badge.left, right: badge.right, top: badge.top, bottom: badge.bottom },
           chip: { left: chip.left, right: chip.right, top: chip.top, bottom: chip.bottom }, fact: fact.getBoundingClientRect().toJSON(),
-          besideBadge: textRects.some((r) => r.right <= badge.left + 1 && r.top < badge.bottom && r.bottom > badge.top),
+          besideBadge: textRects.some((r) => r.left >= badge.right - 1 && r.top < badge.bottom && r.bottom > badge.top),
           textRight: Math.max(...textRects.map((r) => r.right)),
         };
       });
-      expect(Math.abs(layout.box.right - layout.badge.right - layout.pad), "the badge sits at the right, inside the padding").toBeLessThanOrEqual(2);
+      expect(Math.abs(layout.badge.left - layout.box.left - layout.pad), "the badge sits at the left, inside the padding").toBeLessThanOrEqual(2);
       expect(Math.abs(layout.box.bottom - layout.badge.bottom - layout.pad), "the badge sits at the bottom, inside the padding").toBeLessThanOrEqual(2);
       const token = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.width = "var(--monarch-pic)"; document.body.appendChild(probe); const w = probe.getBoundingClientRect().width; probe.remove(); return w; });
       expect(Math.round(layout.badge.right - layout.badge.left), "the monarch portrait is the shared monarch size, the same as on a tree's history card").toBe(Math.round(token));
@@ -1426,13 +1426,13 @@ test.describe("the town About tab's content", () => {
     const m = await page.evaluate(() => {
       const fig = document.querySelector("[data-town-figure]"), style = getComputedStyle(fig);
       const f = fig.getBoundingClientRect(), p = document.querySelector(".town-about .free-text").getBoundingClientRect();
-      return { gap: parseFloat(style.marginRight), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, transparent: (() => { const probe = document.createElement("span"); document.body.appendChild(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; })(), shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
+      return { gap: parseFloat(style.marginLeft), border: parseFloat(style.borderTopWidth), padding: parseFloat(style.paddingTop), background: style.backgroundColor, transparent: (() => { const probe = document.createElement("span"); document.body.appendChild(probe); const colour = getComputedStyle(probe).backgroundColor; probe.remove(); return colour; })(), shadow: style.boxShadow, float: style.cssFloat, width: f.width, figureRight: f.right, bodyRight: document.querySelector(".town-about").getBoundingClientRect().right, textOverlap: f.left < p.right && f.right > p.left && f.top < p.bottom && f.bottom > p.top && p.width < 120 };
     });
     expect(m.border, "no frame").toBe(0);
     expect(m.padding, "no padding").toBe(0);
     expect(m.background, "no card background").toBe(m.transparent);
     expect(m.shadow, "no card shadow").toBe("none");
-    expect(m.float, "set into the text on the left").toBe("left");
+    expect(m.float, "set into the text on the right").toBe("right");
     expect(m.width, "a third of the screen at most").toBeLessThanOrEqual(page.viewportSize().width / 3);
     expect(m.gap, "a small gap (--space-3) between the picture and the text").toBeGreaterThanOrEqual(8);
     expect(m.textOverlap, "the story is not squeezed to a sliver").toBe(false);
