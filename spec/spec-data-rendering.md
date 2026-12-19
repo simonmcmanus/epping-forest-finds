@@ -1790,8 +1790,12 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   roads load ("Still loading paths and roads"), so a road or trail name that misses now is not reported as "Nothing on the map matches".
 - **Skeleton.** `nearbySkeletonHtml()` is announced as "Loading places…" (one `role="status"` line; the shapes stay `aria-hidden`). A failed
   boot or the 8 s bound ends the hold, so it never lingers (see below).
+- **Generated pages that are not a Nearby list.** The same rule holds for `/places/` (its towns list, `#inspectorBody .towns-index`) and for a
+  beta visitor's `/walks/<id>/` (`.walk-static`). `/places/` paints no skeleton and no Nearby list; the list stays until the towns map opens the
+  forest places panel (`_serverRenderedTownsIndex`, `serverRenderedNearbyListStillValid`). A walk page stays until walks.json has answered
+  (`serverRenderedWalkAwaiting`, `selectOverview`), then the walk screen takes the panel. Without the walks beta a walk address still shows Nearby.
 - Tests: `test/e2e/99-loading-states.spec.js` (behaviour plus the `snapshot:` states), `test/e2e/90-progressive-enhancement-handoff.spec.js`
-  (the server list is never replaced by a skeleton), `test/e2e/67-nearby-skeleton.spec.js`.
+  (the server list, the towns list and the walk page are never replaced by a skeleton or Nearby), `test/e2e/67-nearby-skeleton.spec.js`.
 
 ## Nearby loading hold
 
