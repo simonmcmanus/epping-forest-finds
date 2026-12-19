@@ -3490,7 +3490,8 @@ function applyFeatureGates() {
   if (walkScreenClosed) {
     goToInitialView(false);
     replaceHashInPlace("");
-  } else if (!on && (communityFeaturesKnown() || communityFeaturesExhausted) && !state.selected && launchRouteStillToApply()) {
+  } else if (!on && (communityFeaturesKnown() || communityFeaturesExhausted) && state.dataLoaded && !state.selected && launchRouteStillToApply()) {
+    // (Before the data is in, boot runs this synchronously on a cached answer, ahead of the rest of this file, and the loader applies the launch link itself once the data lands.)
     // A /walks/<id> launch link waited for this answer: without the beta (or with no answer coming) it is not found.
     applySelectionFromHash(false);
   }
