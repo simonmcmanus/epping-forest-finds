@@ -32,10 +32,15 @@ test("renderBusinessPage uses the shared monarch box for a pub history fact", ()
   assert.match(html, /data\/icons\/monarchs\/queen-victoria\.png/);
   assert.match(html, /The Forresters was recorded by [\s\S]*Queen Victoria&#39;s reign\./);
 });
-test("renderBusinessPage shows the history fact's sources as labelled safe links under the card", () => {
+test("renderBusinessPage ends with one Sources section of labelled safe links, after every other section", () => {
   const rules = loadAppRules();
   const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
-  assert.match(html, /data-town-royal[\s\S]*<h3 class="detail-section-heading sources-heading">Sources for this fact<\/h3>/);
+  assert.equal((html.match(/sources-heading/g) || []).length, 1, "one Sources heading");
+  assert.match(html, /<h3 class="detail-section-heading sources-heading">Sources<\/h3>/);
+  assert.doesNotMatch(html, /Sources for this fact/);
+  const at = html.indexOf('class="sources-block"');
+  assert.ok(at > html.lastIndexOf("detail-section-heading\">Related") && at > html.indexOf("data-town-royal"), "sources come after the card and the Related section");
+  assert.ok(html.slice(at).split('<h3 class="detail-section-heading').length === 2, "no section heading follows the Sources section");
   for (const [label, url] of [["Loughton Local History", "https://example.org/loughton"], ["Essex Record Office", "https://example.org/ero"]]) {
     assert.match(html, new RegExp(`<a class="sources-row" href="${url}" target="_blank" rel="noopener noreferrer">[\\s\\S]*?${label}`));
   }
@@ -47,7 +52,7 @@ test("renderBusinessPage renders a pub history fact with no monarch using the ge
   assert.match(html, /data-town-royal/);
   assert.match(html, /class="town-royal-year">late 17th century<\/span>/);
   assert.doesNotMatch(html, /tree-history-badge/);
-  assert.doesNotMatch(html, /Sources for this fact/);
+  assert.doesNotMatch(html, /sources-block/);
 });
 test("haversineMetres returns a small distance for nearby points and a large one for far ones", () => {
   assert.ok(haversineMetres(FAKE_INDEX[0], FAKE_INDEX[1]) < 100);
