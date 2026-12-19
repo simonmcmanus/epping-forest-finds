@@ -1046,7 +1046,23 @@ function serverRenderedWalkAwaiting() {
   if (state.selected || !els.inspectorBody || !els.inspectorBody.querySelector(".walk-static")) return false;
   if (typeof walkIdFromPath !== "function" || !walkIdFromPath(window.location.pathname)) return false;
   if (typeof walksEnabled !== "function" || !walksEnabled()) return false;
-  return !walksRegistry.settled && !loadedWalks();
+  return !loadedWalks();
+}
+// While the generated walk is what is on screen, walks.json's answer shows beside it, never over it: nothing while it is on its
+// way, "couldn't be loaded" with Retry once it has failed. Returns true when the generated walk is held.
+function syncServerRenderedWalkNotice() {
+  if (!serverRenderedWalkAwaiting()) return false;
+  const holder = els.inspectorBody.querySelector(".walk-static");
+  let notice = holder.querySelector(".walk-static-notice");
+  const html = walksRegistry.settled && typeof walksUnavailableHtml === "function" ? walksUnavailableHtml() : "";
+  if (!html) { if (notice) notice.remove(); return true; }
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.className = "walk-static-notice";
+    holder.appendChild(notice);
+  }
+  if (notice.innerHTML !== html) notice.innerHTML = html;
+  return true;
 }
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
@@ -1308,7 +1324,7 @@ function selectOverview(animate = false) {
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
-  if (findLandingAwaitingPlace() || serverRenderedWalkAwaiting()) return;
+  if (findLandingAwaitingPlace() || syncServerRenderedWalkNotice()) return;
   // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
   // Only while that list is still what is on screen: after a place or another screen replaced it, coming back
   // paints the skeleton instead (screen-entry slide, and the one real render still comes on release).
