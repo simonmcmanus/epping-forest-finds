@@ -383,7 +383,12 @@ function royalFactMarkup(subject, escape, iconHtml) {
   const sentence = at < 0 ? escape(royal.fact)
     : `${escape(royal.fact.slice(0, at))}<span class="town-royal-year">${escape(royal.figure)}</span>${escape(royal.fact.slice(at + royal.figure.length))}`;
   // .town-royal-fact is a flow root (css/inspector.css): the spacer pushes the floated badge to the bottom right, and the text wraps beside it.
-  return `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
+  const card = `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
+  // A place's fact carries its public sources, shown as the shared Sources block straight under the card (data-driven; towns have none).
+  const sources = Array.isArray(royal.sources) ? royal.sources.filter((source) => source && /^https?:\/\//i.test(String(source.url || ""))) : [];
+  if (!sources.length) return card;
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+  return card + build(sources.map((source) => ({ url: source.url, title: source.label })), { heading: "Sources for this fact", level: 3 });
 }
 
 /** Town pages and individual place pages use the same monarch card and the same design-system classes. */

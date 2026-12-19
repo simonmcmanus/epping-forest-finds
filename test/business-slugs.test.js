@@ -105,7 +105,11 @@ test("curated pub history facts carry their figure, public source and portrait m
   assert.ok(pubs.length >= 19);
   for (const entry of pubs) {
     assert.ok(entry.royal.fact.includes(entry.royal.figure), entry.name);
-    assert.match(entry.royal.source, /^https:\/\/\S+$/, `${entry.name} needs a public https source`);
+    assert.ok(Array.isArray(entry.royal.sources) && entry.royal.sources.length > 0, `${entry.name} needs public sources`);
+    for (const source of entry.royal.sources) {
+      assert.ok(typeof source.label === "string" && source.label.trim(), `${entry.name} source needs a label`);
+      assert.match(source.url, /^https:\/\/\S+$/, `${entry.name} needs a public https source url`);
+    }
     if (String(entry.royal.icon).startsWith("monarch-")) assert.ok(entry.royal.monarch, `${entry.name} has a portrait so names a monarch`);
     else {
       assert.equal(entry.royal.icon, "history", entry.name);
