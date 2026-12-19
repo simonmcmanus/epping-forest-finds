@@ -81,3 +81,96 @@ test("the places list is ready without the landmark, folklore or business files,
   await expect.poll(() => heldUrls.length, { timeout: 15000 }).toBe(9);
   for (const route of held) await route.continue();
 });
+
+const SOURCE_FILE_PATTERN = /\/data\/(local-landmarks-[a-z]+\.geojson|epping_forest_folklore_locations\.json|business-slugs\.json)(\?|$)/;
+const bootRequestsFor = (page, urls) => page.on("request", (request) => { if (SOURCE_FILE_PATTERN.test(request.url())) urls.push(request.url()); });
+
+test("a re-serialised copy of the data (the native app's bundle) does not rebuild the places", async ({ page }) => {
+  // What native/scripts/sync-www.js ships: whitespace stripped, coordinates rounded. Its bytes are not the website's.
+  await page.route(SOURCE_FILE_PATTERN, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, contentType: "application/json", body: JSON.stringify(data, (key, value) => (key === "coordinates" && Array.isArray(value) ? value.map((n) => (typeof n === "number" ? Number(n.toFixed(6)) : n)) : value)) });
+  });
+  const urls = [];
+  bootRequestsFor(page, urls);
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.goto("/nearby");
+  await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
+  // A place with no business metadata is the same object for as long as the boot places stay; a rebuild makes new ones.
+  await page.evaluate(() => { window.__bootPlace = state.landmarks.find((place) => !place.findSlug && !place.aliasIds); });
+  await page.evaluate(() => mapDataHandOverSettled());
+  expect(urls).toHaveLength(9);
+  expect(await page.evaluate(() => state.landmarks.includes(window.__bootPlace))).toBe(true);
+});
+
+test("a stale boot file never shrinks the places list while the source files rebuild it", async ({ page }) => {
+  const real = await (await page.request.get("/data/boot-places.json")).json();
+  const stale = {
+    ...real,
+    sources: { ...real.sources, "data/business-slugs.json": "0".repeat(64) },
+    canonicalSources: { ...real.canonicalSources, "data/business-slugs.json": "0".repeat(64) },
+  };
+  await page.route("**/data/boot-places.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(stale) }));
+  // One source file is slow, so the others land first: a progressive rebuild would show only those meanwhile.
+  let foodRequests = 0;
+  await page.route(/\/data\/local-landmarks-food\.geojson/, async (route) => { foodRequests += 1; await new Promise((resolve) => setTimeout(resolve, 2500)); await route.continue(); });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript((bootCount) => {
+    window.__placeCounts = [];
+    setInterval(() => {
+      if (typeof state !== "undefined" && state.landmarks && state.landmarks.length >= bootCount) window.__sawBoot = true;
+      if (window.__sawBoot) window.__placeCounts.push(state.landmarks.length);
+    }, 5);
+  }, real.count);
+  await page.goto("/nearby");
+  await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
+  // The verification download, then the rebuild's: the list is watched until both have landed.
+  await expect.poll(() => foodRequests, { timeout: 20000 }).toBe(2);
+  await page.evaluate(() => mapDataHandOverSettled());
+  await page.waitForTimeout(500);
+  const counts = await page.evaluate(() => window.__placeCounts);
+  expect(counts.length).toBeGreaterThan(50);
+  // A few places beyond the map's reach are cut once the forest outline lands, rebuild or not; a progressive rebuild drops by thousands.
+  expect(Math.min(...counts)).toBeGreaterThanOrEqual(real.count - 50);
+  expect(counts[counts.length - 1]).toBeGreaterThan(real.count - 50);
+});
+
+test("when roads fail, Search stops saying paths and roads are still loading", async ({ page }) => {
+  let releaseRoads;
+  const roadsHeld = new Promise((resolve) => { releaseRoads = resolve; });
+  await page.route(/\/data\/local-roads\.geojson/, async (route) => { await roadsHeld; await route.fulfill({ status: 500, body: "" }); });
+  // Nothing else may land after the failure and refresh Search by the way.
+  await page.route(/\/data\/(local-environment|local-environment-buildings|epping-forest-land|epping-buffer-land)\.geojson|\/data\/forest-outline\.json/, () => {});
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.goto("/nearby");
+  await page.waitForFunction(() => document.querySelector('[data-load-step="trees"]')?.classList.contains("done")
+    && document.querySelector('[data-load-step="paths"]')?.classList.contains("done"), null, { timeout: 30000 });
+  await page.click("#searchToggle");
+  await page.fill("#mapSearchInput", "zzqxy nothing");
+  await expect(page.locator("#mapSearchResults")).toContainText("Still loading paths and roads");
+  releaseRoads();
+  await expect(page.locator('[data-load-step="roads"]')).toHaveClass(/error/, { timeout: 30000 });
+  await expect(page.locator("#mapSearchResults")).not.toContainText("Still loading");
+});
+
+test.describe("first visit with a service worker", () => {
+  test.use({ serviceWorkers: "allow" });
+  test("each landmark, folklore and business file is requested once", async ({ page, context }) => {
+    // The page's own requests: the service worker's pass-through of each one is a second event, not a second download.
+    const urls = [];
+    const workerUrls = [];
+    context.on("request", (request) => { if (SOURCE_FILE_PATTERN.test(request.url())) (request.serviceWorker() ? workerUrls : urls).push(request.url()); });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.goto("/nearby");
+    await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
+    await page.evaluate(() => mapDataHandOverSettled());
+    expect([...urls].sort()).toEqual([...new Set(urls)].sort());
+    expect(urls).toHaveLength(9);
+    expect(workerUrls, "the worker does not download them again").toEqual([]);
+  });
+});
