@@ -1230,6 +1230,30 @@ async function boot() {
 // read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
 // One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
 // pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+// Builds the Walks page's cards ahead of the tap (the card markup is memoised per walk, and the map backdrops behind each are
+// projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
+// images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
+let _warmedWalkImages = [];
+function warmWalksPage() {
+  if (typeof walksEnabled !== "function" || !walksEnabled() || typeof loadedWalks !== "function") return;
+  const walks = loadedWalks();
+  if (!walks || !walks.length || typeof document === "undefined") return;
+  const template = document.createElement("template");
+  template.innerHTML = walksPageGroupsHtml(walks);
+  const images = [];
+  template.content.querySelectorAll("img").forEach((img) => {
+    const src = img.getAttribute("src");
+    if (!src) return;
+    const warm = new Image();
+    if (img.getAttribute("sizes")) warm.sizes = img.getAttribute("sizes");
+    if (img.getAttribute("srcset")) warm.srcset = img.getAttribute("srcset");
+    warm.src = src;
+    if (typeof warm.decode === "function") warm.decode().catch(() => {});
+    images.push(warm);
+  });
+  _warmedWalkImages = images;
+}
+
 let _navScreensPrepareQueued = false;
 let _navScreensPrepareRerun = false;
 function prepareNavScreensWhenIdle() {
@@ -1239,6 +1263,7 @@ function prepareNavScreensWhenIdle() {
   const steps = [
     () => { if (state.dataLoaded) ensureSearchIndex(); },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
+    () => { if (state.dataLoaded) warmWalksPage(); },
   ];
   const next = () => {
     const step = steps.shift();
