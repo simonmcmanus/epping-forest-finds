@@ -4346,7 +4346,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || (state.walksPage && window.location.pathname === WALKS_PAGE_PATH));
   // The Nearby button leaves the /walks page: the panel is Nearby again (a retraced entry on /walks keeps it).
   if (state.walksPage && !arrivingAtTownSheet) state.walksPage = false;
-  if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters(), { render });
+  if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) setOverviewFilters(loadStoredOverviewFilters(), { render, pinTransition: false });
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
   _serverRenderedNearbyList = false;

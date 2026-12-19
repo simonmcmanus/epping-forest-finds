@@ -3151,7 +3151,9 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false } = {}) {
+// pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
+// 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
+function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -3162,7 +3164,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // Capture the currently visible pin set before changing state so the canvas renderer can
   // animate additions and removals by item identity. Initial boot calls this with render:false;
   // that path should remain a quiet data/setup render rather than replaying a filter animation.
-  const previousPinLookup = render && filtersChanged && typeof buildNearbyIconLookup === "function"
+  const previousPinLookup = render && pinTransition && filtersChanged && typeof buildNearbyIconLookup === "function"
     ? buildNearbyIconLookup()
     : null;
   state.overviewFilters = sanitizedFilters;
@@ -3434,7 +3436,7 @@ function applyFeatureGates() {
   // A /places/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
   if (!on && communityFeaturesKnown() && (state.townTab === "walks" || state.walksPage)) applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
-  if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true });
+  if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true, pinTransition: false });
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
   const icon = tab.querySelector("svg");

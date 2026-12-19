@@ -1114,12 +1114,12 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     state.townTab = null;
   }
   if (showsEverythingFromQuery(window.location.search)) {
-    setOverviewFilters(everythingFilterKeys(), { persist: false, render });
+    setOverviewFilters(everythingFilterKeys(), { persist: false, render, pinTransition: false });
     return;
   }
   const fromPath = filterKeysFromFindPath(window.location.pathname);
   if (fromPath.length) {
-    setOverviewFilters(fromPath, { persist: false, render });
+    setOverviewFilters(fromPath, { persist: false, render, pinTransition: false });
     return;
   }
   // /nearby/filter's own ?show= (searchStringForPath) is a live mirror of whatever is already
@@ -1135,7 +1135,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS] && routeApplyDepth > 0) return;
   const fromQuery = filterKeysFromQuery(window.location.search);
   if (fromQuery.length) {
-    setOverviewFilters(fromQuery, { persist: false, render });
+    setOverviewFilters(fromQuery, { persist: false, render, pinTransition: false });
     return;
   }
   // Landing on the bare Nearby path with nothing selected (no hash -- a tree/cow/landmark
@@ -1149,7 +1149,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // urlMatchesCurrentScreen() reads it as no change and applyRouteFromUrl() returns before
   // applyRoute()/goToInitialView() ever run.
   if (window.location.pathname === NEARBY_PATH && !window.location.hash && state.overviewFiltersEphemeral) {
-    setOverviewFilters(loadStoredOverviewFilters(), { render });
+    setOverviewFilters(loadStoredOverviewFilters(), { render, pinTransition: false });
   }
 }
 
