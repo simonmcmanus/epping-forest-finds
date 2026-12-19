@@ -127,7 +127,10 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     });
   }
 
-  test("the walking-radius pill sits in the Nearby body, not the header, and leaves with the Nearby list on Walks", async ({ page }) => {
+  test("the walking-radius pill sits in the Nearby body, not the header, and leaves with the Nearby list on Walks", async ({ page, context }) => {
+    // The pill belongs to a list of places, and the list needs a position: with no fix Nearby asks for location instead.
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
     await setup(page, "/nearby");
@@ -135,7 +138,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     await expect(pill).toBeVisible();
     await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
     await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);
-    await expect(page.locator("#inspectorType")).toBeEmpty();
+    await expect(page.locator("#inspectorType"), "the tagline, not a radius sentence").toHaveText("Explore the forest and its history");
     const box = await pill.boundingBox();
     const tap = await pill.evaluate((el) => { const r = getComputedStyle(el, "::after"); return parseFloat(r.height); });
     expect(box.height + 0, "pill itself").toBeGreaterThan(20);

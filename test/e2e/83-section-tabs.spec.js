@@ -155,10 +155,10 @@ test.describe("the shared section tabs", () => {
     expect(await page.evaluate(() => window.__layer)).toBe(false);
   });
 
-  test("the tab strip is short and scrolls away with the content", async ({ page }) => {
+  test("the tab strip is one 44px touch row and scrolls away with the content", async ({ page }) => {
     await open(page, "/nearby");
-    const box = await page.locator("#inspectorBody .town-tab").first().boundingBox();
-    expect(box.height).toBeLessThanOrEqual(40);
+    const box = await strip(page).boundingBox();
+    expect(box.height, "one touch-target row, not a tall block").toBe(44);
     const position = await strip(page).evaluate((el) => getComputedStyle(el).position);
     expect(position).not.toBe("sticky");
   });
