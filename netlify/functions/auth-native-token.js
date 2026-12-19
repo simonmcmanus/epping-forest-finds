@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const auth = require("./lib/auth-session");
 const { openStore, putIfNew } = require("./lib/community-store");
 const { accountOf, accountKey } = require("./lib/community-account");
+const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 
 let storeOverride = null;
 const getStore = (event) => storeOverride || openStore(event);
@@ -12,6 +13,15 @@ exports.setStore = (store) => { storeOverride = store; };
 
 const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const reply = (statusCode, body) => ({ statusCode, headers, body: JSON.stringify(body) });
+// Per client IP (set by Netlify, never by the caller), per hour, in the same store document style as the report
+// limiter. A real sign-in makes exactly one exchange, so even a few retries after a flaky connection, or a whole
+// household or volunteer group behind one address signing in together, stay far below 30; a loop guessing codes
+// or verifiers hits the cap within seconds. Wrong guesses count too (the check runs before any verification).
+// No per-device or site-wide scope: nothing the caller sends can be trusted as an identity, and a global cap would
+// let one attacker lock every real sign-in out. If the limit store is unreachable the check is skipped: the
+// single-use record below already fails closed on the same store.
+const EXCHANGES_PER_IP_PER_HOUR = 30;
+const RATE_KEY = "native-token-rate";
 const refuse = () => reply(400, { error: "invalid_request" });
 
 exports.handler = async (event) => {
@@ -19,6 +29,11 @@ exports.handler = async (event) => {
   const config = auth.authConfig();
   if (!config) return refuse();
   try {
+    const ip = clientIp(event);
+    if (ip) {
+      const limited = await checkRateLimit(getStore(event), { ip, limits: { perIp: EXCHANGES_PER_IP_PER_HOUR, perDevice: Number.MAX_SAFE_INTEGER, global: Number.MAX_SAFE_INTEGER }, key: RATE_KEY, failOpen: true });
+      if (!limited.ok) return { ...reply(429, { error: "rate_limited" }), headers: { ...headers, "Retry-After": String(limited.retryAfter) } };
+    }
     let input;
     try { input = JSON.parse(event.body || "{}"); } catch { return refuse(); }
     if (!input || typeof input.code !== "string" || typeof input.verifier !== "string") return refuse();
