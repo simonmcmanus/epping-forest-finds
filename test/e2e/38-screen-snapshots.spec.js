@@ -848,6 +848,51 @@ test.describe("External link snapshots", () => {
     await expect(page).toHaveScreenshot("place-detail-website-link.png", { fullPage: false });
   });
 
+  async function openFolkloreFixture(page, fixture) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture], link_titles: {} } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction((id) => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === id), fixture.id);
+    await page.locator("#inspectorBody .nearest-item", { hasText: fixture.name }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText(fixture.name);
+  }
+
+  test("snapshot: low-confidence legend place detail explains its confidence label", async ({ page }) => {
+    await openFolkloreFixture(page, {
+      id: "folklore-low-confidence-snapshot",
+      name: "The Snapshot Warren Ghost",
+      type: "folklore / ghost story",
+      category: ["legend", "folklore"],
+      area: "Wake Arms Roundabout / Epping New Road",
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture ghost story with a low-confidence location.",
+      confidence: "low-medium",
+    });
+    await expect(page.locator("#inspectorBody .place-detail")).toContainText("Low confidence");
+    await expect(page.locator("#inspectorBody .place-detail")).toContainText("not sure it belongs to this exact spot");
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-detail-legend-low-confidence.png", { fullPage: false });
+  });
+
+  test("snapshot: history place detail shows a Location row and no confidence", async ({ page }) => {
+    await openFolkloreFixture(page, {
+      id: "folklore-138",
+      name: "Hollow Ponds",
+      type: "history",
+      category: ["pond", "history"],
+      area: "Hollow Ponds, Leytonstone",
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture history record for the Hollow Ponds.",
+      confidence: "high",
+    });
+    const detail = page.locator("#inspectorBody .place-detail");
+    await expect(detail).toContainText("Hollow Ponds, Leytonstone");
+    await expect(detail).not.toContainText(/confidence/i);
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-detail-history-location.png", { fullPage: false });
+  });
+
   test("snapshot: folklore place with its sources and external links", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     const fixture = {

@@ -769,7 +769,8 @@ test.describe("walks as quests", () => {
       const reached = await look(".walk-segment.is-reached .walk-segment-bar", ["backgroundColor"]);
       expect(contrastOver(reached.backgroundColor, reached.under), "a reached segment").toBeGreaterThanOrEqual(3);
       await page.getByRole("button", { name: "All stops" }).click();
-      await page.goBack();
+      // Back walks the history: the walk's stops, the stop, then the walk, then the town's Walks list that shows the ring.
+      for (let step = 0; step < 3; step += 1) await page.goBack();
       await expect(page.locator("#inspectorBody .walk-progress-ring").first()).toBeVisible();
       const ring = await page.locator(".walk-ring-fill").first().evaluate((el) => {
         const card = el.closest(".walk-card");

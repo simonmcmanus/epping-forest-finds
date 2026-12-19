@@ -28442,7 +28442,19 @@ test("confidence shows only for a legend, as Confidence: Medium, never a bare le
     assert.doesNotMatch(legendWith(qualified).text, /Confidence/, `${qualified} would mislead without its qualifiers`);
   }
   assert.match(legendWith("medium-high").text, /Confidence: Medium-high/);
-  assert.match(legendWith("low").text, /Confidence: Low/);
+  assert.doesNotMatch(legendWith("medium").text, /not sure it belongs/, "medium needs no explanation");
+});
+
+test("a low-confidence legend is labelled and the label is explained, never a bare Low", () => {
+  for (const level of ["low", "low-medium", "medium-low"]) {
+    const { text } = folkloreDetailsText({ name: "Ghost of the Warren", type: "ghost legend", confidence: level });
+    assert.match(text, /Low confidence/, level);
+    assert.match(text, /not sure it belongs to this exact spot/, `${level} explains the label`);
+    assert.doesNotMatch(text, /Confidence: Low/);
+    assert.equal(text.split("not sure it belongs").length - 1, 1, `${level} explains the label exactly once`);
+  }
+  const history = folkloreDetailsText({ name: "Hollow Pond walk", category: ["pond"], area: "Leytonstone", confidence: "low" });
+  assert.doesNotMatch(history.text, /confidence|not sure it belongs/i);
 });
 
 test("a plaque record from the folklore dataset reads Plaque with no Area label", () => {

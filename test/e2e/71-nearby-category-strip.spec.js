@@ -36,6 +36,18 @@ const isEverything = async (page) => expect(page.locator("#inspectorBody .rail-i
 const cardCount = (page) => page.locator("#inspectorBody .rail-peek-count");
 const savedFilters = (page) => page.evaluate(() => loadStoredOverviewFilters().slice().sort());
 
+/** The sheet has stopped changing size and place: its scroller's box is the same for 20 frames running. A bare /nearby first shows its built list and the live one replaces it, which moves the sheet's top edge after the animations have already ended. */
+async function waitForSheetGeometry(page) {
+  await waitForUiToSettle(page);
+  await page.waitForFunction(() => {
+    const box = document.querySelector(".inspector-scroll").getBoundingClientRect();
+    const key = [box.top, box.height, document.querySelector(".inspector-scroll").scrollHeight].join("|");
+    if (window.__sheetKey === key) window.__sheetCalm = (window.__sheetCalm || 0) + 1;
+    else { window.__sheetKey = key; window.__sheetCalm = 0; }
+    return window.__sheetCalm >= 20;
+  }, null, { polling: "raf" });
+}
+
 async function seedFilters(page, filters) {
   await page.addInitScript((value) => {
     if (sessionStorage.getItem("seeded-filters")) return;
@@ -124,12 +136,19 @@ test.describe("Nearby category strip", () => {
   });
 
   test("with the list scrolled the rail is not pinned: it has moved up with the content", async ({ page }) => {
-    const top = () => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top);
-    const rest = await top();
+    await waitForSheetGeometry(page);
+    // The rail's place in the scrolling list: its top from the scroller's own top, so the sheet's own position never counts.
+    const inList = () => page.evaluate(() => {
+      const scroller = document.querySelector(".inspector-scroll");
+      return { offset: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.getBoundingClientRect().top, scrolled: scroller.scrollTop };
+    });
+    const rest = await inList();
     expect(await rail(page).evaluate((el) => getComputedStyle(el).position)).not.toBe("sticky");
     await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 400; });
     await waitForUiToSettle(page);
-    expect(await top(), "the rail scrolled up with the list, off the top of the sheet").toBeCloseTo(rest - 400, 0);
+    const after = await inList();
+    expect(after.scrolled, "the list scrolled").toBeGreaterThan(rest.scrolled + 40);
+    expect(after.offset, "the rail scrolled up with the list, by exactly as far as the list moved").toBeCloseTo(rest.offset - (after.scrolled - rest.scrolled), 0);
   });
 
   test("the count's live region is in the accessibility tree before any card opens and announces the first card's count", async ({ page }) => {
@@ -1853,8 +1872,9 @@ test.describe("Nearby category strip motion", () => {
           hits.push({ f, ok: Boolean(hit && hit.closest(".town-tab") === tab), hit: hit ? hit.className : null });
         }
       }
-      return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top };
+      return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.top };
     });
+    await waitForSheetGeometry(page);
     const rest = await probe();
     expect(rest.missing, "the tab strip exists on this screen").toBeUndefined();
     // WebKit coverage rests on the computed box-shadow check below: its hit test cannot see a painted shadow.
@@ -2254,9 +2274,11 @@ test.describe("Nearby category rail fold", () => {
     await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
     // setup() closes the first-visit card, which leaves the sheet height alone:
     // measure where the strip's row is once things have settled.
-    await waitForUiToSettle(page);
+    await waitForSheetGeometry(page);
     const open = await railHeight(page);
-    const openStrip = await fold(page).boundingBox();
+    // Measured from the scroller's top, so a sheet that resizes round its content does not count as the bar moving.
+    const rowInList = () => fold(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top);
+    const openRow = await rowInList();
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "nature")).toBeHidden();
@@ -2267,7 +2289,7 @@ test.describe("Nearby category rail fold", () => {
     await waitForUiToSettle(page);
     expect(await railHeight(page), "the folded bar is clearly slimmer than the expanded strip").toBeLessThanOrEqual(open - 12);
     const box = await fold(page).boundingBox();
-    expect(box.y, "the bar sits where the strip's row began").toBeCloseTo(openStrip.y, 0);
+    expect(await rowInList(), "the bar sits where the strip's row began").toBeCloseTo(openRow, 0);
     expect(box.height).toBeGreaterThanOrEqual(32);
     expect(box.width, "the whole bar is the target").toBeGreaterThan(250);
     // Far from the chevron, on the summary's left edge.
@@ -2844,6 +2866,7 @@ test.describe("Nearby radius pill in the panel body", () => {
   });
 
   test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
+    await waitForSheetGeometry(page);
     const box = await pill(page).boundingBox();
     expect(box.height, "the pill itself keeps its size").toBeLessThan(44);
     const cx = box.x + box.width / 2;
