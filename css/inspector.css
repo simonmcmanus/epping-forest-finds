@@ -5342,8 +5342,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .place-walk-action { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; color: var(--forest-deep, inherit); }
 .place-walk-chev { font-size: 1.4rem; line-height: 1; color: var(--muted); }
 .town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
-.town-picker-chip { min-height: 44px; padding: var(--space-1) var(--space-4); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #1f5a3a); font: inherit; font-weight: 800; cursor: pointer; }
-.town-picker-chip.is-current { background: var(--accent, #24382f); color: var(--surface, #fff); border-color: var(--accent, #24382f); }
 .walks-caption { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
 
 /* Walks as quests: the walk screen, the compact panel at a stop, completion, the progress summary, the banner and the share sheet
