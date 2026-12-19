@@ -946,7 +946,7 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
         const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
-          if (!force && cachedCopyIsFresh(cached)) { clearTimeout(responseTimer); return "unchanged"; }
+          if (!force && syncState.staleSince == null && cachedCopyIsFresh(cached)) { clearTimeout(responseTimer); return "unchanged"; }
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
           const fresh = await fetch(requestUrl, {

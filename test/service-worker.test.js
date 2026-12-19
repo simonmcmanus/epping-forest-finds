@@ -764,6 +764,49 @@ test.describe("background data sync", () => {
     assert.ok(syncedUrls(sw).length > 0);
   });
 
+  const justNow = () => new Date().toUTCString();
+  const eventsRequests = (sw) => sw.requested.filter((r) => r.url.endsWith("/data/events.json"));
+
+  test("a copy the cache took in the last five minutes is not asked about again on a routine sync", async () => {
+    const sw = loadServiceWorker({ network: () => new Response("x", { status: 404 }) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("fresh events", { headers: { ETag: '"v1"', Date: justNow() } }));
+    await sw.message({ type: "SYNC_DATA" });
+    assert.deepEqual(eventsRequests(sw), [], "no request for a copy fetched a moment ago");
+  });
+
+  test("a forced sync still revalidates a copy fetched a moment ago", async () => {
+    const sw = loadServiceWorker({ network: () => new Response(null, { status: 304 }) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("fresh events", { headers: { ETag: '"v1"', Date: justNow() } }));
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const [events] = eventsRequests(sw);
+    assert.equal(events.init.headers.get("If-None-Match"), '"v1"');
+  });
+
+  test("a copy older than five minutes is revalidated on a routine sync", async () => {
+    const old = new Date(Date.now() - 10 * 60 * 1000).toUTCString();
+    const sw = loadServiceWorker({ network: () => new Response(null, { status: 304 }) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"', Date: old } }));
+    await sw.message({ type: "SYNC_DATA" });
+    const [events] = eventsRequests(sw);
+    assert.equal(events.init.headers.get("If-None-Match"), '"v1"');
+  });
+
+  test("data carried over a data version bump is refreshed even when it was fetched minutes before", async () => {
+    const network = (url) => (url.endsWith("/data/events.json")
+      ? new Response("new events", { headers: { ETag: '"v2"', Date: justNow() } })
+      : new Response("x", { status: 404 }));
+    const sw = loadServiceWorker({ update: true, network });
+    const previous = await sw.cacheStorage.open("forest-finds-data-0");
+    await previous.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"', Date: justNow() } }));
+    await sw.dispatchLifecycle("install");
+    await sw.message({ type: "SYNC_DATA" });
+    const current = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.equal(await body(await current.match("./data/events.json")), "new events", "the stale copy is replaced");
+  });
+
   test("a forced sync repairs files missing from a partial cache", async () => {
     const { sw, cache } = await seededWorker(() => new Response("downloaded"));
     await sw.message({ type: "SYNC_DATA", force: true });
