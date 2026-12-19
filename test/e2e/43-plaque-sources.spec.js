@@ -4,7 +4,8 @@ const { test, expect } = require("@playwright/test");
 // Source responses arrive independently online and from the offline data cache.
 for (const firstSource of ["osm", "curated"]) {
   test(`a linked blue plaque keeps one pin and its history when ${firstSource} loads first`, async ({ page }) => {
-    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, useSourcePlaces } = require("./helpers");
+    await useSourcePlaces(page);
     await skipOnboarding(page);
     await mockCowApi(page);
     await denyGeolocationUnlessGranted(page);
@@ -66,7 +67,8 @@ for (const firstSource of ["osm", "curated"]) {
 
 for (const failedSource of ["osm", "curated"]) {
   test(`old plaque links remain usable when the ${failedSource} source fails`, async ({ page }) => {
-    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, useSourcePlaces } = require("./helpers");
+    await useSourcePlaces(page);
     await skipOnboarding(page);
     await mockCowApi(page);
     await denyGeolocationUnlessGranted(page);

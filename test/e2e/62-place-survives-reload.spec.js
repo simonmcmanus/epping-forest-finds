@@ -5,7 +5,10 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 // The /find/<slug>/ pages are gitignored build output, written once by global-setup.js.
 
