@@ -43,7 +43,7 @@ const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -771,7 +771,7 @@ function townTabsHtml(town) {
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
 function townCrumbHtml(town, rules) {
-  return townCrumbMarkup(town, town.signpost ? rules.appIconHtml(town.signpost) : "", escapeHtml);
+  return townCrumbMarkup(town, escapeHtml);
 }
 
 /** Each place's name as the app lists it (placeTitle for a non-bus place). */
@@ -1027,6 +1027,8 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
   html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
+  // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${APP_INSPECTOR_TITLE_SECTION}${forestCrumbMarkup()}`, "town page forest crumb");
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markServerRenderedTown(html, town));
 }

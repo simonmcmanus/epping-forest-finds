@@ -78,7 +78,11 @@ test.describe("town category pages", () => {
       const count = Number((await page.locator("#inspectorType").textContent()).split(" ")[0]);
       expect(names).toHaveLength(count);
       // A way back to the town page, and the distances are from the town centre (no location was asked for).
-      await expect(page.getByRole("link", { name: /‹ Loughton/ })).toHaveAttribute("href", "/places/loughton/");
+      await expect(page.getByRole("link", { name: "Back to Loughton" })).toHaveAttribute("href", "/places/loughton/");
+      // The header badge fills the same 84px box as the town page's (it was 55px inside the link wrapper), and the pill names the town.
+      await expect(page.getByRole("link", { name: "Back to Loughton" })).toContainText("Loughton");
+      const badge = await page.locator(".panel-header img.title-icon").first().boundingBox();
+      expect(Math.round(badge.width)).toBe(84);
       await expect(page.locator(".nearest-item .nearest-walk").first()).toBeVisible();
     } finally {
       await context.close();
@@ -204,7 +208,7 @@ test.describe("town category pages", () => {
     await openLive(page, PUBS);
     await expect(page.locator(CRUMB)).not.toContainText("Place page");
     await page.evaluate(() => { window.__noReload = true; });
-    await page.getByRole("link", { name: /‹ Loughton/ }).click();
+    await page.getByRole("link", { name: "Back to Loughton" }).click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("#mapCanvas")).toHaveCount(1);
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
@@ -244,6 +248,18 @@ test.describe("town category pages", () => {
     await back.click();
     await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/nearby");
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
+  });
+
+  test("a town page has a top-right pill back to Epping Forest, on the title's row", async ({ page }) => {
+    await openLive(page, "/places/loughton/");
+    const pill = page.getByRole("link", { name: "Back to Epping Forest" });
+    await expect(pill).toContainText("Epping Forest");
+    const [pillBox, titleBox] = await Promise.all([pill.boundingBox(), page.locator("#inspectorTitle").boundingBox()]);
+    expect(pillBox.height).toBeGreaterThanOrEqual(44);
+    expect(pillBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(pillBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    await pill.click();
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/nearby");
   });
 
   test("after the town's own tabs the back button says plain 'Back' and steps back inside the town", async ({ page }) => {
@@ -289,7 +305,7 @@ test.describe("town category pages", () => {
     await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
     await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
-    await expect(page.getByRole("link", { name: /‹ High Beach/ })).toHaveAttribute("href", "/places/high-beach/");
+    await expect(page.getByRole("link", { name: "Back to High Beach" })).toHaveAttribute("href", "/places/high-beach/");
     expect(await listed(page)).toEqual([]);
   });
 

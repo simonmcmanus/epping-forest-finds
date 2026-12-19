@@ -508,20 +508,29 @@ function draw() {
 // The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
 // (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
 const OVERVIEW_DETAIL_FADE_MS = 450;
+const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the detail is the cost, and the camera is already moving
 const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
 let _overviewDetail = null;
 function overviewDetailTarget() {
-  if (!state.townChoosing || !state.forestOutline || !state.forestOutline.length) return 1;
-  const zoomLevel = Math.log2(state.viewport.scale / state.fitScale);
+  // The forest-wide views: the places map and the all-walks map (whose walk lines are drawn apart from this detail).
+  const forestWide = state.townChoosing || (state.walksPage && !state.townSlug);
+  if (!forestWide || !state.forestOutline || !state.forestOutline.length) return 1;
+  // A camera move that ends in the overview counts as being there already, so zooming out from a town drops the detail
+  // at the start of the move rather than after it has been drawn at full detail all the way out.
+  const scale = state.viewportAnimationTo && state.viewportAnimationTo.scale > 0 ? state.viewportAnimationTo.scale : state.viewport.scale;
+  const zoomLevel = Math.log2(scale / state.fitScale);
   return zoomLevel >= OVERVIEW_DETAIL_ZOOM_LEVELS ? 1 : 0;
 }
 function overviewDetailMix() {
   const target = overviewDetailTarget();
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
-  const step = Math.min(0.2, (now - _overviewDetail.at) / OVERVIEW_DETAIL_FADE_MS);
+  const step = Math.min(0.35, (now - _overviewDetail.at) / (target < _overviewDetail.value ? OVERVIEW_DETAIL_FADE_OUT_MS : OVERVIEW_DETAIL_FADE_MS));
   _overviewDetail.at = now;
-  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
+  // Zooming out to the overview: the detail is gone from the first frame (it is what makes those frames slow), not faded out
+  // over frames that each still paint it.
+  if (target === 0 && state.viewportAnimationTo) _overviewDetail.value = 0;
+  else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
   else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
   if (_overviewDetail.value !== target) requestDraw();

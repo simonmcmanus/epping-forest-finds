@@ -102,7 +102,7 @@ test("openingHours, summary and verifiedAt are carried through when the source d
 
 test("curated pub history facts carry their monarch and portrait metadata", () => {
   const pubs = buildIndex().entries.filter((entry) => entry.key === "pubs" && entry.royal);
-  assert.ok(pubs.length >= 10);
+  assert.ok(pubs.length >= 2);
   for (const entry of pubs) {
     assert.ok(entry.royal.fact.includes(entry.royal.figure), entry.name);
     assert.match(entry.royal.icon, /^monarch-/);

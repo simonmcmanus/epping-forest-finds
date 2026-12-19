@@ -145,9 +145,14 @@ function walksOriginCaption(town, fromCentre) {
 // Markup shared by the static pages and the live app (`escape` is escapeHtml, `iconHtml` the app's icon markup),
 // so the pre-boot list and the booted one are drawn the same way and nothing shifts at the handoff.
 
-/** The "‹ <Town>" breadcrumb back to the town page, with its caption. A plain link; the app opens it in place (js/nav.js). */
-function townCrumbMarkup(town, iconHtml, escape) {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}">${iconHtml || ""}<span>‹ ${escape(town.name)}</span></a></div>`;
+/** The "‹ <Town>" back pill in the panel header's top-right corner (text only: a badge that small is not legible). A plain link; the app opens it in place (js/nav.js). */
+/** The same pill on a town page, leaving the town for the whole forest: "‹ Epping Forest" (the header arrow's destination, /nearby). */
+function forestCrumbMarkup() {
+  return `<div class="town-crumb"><a class="town-crumb-link" href="/nearby" aria-label="Back to Epping Forest"><span aria-hidden="true">‹ Epping Forest</span></a></div>`;
+}
+
+function townCrumbMarkup(town, escape) {
+  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ ${escape(town.name)}</span></a></div>`;
 }
 
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).
@@ -643,6 +648,7 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryResultsHeading,
     walksOriginCaption,
     townCrumbMarkup,
+    forestCrumbMarkup,
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,
