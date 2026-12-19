@@ -350,13 +350,7 @@
         "phone": null,
         "address": "293 High Street, Epping CM16 4DA",
         "distanceToForestBoundaryMetres": 309.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Black Lion was recorded by name in 1755, during the reign of George II.",
-          "monarch": "George II",
-          "icon": "monarch-george-ii",
-          "figure": "1755"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -455,13 +449,7 @@
         "phone": null,
         "address": "206-208 High Street, Epping CM16 4AQ",
         "distanceToForestBoundaryMetres": 454.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "A keeper of the George & Dragon was recorded in 1769, during the reign of George III.",
-          "monarch": "George III",
-          "icon": "monarch-george-iii",
-          "figure": "1769"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -1088,13 +1076,7 @@
         "phone": "+44 20 8508 1156",
         "address": "140 High Road, Loughton IG10 4BE",
         "distanceToForestBoundaryMetres": 466.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Hollybush has been associated with McMullen since 1898, during Queen Victoria's reign.",
-          "monarch": "Queen Victoria",
-          "icon": "monarch-queen-victoria",
-          "figure": "1898"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -2482,13 +2464,7 @@
         "phone": null,
         "address": "496-498 High Road, Woodford Green IG8 0PN",
         "distanceToForestBoundaryMetres": 214.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Travellers Friend was licensed for beer and port by 1832, during the reign of William IV.",
-          "monarch": "William IV",
-          "icon": "monarch-william-iv",
-          "figure": "1832"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -9822,13 +9798,7 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 456.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "A beer house stood on the Carpenters Arms site by 1866, during Queen Victoria's reign.",
-          "monarch": "Queen Victoria",
-          "icon": "monarch-queen-victoria",
-          "figure": "1866"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -10061,13 +10031,7 @@
         "phone": null,
         "address": "566-568 High Road, Woodford Green IG8 0PS",
         "distanceToForestBoundaryMetres": 33.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Horse and Groom was trading here by the early 1770s, during the reign of George III; it became the Horse & Well in 1784.",
-          "monarch": "George III",
-          "icon": "monarch-george-iii",
-          "figure": "1770s"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -10432,13 +10396,7 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 465.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Monkhams was operating by 1939, during the reign of George VI.",
-          "monarch": "George VI",
-          "icon": "monarch-george-vi",
-          "figure": "1939"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -10870,13 +10828,7 @@
         "phone": null,
         "address": "High Road, Buckhurst Hill IG9 5HT",
         "distanceToForestBoundaryMetres": 74.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Bald Faced Stag was established by 1725 and appears in records by 1752, during the reign of George II.",
-          "monarch": "George II",
-          "icon": "monarch-george-ii",
-          "figure": "1752"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -10909,13 +10861,7 @@
         "phone": null,
         "address": "320 Hale End Road, Woodford Green IG8 9LN",
         "distanceToForestBoundaryMetres": 465.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "A beer-house keeper was recorded at the Royal Oak by 1861; the present building dates from 1906, during the reign of Edward VII.",
-          "monarch": "Edward VII",
-          "icon": "monarch-edward-vii",
-          "figure": "1906"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -12142,13 +12088,7 @@
         "address": "Lippitts Hill, Loughton IG10 4AL",
         "distanceToForestBoundaryMetres": 57.8,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
-        "royal": {
-          "fact": "The Owl has been associated with McMullen since 1898, during Queen Victoria's reign.",
-          "monarch": "Queen Victoria",
-          "icon": "monarch-queen-victoria",
-          "figure": "1898"
-        }
+        "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00"
       }
     },
     {
@@ -12480,13 +12420,7 @@
         "phone": null,
         "address": "123 Church Hill, IG10 1QR",
         "distanceToForestBoundaryMetres": 405.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The present Plume of Feathers was established here in 1859, during Queen Victoria's reign.",
-          "monarch": "Queen Victoria",
-          "icon": "monarch-queen-victoria",
-          "figure": "1859"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -16489,13 +16423,7 @@
         "phone": null,
         "address": "Friday Hill, London E4 6EL",
         "distanceToForestBoundaryMetres": 466,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The pub opened as Little Friday Hill House in May 1952, at the start of Elizabeth II's reign.",
-          "monarch": "Elizabeth II",
-          "icon": "monarch-elizabeth-ii",
-          "figure": "1952"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -16528,13 +16456,7 @@
         "phone": "+44 20 8529 1160",
         "address": "95 Forest Side, London E4 6BA",
         "distanceToForestBoundaryMetres": 411.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The present Queen Elizabeth was designed in 1899, during Queen Victoria's reign, replacing an earlier 1860s pub.",
-          "monarch": "Queen Victoria",
-          "icon": "monarch-queen-victoria",
-          "figure": "1899"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -18226,13 +18148,7 @@
         "phone": null,
         "address": "15 Baldwin's Hill, Loughton IG10 1SF",
         "distanceToForestBoundaryMetres": 402.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The present Foresters Arms was built soon after 1865, during Queen Victoria's reign.",
-          "monarch": "Queen Victoria",
-          "icon": "monarch-queen-victoria",
-          "figure": "1865"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -18695,13 +18611,7 @@
         "phone": null,
         "address": "Station Approach, Theydon Bois CM16 7HR",
         "distanceToForestBoundaryMetres": 327.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "royal": {
-          "fact": "The Bull was known as an inn by 1719, during the reign of George I.",
-          "monarch": "George I",
-          "icon": "monarch-george-i",
-          "figure": "1719"
-        }
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {

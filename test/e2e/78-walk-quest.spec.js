@@ -164,6 +164,47 @@ test.describe("walks as quests", () => {
     await expect(tiles.nth(1)).toContainText(/\d+(\.\d)? km/);
     await expect(tiles.nth(2)).toContainText(/\d+ (min|hr)/);
     await expect(page.locator(".walk-detail-summary")).toHaveCount(0);
+    const lineCounts = await tiles.evaluateAll((els) => els.map((el) => {
+      const text = el.querySelector(".walk-stat-text") || el;
+      const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+      const centres = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) if (r.width > 0) centres.push(r.top + r.height / 2);
+      }
+      return centres.filter((c) => Math.abs(c - centres[0]) > 4).length ? 2 : 1;
+    }));
+    expect(lineCounts, "each stat's value and unit sit on one line, never broken mid-word").toEqual([1, 1, 1]);
+    const fit = await tiles.evaluateAll((els) => els.map((el) => {
+      const text = el.querySelector(".walk-stat-text") || el;
+      const chip = el.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const visibleRects = [];
+      const rectWalker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+      for (let node = rectWalker.nextNode(); node; node = rectWalker.nextNode()) {
+        if (getComputedStyle(node.parentElement).position === "absolute") continue; // visually-hidden screen-reader label
+        const r = document.createRange();
+        r.selectNodeContents(node);
+        visibleRects.push(...r.getClientRects());
+      }
+      const inside = visibleRects.every((r) => r.right <= chip.right + 0.5 && r.left >= chip.left - 0.5);
+      let splitWord = false;
+      const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const m of node.textContent.matchAll(/\S+/g)) {
+          const w = document.createRange();
+          w.setStart(node, m.index);
+          w.setEnd(node, m.index + m[0].length);
+          const tops = new Set([...w.getClientRects()].map((r) => Math.round(r.top)));
+          if (tops.size > 1) splitWord = true;
+        }
+      }
+      return { inside, splitWord };
+    }));
+    expect(fit, "each stat's text stays inside its chip and no word is split across lines").toEqual(Array(3).fill({ inside: true, splitWord: false }));
     const start = page.getByRole("button", { name: "Start the walk" });
     await expect(start).toBeVisible();
     const box = await start.boundingBox();

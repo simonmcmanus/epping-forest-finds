@@ -25,6 +25,7 @@ const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
+const FOREST_OUTLINE_URL = "data/forest-outline.json";
 const ENVIRONMENT_URL = "data/local-environment.geojson";
 const BUILDINGS_URL = "data/local-environment-buildings.geojson";
 const COW_PROXY_URL_BASE = "/api/cows?center=";
@@ -416,6 +417,7 @@ const state = {
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
   townChoosing: false,
+  forestOutline: null,
   townHover: null,
   townNotFound: false,
   compassHeading: null,
@@ -4308,7 +4310,7 @@ function townCategoryChipEntries(context) {
 
 // The breadcrumb, then (after the rail) the sub-filter chips: the two pieces of town chrome around the rail.
 function townCrumbHtml(context) {
-  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(townButtonIconName(context.town.signpost), "app-icon", { eager: true }) : "", escapeHtml);
+  return townCrumbMarkup(context.town, escapeHtml);
 }
 
 // The town page's open tab ("about", "nearby" or "walks"), or null when no town page is open. A category page (/places/<town>/pubs/)
@@ -5627,7 +5629,8 @@ function setTownHover(slug) {
   if (state.townHover === next) return;
   state.townHover = next;
   syncTownHoverRows();
-  requestDraw();
+  // The map redraw is heavy and blocks the main thread; let the row's badge transition get its first frame first, or it jumps to 0deg.
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(requestDraw, 0)));
 }
 // The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
 function syncTownHoverRows() {

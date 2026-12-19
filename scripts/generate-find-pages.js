@@ -771,7 +771,7 @@ function townTabsHtml(town) {
 
 /** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
 function townCrumbHtml(town, rules) {
-  return townCrumbMarkup(town, town.signpost ? rules.appIconHtml(town.signpost) : "", escapeHtml);
+  return townCrumbMarkup(town, escapeHtml);
 }
 
 /** Each place's name as the app lists it (placeTitle for a non-bus place). */

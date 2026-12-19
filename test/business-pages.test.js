@@ -107,7 +107,7 @@ test("renderBusinessPage's trees and cows links fall back to a plain /nearby/<sl
 test("renderBusinessPage shows opening hours and a folklore summary when present, and omits them when absent", () => {
   const rules = loadAppRules();
   const withExtras = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
-  assert.match(withExtras, /<div class="row row--value-only"><dd>Mo-Su 11:00-23:00<\/dd><\/div>/);
+  assert.match(withExtras, /<div class="row row--value-only row--with-icon"><img[^>]*><dd>Mo-Su 11:00-23:00<\/dd><\/div>/);
   assert.match(withExtras, /A folklore note about this pub\./);
   // Distances (the Nearby list, the trees/cows links) are computed from the site's own data, not
   // fetched from OpenStreetMap, so nothing on the page credits it as a source for them.
@@ -168,4 +168,16 @@ test("no real business slug collides with the reserved /find/events/ index", () 
 test("listBusinessSlugs returns nothing for a site that has not generated any business pages yet", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "business-pages-empty-"));
   assert.deepEqual(listBusinessSlugs(dir), []);
+});
+
+test("static business page detail rows and note carry the same icon markup as the live inspector", () => {
+  const rules = loadAppRules();
+  const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
+  const icon = (name) => `<img class="detail-field-icon" src="data/icons/detail/${name}.png" width="28" height="28" alt="" aria-hidden="true">`;
+  for (const name of ["address-v1", "website-v1", "phone-professional", "hours-v1"]) {
+    assert.ok(html.includes(`<div class="row row--value-only row--with-icon">${icon(name)}<dd>`), `a ${name} row has the live icon and row--with-icon`);
+  }
+  assert.ok(html.includes(`<p class="details-description details-description--note">${icon("record-v1")}<span class="details-description-copy">A folklore note about this pub.</span></p>`));
+  const tile = require("../scripts/lib/static-nearest-tile.js").staticNearestTileHtml(rules, "/x/", "", "X", 120);
+  assert.ok(tile.includes(rules.appIconHtml("walking-small", "app-icon walk-icon")), "the walking chip uses the live walking-small icon");
 });

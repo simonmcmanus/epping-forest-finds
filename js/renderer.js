@@ -17,6 +17,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
+  forestOverviewFill: "rgba(79, 139, 98, 0.42)",
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
@@ -55,6 +56,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
+  forestOverviewFill: "rgba(80, 150, 120, 0.36)",
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
@@ -502,6 +504,80 @@ function draw() {
   }
 }
 
+// Overview-only detail: 0 while the forest-wide places map is at its resting zoom (and the outline is loaded), 1 everywhere else.
+// The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
+// (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
+const OVERVIEW_DETAIL_FADE_MS = 450;
+const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the detail is the cost, and the camera is already moving
+const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
+let _overviewDetail = null;
+function overviewDetailTarget() {
+  // The forest-wide views: the places map and the all-walks map (whose walk lines are drawn apart from this detail).
+  const forestWide = state.townChoosing || (state.walksPage && !state.townSlug);
+  if (!forestWide || !state.forestOutline || !state.forestOutline.length) return 1;
+  // A camera move that ends in the overview counts as being there already, so zooming out from a town drops the detail
+  // at the start of the move rather than after it has been drawn at full detail all the way out.
+  const scale = state.viewportAnimationTo && state.viewportAnimationTo.scale > 0 ? state.viewportAnimationTo.scale : state.viewport.scale;
+  const zoomLevel = Math.log2(scale / state.fitScale);
+  return zoomLevel >= OVERVIEW_DETAIL_ZOOM_LEVELS ? 1 : 0;
+}
+function overviewDetailMix() {
+  const target = overviewDetailTarget();
+  const now = performance.now();
+  if (!_overviewDetail) _overviewDetail = { value: target, at: now };
+  const step = Math.min(0.35, (now - _overviewDetail.at) / (target < _overviewDetail.value ? OVERVIEW_DETAIL_FADE_OUT_MS : OVERVIEW_DETAIL_FADE_MS));
+  _overviewDetail.at = now;
+  // Zooming out to the overview: the detail is gone from the first frame (it is what makes those frames slow), not faded out
+  // over frames that each still paint it.
+  if (target === 0 && state.viewportAnimationTo) _overviewDetail.value = 0;
+  else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
+  else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
+  else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
+  if (_overviewDetail.value !== target) requestDraw();
+  return _overviewDetail.value;
+}
+// The simplified forest (data/forest-outline.json, projected once by the loader) as one flat green fill, no outline.
+function drawForestOverviewFill(ctx, alpha) {
+  const outline = state.forestOutline;
+  if (!outline || !outline.length) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = MP.forestOverviewFill;
+  ctx.beginPath();
+  for (const ring of outline) {
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+  }
+  ctx.fill("nonzero");
+  ctx.restore();
+}
+
+function drawOverviewDetail(ctx) {
+  for (const layer of state.layers) drawLayer(ctx, layer);
+  drawCowPastures(ctx);
+  drawEnvironment(ctx);
+  drawRoads(ctx);
+  drawPaths(ctx);
+}
+let _overviewDetailLayer = null;
+function overviewDetailLayerFor(ctx) {
+  if (typeof document === "undefined") return null;
+  if (!_overviewDetailLayer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return null;
+    _overviewDetailLayer = { canvas, ctx: layerCtx };
+  }
+  const { width, height } = ctx.canvas;
+  if (_overviewDetailLayer.canvas.width !== width) _overviewDetailLayer.canvas.width = width;
+  if (_overviewDetailLayer.canvas.height !== height) _overviewDetailLayer.canvas.height = height;
+  return _overviewDetailLayer;
+}
+
 function drawFrame() {
   // Cancel any *other* frame already queued, rather than only clearing the flag. requestDraw's
   // guard (index.html) assumes a queued draw stays queued until it runs, but a direct draw()
@@ -557,11 +633,30 @@ function drawFrame() {
     return;
   }
 
-  for (const layer of state.layers) drawLayer(ctx, layer);
-  drawCowPastures(ctx);
-  drawEnvironment(ctx);
-  drawRoads(ctx);
-  drawPaths(ctx);
+  // The forest-wide places overview shows the forest's shape alone (a tiny outline filled green); the land layer, pastures,
+  // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
+  const detail = overviewDetailMix();
+  if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
+  if (detail >= 1) {
+    drawOverviewDetail(ctx);
+  } else if (detail > 0) {
+    // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
+    // own alpha) fades together rather than only the fills and strokes.
+    const layer = overviewDetailLayerFor(ctx);
+    if (layer) {
+      layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      layer.ctx.setTransform(ctx.getTransform());
+      drawOverviewDetail(layer.ctx);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = detail;
+      ctx.drawImage(layer.canvas, 0, 0);
+      ctx.restore();
+    } else {
+      drawOverviewDetail(ctx);
+    }
+  }
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);
@@ -1224,8 +1319,15 @@ function townBorderWorld(border) {
 // clamped inside the visible map, so a town at the edge keeps a readable label that hangs off its area rather than off the screen.
 // The signpost beside each town's name on the towns map, in CSS px (about 1.7x what it was, so the towns are the map's subject).
 const TOWN_MARKER_ICON_CSS_PX = 52;
-// The same face the app uses everywhere (Inter, falling back to the system UI font), so the map's names match the places list.
-const TOWN_NAME_FONT_STACK = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+// The heading face (Roboto Slab via --panel-heading-font), so the map's names match the page titles and the places list. A canvas can't
+// use a CSS variable, so the token is read once; the literal is the same stack for when it can't be read.
+const TOWN_NAME_FONT_FALLBACK = '"Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif';
+const TOWN_NAME_FONT_STACK = (() => {
+  try {
+    const value = typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue("--panel-heading-font").trim();
+    return value || TOWN_NAME_FONT_FALLBACK;
+  } catch (error) { return TOWN_NAME_FONT_FALLBACK; }
+})();
 const _townNameWidths = new Map();
 function townNameWidth(ctx, name) {
   const key = `${ctx.font}|${ctx.letterSpacing}|${name}`;
@@ -1270,8 +1372,8 @@ function drawTownChoiceAreas(ctx) {
   ctx.lineJoin = "round";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `700 ${15 * dpr}px ${TOWN_NAME_FONT_STACK}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = `${0.25 * dpr}px`;
+  ctx.font = `700 ${17 * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   const labels = [];
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
@@ -1303,8 +1405,8 @@ function drawTownChoiceAreas(ctx) {
 // Town names on the places map. The plaque (big signpost + name) is used only when every town's plaque fits beside its own town;
 // otherwise the compact chip; otherwise small signpost pins with the names that fit, so a label never sits far from its town.
 const TOWN_LABEL_TIERS = {
-  plaque: { icon: 52, font: 15, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
-  chip: { icon: 26, font: 13, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
+  plaque: { icon: 52, font: 17, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
+  chip: { icon: 26, font: 15, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
 };
 function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -1351,9 +1453,12 @@ function drawTownLabelChip(ctx, box, spot, tier, dpr) {
 // Towns whose anchor is off screen get no label (a clamped one would only stack against the edge and force a smaller tier); the town is not visible anyway.
 // Bumped when web fonts finish loading, so widths measured with the fallback face are not reused (the label key includes it).
 let townLabelFontEpoch = 0;
+// Canvas text alone may not start the web font download, so ask for the heading face up front.
+if (typeof document !== "undefined" && document.fonts && document.fonts.load) document.fonts.load('700 16px "Roboto Slab"').catch(() => {});
 if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener) {
   document.fonts.addEventListener("loadingdone", () => {
     townLabelFontEpoch += 1;
+    _townNameWidths.clear();
     if (typeof requestDraw === "function") requestDraw();
   });
 }
@@ -1390,7 +1495,7 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   drawTownPins(ctx, plan.pins, dpr);
 }
 // The smallest form: each town's signpost stands on the middle of its area, with its name under it when there is room.
-const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 12, halo: 3.5 };
+const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 14, halo: 3.5 };
 function townPinPlan(ctx, items, view, dpr, avoid = []) {
   const font = TOWN_PIN.font * dpr;
   ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;

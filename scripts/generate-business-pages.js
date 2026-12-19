@@ -25,7 +25,7 @@ const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { nearestTileHtml } = require("../js/shared.js");
+const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml } = require("../js/shared.js");
 const { royalFactMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -192,13 +192,16 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     ["Opening hours", entry.openingHours],
   ]
     .filter(([, value]) => value)
-    .map(([label, value]) => `<div class="row row--value-only"><dd>${detailValue(label, value)}</dd></div>`)
+    .map(([label, value]) => {
+      const icon = detailFieldIconHtml(label);
+      return `<div class="row row--value-only${icon ? " row--with-icon" : ""}">${icon}<dd>${detailValue(label, value)}</dd></div>`;
+    })
     .join("");
 
   // A folklore-sourced record's own narrative -- genuinely unique text, not computed from the
   // same name/address/category fields every other page already shows. Only ~1% of entries have
   // one, so this is additive, never a gap on the other 99%.
-  const summaryHtml = entry.summary ? `<p class="details-description">${escapeHtml(entry.summary)}</p>` : "";
+  const summaryHtml = entry.summary ? detailNoteHtml(entry.summary, escapeHtml) : "";
   const royalHtml = royalFactMarkup(entry, escapeHtml, iconFor);
 
   // Walk times are not computed here (the reader's position is unknown without JS, and cattle move),
