@@ -5721,22 +5721,22 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 @media (prefers-reduced-motion: reduce) { .town-tab, .town-tab::before { transition: none; } .town-tab:active { transform: none; } .walk-card { transition: none; } .walk-card:active { transform: none; } }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: var(--space-1) 0 var(--space-2); font-size: 1.05rem; line-height: 1.2; }
 .town-about { padding-top: 0; }
-.town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
+.town-about p { margin: 0 0 var(--space-4); line-height: 1.5; font-size: 0.95rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .town-about p.town-about-facts { margin-bottom: 0; }
 .town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: 0; }
-.town-stats { margin: 0 0 var(--space-5); }
+.town-stats { margin: 0 0 var(--space-4); }
 .town-stats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* Count tiles: two to a row, each a short strip with the count over its label, right-aligned against the category's own art on the right (no disc behind it). A short last row stretches across the full width, so no cell is left empty. */
 .town-stats-list > li { flex: 1 1 calc((100% - var(--space-2)) / 2); min-width: 0; }
-.town-stat { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count art" "label art"; align-content: center; align-items: center; column-gap: var(--space-2); min-height: 80px; height: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
+.town-stat { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count art" "label art"; align-content: center; align-items: center; column-gap: var(--space-2); min-height: 64px; height: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .town-stat:hover { transform: translateY(-1px); border-color: var(--border-accent); } }
 @media (prefers-reduced-motion: no-preference) { .town-stat:active { transform: scale(var(--tile-press-scale)); } }
 .town-stat:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
-.town-stat-icon { grid-area: art; display: block; width: 56px; height: 56px; }
+.town-stat-icon { grid-area: art; display: block; width: 44px; height: 44px; }
 .town-stat-icon .app-icon, .town-stat-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.town-stat-count { grid-area: count; text-align: right; font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
-.town-stat-label { grid-area: label; text-align: right; font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
+.town-stat-count { grid-area: count; text-align: right; font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.town-stat-label { grid-area: label; text-align: right; font-size: 0.75rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
 /* The right-hand column mirrors the left: the art at the left of the tile, the count and label to its right, left-aligned. */
 .town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }
 .town-stats-list > li:nth-child(2n) .town-stat-count, .town-stats-list > li:nth-child(2n) .town-stat-label { text-align: left; }
@@ -5744,15 +5744,15 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
 /* The landmark picture is an unframed illustration set into the story at its top left, the words wrapping on its right. The story's own padding keeps the text inset. */
-.town-about-figure { float: left; clear: left; box-sizing: border-box; width: 112px; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
+.town-about-figure { float: left; clear: left; box-sizing: border-box; max-width: 50%; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.town-about-figure img { display: block; max-width: 100%; height: auto; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 /* A very narrow screen has no room beside it: the picture stands on its own above the words. */
 @media (max-width: 339px) { .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
-.town-royal { clear: both; margin: var(--space-3) 0 var(--space-5); --royal-pic: var(--monarch-pic); }
-.town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
+.town-royal { clear: both; margin: var(--space-3) 0 var(--space-4); --royal-pic: 64px; }
+.town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-3); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: wrap; overflow-wrap: break-word; hyphens: manual; }
 .town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
 .town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 var(--space-2); }

@@ -349,12 +349,19 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
 
 /**
  * The town's landmark picture (its `icon`, the artwork that used to head the sheet; the header now shows the signpost), as a figure
- * in the About body: fixed square size so nothing shifts, lazy, no extra request beyond the icon's own file. Omitted when the town has no
+ * in the About body: fixed width and height (the artwork's own proportions) so nothing shifts, lazy, no extra request beyond the icon's own file. Omitted when the town has no
  * picture of its own, or it is the same file as the signpost.
  */
+/** Display size (CSS px, width then height) of each town picture: the trimmed artwork keeps its own proportions, scaled so the pictures carry about the same visual weight (wide ones are wider, tall ones taller). */
+const TOWN_FIGURE_SIZES = {
+  "town-epping": [119, 121], "town-buckhurst-hill": [122, 118], "town-loughton": [124, 116], "town-theydon-bois": [85, 150],
+  "town-chingford": [125, 115], "town-woodford": [99, 146], "town-wanstead": [144, 100], "town-leytonstone": [148, 52], "town-high-beach": [146, 99],
+};
+
 function townFigureMarkup(town, escape, iconHtml) {
   if (!town.icon || town.icon === town.signpost || typeof iconHtml !== "function") return "";
-  const image = iconHtml(town.icon, "town-about-image").replace("<img ", '<img width="160" height="160" ').replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
+  const [figureWidth, figureHeight] = TOWN_FIGURE_SIZES[town.icon] || [112, 112];
+  const image = iconHtml(town.icon, "town-about-image").replace("<img ", `<img width="${figureWidth}" height="${figureHeight}" `).replace(/loading="eager"/, 'loading="lazy"').replace(/decoding="sync"/, 'decoding="async"');
   return image ? `<span class="town-about-figure free-text-figure" data-town-figure>${image}</span>` : "";
 }
 
