@@ -516,15 +516,17 @@ let _overviewDetail = null;
 const BIG_MOVE_ZOOM_LEVELS = 1.5;
 const BIG_MOVE_PAN_VIEWS = 2;
 let _bigMoveFor = null;
+let _bigMoveFrom = null;
 let _bigMove = false;
 function bigCameraMoveActive() {
   const to = state.viewportAnimationTo;
   const from = state.viewportAnimationFrom;
   if (!to || !from) return false;
-  if (_bigMoveFor === to) return _bigMove;
-  _bigMoveFor = to;
-  _bigMove = false;
+  if (_bigMoveFor === to && _bigMoveFrom === from) return _bigMove;
   if (!(from.scale > 0) || !(to.scale > 0) || !(state.canvasLogicalWidth > 0)) return false;
+  _bigMoveFor = to;
+  _bigMoveFrom = from;
+  _bigMove = false;
   if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) return false;
   const zoom = Math.abs(Math.log2(to.scale / from.scale));
   const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
@@ -694,13 +696,16 @@ function drawFrame() {
     const layer = overviewDetailLayerFor(ctx);
     if (layer) {
       // The camera is still while the detail fades in, so the layer is painted once and the later fade frames only composite it.
-      const key = `${state.viewport.scale}|${state.viewport.tx}|${state.viewport.ty}|${layer.canvas.width}x${layer.canvas.height}|${MP === MAP_PALETTE_DARK}|${state.environmentFeatures.length}|${state.roads.length}|${state.paths.length}|${state.layers.length}`;
-      if (layer.key !== key || state.viewportAnimationTo) {
+      const key = `${state.viewport.scale}|${state.viewport.tx}|${state.viewport.ty}|${layer.canvas.width}x${layer.canvas.height}|${MP === MAP_PALETTE_DARK}|${state.environmentFeatures.length}|${state.roads.length}|${state.paths.length}|${state.layers.length}|${state.layers.reduce((n, l) => n + ((l.data && l.data.features) || []).length, 0)}`;
+      // Rotation (heading-up) and tilt change the projection without changing the viewport, so they never reuse the layer.
+      const projectionMoves = (typeof tiltActive === "function" && tiltActive()) || (typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive())
+        || (typeof flatProjectionFrame === "function" && flatProjectionFrame().rotating);
+      if (layer.key !== key || state.viewportAnimationTo || projectionMoves) {
         layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
         layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
         layer.ctx.setTransform(ctx.getTransform());
         drawOverviewDetail(layer.ctx);
-        layer.key = state.viewportAnimationTo ? null : key;
+        layer.key = state.viewportAnimationTo || projectionMoves ? null : key;
       }
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
