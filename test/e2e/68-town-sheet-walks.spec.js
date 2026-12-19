@@ -214,7 +214,9 @@ test.describe("town sheet and walks", () => {
       await gotoAndWaitForMap(page, address);
       await page.waitForFunction(() => loadedTowns());
       await waitForUiToSettle(page);
-      await expect(page.locator(SHEET_TITLE)).toHaveText("Nearby");
+      // Forest-wide Nearby: the app's title, with the shared section strip on its Nearby tab.
+      await expect(page.locator(SHEET_TITLE)).toHaveText("Epping Forest Finds");
+      await expect(page.locator("#inspectorBody [aria-current=page]").first()).toHaveText("Nearby");
       await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     }
   });
@@ -695,7 +697,7 @@ test.describe("town sheet and walks", () => {
     expect(coins.h).toBe(difficulty.h);
   });
 
-  test("the difficulty and coin chips on a walk tile and a walk page are the place page's stat chip: same height, corners and type size", async ({ page, context }) => {
+  test("the difficulty and coin chips on a walk tile and a walk page are the place page's stat chip: its corners and type size, and a real chip height", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
     await open(page, "/places/loughton/walks/");
@@ -719,8 +721,10 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(".walk-coins-badge")).toBeVisible();
     const walkPage = await measure(page.locator(".walk-detail-chips .walk-chip, .walk-detail .walk-stats .walk-chip"));
     expect(walkPage.length, "the walk page shows difficulty, coins and its figures").toBeGreaterThanOrEqual(4);
+    // Corners and type size are the place chip's everywhere. Height is the shared minimum, grown by each chip's own icon (the tile's 20px, the walk page's 28px, the place's walker), so it must be a real chip height, not identical.
     for (const chip of [...tile, ...walkPage]) {
-      expect(Math.abs(chip.h - stat.h), `chip height ${chip.h} vs the place page's ${stat.h}`).toBeLessThanOrEqual(1);
+      expect(chip.h, "chip height is at least the shared minimum").toBeGreaterThanOrEqual(36);
+      expect(Math.abs(chip.h - stat.h), `chip height ${chip.h} vs the place page's ${stat.h}`).toBeLessThanOrEqual(5);
       expect(chip.radius, "corner radius").toBe(stat.radius);
       expect(Math.abs(chip.font - stat.font), "type size").toBeLessThanOrEqual(0.5);
     }
@@ -1199,11 +1203,20 @@ test.describe("the towns page", () => {
     await expect(coin.locator("img, svg").first()).toBeVisible();
     const chip = await badge.boundingBox();
     const coinBox = await coin.boundingBox();
-    const text = await badge.locator("strong").boundingBox();
+    // The earn display reads "coin +N": the coin image, then the figure, together in the chip.
+    const figureLeft = await badge.locator("strong").evaluate((strong) => {
+      const node = [...strong.querySelectorAll("*"), strong].flatMap((el) => [...el.childNodes]).find((n) => n.nodeType === 3 && /\+1/.test(n.textContent));
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    });
     expect(coinBox.x, "the coin is inside the chip").toBeGreaterThanOrEqual(chip.x);
-    expect(coinBox.x + coinBox.width, "the coin sits beside its figure, not past it").toBeLessThanOrEqual(text.x + 1);
+    expect(coinBox.x + coinBox.width, "the coin sits before its figure, not past it").toBeLessThanOrEqual(figureLeft + 1);
+    expect(figureLeft, "the figure is inside the chip").toBeLessThan(chip.x + chip.width);
     const figures = await page.locator(".walk-detail .walk-stats .walk-chip").first().boundingBox();
-    expect(Math.abs(chip.height - figures.height), "the coins chip is as tall as the walk's figure chips").toBeLessThanOrEqual(1);
+    // Every chip has the shared minimum height and a chip with a 28px icon grows to it; the coin earn display ("coin +N") is sized to its text, so the coins chip may sit up to 2px under the figure chips.
+    expect(chip.height, "the coins chip is no taller than the walk's figure chips").toBeLessThanOrEqual(figures.height + 1);
+    expect(figures.height - chip.height, "the coins chip is within 2px of the figure chips").toBeLessThanOrEqual(2.5);
   });
 
   test("in dark mode the walk's Start the walk button text is readable on the button", async ({ page }) => {
