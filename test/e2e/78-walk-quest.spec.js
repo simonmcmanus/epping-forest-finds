@@ -899,10 +899,13 @@ test.describe("walks as quests", () => {
 
   test("snapshot: share sheet", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await openForestWalk(page);
-    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
-    await page.locator(".walk-stop-panel").getByRole("button", { name: "Share" }).click();
-    await expect(page.getByRole("dialog", { name: "Share this fact" })).toBeVisible();
+    // Share lives only on the walk-complete screen now (a stop panel and the walk page have none), so the sheet is the walk's.
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="2"]').click();
+    await reachStop(page);
+    await expect(page.locator(".walk-complete")).toBeVisible();
+    await page.locator(".walk-complete").getByRole("button", { name: "Share" }).click();
+    await expect(page.getByRole("dialog", { name: "Share this walk" })).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-share-sheet.png");
   });
