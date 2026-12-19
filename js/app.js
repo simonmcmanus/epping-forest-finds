@@ -6599,11 +6599,15 @@ function forestTopLevelHeader() {
   if (typeof townSheetContext === "function" && townSheetContext()) return false;
   return walksPageShowing() || !railSelectionCategoryLabel();
 }
-// The veteran trees land seconds after the places, and the nearest list reorders when they do. Until then say so under the
-// summary, so a pub first and a tree later reads as the list finishing, not as the list changing its mind.
+// The veteran trees land seconds after the places, and the nearest list reorders when they do. Until then the summary line above the
+// list says so (replaced in place, so no row moves), so a pub first and a tree later reads as the list finishing, not changing its mind.
 const TREES_LOADING_TEXT = "Loading veteran trees\u2026";
+function nearbyTreesStillLoading() {
+  return Boolean(state.dataLoaded && treesLoading() && getActivePointFilterKeys().includes("trees"));
+}
+// With no row to show yet the wait is the body message itself ("No nearby ... found" would be untrue).
 function nearbyTreesLoadingHtml() {
-  if (!state.dataLoaded || !treesLoading() || !getActivePointFilterKeys().includes("trees")) {
+  if (!nearbyTreesStillLoading()) {
     // Once the trees have landed the spoken line is cleared, so a later wait is announced afresh.
     clearLoadingStatus(TREES_LOADING_TEXT);
     return "";
@@ -6611,10 +6615,22 @@ function nearbyTreesLoadingHtml() {
   announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
   return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
-function overviewSummaryHtml() {
+// The wait's wording, in place beside the radius pill (the pill row stands where the summary sentence would).
+function nearbyTreesLoadingPillNoteHtml() {
+  if (!nearbyTreesStillLoading()) { clearLoadingStatus(TREES_LOADING_TEXT); return ""; }
+  announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
+  return `<span class="source-note nearby-summary-loading">${TREES_LOADING_TEXT}</span>`;
+}
+function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
-  return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
+  if (!text) return "";
+  if (withTreesLoading && nearbyTreesStillLoading()) {
+    announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
+    return `<p class="source-note nearby-summary">${escapeHtml(text)} \u00b7 <span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
+  }
+  if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
+  return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
 function overviewPlacesListHtml() {
   lastOverviewRailHtml = filterRailHtml();
@@ -6691,7 +6707,7 @@ function overviewPlacesListHtml() {
   if (!allEntries.length) {
     // "None found" would be untrue while the trees are still on their way.
     const treesNote = nearbyTreesLoadingHtml();
-    if (treesNote) return `${navigationHtml}${overviewCategoryContentHtml(treesNote)}`;
+    if (treesNote) return `${navigationBase}${overviewSummaryHtml(false)}${overviewCategoryContentHtml(treesNote)}`;
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
@@ -6714,7 +6730,7 @@ function overviewPlacesListHtml() {
     : "";
   lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
   // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
-  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>${nearbyTreesLoadingHtml()}`)}`;
+  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}${nearbyTreesLoadingPillNoteHtml()}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

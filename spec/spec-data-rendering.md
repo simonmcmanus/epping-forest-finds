@@ -1778,12 +1778,15 @@ screen that reads a stage not yet in says so in plain words rather than showing 
 ready (see "Nearby loading hold" below), and the skeleton only ever appears where there was no server-rendered content to keep.
 
 - **Nearby, trees still loading.** Once the list draws (after the bounded wait for the trees), while the trees step is still loading and the
-  Trees filter is on, `nearbyTreesLoadingHtml()` (`js/app.js`) puts one `.source-note.nearby-loading-note` status line, "Loading veteran trees…"
-  below the list rows, so its going never moves a row (the rows only reorder when the trees land). When no row matches yet it replaces
-  "No nearby ... found", which would be untrue. The line is part of the list's identity key, so it goes (and the list reorders with the existing
-  animation) when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`, `js/inspector.js`, which
-  lands just after the heading announcer and only while the line is on screen) and has no `role` of its own, because the list is rewritten
-  wholesale and a live region inserted with it is not reliably announced. The spoken line is cleared when the trees land.
+  Trees filter is on, the line above the list says "Loading veteran trees…", replaced in place so no row moves when it goes (the rows only
+  reorder when the trees land). Where the radius pill row stands in for the summary sentence (`.nearby-radius-row`), the text is a
+  `.source-note.nearby-summary-loading` span beside the pill (`nearbyTreesLoadingPillNoteHtml()`, `js/app.js`; the kept row follows the new
+  markup in `patchOverviewBody`, `js/inspector.js`); where the summary sentence itself shows (`overviewSummaryHtml()`) it ends " · Loading veteran trees…".
+  Nothing is added below the list, where it would sit under the fold. When no row matches yet the in-body `.nearby-loading-note` message
+  (`nearbyTreesLoadingHtml()`) replaces "No nearby ... found", which would be untrue. The wait is part of the list's identity key, so the list
+  reorders with the existing animation when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`,
+  `js/inspector.js`, which lands just after the heading announcer and only while the line is on screen) and has no `role` of its own, because
+  the list is rewritten wholesale and a live region inserted with it is not reliably announced. The spoken line is cleared when the trees land.
 - **Walking route not yet possible.** A selected place, tree, street or railway with a routable point and a real on-map fix, asked for before
   the paths and roads have arrived and the routing graph is built (`state.routingGraphReady`), shows the walk chip as "Working out the
   walking route…" (`walkRoutePendingHtml()`, `.walk-chip--pending.walk-chip--route-pending`, a spinner and text, `role="status"`) instead of a

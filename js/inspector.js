@@ -1449,7 +1449,7 @@ function selectOverview(animate = false) {
   else els.inspectorType.textContent = lastOverviewRadiusChipHtml ? "" : overviewHeadingText();
   // The pill's label is patched in place below, so a label-only change is not a different list.
   // Whether the pill row is there is part of the key: it appearing or going away is a different list.
-  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : ""));
+  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : "") + (nearbyTreesStillLoading() ? "|trees-loading" : ""));
 
   // Same list as on screen (only the pill's label moved): patching the pill is the whole update.
   if (!animate && listKey === _overviewListKey) patchBodyRadiusPill(lastOverviewRadiusChipHtml);
@@ -1576,6 +1576,11 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
     const keptPill = oldRow.querySelector(".walk-chip-toggle");
     if (freshPill && keptPill) {
       patchBodyRadiusPill(freshPill.outerHTML, keptPill);
+      // The kept row also carries the trees-loading note beside the pill: it follows the new markup.
+      const keptNote = oldRow.querySelector(".nearby-summary-loading");
+      const freshNote = newRow.querySelector(".nearby-summary-loading");
+      if (keptNote && !freshNote) keptNote.remove();
+      else if (!keptNote && freshNote) oldRow.appendChild(freshNote);
       oldRow.remove();
       newRow.replaceWith(oldRow);
     }

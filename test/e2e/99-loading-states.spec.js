@@ -49,33 +49,38 @@ async function nearbyWhileTreesLoad(page) {
 }
 
 test.describe("Nearby while the veteran trees are still loading", () => {
-  test("the list says its trees are on their way, and the line goes once they land", async ({ page }) => {
+  test("the line above the list says its trees are on their way, and goes once they land", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
-    const note = page.locator("#inspectorBody .nearby-loading-note");
-    await expect(note).toHaveText("Loading veteran trees\u2026");
+    const summary = page.locator("#inspectorBody .nearby-summary-loading");
+    await expect(summary).toContainText("Loading veteran trees\u2026");
+    // It stands in the row that carries the radius pill, above the list, so it is on screen with the first rows.
+    await expect(page.locator("#inspectorBody .nearby-radius-row .nearby-summary-loading")).toBeVisible();
+    // Nothing is added below the list.
+    await expect(page.locator("#inspectorBody .nearby-loading-note")).toHaveCount(0);
     // Announced through the one persistent live region: a line inserted into a list that is rewritten wholesale is not reliably read out.
     await expect(page.locator("#inspectorStatus")).toHaveText("Loading veteran trees\u2026");
     release();
-    await expect(note).toHaveCount(0);
+    await expect(summary).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorStatus")).not.toHaveText("Loading veteran trees\u2026");
   });
 
   test("the first row does not move when the trees land and the line goes", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
-    await expect(page.locator("#inspectorBody .nearby-loading-note")).toBeVisible();
+    const summary = page.locator("#inspectorBody .nearby-summary-loading");
+    await expect(summary).toContainText("Loading veteran trees");
     const top = () => page.locator("#inspectorBody .nearest-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
     await settle(page);
     const before = await top();
     release();
-    await expect(page.locator("#inspectorBody .nearby-loading-note")).toHaveCount(0);
+    await expect(summary).toHaveCount(0);
     await settle(page);
     expect(await top()).toBe(before);
   });
 
   test("snapshot: nearby list while the veteran trees are still loading", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
-    await expect(page.locator("#inspectorBody .nearby-loading-note")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-summary-loading")).toContainText("Loading veteran trees\u2026");
     await settle(page);
     try {
       await expect(page).toHaveScreenshot("nearby-trees-loading.png", { fullPage: false });
