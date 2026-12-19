@@ -671,7 +671,7 @@ async function loadMapData() {
   const launchIsCategoryLanding = /^\/(nearby|places)\/[^/]/.test(window.location.pathname);
   const idleThen = (timeoutMs) => new Promise((resolve) => {
     if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: timeoutMs });
-    else setTimeout(resolve, Math.min(timeoutMs, 250));
+    else setTimeout(resolve, Math.min(timeoutMs, 1000)); // Safari/iOS has no requestIdleCallback: keep the staggering
   });
   // A stalled places file must not hold paths and roads back for its whole 60 s bound.
   const placesSettledOrWaited = Promise.race([placesPromise.catch(() => null), delay(8000)]);
