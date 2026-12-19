@@ -98,11 +98,17 @@ function loadBusinessIndex() {
   return JSON.parse(fs.readFileSync(BUSINESS_SLUGS_PATH, "utf8")).entries.filter((entry) => withinReach(entry.lon, entry.lat));
 }
 
-/** Every plaque with its own /plaques/<slug>/ page (data/plaque-slugs.json), within the map's reach. */
+/** Every plaque with its own /plaques/<slug>/ page, within the map's reach. The committed data/plaque-slugs.json is only the
+ * slim slug index the app loads; the page details (subject, inscription, sources...) are rebuilt here from the folklore data
+ * by the same buildPlaqueIndex the slug index comes from, so the app never downloads them. */
 function loadPlaqueIndex() {
   if (!fs.existsSync(PLAQUE_SLUGS_PATH)) return [];
   const withinReach = loadMapReach();
-  return JSON.parse(fs.readFileSync(PLAQUE_SLUGS_PATH, "utf8")).entries.filter((entry) => withinReach(entry.lon, entry.lat));
+  const slugById = new Map(JSON.parse(fs.readFileSync(PLAQUE_SLUGS_PATH, "utf8")).entries.map((entry) => [entry.id, entry.slug]));
+  return require("./regenerate-business-slugs.js").buildPlaqueIndex().entries
+    .filter((entry) => slugById.has(entry.id))
+    .map((entry) => ({ ...entry, slug: slugById.get(entry.id) }))
+    .filter((entry) => withinReach(entry.lon, entry.lat));
 }
 
 /** Businesses and plaques together: what category pages list and "Places close by" draws from. */
@@ -155,20 +161,43 @@ function formatMetres(metres) {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)}km` : `${metres}m`;
 }
 
+const PLAQUE_TITLE_MAX = 60;
+const PLAQUE_DESCRIPTION_MAX = 160;
+
 /** A plaque's page copy: the subject, not the "Blue Plaque:" record name, leads, and the description is built from the
  * plaque's own inscription, scheme and address rather than a distance phrase every plaque would share. */
 function plaquePageCopy(entry) {
   const plaque = entry.plaque;
   const subject = plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() || entry.name;
   const kind = plaque.blue ? "blue plaque" : "plaque";
-  const titleTag = `${subject} ${kind}${plaque.town ? `, ${plaque.town}` : ""} | ${SITE_NAME}`;
+  // A search result shows about 60 title characters: drop the town, then the "blue plaque" words, rather than be cut mid-word.
+  const suffix = ` | ${SITE_NAME}`;
+  const titles = [`${subject} ${kind}${plaque.town ? `, ${plaque.town}` : ""}`, `${subject} ${kind}`, subject].map((lead) => lead + suffix);
+  const titleTag = titles.find((candidate) => candidate.length <= PLAQUE_TITLE_MAX) || titles[titles.length - 1];
   const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
-  const parts = [
-    plaque.inscription ? sentence(plaque.inscription) : `A ${kind} for ${subject}.`,
-    `${plaque.blue ? "Blue plaque" : "Plaque"} for ${subject}${plaque.scheme ? `, from the ${plaque.scheme}` : ""}${entry.address ? `, at ${entry.address}` : ""}.`,
-    "Find it on the free offline Epping Forest Finds map.",
-  ];
-  return { subject, kind, titleTag, description: parts.join(" ") };
+  const address = entry.address ? `, at ${entry.address}` : "";
+  const scheme = plaque.scheme ? `, from the ${plaque.scheme}` : "";
+  const subjectLine = (withScheme) => `${plaque.blue ? "Blue plaque" : "Plaque"} for ${subject}${withScheme ? scheme : ""}${address}.`;
+  const inscription = plaque.inscription ? sentence(plaque.inscription) : `A ${kind} for ${subject}.`;
+  // Search snippets cut near 160 characters: keep the inscription and address, drop the tail, then the scheme, and trim the
+  // inscription (at a word boundary, with an ellipsis) only as a last resort.
+  const tail = "Find it on the free offline Epping Forest Finds map.";
+  const candidates = [[inscription, subjectLine(true), tail], [inscription, subjectLine(true)], [inscription, subjectLine(false)]]
+    .map((parts) => parts.join(" "));
+  let description = candidates.find((text) => text.length <= PLAQUE_DESCRIPTION_MAX);
+  if (!description) {
+    const room = PLAQUE_DESCRIPTION_MAX - subjectLine(false).length - 1;
+    const words = inscription.split(" ");
+    let kept = "";
+    for (const word of words) {
+      const next = kept ? `${kept} ${word}` : word;
+      if (next.length > room - 1) break;
+      kept = next;
+    }
+    kept = kept.replace(/[\s.,;:!?-]+$/, "");
+    description = `${kept}… ${subjectLine(false)}`;
+  }
+  return { subject, kind, titleTag, description };
 }
 
 function renderBusinessPage(entry, appHtml, rules, index) {
@@ -472,6 +501,7 @@ function listPlaqueSlugs(siteRoot) {
 }
 
 module.exports = {
+  plaquePageCopy,
   loadBusinessIndex,
   loadPlaqueIndex,
   loadPageIndex,

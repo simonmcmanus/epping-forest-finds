@@ -847,15 +847,19 @@ postcode, then an id fragment). Plaques have their own committed index,
 `data/plaque-slugs.json`, written by `npm run regen:business-slugs` beside
 `data/business-slugs.json` (which holds no plaque, so nothing that links
 businesses to `/find/` can meet one); `test/business-slugs.test.js` fails when
-it goes stale. Each entry carries a `plaque` object (`blue`, `subject`,
-`scheme`, `inscription`, `town`, `sources`, `externalLinks`). A plaque reviewed
+it goes stale. That file is slim because the app downloads it at boot: only
+`slug`, `id` and `name` per plaque. The page details (`blue`, `subject`,
+`scheme`, `inscription`, `town`, `sources`, `externalLinks`, address, coordinates,
+summary) are rebuilt at build time from the folklore data by
+`buildPlaqueIndex()` (`scripts/regenerate-business-slugs.js`), never shipped to
+the app. A plaque reviewed
 and linked to an OpenStreetMap node is one place on the map, so it has one
 page (from the folklore record), not one per record. The page is
 `plaques/<slug>/index.html`, written by `scripts/generate-business-pages.js`
 (gitignored build output) from the business page's template with plaque copy:
 the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
 town only when the address names one the app has a page for), the meta
-description is the inscription, the scheme and the address, the canonical URL
+description is the inscription and the address, with the scheme and then "Find it on the free offline Epping Forest Finds map." included only while the whole stays within 160 characters (an over-long inscription is trimmed at a word boundary with "…" as a last resort), the title drops ", <Town>" and then " blue plaque" when it would pass 60 characters, the canonical URL
 and `og:url` are `https://www.eppingforestfinds.uk/plaques/<slug>/`, the header
 is the subject with the type "Blue plaque" and the Plaques icon, and the JSON-LD
 is `LandmarksOrHistoricalBuildings` (name, description, address, geo; never a
@@ -951,7 +955,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   app's own ordinary deep-link path — no separate mechanism of its own.**
   `routeValueFromLocation()` (`js/router.js`) resolves the URL to the same
   `place=<hashKey>` value a `#place=<key>` hash already would (via
-  `findPlaceByFindSlug`, a reverse lookup over the loaded landmarks), so
+  `findPlaceByPageSlug(section, slug)`, a reverse lookup over the loaded landmarks; `findPlaceByFindSlug(slug)` is its `/find/` shorthand), so
   `applySelectionFromHash()` — the same boot step that opens a tree or place
   named by any other deep link — selects and shows it. (An earlier version
   of this page embedded its own coordinates for a dedicated

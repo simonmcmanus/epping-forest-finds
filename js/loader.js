@@ -466,7 +466,8 @@ async function loadMapData() {
     .catch(() => ({ entries: [] }));
   const businessSlugsPromise = Promise.all([fetchSlugIndex(BUSINESS_SLUGS_URL), fetchSlugIndex(PLAQUE_SLUGS_URL)])
     .then(([data, plaqueData]) => {
-      applyBusinessMetadata([...(data.entries || []), ...(plaqueData.entries || [])]);
+      // Every entry of the plaque index is a plaque: the file stays slim (slug, id, name), so the flag is added here.
+      applyBusinessMetadata([...(data.entries || []), ...(plaqueData.entries || []).map((entry) => ({ ...entry, plaque: true }))]);
       return data;
     });
 

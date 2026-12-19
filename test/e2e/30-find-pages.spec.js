@@ -918,9 +918,7 @@ test.describe("bare /nearby static rail handoff", () => {
 });
 
 
-// Every plaque on the map has its own crawlable /plaques/<slug>/ page, built from data/plaque-slugs.json.
-const plaqueIndex = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "plaque-slugs.json"), "utf8"));
-const KEN_CAMPBELL = plaqueIndex.entries.find((e) => e.slug === "ken-campbell");
+// Every plaque on the map has its own crawlable /plaques/<slug>/ page. Its in-app routing (phone and desktop) is in 30-plaque-pages.spec.js.
 
 test.describe("plaque pages", () => {
   test("a plaque page shows its inscription, address and sources with JavaScript off", async ({ browser, baseURL }) => {
@@ -933,45 +931,10 @@ test.describe("plaque pages", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
     const body = page.locator("#inspectorBody");
     await expect(body).toContainText("Actor, director and playwright Ken Campbell lived here.");
-    await expect(body).toContainText(KEN_CAMPBELL.address);
+    await expect(body).toContainText("40 Baldwins Hill, Loughton IG10 1SF");
     await expect(body.locator(".sources-heading")).toHaveText("Sources");
     await expect(body.locator('a[href="/nearby/plaques/"]')).toBeVisible();
     await expect(body.locator('a[href="/nearby/history/"]')).toBeVisible();
     await context.close();
-  });
-
-  test("landing on a plaque page selects that plaque on the map", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/plaques/ken-campbell/");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
-    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
-    await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
-    await expect(page.locator("#inspectorBody .sources-heading")).toHaveCount(1);
-    await expect(page).toHaveURL(/\/plaques\/ken-campbell\/$/);
-  });
-
-  test("an old #place= link to a plaque ends on the plaque's own page without adding a history entry", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page, `/nearby#place=id:${KEN_CAMPBELL.id}`);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
-    await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
-    await expect(page).toHaveURL(/\/plaques\/ken-campbell\/$/);
-    expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(2);
-  });
-
-  test("a plaque opened from the Plaques list is addressed by its /plaques/ page, and Back returns to the list", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/nearby/plaques/");
-    const card = page.locator("#inspectorBody .nearest-item").first();
-    await expect(card).toBeVisible();
-    await card.click();
-    await expect(page).toHaveURL(/\/plaques\/[a-z0-9-]+\/$/);
-    await expect(page.locator("#inspectorType")).toHaveText(/plaque/i);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/nearby\/plaques\/?$/);
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 });

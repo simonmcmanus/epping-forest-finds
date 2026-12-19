@@ -327,6 +327,11 @@ function findPlaceByPageSlug(section, slug) {
   return state.landmarks.find((place) => place[field] && place[field].toLowerCase() === probe) || null;
 }
 
+// The business whose own page is /find/<slug>/ (the reverse lookup the e2e specs and older callers use).
+function findPlaceByFindSlug(slug) {
+  return findPlaceByPageSlug("find", slug);
+}
+
 // The slug a /find/<slug>/ or /plaques/<slug>/ landing names, or null for any other path.
 function findLandingSlug() {
   const page = placePageFromPath(window.location.pathname);

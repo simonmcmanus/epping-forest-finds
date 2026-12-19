@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { buildIndex, buildPlaqueIndex, slugify, dedupeSlugs, outwardPostcode, OUTPUT_PATH, PLAQUE_OUTPUT_PATH } = require("../scripts/regenerate-business-slugs.js");
+const { buildIndex, buildPlaqueIndex, buildPlaqueSlugIndex, slugify, dedupeSlugs, outwardPostcode, OUTPUT_PATH, PLAQUE_OUTPUT_PATH } = require("../scripts/regenerate-business-slugs.js");
 
 test("the committed data/business-slugs.json matches a fresh rebuild from the current data", () => {
   const committed = JSON.parse(fs.readFileSync(OUTPUT_PATH, "utf8"));
@@ -29,9 +29,15 @@ test("the committed data/plaque-slugs.json matches a fresh rebuild from the curr
   const committed = JSON.parse(fs.readFileSync(PLAQUE_OUTPUT_PATH, "utf8"));
   assert.deepEqual(
     committed.entries,
-    buildPlaqueIndex().entries,
+    buildPlaqueSlugIndex().entries,
     "data/plaque-slugs.json is stale -- run `npm run regen:business-slugs` and commit the result"
   );
+});
+
+test("the browser plaque index carries only what the app needs to link a plaque to its page", () => {
+  const committed = JSON.parse(fs.readFileSync(PLAQUE_OUTPUT_PATH, "utf8"));
+  for (const entry of committed.entries) assert.deepEqual(Object.keys(entry).sort(), ["id", "name", "slug"]);
+  assert.ok(fs.statSync(PLAQUE_OUTPUT_PATH).size < 20000, "the index the app downloads at boot stays small");
 });
 
 test("every plaque on the map gets one page entry slugged by its subject alone, and the business index holds no plaque", () => {

@@ -221,7 +221,7 @@ test("a plaque page names its subject, inscription, scheme and address in its ti
   const html = renderBusinessPage(PLAQUE_ENTRY, APP_HTML, rules, [PLAQUE_ENTRY, ...FAKE_INDEX]);
   assert.match(html, /<title>Ken Campbell blue plaque, Loughton \| Epping Forest Finds<\/title>/);
   const description = /<meta name="description" content="([^"]*)"/.exec(html)[1];
-  for (const part of ["Ken Campbell lived here", "Loughton Town Council blue plaques", "40 Baldwins Hill"]) assert.ok(description.includes(part), `description has ${part}`);
+  for (const part of ["Ken Campbell lived here", "40 Baldwins Hill"]) assert.ok(description.includes(part), `description has ${part}`);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
   assert.match(html, /<h2 id="inspectorTitle">Ken Campbell<\/h2>/);
@@ -284,4 +284,32 @@ test("generate writes a /plaques/<slug>/ page for every plaque on the map, none 
   const locs = collectUrls(dir).map((url) => url.loc);
   assert.ok(locs.includes("/plaques/ken-campbell/"), "the sitemap lists it");
   assert.equal(locs.filter((loc) => /^\/find\/.*plaque/.test(loc)).length, 0, "and no plaque under /find/");
+});
+
+test("a plaque page's meta description stays within 160 characters, dropping the tail, then the scheme, then trimming the inscription", () => {
+  const { plaquePageCopy } = require("../scripts/generate-business-pages.js");
+  const base = plaquePageCopy(PLAQUE_ENTRY).description;
+  assert.ok(base.length <= 160, `short plaque fits (${base.length})`);
+  assert.match(base, /Ken Campbell lived here\./);
+  assert.match(base, /40 Baldwins Hill/);
+  const mid = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, inscription: `${"Actor and playwright who lived here ".repeat(2).trim()}.` }, address: "Swiss Cottage, 40 Baldwins Hill, Loughton IG10 1SF" };
+  const midCopy = plaquePageCopy(mid).description;
+  assert.ok(midCopy.length <= 160, `mid fits (${midCopy.length})`);
+  assert.doesNotMatch(midCopy, /Find it on the free offline/);
+  const long = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, inscription: `${"A very long inscription about a person who lived and worked here for many years ".repeat(5).trim()}.` } };
+  const longCopy = plaquePageCopy(long).description;
+  assert.ok(longCopy.length <= 160, `long fits (${longCopy.length})`);
+  assert.match(longCopy, /…/);
+  assert.match(longCopy, /40 Baldwins Hill/, "the address is kept");
+  const trimmed = longCopy.slice(0, longCopy.indexOf("…"));
+  assert.ok(long.plaque.inscription.startsWith(trimmed) && long.plaque.inscription[trimmed.length] === " ", "trimmed at a word boundary");
+});
+
+test("a plaque page's title stays within 60 characters, dropping the town, then 'blue plaque'", () => {
+  const { plaquePageCopy } = require("../scripts/generate-business-pages.js");
+  assert.equal(plaquePageCopy(PLAQUE_ENTRY).titleTag, "Ken Campbell blue plaque, Loughton | Epping Forest Finds");
+  const longName = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Sir Alexander Fleming" } };
+  assert.equal(plaquePageCopy(longName).titleTag, "Sir Alexander Fleming blue plaque | Epping Forest Finds");
+  const longer = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Reverend Doctor Alexander Fleming Smith-Jones" } };
+  assert.equal(plaquePageCopy(longer).titleTag, "Reverend Doctor Alexander Fleming Smith-Jones | Epping Forest Finds");
 });

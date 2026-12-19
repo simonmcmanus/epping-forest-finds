@@ -2147,7 +2147,7 @@ function communityCardParts(kind, item) {
     return { target, tier, kind, html: communityCardHtml({
       kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
       sectionClass: " community-check-place",
-      attrs: ` data-kind="place" data-name="${escapeHtml(item.name)}" data-category="${escapeHtml(category)}" data-slug="${escapeHtml(item.findSlug || "")}"`,
+      attrs: ` data-kind="place" data-name="${escapeHtml(item.name)}" data-category="${escapeHtml(category)}" data-path="${escapeHtml(placePagePath(item) || "")}"`,
       title: "Help check this place", sub: "Is this listing still right?",
       body: communityPlaceInnerHtml({ dataset: { communityTarget: target, lat: String(item.latitude), lon: String(item.longitude) } }),
     }) };
@@ -3884,9 +3884,9 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   const category = section.dataset.category || "";
   const id = communityRandomId();
   const local = communityReadLocal();
-  // The place's own /find/<slug>/ page is what the log links to; kept with the report so it survives a reload.
-  const slug = section.dataset.slug || "";
-  local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(slug ? { slug } : {}) };
+  // The place's own page (/find/<slug>/ or /plaques/<slug>/) is what the log links to; kept with the report so it survives a reload.
+  const pagePath = section.dataset.path || "";
+  local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(pagePath ? { path: pagePath } : {}) };
   communityWriteLocal(local);
   // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.
   if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
@@ -4232,10 +4232,10 @@ function communityTargetLabel(key, entry) {
   if (key.startsWith("place:")) {
     // "place:id:<osm or manual id>" selects the place on the map (the same route as #place=id:...).
     // Coordinate-only keys have no id to select by, so they stay plain text.
-    // A place with its own /find/<slug>/ page links there, the same as the rest of the app; older entries
-    // without a slug fall back to the map selection.
+    // A place with its own page (/find/<slug>/ or /plaques/<slug>/) links there, the same as the rest of the app; older
+    // entries keep their /find/ slug, and any other falls back to the map selection.
     const placeId = key.startsWith("place:id:") ? key.slice("place:".length) : null;
-    const href = entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
+    const href = entry && entry.path ? entry.path : entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
     return { text: (entry && entry.name) || "Place", href, issueUrl: entry && entry.issueUrl };
   }
   if (key.startsWith("tree:") && typeof findTreeByHashKey === "function") {

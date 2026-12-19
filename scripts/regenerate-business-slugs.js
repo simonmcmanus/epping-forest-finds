@@ -293,14 +293,21 @@ function buildPlaqueIndex(root = APP_ROOT) {
   return { generatedAt: new Date().toISOString().slice(0, 10), entries };
 }
 
+/** The slim browser index (data/plaque-slugs.json): only what js/loader.js needs to link a plaque to its page. Everything a
+ * plaque page prints (subject, inscription, sources...) is rebuilt at build time by buildPlaqueIndex(), never shipped to the app. */
+function buildPlaqueSlugIndex(root = APP_ROOT) {
+  const { generatedAt, entries } = buildPlaqueIndex(root);
+  return { generatedAt, entries: entries.map(({ slug, id, name }) => ({ slug, id, name })) };
+}
+
 function write(root = APP_ROOT) {
   const index = buildIndex(root);
   fs.writeFileSync(OUTPUT_PATH, JSON.stringify(index, null, 2) + "\n", "utf8");
-  fs.writeFileSync(PLAQUE_OUTPUT_PATH, JSON.stringify(buildPlaqueIndex(root), null, 2) + "\n", "utf8");
+  fs.writeFileSync(PLAQUE_OUTPUT_PATH, JSON.stringify(buildPlaqueSlugIndex(root), null, 2) + "\n", "utf8");
   return index;
 }
 
-module.exports = { buildIndex, buildPlaqueIndex, PLAQUE_OUTPUT_PATH, slugify, dedupeSlugs, outwardPostcode, BUSINESS_SUBFILTER_KEYS, OUTPUT_PATH };
+module.exports = { buildIndex, buildPlaqueIndex, buildPlaqueSlugIndex, PLAQUE_OUTPUT_PATH, slugify, dedupeSlugs, outwardPostcode, BUSINESS_SUBFILTER_KEYS, OUTPUT_PATH };
 
 if (require.main === module) {
   const index = write();
