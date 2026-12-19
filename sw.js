@@ -769,9 +769,10 @@ self.addEventListener("install", (event) => {
     .open(DATA_CACHE_NAME)
     .then(async (cache) => {
       await adoptPreviousDataCache(cache);
-      // Walk and town badge derivatives (RESPONSIVE_BADGE_URLS) are beta-only, ~20 MB and optional: they are
-      // cached opportunistically below and by syncData (which prioritises them), never inside install, so a
-      // slow network or one missing image cannot fail or stall install for every visitor.
+      // Walk and town badge derivatives (RESPONSIVE_BADGE_URLS) are ~20 MB and optional (town badges are for
+      // every visitor, walk badges are used when walks are on). They are in DATA_CACHE_OPPORTUNISTIC, fired
+      // un-awaited after install's shell work, and syncData prioritises them, so a slow network or one
+      // missing image cannot fail or stall install.
       // A visitor's very first install (no older worker in this registration) has nothing to adopt, and
       // the page that registered this worker is already downloading the same map files itself
       // (js/loader.js hands each one to this cache as it lands). Fetching them here as well downloaded

@@ -101,7 +101,7 @@ test("round waymarks keep live numbers and completed stops accessible", () => {
   assert.match(panel, /loading="eager"/);
   const reached = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), distanceMetres: 12 }, esc);
   assert.match(reached, /data\/icons\/walk-stops\/round-waymark\.png/);
-  assert.match(reached, /aria-label="Stop reached"/);
+  assert.match(reached, /aria-label="Stop 2, reached"/);
   assert.match(reached, /class="walk-stop-check"/);
   const celebrating = walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0, 1]), distanceMetres: 12, justReached: true }, esc);
   assert.match(celebrating, /is-just-reached/);

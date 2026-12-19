@@ -472,7 +472,7 @@
     demo("buttons", {
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
       classes: items.map((i) => i[1]), source: "css/base.css .button; css/inspector.css; css/onboarding.css",
-      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
+      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here. Likewise the large town crest (<code>.town-map-badge</code>, desktop only, glow from <code>--town-badge-glow</code>) sits in the town map's upper-left corner.",
     });
   }
 

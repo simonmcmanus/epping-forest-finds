@@ -498,7 +498,7 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
     justReached ? "is-just-reached" : "",
     `walk-stop-tilt-${tilt}`,
   ].filter(Boolean).join(" ");
-  const label = reached ? "Stop reached" : "Stop " + number;
+  const label = reached ? "Stop " + number + ", reached" : "Stop " + number;
   const rewardBurst = justReached
     ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
     : "";
