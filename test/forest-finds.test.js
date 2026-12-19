@@ -28197,6 +28197,8 @@ test("far from the forest a visitor already on a town or another screen is left 
 
 test("the 2D map on the Leytonstone town page frames the whole town, its centre and every corner of its bounds", () => {
   const app = loadAppForTests();
+  // A 390px-wide phone: the town crest is hidden there (css/map-ui.css), so it takes no map room.
+  app.windowStub.matchMedia = (query) => ({ matches: /max-width:\s*760px/.test(query), addEventListener() {}, removeEventListener() {} });
   resetData(app);
   useSmallForest(app);
   const realTowns = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "towns.json"), "utf8"));
