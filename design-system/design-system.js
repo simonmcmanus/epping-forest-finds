@@ -357,6 +357,21 @@
     });
   }
 
+  function coinsToEarn() {
+    const row = (label, html, aria) => `<div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2)"><span style="min-width:48px">${esc(label)}</span>${html}<code>aria-label="${esc(aria)}"</code></div>`;
+    const sizes = ["sm", "md", "lg"].map((size) => row(size, pointsCurrencyEarnHtml(3, { size }), pointsCurrencyEarnLabel(3))).join("");
+    const counts = [1, 3, 10].map((n) => row(`+${n}`, pointsCurrencyEarnHtml(n, { size: "md" }), pointsCurrencyEarnLabel(n))).join("");
+    const upTo = row("up to", pointsCurrencyEarnHtml(2, { size: "md", upTo: true }), pointsCurrencyEarnLabel(2, { upTo: true }));
+    const sentence = `<p style="margin:0">Verify to earn ${pointsCurrencyEarnHtml(2, { size: "sm", className: "community-points-inline" })} once you are within 10m.</p>`;
+    demo("coins-to-earn", {
+      title: "Sizes, counts, up to and in a sentence",
+      html: `${sizes}${counts}${upTo}${sentence}`,
+      classes: [".points-earn", ".points-earn--sm", ".points-earn--md", ".points-earn--lg", ".points-earn-coin"],
+      source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
+      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
+    });
+  }
+
   function stats(towns, walks) {
     const walk = walks && walks[0];
     const chips = [
@@ -364,7 +379,7 @@
       `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking-large", "app-icon walk-icon")}</span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
       walk ? walkStatTiles(walk, undefined, 80).map((tile) => `<span class="walk-chip walk-chip--ready walk-stat" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></span>`).join("") : "",
-      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIcon())}<span class="walk-chip-values"><strong>${esc(walkCoinsPhrase(3))} to earn</strong></span></span>` : "",
+      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge"><span class="walk-chip-values"><strong>${walkEarnHtml(3, coinIcon())}</strong></span></span>` : "",
     ].join("");
     demo("stats", {
       title: "Chips",
@@ -906,6 +921,7 @@
     nearbyTiles(towns);
     townLabels(towns);
     walkTiles(walks);
+    coinsToEarn();
     stats(towns, walks);
     detailFields();
     filters();

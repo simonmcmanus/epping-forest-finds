@@ -133,3 +133,30 @@ function pointsCurrencyFlightIconHtml(className = "", size = 28, glintStyle = ""
   const glint = pointsCurrencyShimmerHtml("points-hud-flight-face points-hud-flight-glint", size, level).replace("<img", `<img${style}`);
   return `<span class="${className}">${pointsCurrencyFaceHtml("front", "points-hud-flight-face", size, level)}${pointsCurrencyBackHtml("points-hud-flight-face points-hud-flight-back", size)}${glint}</span>`;
 }
+
+// --- Coins you can earn: the one format everywhere ---------------------------------------------------------------------
+// An amount a person can EARN is always the coin icon followed by "+N" ([coin] +3), never words. The words ("earn 3
+// coins", "earn up to 3 coins") live only in the accessible name and in plain-text places (a title, a notification).
+// Totals already earned are a separate thing and keep their own displays.
+const POINTS_EARN_SIZES = { sm: 14, md: 16, lg: 20 };
+
+function pointsCurrencyEarnCount(n) {
+  return Math.max(0, Math.floor(Number(n) || 0));
+}
+
+// "earn 3 coins", "earn 1 coin", "earn up to 2 coins": the plain-text twin of pointsCurrencyEarnHtml.
+function pointsCurrencyEarnLabel(n, { upTo = false } = {}) {
+  const count = pointsCurrencyEarnCount(n);
+  return `earn ${upTo ? "up to " : ""}${pointsCurrencyPhrase(count)}`;
+}
+
+// The earn amount as markup: a labelled image (role="img") holding the coin and "+N". `size` is sm, md or lg (the
+// coin's pixels); `upTo` only changes the accessible name; `className` adds classes to the span; `coinHtml` swaps the
+// coin for a caller's own (a shimmer, a differently sized coin).
+function pointsCurrencyEarnHtml(n, { size = "sm", upTo = false, className = "", coinHtml = "" } = {}) {
+  const count = pointsCurrencyEarnCount(n);
+  const key = POINTS_EARN_SIZES[size] ? size : "sm";
+  const coin = coinHtml || pointsCurrencyIconHtml("points-earn-coin", POINTS_EARN_SIZES[key]);
+  const label = pointsCurrencyEarnLabel(count, { upTo }).replace(/"/g, "&quot;");
+  return `<span class="points-earn points-earn--${key}${className ? ` ${className}` : ""}" role="img" aria-label="${label}">${coin}+${count}</span>`;
+}
