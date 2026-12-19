@@ -3990,7 +3990,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Extend the compact controls’ hit areas without adding visible padding. */
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip:not(.nearest-meta .walk-chip) { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip:not(.nearest-meta .walk-chip)::after { content: ""; position: absolute; inset: -4px; }
-.tree-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon { width: calc(38px * var(--icon-scale)); height: calc(38px * var(--icon-scale)); }
+.tree-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon { width: calc(32px * var(--icon-scale)); height: calc(32px * var(--icon-scale)); transform: translateY(-1px); }
 /* The arrival line ("You've arrived" / "You're here") sits under the distance row, in the gold reward accent. Empty until arrival. */
 .arrival-line {
   display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 7px 10px;
@@ -4377,11 +4377,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 
 .place-detail .walk-chip:not(.nearest-meta .walk-chip) .walk-icon {
-  width: calc(38px * var(--icon-scale));
-  height: calc(38px * var(--icon-scale));
+  width: calc(32px * var(--icon-scale));
+  height: calc(32px * var(--icon-scale));
+  transform: translateY(-1px); /* the artwork sits a pixel low in its square */
 }
 
 /* The verification action shares the same top-row control geometry as Maps and Share. */
+/* An empty status slot makes no box, so the flex gap never doubles beside it. */
+.community-place-status-chip-slot { display: contents; }
 .detail-top-actions .community-verified-chip { position: relative; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0; border-radius: var(--stat-chip-radius); }
 /* A 44px hit area like Maps and Share, nothing visible: offsets run from the 38px padding box inside the 1px border. */
 .detail-top-actions .community-verified-chip::after { content: ""; position: absolute; inset: calc((38px - var(--tap-target)) / 2); }
@@ -4646,7 +4649,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-check[data-tier="far"] .community-range-walk { display: none; }
 
 /* The chip in the top row that leads down to the card. The slot's negative margin cancels the row's gap
-   while it is folded away, so nothing beside it moves. 36px tall like the map and share buttons, with the
+   while it is folded away, so nothing beside it moves. 40px tall like the pill, map and share buttons, with the
    same 4px of invisible hit area (44px target). */
 .community-pointer-slot {
   display: inline-grid; grid-template-columns: 0fr; margin-left: -8px; opacity: 0; visibility: hidden;
@@ -4655,17 +4658,17 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-pointer-slot.is-shown { grid-template-columns: 1fr; margin-left: 0; opacity: 1; visibility: visible; transition-delay: 0s; }
 .community-pointer-inner { min-width: 0; overflow: hidden; padding: 4px; margin: -4px; }
 .community-check-pointer {
-  position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 36px; padding: 0 10px; border: 1px solid var(--border-accent); border-radius: 8px; white-space: nowrap;
-  background: rgba(var(--forest-rgb), 0.06); color: var(--accent-ink); font: inherit; font-size: 0.82rem; font-weight: 650; cursor: pointer;
+  position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
+  height: 40px; padding: 0 var(--space-3); border: 1px solid var(--border-accent); border-radius: var(--stat-chip-radius); white-space: nowrap;
+  background: var(--place-control, rgba(var(--forest-rgb), 0.06)); color: var(--place-ink, var(--accent-ink)); font: inherit; font-size: 0.88rem; font-weight: 650; line-height: 1; cursor: pointer;
 }
-.community-check-pointer svg { width: 16px; height: 16px; flex: none; }
+.community-check-pointer svg { width: 20px; height: 20px; flex: none; }
 .community-check-pointer::after { content: ""; position: absolute; inset: -4px; }
 .community-check-pointer:hover { background: rgba(var(--forest-rgb), 0.12); }
 .community-check-pointer:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
 /* Icon-only when the labelled chip would make the top row wrap (js/community.js communityFitPointerRow). The probe
    state opens the chip with its label, without transitions, to measure that. */
-.detail-top-row.community-pointer-compact .community-check-pointer { width: 36px; padding: 0; }
+.detail-top-row.community-pointer-compact .community-check-pointer { width: 40px; padding: 0; }
 .detail-top-row.community-pointer-compact .community-check-pointer-label { display: none; }
 .detail-top-row.community-fit-probe .community-pointer-slot { grid-template-columns: 1fr; margin-left: 0; }
 

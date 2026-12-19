@@ -374,6 +374,13 @@
       note: "Ready, pending (working out the walk), difficulty, coins and the walk figures (stops, distance, time: <code>.walk-stat</code>, the same chip with an icon). Chips pad <code>--space-1</code> by <code>--space-3</code>. On a place page the chip is <code>--stat-chip-h</code> tall with <code>--stat-chip-radius</code> corners.",
     });
     demo("stats", {
+      title: "Place action row",
+      html: frame(`<article class="place-detail"><div class="detail-top-row"><span class="walk-chip walk-chip--ready" data-live-field="distance"><span class="walk-chip-values">275m · 3 min</span> ${icon("walking-large", "app-icon walk-icon")}</span><span class="detail-top-actions"><span class="community-pointer-slot is-shown"><span class="community-pointer-inner"><button type="button" class="community-check-pointer">${icon("walking-large", "app-icon walk-icon")}<span class="community-check-pointer-label">Check</span></button></span></span><a class="detail-map-link detail-map-link--icon" href="#" aria-label="Open in Maps"></a><button type="button" class="detail-map-link detail-map-link--icon" aria-label="Share"></button></span></div></article>`, { cls: "" }),
+      classes: [".detail-top-row", ".detail-top-actions", ".walk-chip", ".community-check-pointer", ".detail-map-link--icon", "--stat-chip-radius", "--place-control"],
+      source: "js/inspector.js placeDetailMarkup(); css/inspector.css .place-detail .detail-top-row",
+      note: "Every control in the row is 40px tall (with a 44px hit area through an invisible <code>::after</code>), shares <code>--stat-chip-radius</code> corners, the <code>--place-control</code> fill and the accent border, and sits 8px from its neighbour. Icon content is centred; the walking artwork is 32px inside the 40px pill. Check shows its label when it fits and collapses to a 40px square otherwise.",
+    });
+    demo("stats", {
       title: "Walking artwork sizes",
       html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-small", "app-icon walk-icon")}</span></div>`, { cls: "" }),
       classes: [".walk-icon", ".walk-chip .walk-icon", ".nearest-walk .walk-icon"],
