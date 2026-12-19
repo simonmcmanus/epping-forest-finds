@@ -285,7 +285,7 @@ test("a real town's counts add up to the places inside its border", () => {
   }
 });
 
-test("every v1 town has a landmark icon and a text-free signpost, both registered 256x256 RGBA PNGs", () => {
+test("every v1 town has a landmark icon and a text-free signpost, a signpost registered as a 256x256 RGBA PNG", () => {
   const towns = loadTowns(ROOT);
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
@@ -296,9 +296,17 @@ test("every v1 town has a landmark icon and a text-free signpost, both registere
       assert.ok(paths[name], `${name} is in the icon registry`);
       const png = fs.readFileSync(path.join(ROOT, paths[name]));
       assert.equal(png.toString("ascii", 1, 4), "PNG");
-      assert.equal(png.readUInt32BE(16), 256, `${name} width`);
-      assert.equal(png.readUInt32BE(20), 256, `${name} height`);
-      assert.equal(png[25], 6, `${name} is RGBA`);
+      const width = png.readUInt32BE(16);
+      const height = png.readUInt32BE(20);
+      if (name === town.icon) {
+        // The landmark picture is a trimmed cut-out in its own proportions (palette PNG with transparency, or RGBA), not a 256px square.
+        assert.ok([3, 6].includes(png[25]), `${name} keeps transparency (palette or RGBA)`);
+        assert.ok(Math.max(width, height) <= 384, `${name} stays small enough to precache`);
+      } else {
+        assert.equal(width, 256, `${name} width`);
+        assert.equal(height, 256, `${name} height`);
+        assert.equal(png[25], 6, `${name} is RGBA`);
+      }
       assert.ok(fs.existsSync(path.join(ROOT, "data/icons/src", `${name}.png`)), `${name} keeps its master under data/icons/src`);
     }
   }
@@ -665,4 +673,18 @@ test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact 
   assert.equal((html.match(/sources-row"/g) || []).length, 1);
   assert.equal(royalSourcesMarkup({ royal: { ...royal, sources: undefined } }), "");
   assert.equal(royalSourcesMarkup({}), "");
+});
+
+test("each town's About picture is shown at its own proportions, so it never stretches or shifts", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
+  const towns = loadTowns(ROOT);
+  for (const town of towns) {
+    const file = fs.readFileSync(path.join(ROOT, RULES.ICON_PATHS[town.icon]));
+    const ratio = file.readUInt32BE(16) / file.readUInt32BE(20);
+    const iconHtml = (name, cls) => `<img class="${cls}" src="${name}.png" alt="" loading="eager" decoding="sync">`;
+    const html = townAboutMarkup({ ...town, story: { text: "A story." } }, [], 0, (v) => String(v), iconHtml, {});
+    const match = html.match(/<img width="(\d+)" height="(\d+)"[^>]*town-about-image/);
+    assert.ok(match, `${town.slug} shows its picture`);
+    assert.ok(Math.abs(match[1] / match[2] - ratio) / ratio < 0.03, `${town.slug} width/height match the picture`);
+  }
 });

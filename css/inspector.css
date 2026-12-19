@@ -5747,7 +5747,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about-figure { float: left; clear: left; box-sizing: border-box; max-width: 50%; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .town-about-figure img { display: block; max-width: 100%; height: auto; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 /* A very narrow screen has no room beside it: the picture stands on its own above the words. */
-@media (max-width: 339px) { .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
+@media (max-width: 339px) { .town-about-figure { float: none; display: block; width: auto; max-width: none; margin: 0 auto var(--space-3); } .town-about-figure img { margin-inline: auto; } }
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
