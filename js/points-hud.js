@@ -420,6 +420,8 @@ function pointsHudPaint(value) {
   parts.text.textContent = pointsHudLabel(value);
   parts.root.title = `${pointsHudLabel(value)} earned from checking trees and places`;
   parts.root.dataset.total = String(value);
+  // Six digits and up (with their commas) would run off a 320px screen at the full size, so the pill steps down.
+  parts.root.toggleAttribute("data-long", value >= 100000);
   pointsHudSetZero(parts, value === 0);
 }
 

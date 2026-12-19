@@ -968,6 +968,12 @@ button.settings-toggle.has-update::after {
   transform-origin: center;
 }
 
+/* Six-digit totals and up step down a size so the centred pill still fits a 320px screen (js/points-hud.js sets data-long). */
+.nav-points[data-long] .nav-points-body {
+  padding: 0 var(--space-1);
+  font-size: min(0.8rem, 13px);
+}
+
 /* Rests muted at zero (the Community screen's zero look); turns gold with the first point. */
 .nav-points .nav-points-body.is-zero {
   color: var(--muted);
