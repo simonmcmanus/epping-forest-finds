@@ -92,23 +92,22 @@ test("clearing one loading line does not cancel another line's pending announcem
   await prepare(page);
   await page.goto("/app.html");
   await settle(page);
-  const said = await page.evaluate(async () => {
+  await page.evaluate(() => {
     const status = document.getElementById("inspectorStatus");
-    const marker = document.createElement("p");
-    marker.className = "test-loading-line";
-    els.inspectorBody.appendChild(marker);
+    // Stand in for the list while the announcement is pending, so the line stays "shown" however the app re-renders under load.
+    const realBody = els.inspectorBody;
+    els.inspectorBody = { querySelector: (sel) => (sel === ".test-loading-line" ? {} : null) };
+    window.__restoreInspectorBody = () => { els.inspectorBody = realBody; };
     // The heading announcer may rewrite the region afterwards, so watch for the line ever being spoken.
-    let spoken = false;
-    new MutationObserver(() => { if (status.textContent === "Loading test\u2026") spoken = true; }).observe(status, { childList: true, characterData: true, subtree: true });
+    window.__loadingLineSpoken = false;
+    new MutationObserver(() => { if (status.textContent === "Loading test\u2026") window.__loadingLineSpoken = true; }).observe(status, { childList: true, characterData: true, subtree: true });
     status.textContent = "";
     announceLoadingStatus("Loading test\u2026", ".test-loading-line");
     // A different line going away (the trees have landed) must leave this one's announcement alone.
     clearLoadingStatus("Loading veteran trees\u2026");
-    await new Promise((resolve) => setTimeout(resolve, LOADING_STATUS_DELAY_MS + 200));
-    marker.remove();
-    return spoken;
   });
-  expect(said).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__loadingLineSpoken)).toBe(true);
+  await page.evaluate(() => window.__restoreInspectorBody());
 });
 
 test("the Nearby loading skeleton is announced as \"Loading places\" and hides its shapes", async ({ page }) => {
