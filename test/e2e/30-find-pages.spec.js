@@ -527,7 +527,12 @@ test.describe("generated find/nearby pages", () => {
       const body = page.locator("#inspectorBody");
       await expect(body.locator('h3.detail-section-heading:has-text("Nearest")')).toHaveCount(0);
       await expect(body.locator('h3.detail-section-heading:has-text("Related")')).toHaveCount(0);
-      await expect(body.locator("a.nearest-item")).toHaveCount(0);
+      // The one link left is the "Located in" town row, a separate section that does not depend on
+      // anything being within the walking radius (the place's own town is always listed).
+      await expect(body.locator('h3.detail-section-heading:has-text("Located in")')).toHaveCount(1);
+      await expect(body.locator("a.nearest-item")).toHaveCount(1);
+      await expect(body.locator("a.nearest-item")).toHaveClass(/town-row/);
+      await expect(body.locator("a.nearest-item")).toHaveAttribute("href", /^\/places\/[^/]+\/$/);
       await expect(body.locator("button.nearest-item")).toHaveCount(0);
     });
     test("/find/<slug>/ boots without JS errors", async ({ page }) => {
