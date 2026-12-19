@@ -1224,8 +1224,15 @@ function townBorderWorld(border) {
 // clamped inside the visible map, so a town at the edge keeps a readable label that hangs off its area rather than off the screen.
 // The signpost beside each town's name on the towns map, in CSS px (about 1.7x what it was, so the towns are the map's subject).
 const TOWN_MARKER_ICON_CSS_PX = 52;
-// The same face the app uses everywhere (Inter, falling back to the system UI font), so the map's names match the places list.
-const TOWN_NAME_FONT_STACK = 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+// The heading face (Roboto Slab via --panel-heading-font), so the map's names match the page titles and the places list. A canvas can't
+// use a CSS variable, so the token is read once; the literal is the same stack for when it can't be read.
+const TOWN_NAME_FONT_FALLBACK = '"Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif';
+const TOWN_NAME_FONT_STACK = (() => {
+  try {
+    const value = typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue("--panel-heading-font").trim();
+    return value || TOWN_NAME_FONT_FALLBACK;
+  } catch (error) { return TOWN_NAME_FONT_FALLBACK; }
+})();
 const _townNameWidths = new Map();
 function townNameWidth(ctx, name) {
   const key = `${ctx.font}|${ctx.letterSpacing}|${name}`;
@@ -1270,8 +1277,8 @@ function drawTownChoiceAreas(ctx) {
   ctx.lineJoin = "round";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.font = `700 ${15 * dpr}px ${TOWN_NAME_FONT_STACK}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = `${0.25 * dpr}px`;
+  ctx.font = `700 ${17 * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   const labels = [];
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
@@ -1303,8 +1310,8 @@ function drawTownChoiceAreas(ctx) {
 // Town names on the places map. The plaque (big signpost + name) is used only when every town's plaque fits beside its own town;
 // otherwise the compact chip; otherwise small signpost pins with the names that fit, so a label never sits far from its town.
 const TOWN_LABEL_TIERS = {
-  plaque: { icon: 52, font: 15, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
-  chip: { icon: 26, font: 13, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
+  plaque: { icon: 52, font: 17, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
+  chip: { icon: 26, font: 15, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
 };
 function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -1351,9 +1358,12 @@ function drawTownLabelChip(ctx, box, spot, tier, dpr) {
 // Towns whose anchor is off screen get no label (a clamped one would only stack against the edge and force a smaller tier); the town is not visible anyway.
 // Bumped when web fonts finish loading, so widths measured with the fallback face are not reused (the label key includes it).
 let townLabelFontEpoch = 0;
+// Canvas text alone may not start the web font download, so ask for the heading face up front.
+if (typeof document !== "undefined" && document.fonts && document.fonts.load) document.fonts.load('700 16px "Roboto Slab"').catch(() => {});
 if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener) {
   document.fonts.addEventListener("loadingdone", () => {
     townLabelFontEpoch += 1;
+    _townNameWidths.clear();
     if (typeof requestDraw === "function") requestDraw();
   });
 }
@@ -1390,7 +1400,7 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   drawTownPins(ctx, plan.pins, dpr);
 }
 // The smallest form: each town's signpost stands on the middle of its area, with its name under it when there is room.
-const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 12, halo: 3.5 };
+const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 14, halo: 3.5 };
 function townPinPlan(ctx, items, view, dpr, avoid = []) {
   const font = TOWN_PIN.font * dpr;
   ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;
