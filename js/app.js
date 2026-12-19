@@ -5466,10 +5466,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   overlay.setAttribute("role", "region");
   overlay.setAttribute("aria-label", "Choose a place");
   const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
-  // Just a small Cancel over the map (a tap on a town chooses it; the places list is the other way). The /places/ page itself has no Cancel
-  // (nothing to go back to), so its bar is empty and hidden: Escape and the device Back still leave it.
-  overlay.innerHTML = onTownsPage() ? "" : `<button class="town-picker-close" type="button" data-town-picker-close>Cancel</button>`;
-  overlay.hidden = !overlay.innerHTML;
+  // The bar is an empty, hidden region (the map is chosen from by tapping a town; the places list is the other way). There is no Cancel:
+  // the tab strip is the way out, and Escape and the device Back still leave it.
+  overlay.hidden = true;
   document.body.appendChild(overlay);
   townPickerState.overlay = overlay;
   townPickerState.opener = opener || document.activeElement;
@@ -5485,20 +5484,11 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   requestDraw();
   // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
   if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
-  overlay.addEventListener("click", (event) => {
-    if (event.target.closest("[data-town-picker-close]")) closeTownPicker({ viaHistory: true });
-  });
-  overlay.addEventListener("keydown", (event) => {
-    // No Tab trap: the town buttons in the places list stay reachable from Cancel.
-    if (event.key === "Escape") { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
-  });
-  // With no Cancel (the /places/ page) focus is not inside the bar, so Escape is heard on the document while choosing.
+  // Focus is not inside the bar, so Escape is heard on the document while choosing.
   townPickerState.onEscape = (event) => {
     if (event.key === "Escape" && !event.defaultPrevented && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
   };
   document.addEventListener("keydown", townPickerState.onEscape);
-  const cancel = overlay.querySelector("[data-town-picker-close]");
-  if (cancel) cancel.focus({ preventScroll: true });
 }
 
 // /places/ (the generated towns page) opens as the towns map: the choosing view, with no history entry of its own to retrace.
@@ -6534,7 +6524,7 @@ function armTownListMore() {
   townListMoreObserver.observe(button);
 }
 
-// The forest-wide Nearby tab keeps its header fixed (title "Epping Forest", nothing under it), so what its header line used to say
+// The forest-wide Nearby tab keeps its header fixed (title "Epping Forest Finds", nothing under it), so what its header line used to say
 // ("Nearest pubs around you") is the first line of the content instead. Town and category pages keep it in their header.
 // True on the forest-wide Places, Nearby and Walks tabs. A category the reader chose on Nearby still heads the panel with its name
 // (the Walks tab never does), as does a town or a /nearby/<slug>/ page.

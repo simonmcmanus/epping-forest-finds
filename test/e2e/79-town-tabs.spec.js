@@ -153,9 +153,9 @@ test.describe("town sheet header", () => {
     await expect(page.locator("#inspectorType .town-sheet-tagline")).toHaveText(tagline);
   });
 
-  // The forest-wide header says what people can do here under the product name on Nearby; the town chooser keeps "Epping Forest".
+  // The forest-wide header says what people can do here under the product name on Places and Nearby alike.
   for (const [label, path] of [["Places", "/places/"], ["Nearby", "/nearby"]]) for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 800 }]) {
-    test(`the forest ${label} header has a one-line tagline under Epping Forest, unclipped, at ${size.width}px`, async ({ page }) => {
+    test(`the forest ${label} header has a one-line tagline under Epping Forest Finds, unclipped, at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, path);
       await waitForSheetStill(page);
@@ -176,7 +176,7 @@ test.describe("town sheet header", () => {
         };
       });
       expect(measured, "the header has the tagline line").not.toBeNull();
-      expect(measured.title).toBe(path === "/nearby" ? "Epping Forest Finds" : "Epping Forest");
+      expect(measured.title).toBe("Epping Forest Finds");
       expect(measured.text).toBe("Explore the forest and its history");
       expect(measured.clippedX, "no ellipsis: the whole line fits").toBe(false);
       expect(measured.oneLine, "one line").toBe(true);
@@ -1613,6 +1613,20 @@ test.describe("the places page (/places/)", () => {
     expect(await icon.evaluate((el) => getComputedStyle(el).transform)).not.toBe("none");
     const rotations = await page.locator(".town-row .nearest-icon .app-icon").evaluateAll((els) => els.map((el) => getComputedStyle(el).transform));
     expect(new Set(rotations).size, "stacked crests use varied angles").toBeGreaterThanOrEqual(Math.min(3, rotations.length));
+  });
+
+  test("moving Nearby to Places to Walks keeps one Epping Forest Finds heading and never shows a Cancel button", async ({ page }) => {
+    await open(page, "/nearby");
+    await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
+    await tabs(page).getByRole("link", { name: "Places" }).click();
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
+    await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await tabs(page).getByRole("link", { name: "Walks" }).click();
+    await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Walks");
+    await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   });
 
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {

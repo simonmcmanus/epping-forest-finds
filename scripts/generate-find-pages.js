@@ -43,7 +43,7 @@ const { sectionTabsMarkup } = require("../js/section-tabs.js");
 const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
-  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
 } = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
@@ -129,7 +129,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, 
 
 // The forest-wide header and its tagline, as the live forest header draws it (selectOverview, js/inspector.js).
 function forestHeadingHtml(html, rules, heading) {
-  html = inspectorHeadingHtml(html, rules, heading, "", heading ? "Epping Forest" : "Epping Forest Finds", forestSheetLineMarkup(escapeHtml));
+  html = inspectorHeadingHtml(html, rules, heading, "", FOREST_TOP_LEVEL_TITLE, forestSheetLineMarkup(escapeHtml));
   return replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type forest-sheet-line">', "forest sheet line class");
 }
 
@@ -738,7 +738,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
   const typeLine = "Nearest selected filters around High Beach";
-  // The forest-wide Nearby tab keeps the header every top-level tab shares ("Epping Forest", nothing under it); its summary line is
+  // The forest-wide Nearby tab keeps the header every top-level tab shares (the product name, nothing under it); its summary line is
   // the first line of the content (overviewSummaryHtml, js/app.js).
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
     `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +

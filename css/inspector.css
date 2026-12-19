@@ -5342,7 +5342,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .place-walk-action { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; color: var(--forest-deep, inherit); }
 .place-walk-chev { font-size: 1.4rem; line-height: 1; color: var(--muted); }
 .town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
-.town-picker-close { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 1.8rem; cursor: pointer; color: inherit; }
 .town-picker-chip { min-height: 44px; padding: var(--space-1) var(--space-4); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #1f5a3a); font: inherit; font-weight: 800; cursor: pointer; }
 .town-picker-chip.is-current { background: var(--accent, #24382f); color: var(--surface, #fff); border-color: var(--accent, #24382f); }
 .walks-caption { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
@@ -5675,7 +5674,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* Choosing a town is a map view: a slim bar over the map, never a page. */
 .town-picker.town-choose-bar[hidden] { display: none; }
 .town-picker.town-choose-bar { position: fixed; inset: 12px auto auto 12px; max-width: calc(100vw - 24px); z-index: 2000; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-1); border-radius: 18px; background: var(--surface, #fff); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); overflow: visible; }
-.town-picker.town-choose-bar .town-picker-close { font-size: 0.85rem; font-weight: 800; padding: 2px var(--space-4); border: 0; border-radius: 999px; min-height: 44px; min-width: 44px; }
 
 .walk-confirm { flex: 1 1 100%; display: grid; gap: 8px; }
 .walk-confirm-text { margin: 0; color: var(--muted); }
