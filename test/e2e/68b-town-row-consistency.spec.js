@@ -53,3 +53,41 @@ for (const theme of ["light", "dark"]) {
     expect(list.backgroundColor).toBe(textBlockBackground);
   });
 }
+
+// Town badge tilt: at rest it sits tilted; hover/focus eases it upright instead of snapping.
+const badgeAngle = (img) => img.evaluate((el) => {
+  const m = new DOMMatrix(getComputedStyle(el).transform);
+  return Math.atan2(m.b, m.a) * 180 / Math.PI;
+});
+const runningTransformTransitions = (img) => img.evaluate((el) => el.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === "transform" && a.playState === "running").length);
+
+test.describe("town badge tilt animation", () => {
+  test("hovering a town row eases its badge upright and leaving eases it back to its tilt", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/places/");
+    const row = page.locator(".nearest-list .town-row").first();
+    const img = row.locator(".nearest-icon .app-icon");
+    await expect(img).toBeVisible();
+    const rest = await badgeAngle(img);
+    expect(Math.abs(rest), "badge is tilted at rest").toBeGreaterThan(0.5);
+
+    await row.hover();
+    expect(await runningTransformTransitions(img), "badge animates upright instead of snapping").toBeGreaterThan(0);
+    await expect.poll(() => badgeAngle(img).then(Math.abs)).toBeLessThan(0.01);
+
+    await page.mouse.move(0, 0);
+    expect(await runningTransformTransitions(img), "badge animates back to its tilt").toBeGreaterThan(0);
+    await expect.poll(() => badgeAngle(img)).toBeCloseTo(rest, 1);
+  });
+
+  test("with reduced motion the badge goes upright on hover with no animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/");
+    const row = page.locator(".nearest-list .town-row").first();
+    const img = row.locator(".nearest-icon .app-icon");
+    await expect(img).toBeVisible();
+    await row.hover();
+    expect(await runningTransformTransitions(img)).toBe(0);
+    expect(Math.abs(await badgeAngle(img))).toBeLessThan(0.01);
+  });
+});

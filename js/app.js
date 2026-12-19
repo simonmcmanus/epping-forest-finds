@@ -5662,13 +5662,18 @@ function townAtScreenPoint(screen) {
 function townHoverEnabled() {
   return typeof window.matchMedia === "function" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 }
-function setTownHover(slug) {
+let townHoverDrawTimer = 0;
+function setTownHover(slug, { deferDraw = false } = {}) {
   const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
   if (state.townHover === next) return;
   state.townHover = next;
   syncTownHoverRows();
-  // The map redraw is heavy and blocks the main thread; let the row's badge transition get its first frame first, or it jumps to 0deg.
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(requestDraw, 0)));
+  clearTimeout(townHoverDrawTimer);
+  townHoverDrawTimer = 0;
+  if (!deferDraw) { requestDraw(); return; }
+  // Row hover: the map redraw is heavy and can starve the badge's CSS ease of frames, which reads as a snap. Wait until the ease
+  // has finished (restarting if the pointer moves to another row) and draw whatever town is highlighted then.
+  townHoverDrawTimer = setTimeout(() => { townHoverDrawTimer = 0; requestDraw(); }, 320);
 }
 // The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
 function syncTownHoverRows() {
@@ -5679,12 +5684,12 @@ function setupTownHoverRows() {
   document.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse" || !state.townChoosing) return;
     const row = rowOf(event);
-    if (row) setTownHover(row.dataset.forestTown);
+    if (row) setTownHover(row.dataset.forestTown, { deferDraw: true });
   });
   document.addEventListener("pointerout", (event) => {
     if (event.pointerType !== "mouse" || !state.townChoosing) return;
     const row = rowOf(event);
-    if (row && !row.contains(event.relatedTarget)) setTownHover(null);
+    if (row && !row.contains(event.relatedTarget)) setTownHover(null, { deferDraw: true });
   });
 }
 

@@ -584,10 +584,74 @@ function warmOverviewDetail() {
   };
   setTimeout(step, 400);
 }
-function overviewDetailMix() {
+// The detail arrives in three steps so the fade is never starved by the heavy paint: wait until the camera holds still (the
+// detail's inputs match the previous frame), paint the detail bitmap off-screen on one frame nobody can see the result of, then
+// fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait.
+let _detailRevealKey = null;
+function detailRevealReady(ctx) {
+  const key = ctx ? staticDetailKey(ctx) : null;
+  if (!key) return true;
+  if (!sameStaticDetailKey(_detailRevealKey, key)) {
+    _detailRevealKey = key;
+    requestDraw();
+    return false;
+  }
+  if (!_staticDetailCache || !sameStaticDetailKey(_staticDetailCache.key, key)) {
+    buildStaticDetailStep(ctx, key);
+    requestDraw();
+    return false;
+  }
+  return true;
+}
+// The off-screen detail bitmap is painted one layer group per frame (land, environment, roads, paths) while the silhouette shows,
+// so no single frame carries the whole paint. A change of inputs restarts it.
+const STATIC_DETAIL_STAGES = [
+  (c) => { for (const layer of state.layers) drawLayer(c, layer); drawCowPastures(c); },
+  (c) => drawEnvironment(c),
+  (c) => drawRoads(c),
+  (c) => drawPaths(c),
+];
+let _staticDetailBuild = null;
+function buildStaticDetailStep(ctx, key) {
+  if (typeof document === "undefined") return;
+  let layer = _staticDetailCache;
+  if (!layer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return;
+    layer = _staticDetailCache = { canvas, ctx: layerCtx, key: null, hits: [] };
+  }
+  if (!_staticDetailBuild || !sameStaticDetailKey(_staticDetailBuild.key, key)) {
+    _staticDetailBuild = { key, stage: 0, hits: [] };
+    layer.key = null;
+    if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+    if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+    layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  }
+  const build = _staticDetailBuild;
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  STATIC_DETAIL_STAGES[build.stage](layer.ctx);
+  for (const hit of _mapLabelHitRegions.slice(hitsBefore)) build.hits.push(hit);
+  _mapLabelHitRegions.length = hitsBefore;
+  build.stage += 1;
+  if (build.stage >= STATIC_DETAIL_STAGES.length) {
+    layer.hits = build.hits;
+    layer.key = key;
+    _staticDetailBuild = null;
+  }
+}
+const detailFadeCurve = (t) => 1 - Math.pow(1 - t, 3);
+function overviewDetailMix(ctx) {
   const target = overviewDetailTarget();
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
+  const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (target === 1 && _overviewDetail.value === 0 && !reduced && !detailRevealReady(ctx)) {
+    _overviewDetail.at = performance.now();
+    return 0;
+  }
   const step = Math.min(0.35, (now - _overviewDetail.at) / (target < _overviewDetail.value ? OVERVIEW_DETAIL_FADE_OUT_MS : OVERVIEW_DETAIL_FADE_MS));
   _overviewDetail.at = now;
   // Zooming out to the overview: the detail is gone from the first frame (it is what makes those frames slow), not faded out
@@ -597,7 +661,7 @@ function overviewDetailMix() {
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
   else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
   if (_overviewDetail.value !== target) requestDraw();
-  return _overviewDetail.value;
+  return detailFadeCurve(_overviewDetail.value);
 }
 // The simplified forest (data/forest-outline.json, projected once by the loader) as one flat green fill, no outline.
 function drawForestOverviewFill(ctx, alpha) {
@@ -783,7 +847,7 @@ function drawFrame() {
 
   // The forest-wide places overview shows the forest's shape alone (a tiny outline filled green); the land layer, pastures,
   // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
-  const detail = overviewDetailMix();
+  const detail = overviewDetailMix(ctx);
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
   if (detail === 0) warmOverviewDetail();
   if (detail >= 1) {
