@@ -504,12 +504,11 @@ function draw() {
   }
 }
 
-// Overview and big-move detail: 0 during a big camera move and while the forest-wide places map is at its resting zoom (and the outline is loaded), 1 everywhere else.
+// Zoom-level detail: 0 during a big camera move and while the map is zoomed out past the detail threshold (outline loaded), else 1.
 // The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
 // (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
 const OVERVIEW_DETAIL_FADE_MS = 450;
 const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the detail is the cost, and the camera is already moving
-const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
 let _overviewDetail = null;
 // A camera move big enough that its in-between frames would paint detail nobody can read: a zoom of BIG_MOVE_ZOOM_LEVELS or
 // more, or a pan of more than BIG_MOVE_PAN_VIEWS screens at the closer zoom. Worked out once per move (the move's target object).
@@ -536,18 +535,30 @@ function bigCameraMoveActive() {
   _bigMove = zoom >= BIG_MOVE_ZOOM_LEVELS || Math.hypot(dx, dy) > BIG_MOVE_PAN_VIEWS * viewWidth;
   return _bigMove;
 }
+// Detail follows the zoom level alone, whatever screen or route set the camera. The measure is metres of ground per CSS pixel,
+// which does not depend on the view or the viewport shape: roads and paths are 1 px or less across above ~20 m/px, so the map
+// keeps to the silhouette until it is closer than DETAIL_SHOW_METRES_PER_PX and drops the detail again past
+// DETAIL_HIDE_METRES_PER_PX (the gap stops it flickering around the threshold). A phone's town frame is ~12-19 m/px; the
+// forest-wide overview is ~24 m/px on a wide screen and ~65 on a phone.
+const DETAIL_SHOW_METRES_PER_PX = 21;
+const DETAIL_HIDE_METRES_PER_PX = 23;
+const METRES_PER_WORLD_UNIT = 111320 * Math.cos((51.66 * Math.PI) / 180); // the world x axis is degrees of longitude
+let _detailWanted = null;
+function metresPerPixelAt(scale) {
+  return scale > 0 ? METRES_PER_WORLD_UNIT / scale : Infinity;
+}
 function overviewDetailTarget() {
   if (!state.forestOutline || !state.forestOutline.length) return 1;
-  // Any big camera move runs on the silhouette and the detail fades in once the camera has settled.
+  // A big camera move (town to town, a long jump) runs on the silhouette and the detail fades in once it has settled.
   if (bigCameraMoveActive()) return 0;
-  // The forest-wide views: the places map and the all-walks map (whose walk lines are drawn apart from this detail).
-  const forestWide = state.townChoosing || (state.walksPage && !state.townSlug);
-  if (!forestWide || !state.forestOutline || !state.forestOutline.length) return 1;
-  // A camera move that ends in the overview counts as being there already, so zooming out from a town drops the detail
-  // at the start of the move rather than after it has been drawn at full detail all the way out.
-  const scale = state.viewportAnimationTo && state.viewportAnimationTo.scale > 0 ? state.viewportAnimationTo.scale : state.viewport.scale;
-  const zoomLevel = Math.log2(scale / state.fitScale);
-  return zoomLevel >= OVERVIEW_DETAIL_ZOOM_LEVELS ? 1 : 0;
+  const now = metresPerPixelAt(state.viewport.scale);
+  if (_detailWanted === null) _detailWanted = now <= DETAIL_SHOW_METRES_PER_PX;
+  else if (_detailWanted && now >= DETAIL_HIDE_METRES_PER_PX) _detailWanted = false;
+  else if (!_detailWanted && now <= DETAIL_SHOW_METRES_PER_PX) _detailWanted = true;
+  // A move that ends zoomed out drops the detail at its first frame, not after it has been painted all the way out.
+  const to = state.viewportAnimationTo;
+  if (_detailWanted && to && to.scale > 0 && metresPerPixelAt(to.scale) >= DETAIL_HIDE_METRES_PER_PX) return 0;
+  return _detailWanted ? 1 : 0;
 }
 // While the overview shows only the silhouette, the detailed layers' projections (the costly first-use work of a frame that draws
 // them: ~130k vertices) are warmed in idle slices, so the first move into a town does not pay for them in one frame.
