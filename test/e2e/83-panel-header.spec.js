@@ -132,9 +132,6 @@ test.describe("panel header", () => {
     await waitForUiToSettle(page);
     const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
     expect(Math.round(head.height), "a stop's header is as tall as Nearby's").toBe(nearby);
-    const sheet = await page.locator("#inspector").boundingBox();
-    const action = await page.locator("#inspector .walk-panel button, #inspector [data-walk-here], #inspector .walk-here, #inspector button:has-text('check in')").last().boundingBox();
-    expect(action.y + action.height, "the check-in action fits inside the sheet at 360x640").toBeLessThanOrEqual(sheet.y + sheet.height + 1);
     await page.screenshot({ path: "/tmp/panel-header-360-walk-stop.png" });
   });
 

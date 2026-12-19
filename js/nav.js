@@ -1494,7 +1494,7 @@ function setupRailPressGuards() {
 // a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
 // settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
 // inside the card goes to its icon.
-const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0, lastScrollAt: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
 const RAIL_PULL_WHEEL_PX = 4;
@@ -1578,6 +1578,7 @@ function setupRailScrollClose() {
 
   scroller.addEventListener("scroll", () => {
     const top = scroller.scrollTop;
+    railScroll.lastScrollAt = performance.now();
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
@@ -4108,8 +4109,6 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout()) return;
     event.preventDefault();
     capturePointerSafely(dragHandle, event.pointerId);
-    // A walk-stop height glide in flight must not hold an inline height over the drag.
-    if (typeof endWalkStopGlide === "function") endWalkStopGlide();
     state.inspectorDragging = true;
     els.inspector.classList.add("is-dragging");
     state.inspectorDragStart = {
@@ -4175,7 +4174,6 @@ function springInspectorBack(options = {}) {
 function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
-  if (typeof endWalkStopGlide === "function") endWalkStopGlide();
   els.inspector.classList.toggle("minimized", minimized);
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {

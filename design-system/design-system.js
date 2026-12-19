@@ -45,7 +45,7 @@
 
   /** The panel header, as app.html writes it. The app's CSS keys the title on #inspectorTitle, so each demo repeats that id. */
   function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "", typeHtml = "", typeClass = "", signOut = false, crumb = "" }) {
-    return `<div class="inspector-title-section panel-header">` +
+    return `<div class="inspector-title-section panel-header"${crumb ? ` data-crumb="${title.length <= 16 ? "inline" : "stacked"}"` : ""}>` +
       `<span class="inspector-title-emoji" aria-hidden="true"${emojiHtml ? "" : " hidden"}>${emojiHtml}</span>` +
       `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type${typeClass ? ` ${typeClass}` : ""}">${typeHtml || esc(sub)}</p></div>` +
       `<span class="inspector-header-action"${action ? "" : " hidden"}>${action}</span>` +
@@ -262,7 +262,7 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, title and subtitle are vertically centred. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "Back chip", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a quiet chip (the walk-chip look, 0.72rem, weight 500) in its own thin row above the title, right-aligned over the title column. The badge spans both rows, so the header stays 101px even for long names. The label is one line; the tap area is 44px through an invisible ::after, and the link's aria-label is \"Back to Epping\"." },
+      { title: "Back chip", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a quiet chip (the walk-chip look, 0.72rem, weight 500) in its own thin row above the title, right-aligned over the title column. A short title is centred against the badge with the chip in the top-right corner (data-crumb=\"inline\"); a title long enough to run under the chip drops below the chip's row (data-crumb=\"stacked\"), measured by js/inspector.js fitTownCrumb. The header stays 101px either way. The label is one line; the tap area is 44px through an invisible ::after, and the link's aria-label is \"Back to Epping\"." },
       { title: "Back chip, town page", html: header({ ...base, title: "Loughton", sub: "Town tagline", crumb: forestCrumbMarkup() }), note: "The same chip on a town page: \"‹ Epping Forest\", back to the Places overview. Same row, same tap area." },
       { title: "Small icon", html: header({ ...base, emojiHtml: headerUiIconHtml("search"), title: "Search", sub: "Search, Community and Settings" }), note: "A restrained monochrome line glyph, centred in the same icon box; the title-copy block is centred against it. The title column and header height do not change." },
     ];
@@ -294,7 +294,7 @@
   }
 
   function nearbyTiles(towns) {
-    const walkInfo = (values) => `<span class="nearest-walk"><span class="nearest-walk-values">${values}</span> ${icon("walking", "app-icon walk-icon")}</span>`;
+    const walkInfo = (values) => `<span class="nearest-walk"><span class="nearest-walk-values">${values}</span> ${icon("walking-large", "app-icon walk-icon")}</span>`;
     const verifiedClue = `<span class="nearest-community-slot"><span class="nearest-community-clue" aria-hidden="true">\u2713</span></span>`;
     // Every tile is the real shared builder (nearestTileHtml, js/shared.js), the one the Nearby list, Search and a place's Places close by draw with.
     const tile = (opts) => `<li>${nearestTileHtml({ iconHtml: icon("beer"), name: "The Crown", arrow: { lat: 51.65, lon: 0.05 }, ...opts })}</li>`;
@@ -393,14 +393,14 @@
       html: frame(`<article class="place-detail"><div class="detail-top-row"><span class="walk-chip walk-chip--ready" data-live-field="distance"><span class="walk-chip-values">275m · 3 min</span> ${icon("walking-large", "app-icon walk-icon")}</span><span class="detail-top-actions"><span class="community-pointer-slot is-shown"><span class="community-pointer-inner"><button type="button" class="community-check-pointer"><span class="community-check-pointer-label">Check</span></button></span></span><a class="detail-map-link detail-map-link--icon" href="#" aria-label="Open in Maps"></a><button type="button" class="detail-map-link detail-map-link--icon" aria-label="Share"></button></span></div></article>`, { cls: "" }),
       classes: [".detail-top-row", ".detail-top-actions", ".walk-chip", ".community-check-pointer", ".detail-map-link--icon", "--stat-chip-radius", "--place-control"],
       source: "js/inspector.js placeDetailMarkup(); css/inspector.css .place-detail .detail-top-row",
-      note: "Every control in the row is 40px tall (with a 44px hit area through an invisible <code>::after</code>), shares <code>--stat-chip-radius</code> corners, the <code>--place-control</code> fill and the accent border, and sits 8px from its neighbour. Icon content is centred; the walking artwork is 32px inside the 40px pill. Check shows its label when it fits and collapses to a 40px square otherwise.",
+      note: "Every control in the row is 40px tall (with a 44px hit area through an invisible <code>::after</code>), shares <code>--stat-chip-radius</code> corners, the <code>--place-control</code> fill and the accent border, and sits 8px from its neighbour. Icon content is centred; every glyph reads about 18-20px: the walker is 24px (--walker-size), Check, Maps and Share 24-32px boxes sized to their artwork. Check shows its label when it fits and collapses to a 40px square otherwise.",
     });
     demo("stats", {
-      title: "Walking artwork sizes",
-      html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-small", "app-icon walk-icon")}</span></div>`, { cls: "" }),
-      classes: [".walk-icon", ".walk-chip .walk-icon", ".nearest-walk .walk-icon"],
-      source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); js/categories.js ICON_PATHS",
-      note: "The large, tightly framed walker is used in the selected-place chip; the compact framing is used for passive walking metadata in location tiles and lists.",
+      title: "Walker icon",
+      html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span></div>`, { cls: "" }),
+      classes: [".walk-icon", "--walker-size"],
+      source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); css/map-ui.css .walk-icon; css/base.css --walker-size",
+      note: "One walker everywhere (place pill, result rows, radius chip, static pages): the <code>walking-large</code> artwork in <code>.walk-icon</code>, sized by <code>--walker-size</code> (24px, the figure reads about 20px, level with the 24px Check, Maps and Share glyphs). Never size a walker per screen.",
     });
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
@@ -463,7 +463,7 @@
     });
     demo("filters", {
       title: "Radius pill",
-      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
+      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
       classes: [".nearby-radius-row", ".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/app.js overviewRadiusChipHtml(), patched by js/inspector.js patchBodyRadiusPill()",
     });
   }
@@ -678,7 +678,7 @@
       title: "With a picture set in, and without",
       html: `<div class="ds-cols"><div class="ds-pair">${frame(`<div class="town-about">${withPicture}</div>`)}</div><div class="ds-pair">${frame(`<div class="town-about"><p class="free-text">${text}</p></div>`)}</div></div>`,
       classes: [".free-text", ".free-text-figure"], source: "css/inspector.css .free-text; js/towns.js townAboutMarkup()",
-      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top left with a <code>--space-3</code> gap to the words, which wrap on its right; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
+      note: "Padding is the panel's 16px plus <code>--panel-text-inset</code> (17px, the same as the monarch box's border plus padding, so their text edges line up) and <code>--space-3</code> above and below, with 1.7 line height; the picture floats at the top right with a <code>--space-3</code> gap to the words, which wrap on its left; a story is at most 40 words. Type is pinned (size, leading, kerning, smoothing) so desktop and phone render alike.",
     });
   }
 
@@ -688,7 +688,7 @@
     demo("monarch", {
       html: frame(`<div class="town-about">${townRoyalMarkup(town, esc, icon)}</div>`),
       classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
-      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom right, the text wrapping around it.`,
+      note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom left (mirrored so the monarch faces the words), the text wrapping around it.`,
     });
   }
 

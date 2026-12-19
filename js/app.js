@@ -4964,7 +4964,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
   if (!walk) return;
   // Moving between stages of the same walk keeps its header (the title, its icon and back control) as it is: only the outgoing
   // screen is captured for the slide. Rebuilding it each stage made the title flash at its overview size before the compact one.
-  if (walkChromeId === walk.id) captureScreenSnapshot();
+  const sameWalkStage = walkChromeId === walk.id;
+  if (sameWalkStage) captureScreenSnapshot();
   else {
     setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
     walkChromeId = walk.id;
@@ -4985,7 +4986,9 @@ function renderWalkScreen({ inPlace = false } = {}) {
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
-  springInspectorBack();
+  // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
+  if (!sameWalkStage) springInspectorBack();
+  else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
   // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it.
   if (!inPlace) focusWalkScreen();
 }
@@ -6487,7 +6490,7 @@ function overviewRadiusChipHtml() {
     ? `Showing within ${radius} walk — tap to show all`
     : `Showing all distances — tap to filter to ${radius} walk`;
   const chipLabel = radiusActive ? radius : "All";
-  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</button>`;
 }
 
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
@@ -6547,7 +6550,8 @@ function overviewSummaryHtml() {
   return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
 }
 function overviewPlacesListHtml() {
-  lastOverviewRailHtml = filterRailHtml();
+  // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
+  lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
   // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
   lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
