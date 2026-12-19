@@ -745,7 +745,7 @@ function drawOverviewExtras(ctx) {
   if (_lodExtraMix >= 1) { draw(ctx); return; }
   requestDraw();
   const layer = typeof document !== "undefined" ? (_lodExtraLayer || (_lodExtraLayer = (() => { const canvas = document.createElement("canvas"); const c2 = canvas.getContext && canvas.getContext("2d"); return c2 ? { canvas, ctx: c2 } : null; })())) : null;
-  if (!layer) { draw(ctx); return; }
+  if (!layer || !ctx.canvas) { draw(ctx); return; }
   if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
   if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
   layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
