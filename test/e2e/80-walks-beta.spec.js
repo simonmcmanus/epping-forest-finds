@@ -139,21 +139,6 @@ test.describe("walks beta guard", () => {
     await expect(card.locator(".walk-card-coin-total")).toBeVisible();
     await expect(card.locator(".walk-card-coin-total")).toContainText(/\d+ coins?/);
   });
-  test("searching the walks list by name finds a walk from part of its name, in any case, and says so when nothing matches", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    const search = page.getByRole("searchbox", { name: "Search walks" });
-    await expect(search).toBeVisible();
-    await search.fill("golden hill");
-    const cards = page.locator("#inspectorBody .walk-card:visible");
-    await expect(cards.filter({ hasText: "Golden Hill" }).first()).toBeVisible();
-    await expect(cards.filter({ hasText: "Oak Trail" })).toHaveCount(0);
-    await search.fill("zzzz no such walk");
-    await expect(cards).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .walks-search-empty")).toBeVisible();
-    await search.fill("");
-    await expect(cards.first()).toBeVisible();
-  });
   test("the main search finds a walk by name, labelled as a walk, and opens it", async ({ page }) => {
     await open(page, "/places/loughton/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
@@ -166,14 +151,15 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/[^/]+/);
     await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
   });
-  test("a town's Walks tab lists walks without a walk search, which only /walks has", async ({ page }) => {
+  test("a town's Walks tab and /walks list walks without a Search walks box", async ({ page }) => {
     await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page.getByRole("searchbox", { name: "Search walks" })).toHaveCount(0);
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    await expect(page.getByRole("searchbox", { name: "Search walks" })).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search walks" })).toHaveCount(0);
   });
   test("a beta visitor whose feature answer is still unknown keeps /places/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
     await skipOnboarding(page);

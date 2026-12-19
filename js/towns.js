@@ -259,7 +259,7 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   // Veteran trees are not a place category with a page of their own: the tile opens the town's Nearby list with the Trees chip on (data-town-chip).
   const trees = Number(town.treeCount) || 0;
   if (trees > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees, label: trees === 1 ? "veteran tree" : "veteran trees", chip: "trees", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
-  if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-walking", "app-icon") : "" });
+  if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-waymarked", "app-icon") : "" });
   const entries = selectTownStatTiles(all);
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
