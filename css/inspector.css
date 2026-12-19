@@ -5568,15 +5568,8 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-share-panel { flex: none; }
   .walk-share-sheet { max-width: 420px; border-radius: 24px; }
 }
-/* The compact panel at a stop: the walk header (badge, title, kicker) stays above it as on every other walk stage, and the sheet is exactly as tall as its content (grip strip, the panel, the scroll
-   area's padding), never a fixed figure: the check-in states (Navigate and Open in Maps row, the away line) and the reached state
-   differ in height, a fixed figure clipped the one or left a gap under the other, and the sheet's own max-height still caps it.
-   The second selector names the first-run consent card's own condition (css/map-ui.css) so it keeps the Walk stop's auto height
-   over any rule that names the card. */
-@media (max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
-  #inspector.is-walk-stop:not(.minimized),
-  body:has(#consentBanner:not([hidden])) #inspector.is-walk-stop:not(.minimized) { height: auto; }
-}
+/* The compact panel at a stop: the walk header (badge, title, kicker) stays above it as on every other walk stage. The sheet keeps its
+   resting height (50% on a phone, or where the reader dragged it) and is never resized by the walk, so the map stays visible. */
 .walk-btn-icon { flex: none; width: 48px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
 .walk-stop-panel { gap: 10px; }

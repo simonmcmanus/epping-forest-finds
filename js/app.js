@@ -4964,7 +4964,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
   if (!walk) return;
   // Moving between stages of the same walk keeps its header (the title, its icon and back control) as it is: only the outgoing
   // screen is captured for the slide. Rebuilding it each stage made the title flash at its overview size before the compact one.
-  if (walkChromeId === walk.id) captureScreenSnapshot();
+  const sameWalkStage = walkChromeId === walk.id;
+  if (sameWalkStage) captureScreenSnapshot();
   else {
     setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
     walkChromeId = walk.id;
@@ -4985,7 +4986,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
-  springInspectorBack();
+  // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
+  if (!sameWalkStage) springInspectorBack();
   // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it.
   if (!inPlace) focusWalkScreen();
 }

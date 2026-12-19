@@ -123,3 +123,37 @@ test.describe("one resting sheet height", () => {
     }
   }
 });
+
+test.describe("walks never resize the sheet", () => {
+  const sizes = [{ width: 360, height: 640 }, { width: 390, height: 844 }];
+  for (const size of sizes) {
+    test(`starting a walk and stepping through its stages keeps the sheet at its resting height at ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await boot(page, "/nearby");
+      const rest = await settledSheetHeight(page);
+      await page.goto("/walks/save-the-forest");
+      await page.waitForFunction(() => typeof walkScreen === "function" && walkScreen());
+      await waitForUiToSettle(page);
+      expect(await settledSheetHeight(page), "the walk overview").toBe(rest);
+      await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
+      await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
+      expect(await settledSheetHeight(page), "the first stop").toBe(rest);
+      expect(rest / size.height, "the map stays visible above the sheet").toBeLessThan(0.55);
+      await page.evaluate(() => { const s = walkScreen(); openWalk(s.walkId, { stopIndex: 1 }); });
+      await waitForUiToSettle(page);
+      expect(await settledSheetHeight(page), "the second stop").toBe(rest);
+    });
+  }
+
+  test("a size the reader dragged survives a stage change within the walk", async ({ page }) => {
+    await boot(page, "/walks/save-the-forest");
+    await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorDragHandle").focus();
+    await page.keyboard.press("Home");
+    const dragged = await settledSheetHeight(page);
+    await page.evaluate(() => { const s = walkScreen(); openWalk(s.walkId, { stopIndex: 1 }); });
+    await waitForUiToSettle(page);
+    expect(await settledSheetHeight(page)).toBe(dragged);
+  });
+});

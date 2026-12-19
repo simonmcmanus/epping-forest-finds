@@ -4108,8 +4108,6 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout()) return;
     event.preventDefault();
     capturePointerSafely(dragHandle, event.pointerId);
-    // A walk-stop height glide in flight must not hold an inline height over the drag.
-    if (typeof endWalkStopGlide === "function") endWalkStopGlide();
     state.inspectorDragging = true;
     els.inspector.classList.add("is-dragging");
     state.inspectorDragStart = {
@@ -4175,7 +4173,6 @@ function springInspectorBack(options = {}) {
 function setInspectorMinimized(minimized, options = {}) {
   const reframe = options.reframe !== false;
   const wasMinimized = els.inspector.classList.contains("minimized");
-  if (typeof endWalkStopGlide === "function") endWalkStopGlide();
   els.inspector.classList.toggle("minimized", minimized);
   forgetPanVisibleRect();
   if (wasMinimized && !minimized && reframe) {
