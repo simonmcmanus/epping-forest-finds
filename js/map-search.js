@@ -500,8 +500,9 @@ function searchResultsHtml(query) {
   if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
-  const loading = treesOrPlacesLoading();
-  const loadingHtml = loading ? `<p class="empty">Still loading trees, results may be incomplete</p>` : "";
+  // Roads and trails arrive after the places too, so a road or trail name can miss for the same reason.
+  const loading = treesOrPlacesLoading() || pathsOrRoadsLoading();
+  const loadingHtml = loading ? `<p class="empty">${treesOrPlacesLoading() ? "Still loading trees" : "Still loading paths and roads"}, results may be incomplete</p>` : "";
   const needle = normalizeSearchText(query);
   if (!needle) {
     updateSearchHighlight([]);

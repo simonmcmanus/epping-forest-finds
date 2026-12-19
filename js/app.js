@@ -6595,6 +6595,12 @@ function forestTopLevelHeader() {
   if (typeof townSheetContext === "function" && townSheetContext()) return false;
   return walksPageShowing() || !railSelectionCategoryLabel();
 }
+// The veteran trees land seconds after the places, and the nearest list reorders when they do. Until then say so under the
+// summary, so a pub first and a tree later reads as the list finishing, not as the list changing its mind.
+function nearbyTreesLoadingHtml() {
+  if (!state.dataLoaded || !treesLoading() || !getActivePointFilterKeys().includes("trees")) return "";
+  return `<p class="source-note nearby-loading-note" role="status">Loading veteran trees\u2026</p>`;
+}
 function overviewSummaryHtml() {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
@@ -6673,6 +6679,9 @@ function overviewPlacesListHtml() {
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
   if (!allEntries.length) {
+    // "None found" would be untrue while the trees are still on their way.
+    const treesNote = nearbyTreesLoadingHtml();
+    if (treesNote) return `${navigationHtml}${overviewCategoryContentHtml(treesNote)}`;
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
@@ -6695,7 +6704,7 @@ function overviewPlacesListHtml() {
     : "";
   lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
   // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
-  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}${nearbyTreesLoadingHtml()}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -12017,6 +12026,12 @@ function updateSelectedDetailFields() {
   }
   // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  // Paths and roads still on their way: the figure would be the straight line presented as a route.
+  if (distancePill && !arrived && walkRoutePendingNow(item)) {
+    if (!distancePill.querySelector(".walk-chip--route-pending")) distancePill.innerHTML = walkRoutePendingHtml();
+    updateCowTimeAgoField();
+    return;
+  }
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
     distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
