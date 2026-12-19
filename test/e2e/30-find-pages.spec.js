@@ -59,6 +59,13 @@ test("a pub royal history uses the shared monarch box and portrait before and af
   const staticRoyal = staticPage.locator("#inspectorBody [data-town-royal]");
   await expect(staticRoyal).toContainText(ROYAL_PUB.royal.fact);
   await expect(staticRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  const staticSources = staticPage.locator("#inspectorBody .sources-block", { hasText: "Sources for this fact" });
+  for (const source of ROYAL_PUB.royal.sources) {
+    const link = staticSources.getByRole("link", { name: new RegExp(source.label) });
+    await expect(link).toHaveAttribute("href", source.url);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
   await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\\\.png$"));
   await context.close();
 
@@ -69,6 +76,13 @@ test("a pub royal history uses the shared monarch box and portrait before and af
   await expect(liveRoyal).toContainText(ROYAL_PUB.royal.fact);
   await expect(liveRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
   await expect(liveRoyal.locator(".tree-history-badge")).toBeVisible();
+  const liveSources = page.locator("#inspectorBody .sources-block", { hasText: "Sources for this fact" });
+  for (const source of ROYAL_PUB.royal.sources) {
+    const link = liveSources.getByRole("link", { name: new RegExp(source.label) });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", source.url);
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
 });
 test.describe("generated find/nearby pages", () => {
   // The category and business pages are gitignored build output, written once by global-setup.js.

@@ -24098,6 +24098,16 @@ test("arrival: a place counts from the Community place radius, a tree from the 1
   assert.equal(app.arrivalStep(app.arrivalStep(null, 100, "place"), app.COMMUNITY_PLACE_NEAR_METRES + 1, "place").here, false);
 });
 
+test("every pub history fact's portrait is the monarch who reigned in its year", () => {
+  const pubs = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "business-slugs.json"), "utf8")).entries.filter((entry) => entry.key === "pubs" && entry.royal && String(entry.royal.icon).startsWith("monarch-"));
+  assert.ok(pubs.length >= 18);
+  for (const entry of pubs) {
+    const year = Number((entry.royal.figure.match(/\b\d{4}\b/) || [])[0]);
+    assert.ok(year, `${entry.name} figure holds a year`);
+    assert.equal(entry.royal.icon, app.treeHistory(year).icon, `${entry.name} (${year}) shows the wrong reign`);
+  }
+});
+
 test("history line: names who reigned when the tree took root, then the nearest dated event at least five years after", () => {
   assert.equal(app.treeHistoryLine(1863), "Probably took root in Queen Victoria's reign, and was already growing when the Epping Forest Act saved the Forest for the public in 1878.");
   assert.equal(app.treeHistoryLine(1798), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");

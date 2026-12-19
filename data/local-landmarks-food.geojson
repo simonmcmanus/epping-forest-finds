@@ -350,7 +350,23 @@
         "phone": null,
         "address": "293 High Street, Epping CM16 4DA",
         "distanceToForestBoundaryMetres": 309.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Black Lion is recorded under that name from 1755, in the reign of George II. It was the Black Boy before.",
+          "monarch": "George II",
+          "icon": "monarch-george-ii",
+          "figure": "1755",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Epping/blaclion.shtml"
+            },
+            {
+              "label": "Pubs and Beer",
+              "url": "https://pubsandbeer.co.uk/index.php?ID=P&pub=6891"
+            }
+          ]
+        }
       }
     },
     {
@@ -449,7 +465,19 @@
         "phone": null,
         "address": "206-208 High Street, Epping CM16 4AQ",
         "distanceToForestBoundaryMetres": 454.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A licensee is recorded at the George (now the George and Dragon) in 1769, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1769",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Epping/geodrag.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -1076,7 +1104,19 @@
         "phone": "+44 20 8508 1156",
         "address": "140 High Road, Loughton IG10 4BE",
         "distanceToForestBoundaryMetres": 466.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Hollybush has been a McMullen's house since 1898, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1898",
+          "sources": [
+            {
+              "label": "McMullen's",
+              "url": "https://www.mcmullens.co.uk/local-pub/hollybush/"
+            }
+          ]
+        }
       }
     },
     {
@@ -3093,10 +3133,20 @@
         "distanceToForestBoundaryMetres": 74.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Forest Hotel opened in 1880 and became the Royal Forest Hotel after Queen Victoria's 1882 visit.",
+          "fact": "The pub is reported to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
-          "figure": "1880"
+          "figure": "1882",
+          "sources": [
+            {
+              "label": "Boak & Bailey",
+              "url": "https://boakandbailey.com/2018/08/notable-pubs-the-royal-forest-hotel-chingford/"
+            },
+            {
+              "label": "Pubology",
+              "url": "https://www.pubology.co.uk/pubs/1327.html"
+            }
+          ]
         }
       }
     },
@@ -9531,7 +9581,19 @@
         "phone": null,
         "address": "640 High Road Leytonstone, London E11 3AA",
         "distanceToForestBoundaryMetres": 454.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Red Lion is recorded as the Robin Hood in 1670 and as the Red Lion by 1766, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1766",
+          "sources": [
+            {
+              "label": "Victoria County History",
+              "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp174-184"
+            }
+          ]
+        }
       }
     },
     {
@@ -9932,7 +9994,19 @@
         "address": "816 High Road Leyton, London E10 6AE",
         "distanceToForestBoundaryMetres": 359.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "12:00-23:00"
+        "openingHours": "12:00-23:00",
+        "royal": {
+          "fact": "The King William IV is reported to have been rebuilt in 1891, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1891",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Leyton/williamiv.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -10031,7 +10105,19 @@
         "phone": null,
         "address": "566-568 High Road, Woodford Green IG8 0PS",
         "distanceToForestBoundaryMetres": 33.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The pub was called the Horse and Groom by the early 1770s and was licensed as the Horse and Wells about 1784, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1784",
+          "sources": [
+            {
+              "label": "Victoria County History",
+              "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344"
+            }
+          ]
+        }
       }
     },
     {
@@ -10462,7 +10548,19 @@
         "phone": null,
         "address": "15 Grosvenor Rise East, London E17 9LB",
         "distanceToForestBoundaryMetres": 416.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Castle is reported to have been built in 1858, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1858",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Walthamstow/castle.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -10828,7 +10926,23 @@
         "phone": null,
         "address": "High Road, Buckhurst Hill IG9 5HT",
         "distanceToForestBoundaryMetres": 74.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Bald Faced Stag has been traced by name back to 1752, in the reign of George II. It is reported to have been rebuilt in 1938.",
+          "monarch": "George II",
+          "icon": "monarch-george-ii",
+          "figure": "1752",
+          "sources": [
+            {
+              "label": "Victoria County History",
+              "url": "https://www.british-history.ac.uk/vch/essex/vol4/pp23-24"
+            },
+            {
+              "label": "Epping Forest District Council",
+              "url": "https://www.eppingforestdc.gov.uk/app/uploads/2025/05/st-johns-bh-conservation-area.pdf"
+            }
+          ]
+        }
       }
     },
     {
@@ -10861,7 +10975,19 @@
         "phone": null,
         "address": "320 Hale End Road, Woodford Green IG8 9LN",
         "distanceToForestBoundaryMetres": 465.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The present Royal Oak building is reported to date from 1906, in the reign of Edward VII.",
+          "monarch": "Edward VII",
+          "icon": "monarch-edward-vii",
+          "figure": "1906",
+          "sources": [
+            {
+              "label": "WhatPub",
+              "url": "https://www.whatpub.com/pubs/ESW/10559"
+            }
+          ]
+        }
       }
     },
     {
@@ -11127,7 +11253,19 @@
         "phone": null,
         "address": "2b Kings Head Hill, London E4 7EA",
         "distanceToForestBoundaryMetres": 99.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Kings Head is recorded in a will of 1732, in the reign of George II.",
+          "monarch": "George II",
+          "icon": "monarch-george-ii",
+          "figure": "1732",
+          "sources": [
+            {
+              "label": "Waltham Forest Council",
+              "url": "https://www.walthamforest.gov.uk/sites/default/files/2021-10/Chingford%20Green%20CA%20Appraisal%20&%20Management%20Plan%20-%20combined%20-%20Nov%202020%20FINAL.pdf"
+            }
+          ]
+        }
       }
     },
     {
@@ -12088,7 +12226,23 @@
         "address": "Lippitts Hill, Loughton IG10 4AL",
         "distanceToForestBoundaryMetres": 57.8,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00"
+        "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
+        "royal": {
+          "fact": "The Owl is reported to have been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is reported to have been rebuilt in 1975.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1898",
+          "sources": [
+            {
+              "label": "Pubs and Beer",
+              "url": "https://pubsandbeer.co.uk/index.php?ID=P&pub=7202"
+            },
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/HighBeech/owl.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -12420,7 +12574,19 @@
         "phone": null,
         "address": "123 Church Hill, IG10 1QR",
         "distanceToForestBoundaryMetres": 405.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A licensee is recorded at the Plume of Feathers in 1769, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1769",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Loughton/feathers.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -14503,7 +14669,19 @@
         "phone": null,
         "address": "36 High Street, Epping CM16 4AE",
         "distanceToForestBoundaryMetres": 251.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A licensee is recorded at the Duke of Wellington in 1825, in the reign of George IV.",
+          "monarch": "George IV",
+          "icon": "monarch-george-iv",
+          "figure": "1825",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Epping/dofwell.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -14635,7 +14813,19 @@
         "phone": null,
         "address": "468 High Road Leytonstone, London E11 3HN",
         "distanceToForestBoundaryMetres": 362.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A licensee is recorded at the Bell in 1776, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1776",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Leytonstone/oldbell.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -15662,7 +15852,19 @@
         "phone": null,
         "address": "24 Browning Road, London E11 3AR",
         "distanceToForestBoundaryMetres": 465.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The North Star is reported to have been founded as a beer house in 1858, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1858",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Leytonstone/northstar.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -18111,10 +18313,15 @@
         "distanceToForestBoundaryMetres": 149.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Gardeners Arms occupies a late-17th-century cottage, built during the reign of William III and Mary II.",
-          "monarch": "William III and Mary II",
-          "icon": "monarch-william-iii-mary-ii",
-          "figure": "late-17th-century"
+          "fact": "The Gardeners Arms was originally a cottage dating from the late 17th century.",
+          "icon": "history",
+          "figure": "late 17th century",
+          "sources": [
+            {
+              "label": "Epping Forest District Council",
+              "url": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/york-hill-character-appraisal.pdf"
+            }
+          ]
         }
       }
     },
@@ -18611,7 +18818,18 @@
         "phone": null,
         "address": "Station Approach, Theydon Bois CM16 7HR",
         "distanceToForestBoundaryMetres": 327.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The inn that became the Bull is traced to 1656, during the Commonwealth, when Thomas Hanwell held the forest licence.",
+          "icon": "monarch-oliver-cromwell",
+          "figure": "1656",
+          "sources": [
+            {
+              "label": "Theydon Bois Rural Preservation Society",
+              "url": "https://www.tbruralpres.org.uk/a-history-of-theydon-bois"
+            }
+          ]
+        }
       }
     },
     {
@@ -18644,7 +18862,19 @@
         "phone": null,
         "address": "Coppice Row, Theydon Bois CM16 7ES",
         "distanceToForestBoundaryMetres": 466.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Queen Victoria has been a McMullen's house since 1898, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1898",
+          "sources": [
+            {
+              "label": "McMullen's",
+              "url": "https://www.mcmullens.co.uk/local-pub/queen-victoria/"
+            }
+          ]
+        }
       }
     },
     {

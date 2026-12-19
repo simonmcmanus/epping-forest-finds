@@ -650,3 +650,17 @@ test("every town's treeCount in data/towns.json matches the veteran tree registe
   assert.equal(withTreeCounts(text, counts), text, "the file is already in sync");
   assert.ok(counts.get("loughton") > 1000, "Loughton holds the most trees");
 });
+
+test("royalFactMarkup shows a place fact's sources as the shared Sources block under the card, and a town's card has none", () => {
+  const { royalFactMarkup } = require("../js/towns.js");
+  const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const draw = (name) => `<i>${name}</i>`;
+  const royal = { fact: "Traced back to 1752.", figure: "1752", icon: "history", sources: [{ label: "County History", url: "https://example.org/a" }, { label: "Bad", url: "javascript:alert(1)" }] };
+  const html = royalFactMarkup({ royal }, esc, draw);
+  assert.ok(html.indexOf("data-town-royal") < html.indexOf("Sources for this fact"), "sources follow the card");
+  assert.match(html, /<a class="sources-row" href="https:\/\/example\.org\/a" target="_blank" rel="noopener noreferrer">/);
+  assert.doesNotMatch(html, /javascript:/);
+  assert.equal((html.match(/sources-row"/g) || []).length, 1);
+  const town = royalFactMarkup({ royal: { ...royal, sources: undefined } }, esc, draw);
+  assert.doesNotMatch(town, /sources-block/);
+});
