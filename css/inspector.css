@@ -4147,6 +4147,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 @keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) var(--tree-inset); }
+.tree-guide-body .sources-block { margin-bottom: var(--space-3); }
 .tree-guide-moving .tree-guide-row-btn { will-change: transform; }
 /* The travelling thumbnails keep the stack's layering for the whole move (fruit in front of bark in front of leaf, as the stack photos are), so neither
    passes through the other at the handover. */
