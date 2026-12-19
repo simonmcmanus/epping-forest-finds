@@ -194,6 +194,9 @@ test.describe("Since you were last here", () => {
     });
     await page.route("**/api/auth/me", async (route) => { if (holdAuth) await holdAuth; return route.fulfill(json({ signedIn: false })); });
     await page.clock.setFixedTime(NOW);
+    // The app gives up on the sign-in check after 6 s of real time (AbortSignal.timeout in communityRefreshAccount), which ends the
+    // loading state. The hold is the thing under test, so it is never cut short (after the clock, whose own script wraps AbortSignal.timeout): a loaded runner can take longer than that to look.
+    if (holdAuth) await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
     await page.addInitScript(({ lastVisit, community, local, theme }) => {
       if (localStorage.getItem("seeded-since")) return;
       localStorage.setItem("seeded-since", "1");
