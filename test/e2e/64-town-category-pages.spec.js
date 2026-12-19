@@ -41,6 +41,17 @@ async function openEarly(page, urlPath, options = {}) {
   await page.goto(urlPath);
 }
 
+// True when the back chip clears the heading's words: above them (the stacked layout, and every generated page before the app
+// measures) or in the header's corner beside them (a short title, "inline"). It never sits on the title text.
+async function crumbClearsTitleText(target) {
+  return target.evaluate((crumbSelector) => {
+    const chip = document.querySelector(crumbSelector).getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById("inspectorTitle"));
+    return [...range.getClientRects()].every((line) => line.width === 0 || line.right <= chip.left || line.left >= chip.right || line.bottom <= chip.top || line.top >= chip.bottom);
+  }, CRUMB);
+}
+
 // The distance a row's passive walking metadata states, in metres ("153m" or "1.2km").
 async function listedMetres(page) {
   return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-walk")].map((walkInfo) => {
@@ -89,21 +100,19 @@ test.describe("town category pages", () => {
     }
   });
 
-  test("the breadcrumb sits above the heading in the panel header, on the generated page and in the booted app", async ({ browser, baseURL, page }) => {
+  test("the back chip sits in the panel header clear of the heading's words, on the generated page and in the booted app", async ({ browser, baseURL, page }) => {
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
     const staticPage = await context.newPage();
     try {
       await staticPage.goto(PUBS);
-      const crumb = await staticPage.locator(CRUMB).boundingBox();
-      const title = await staticPage.locator("#inspectorTitle").boundingBox();
-      expect(crumb.y + crumb.height).toBeLessThanOrEqual(title.y + 1);
+      await expect(staticPage.locator(CRUMB)).toBeVisible();
+      expect(await crumbClearsTitleText(staticPage)).toBe(true);
     } finally {
       await context.close();
     }
     await openLive(page, PUBS);
-    const crumb = await page.locator(CRUMB).boundingBox();
-    const title = await page.locator("#inspectorTitle").boundingBox();
-    expect(crumb.y + crumb.height).toBeLessThanOrEqual(title.y + 1);
+    await expect(page.locator(CRUMB)).toBeVisible();
+    expect(await crumbClearsTitleText(page)).toBe(true);
     // Nothing of the crumb is left in the list body (which is patched in place around the rail).
     await expect(page.locator("#inspectorBody .town-crumb")).toHaveCount(0);
   });
@@ -241,31 +250,31 @@ test.describe("town category pages", () => {
     expect(await page.evaluate(() => window.__noReload)).toBe(true);
   });
 
-  test("on a town the back button says 'Back to Epping Forest' and leaves the town for the whole forest", async ({ page }) => {
+  test("on a town the back button says 'Back to Epping Forest' and leaves the town for the Places overview", async ({ page }) => {
     await openLive(page, PUBS);
     const back = page.getByRole("button", { name: "Back to Epping Forest" });
     await expect(back).toBeEnabled();
     await back.click();
-    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/nearby");
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/places/");
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
   });
 
-  test("a town page has a right-aligned back chip above the title that goes to the Places overview", async ({ page }) => {
+  test("a town page has a right-aligned back chip in the header corner, clear of the title, that goes to the Places overview", async ({ page }) => {
     await openLive(page, "/places/loughton/");
     const chip = page.getByRole("link", { name: "Back to Epping Forest" });
     await expect(chip).toContainText("Epping Forest");
-    const [chipBox, titleBox, headerBox] = await Promise.all([chip.boundingBox(), page.locator("#inspectorTitle").boundingBox(), page.locator(".inspector-title-section").boundingBox()]);
+    const [chipBox, headerBox] = await Promise.all([chip.boundingBox(), page.locator(".inspector-title-section").boundingBox()]);
     expect(chipBox.height).toBeLessThan(36); // one line: the label never wraps
     // A short name is centred against the badge (the title and its line under it as one block), with the chip in the corner beside it.
     const [badge, copy] = await Promise.all([page.locator(".inspector-title-section .inspector-title-emoji").boundingBox(), page.locator(".inspector-title-copy").boundingBox()]);
     expect(Math.abs(copy.y + copy.height / 2 - (badge.y + badge.height / 2))).toBeLessThan(6);
-    expect(titleBox.x + titleBox.width).toBeLessThan(chipBox.x);
-    expect(headerBox.x + headerBox.width - (chipBox.x + chipBox.width)).toBeLessThan(24); // at the right edge
+    expect(await crumbClearsTitleText(page)).toBe(true);
+    expect(headerBox.x + headerBox.width - (chipBox.x + chipBox.width)).toBeLessThan(40); // at the right edge, inside the header's own side padding
     // The tap area is 44px tall although the chip is smaller: a tap just above it still lands on the link.
     const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("aria-label"), { x: chipBox.x + chipBox.width / 2, y: chipBox.y - 8 });
     expect(hit).toBe("Back to Epping Forest");
     await chip.click();
-    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/places");
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/places/");
   });
 
   test("after the town's own tabs the back button says plain 'Back' and steps back inside the town", async ({ page }) => {
@@ -399,7 +408,9 @@ test.describe("town category pages", () => {
         return requests === 1 ? new Promise(() => {}) : route.continue();
       });
       await openEarly(page, PUBS, { located: true });
-      await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton", { timeout: 20_000 });
+      // The generated page already names the town; the file arriving late is what the live list waits on.
+      await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns(), null, { timeout: 20_000 });
+      await expect(page.locator("#inspectorTitle")).toHaveText("Pubs in Loughton");
       await expect(page.locator(CRUMB)).toBeVisible();
       await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Nearby");
       await expect(page.locator("#inspectorType")).toHaveText(/^\d+ pubs in the parish$/);

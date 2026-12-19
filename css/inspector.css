@@ -5781,6 +5781,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
+.town-about .sources-block .detail-section-heading { margin: 0 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; } /* the generic .town-about h2 rule must not enlarge the generated page's Sources heading */
 /* The one Sources block (sourcesSectionHtml in js/shared.js): a section heading with a small outline icon over a card of tappable rows. */
 .sources-block { margin: var(--space-5) 0 0; }
 .sources-heading { margin-top: 0; }
