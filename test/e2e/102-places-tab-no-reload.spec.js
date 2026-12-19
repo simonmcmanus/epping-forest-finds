@@ -5,12 +5,12 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi } = require("./helpers");
 
-async function openNearbyWithTowns(page, townsRoute) {
+async function openNearbyWithTowns(page, townsRoute, path = "/nearby") {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
   await page.route("**/data/towns.json*", townsRoute);
-  await page.goto("/nearby");
+  await page.goto(path);
 }
 
 for (const [label, townsRoute] of [
@@ -30,3 +30,28 @@ for (const [label, townsRoute] of [
     expect(await page.evaluate(() => window.__sameDocument === true)).toBe(true);
   });
 }
+
+test("a modified click on the Places tab is left to the browser while the towns are unavailable", async ({ page, context }) => {
+  await openNearbyWithTowns(page, (route) => route.abort());
+  const tab = page.locator("a[data-town-tab=places]");
+  await expect(tab).toBeVisible();
+  await page.evaluate(() => { window.__sameDocument = true; });
+  const opened = context.waitForEvent("page");
+  await tab.click({ modifiers: ["ControlOrMeta"] });
+  const other = await opened;
+  await other.close();
+  await expect(page).toHaveURL(/\/nearby$/);
+  expect(await page.evaluate(() => window.__sameDocument === true)).toBe(true);
+});
+
+test("the Walks list Explore other places link opens the places page without reloading the document while the towns cannot be read", async ({ page }) => {
+  await openNearbyWithTowns(page, (route) => route.abort(), "/walks");
+  await expect(page).toHaveURL(/\/walks$/);
+  const cta = page.locator("a[data-explore-forest]").last();
+  await cta.scrollIntoViewIfNeeded();
+  await expect(cta).toBeVisible();
+  await page.evaluate(() => { window.__sameDocument = true; });
+  await cta.click();
+  await expect(page).toHaveURL(/\/places\/$/);
+  expect(await page.evaluate(() => window.__sameDocument === true)).toBe(true);
+});
