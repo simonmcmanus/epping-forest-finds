@@ -1028,6 +1028,20 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.equal(await dataCache.match("./data/icons/town-epping-badge-384.png"), undefined, "the unused size is not");
   });
 
+  test("after a data cache version bump the device's badge sizes are kept, so the next sync still fetches only those", async () => {
+    const sw = loadServiceWorker({ update: true });
+    const previous = await sw.cacheStorage.open("forest-finds-data-0");
+    await previous.put("./data/local-roads.geojson", new Response("old roads"));
+    await previous.put("./__data-sync-state", new Response(JSON.stringify({ badgeSizes: [192] })));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    const current = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.deepEqual((await (await current.match("./__data-sync-state")).json()).badgeSizes, [192]);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
+  });
+
   test("a device that never said what it needs still gets every badge size", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);

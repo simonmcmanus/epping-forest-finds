@@ -784,7 +784,10 @@ async function adoptPreviousDataCache(cache) {
     }
   }
 
-  if (adopted > 0) await writeDataSyncState(cache, { staleSince: Date.now() });
+  // The sizes the page last said it needs travel with the bodies, or the next sync would fetch every size.
+  const badgeSizes = await readBadgeSizes(cache);
+  if (adopted > 0) await writeDataSyncState(cache, badgeSizes ? { staleSince: Date.now(), badgeSizes } : { staleSince: Date.now() });
+  else if (badgeSizes && !normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes)) await writeDataSyncState(cache, { badgeSizes });
   return adopted;
 }
 
