@@ -377,6 +377,47 @@ test.describe("town About tab entrance", () => {
     expect(await shimmers(), "no replay after a redraw").toBe(afterRedraw);
   });
 
+  test("the monarch portrait faces the text on every frame of its load animation, its replay and after", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    // Sample the portrait's effective horizontal scale (transform matrix times the independent `scale` property) on every frame from first paint.
+    await page.addInitScript(() => {
+      window.__flip = { samples: 0, animatedSamples: 0, wrong: [] };
+      const tick = () => {
+        const img = document.querySelector(".town-royal-aside .tree-history-portrait");
+        if (img) {
+          const cs = getComputedStyle(img);
+          const m = new DOMMatrix(cs.transform === "none" ? undefined : cs.transform);
+          const sx = cs.scale === "none" ? 1 : parseFloat(cs.scale.split(" ")[0]);
+          const x = m.a * sx;
+          window.__flip.samples += 1;
+          if (document.getAnimations().some((a) => a.effect && a.effect.target === img && a.playState === "running")) window.__flip.animatedSamples += 1;
+          if (!(x < 0)) window.__flip.wrong.push(x);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^(town-about|tree-history)-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-head-rise" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
+    await page.evaluate(() => {
+      const card = document.querySelector("#inspectorBody .town-royal");
+      const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer";
+      card.parentNode.insertBefore(spacer, card);
+    });
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => window.__shimmerStarts > 0);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const flip = await page.evaluate(() => window.__flip);
+    expect(flip.animatedSamples, "frames sampled while the head was animating (load and replay)").toBeGreaterThan(5);
+    expect(flip.wrong, "the monarch never shows the wrong way round, not for one frame").toEqual([]);
+  });
+
   test("re-rendering About while the monarch card is unseen keeps one watcher and one replay", async ({ page }) => {
     await page.addInitScript(() => {
       const Real = window.IntersectionObserver; window.__io = [];
