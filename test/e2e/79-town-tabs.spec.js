@@ -21,7 +21,7 @@ const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
 const HEADER_AND_TABS_MAX = 200; // spec: the strip's bottom edge is under 200px from the sheet top
-const HEADER_MAX = 100; // the 84px sign plus 8px above and below measures 100 (unchanged by the tagline, which sits beside the sign)
+const HEADER_MAX = 101; // the 84px sign plus 8px above and below plus the 1px bottom border (unchanged by the tagline, which sits beside the sign)
 const TAB_VISUAL_MIN = 36; // the strip is slim: a tab's drawn box is at least this, and its tap area reaches the touch target (hit slop)
 
 async function open(page, urlPath) {
@@ -94,7 +94,7 @@ const sheetHeight = async (page) => {
 };
 
 test.describe("town sheet header", () => {
-  test("the header is the sign, the town name and its one-line tagline, lined up with the text below it", async ({ page }) => {
+  test("the header is the sign, the town name and its one-line tagline, with the sign at the shared header inset", async ({ page }) => {
     await open(page, "/places/buckhurst-hill/");
     await page.locator("#consentBanner").evaluate((card) => { card.hidden = true; }).catch(() => {});
     await expect(page.locator(".town-tab.is-on")).toHaveText("About");
@@ -109,19 +109,25 @@ test.describe("town sheet header", () => {
         typeText: type ? type.textContent.trim() : "",
         typeShown: !!type && getComputedStyle(type).display !== "none" && type.getBoundingClientRect().height > 0,
         headerText: header.innerText.replace(/\s+/g, " ").trim(),
+        signInset: sign.left - header.getBoundingClientRect().left - parseFloat(getComputedStyle(header).paddingLeft),
         signLeft: sign.left,
         bodyLeft: body.left,
         centreGap: (() => { const copy = box(".inspector-title-copy"); return Math.abs((sign.top + sign.height / 2) - (copy.top + copy.height / 2)); })(),
         signSize: sign.width,
+        crumb: header.dataset.crumb,
+        crumbBottom: box(".town-crumb").bottom,
+        copyTop: box(".inspector-title-copy").top,
       };
     });
     const tagline = require("../../data/towns.json").towns.find((town) => town.slug === "buckhurst-hill").tagline;
     expect(tagline, "the town has a tagline in the data").toBeTruthy();
-    expect(result.headerText, "the header says the town's name and its tagline").toBe(`Buckhurst Hill ${tagline}`);
+    expect(result.headerText, "the header says the town's name then its tagline, after the back chip to the forest").toBe(`\u2039 Epping Forest Buckhurst Hill ${tagline}`);
     expect(result.typeText, "the line under the name is the tagline").toBe(tagline);
     expect(result.typeShown, "the tagline is shown under the name").toBe(true);
-    expect(Math.abs(result.signLeft - result.bodyLeft), "the header's left edge is the body text's").toBeLessThanOrEqual(1);
-    expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
+    expect(Math.abs(result.signInset), "the sign sits at the shared panel header's own left padding").toBeLessThanOrEqual(1);
+    expect(result.signLeft, "the sign does not start inside the text below it").toBeLessThanOrEqual(result.bodyLeft);
+    if (result.crumb === "inline") expect(result.centreGap, "the name and tagline block is centred on the sign").toBeLessThanOrEqual(2);
+    else expect(result.copyTop, "a title that runs under the back chip sits in the row below it").toBeGreaterThanOrEqual(result.crumbBottom - 1);
     expect(result.signSize, "the sign keeps its size").toBe(84);
   });
 
@@ -146,6 +152,8 @@ test.describe("town sheet header", () => {
       beginNearbySkeleton("skeleton");
     });
     await waitForUiToSettle(page);
+    // Let the sampling loop see at least two frames of the held header, even when the settle returns at once.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const watched = await page.evaluate(() => { cancelAnimationFrame(window.__holdWatch.raf); return { missing: window.__holdWatch.missing, tops: [...window.__holdWatch.tops], samples: window.__holdWatch.samples }; });
     expect(watched.samples, "the header was sampled during the hold").toBeGreaterThan(1);
     expect(watched.missing, "the tagline is never missing during the hold").toBe(0);
@@ -414,7 +422,7 @@ test.describe("category page headers with the filter rail on the panel", () => {
 
 test.describe("town sheet header while Nearby is still finding places", () => {
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
-    test(`no line of text hangs under the town name behind the loading filter rail, ${label}`, async ({ page }) => {
+    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, async ({ page }) => {
       await page.setViewportSize(size);
       // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
       await skipOnboarding(page);
@@ -425,16 +433,20 @@ test.describe("town sheet header while Nearby is still finding places", () => {
       await page.goto("/places/loughton/nearby/");
       await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
       await expect(page.locator("#inspectorBody .nearby-skel-list")).toBeVisible({ timeout: 15000 });
-      // Whatever the list is doing, nothing readable sits under the name where the rail's top edge would cover half of it.
+      // Whatever the list is doing, the one line under the name is the tagline, and it ends inside the header, clear of the rail's top edge.
       const report = await page.evaluate(() => {
         const title = document.getElementById("inspectorTitle").getBoundingClientRect();
         const type = document.getElementById("inspectorType");
         const box = type.getBoundingClientRect();
         const visible = getComputedStyle(type).display !== "none" && box.height > 0 && type.textContent.trim() !== "";
-        return { visible, text: type.textContent.trim(), titleBottom: title.bottom, typeBottom: box.bottom };
+        return { visible, text: type.textContent.trim(), titleBottom: title.bottom, typeBottom: box.bottom, headerBottom: document.querySelector(".inspector-title-section").getBoundingClientRect().bottom };
       });
       release();
-      expect(report.visible, `no text under the name (${report.text})`).toBe(false);
+      const tagline = require("../../data/towns.json").towns.find((town) => town.slug === "loughton").tagline;
+      expect(report.visible, "the tagline is shown under the name").toBe(true);
+      expect(report.text, "the only line under the name is the town's tagline").toBe(tagline);
+      expect(report.typeBottom, "the tagline ends inside the header, above the rail").toBeLessThanOrEqual(report.headerBottom + 0.5);
+      expect(report.typeBottom, "the tagline sits under the name").toBeGreaterThanOrEqual(report.titleBottom);
     });
   }
 });
