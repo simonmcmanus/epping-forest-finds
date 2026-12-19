@@ -545,7 +545,8 @@ const DETAIL_HIDE_METRES_PER_PX = 23;
 const METRES_PER_WORLD_UNIT = 111320 * Math.cos((51.66 * Math.PI) / 180); // the world x axis is degrees of longitude
 let _detailWanted = null;
 function metresPerPixelAt(scale) {
-  return scale > 0 ? METRES_PER_WORLD_UNIT / scale : Infinity;
+  // The world-to-bitmap scale is in device pixels; the threshold is in CSS pixels so a 3x phone and a 1x desktop agree.
+  return scale > 0 ? (METRES_PER_WORLD_UNIT / scale) * pixelRatio() : Infinity;
 }
 function overviewDetailTarget() {
   if (!state.forestOutline || !state.forestOutline.length) return 1;
@@ -1670,10 +1671,10 @@ function drawTownChoiceAreas(ctx) {
     ctx.fill();
     ctx.setLineDash(town.borderQuality === "approximate" ? [8 * dpr, 6 * dpr] : []);
     ctx.strokeStyle = MP.townBorderCasing;
-    ctx.lineWidth = 6 * dpr;
+    ctx.lineWidth = 3.5 * dpr;
     ctx.stroke();
     ctx.strokeStyle = MP.townBorder;
-    ctx.lineWidth = (town.slug === state.townSlug || hovered ? 4 : 2.5) * dpr;
+    ctx.lineWidth = (town.slug === state.townSlug || hovered ? 2.5 : 1.5) * dpr;
     ctx.stroke();
     ctx.setLineDash([]);
     labels.push(town);
@@ -1685,8 +1686,8 @@ function drawTownChoiceAreas(ctx) {
 // Town names on the places map. The plaque (big signpost + name) is used only when every town's plaque fits beside its own town;
 // otherwise the compact chip; otherwise small signpost pins with the names that fit, so a label never sits far from its town.
 const TOWN_LABEL_TIERS = {
-  plaque: { icon: 52, font: 17, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
-  chip: { icon: 26, font: 15, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
+  plaque: { icon: 52, font: 19, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
+  chip: { icon: 26, font: 17, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
 };
 function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -1775,7 +1776,7 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   drawTownPins(ctx, plan.pins, dpr);
 }
 // The smallest form: each town's signpost stands on the middle of its area, with its name under it when there is room.
-const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 14, halo: 3.5 };
+const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 16, halo: 3.5 };
 function townPinPlan(ctx, items, view, dpr, avoid = []) {
   const font = TOWN_PIN.font * dpr;
   ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;
