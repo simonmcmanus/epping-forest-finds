@@ -5836,7 +5836,8 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-3); }
 /* The well is the ordinary row icon height (so the card matches other tiles) while the 84px artwork deliberately bursts through its top and left
-   edges. The upward and leftward shift keeps the enlarged badge clear of the name column and the next card. */
+   edges. The art is shifted up and left so it bleeds off the tile's top, bottom and left, and it slightly overlaps the bottom of the
+   previous card (z-index 1 keeps it on top). */
 .inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; width: var(--town-badge-w); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
 .inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-24px, -10px) rotate(0deg); transform-origin: 50% 50%; }
 /* A stable sequence gives stacked badges the requested hand-placed variation without making them jump on every render. */
