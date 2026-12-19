@@ -252,7 +252,7 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, title and subtitle are vertically centred. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "Back pill", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a text-only pill in the top-right slot (44px tap target, aria-label \"Back to Epping\"), on the title's own row, so it adds no height and a long title wraps beside it. No badge: it is too small to read." },
+      { title: "Back pill", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a text-only pill (town name, no badge) in the top-right slot (44px tap target, aria-label \"Back to Epping\"), on the title's own row, so it adds no height and a long title wraps beside it; a long town name wraps to two lines inside the pill. No badge: it is too small to read." },
       { title: "Small icon", html: header({ ...base, emojiHtml: headerUiIconHtml("search"), title: "Search", sub: "Search, Community and Settings" }), note: "A restrained monochrome line glyph, centred in the same icon box; the title-copy block is centred against it. The title column and header height do not change." },
     ];
     demo("panel-header", {

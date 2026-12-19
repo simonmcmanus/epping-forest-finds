@@ -147,7 +147,7 @@ function walksOriginCaption(town, fromCentre) {
 
 /** The "‹ <Town>" back pill in the panel header's top-right corner (text only: a badge that small is not legible). A plain link; the app opens it in place (js/nav.js). */
 function townCrumbMarkup(town, escape) {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ Back</span></a></div>`;
+  return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ ${escape(town.name)}</span></a></div>`;
 }
 
 // The category order every town surface uses: Pubs, Cafés, Restaurants, Shops (and History and plaques, a rail group rather than a chip).

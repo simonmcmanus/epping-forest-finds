@@ -79,6 +79,10 @@ test.describe("town category pages", () => {
       expect(names).toHaveLength(count);
       // A way back to the town page, and the distances are from the town centre (no location was asked for).
       await expect(page.getByRole("link", { name: "Back to Loughton" })).toHaveAttribute("href", "/places/loughton/");
+      // The header badge fills the same 84px box as the town page's (it was 55px inside the link wrapper), and the pill names the town.
+      await expect(page.getByRole("link", { name: "Back to Loughton" })).toContainText("Loughton");
+      const badge = await page.locator(".panel-header img.title-icon").first().boundingBox();
+      expect(Math.round(badge.width)).toBe(84);
       await expect(page.locator(".nearest-item .nearest-walk").first()).toBeVisible();
     } finally {
       await context.close();
