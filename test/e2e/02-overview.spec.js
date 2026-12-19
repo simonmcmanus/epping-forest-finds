@@ -102,12 +102,14 @@ test.describe("Overview / Nearby screen", () => {
     test.skip(!mobileSheet, "the inspector is a side panel on desktop");
 
     // The Nearby filter rail sits flush against the title by design (its negative top margin), so
-    // the space that matters is between the rail and the content below it; without a rail, between
-    // the title and the first content.
+    // the space that matters is between the rail and the content below it (the section tab strip sits above
+    // the rail, so it is not "content below"); without a rail, between the title and the first content.
     const title = await page.locator(".inspector-title-section").boundingBox();
     const rail = page.locator("#inspectorBody > .filter-rail");
     const above = (await rail.count()) ? await rail.boundingBox() : title;
-    const firstBodyChild = await page.locator("#inspectorBody > :not(.filter-rail)").first().boundingBox();
+    const firstBodyChild = await ((await rail.count())
+      ? page.locator("#inspectorBody > .filter-rail ~ *").first()
+      : page.locator("#inspectorBody > :not(.town-tabs)").first()).boundingBox();
     expect(firstBodyChild.y - (above.y + above.height)).toBeGreaterThanOrEqual(13);
 
     const panel = page.locator("#inspector");
@@ -240,21 +242,22 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     });
 
-    test("Nearby shows its walking scope directly beneath the screen title", async ({ page }) => {
+    test("Nearby with one filter heads the panel with its name and shows the walking scope in the pill under the filter rail", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // One filter selected: the heading names the kind and how many are in reach; the radius pill beside it
-      // carries the "5 min".
+      // One filter selected: the panel title names the kind, the results heading says "Trees nearby", and the
+      // radius pill beside it carries the "5 min" (there is no sub-line sentence any more).
       await page.evaluate(() => {
         state.walkingDistanceMinutes = 5;
         setOverviewFilters(["trees"]);
         selectOverview();
       });
 
-      await expect(page.locator(".inspector-title-copy #inspectorType").last())
-        .toHaveText(/^\d+ Trees around you$/);
-      await expect(page.locator("#inspectorBody .nearby-heading")).toHaveCount(0);
+      await expect(page.locator("#inspectorTitle")).toHaveText("Trees");
+      await expect(page.locator("#inspectorType")).toBeEmpty();
+      await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Trees nearby");
+      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toContainText("5 min");
     });
 
     test("distant fallback cows are not counted as within the walking radius", async ({ page }) => {
@@ -271,7 +274,8 @@ test.describe("Overview / Nearby screen", () => {
         selectOverview();
       });
 
-      await expect(page.locator("#inspectorType")).toHaveText("0 Cows around you");
+      await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Cows nearby");
+      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toContainText("30 min");
       await expect(page.locator("#inspectorBody")).toContainText("Nothing found within 30 min walking distance");
       await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });
@@ -290,7 +294,8 @@ test.describe("Overview / Nearby screen", () => {
       const chip = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
       await expect(page.locator(".inspector-title-section [data-action='toggle-radius']"), "the pill is not in the header").toHaveCount(0);
       await expect(chip).toBeVisible();
-      await expect(page.locator("#inspectorType"), "the pill replaces the sub-line sentence").toBeEmpty();
+      await expect(page.locator("#inspectorType"), "the pill replaces the sub-line sentence; only the forest's tagline sits under the title").toHaveText("Explore the forest and its history");
+      await expect(page.locator("#inspectorBody .nearby-summary"), "no Nearest ... around you sentence beside the pill").toHaveCount(0);
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       await expect(chip).not.toContainText("All");
       await chip.click();
