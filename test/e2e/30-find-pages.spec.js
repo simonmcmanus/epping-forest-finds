@@ -68,7 +68,7 @@ test("a pub royal history uses the shared monarch box and portrait before and af
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
   }
-  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\\\.png$"));
+  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\.png$"));
   await context.close();
 
   await skipOnboarding(page);
