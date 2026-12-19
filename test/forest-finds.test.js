@@ -538,6 +538,7 @@ globalThis.__forestFindsTest = {
   searchFieldRank,
   searchEntryRank,
   searchIndexEntry,
+  ensureSearchIndex,
   searchMapFeatures,
   searchResultsHtml,
   searchMissingHtml,
@@ -9349,6 +9350,36 @@ test("a multi-word query no single field answers still matches when every word i
 
   assert.equal(app.searchEntryRank(entry, "oak 1234", ["oak", "1234"]), app.SEARCH_RANK_TOKENS);
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
+});
+
+test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const before = app.ensureSearchIndex();
+  const landmarkEntries = before.filter((entry) => entry.type === "landmark");
+  const roadEntries = before.filter((entry) => entry.type === "road");
+  assert.ok(landmarkEntries.length > 0 && roadEntries.length > 0);
+  assert.equal(app.ensureSearchIndex(), before, "nothing changed, so the same index comes back");
+
+  // The tree data is replaced (a refresh) and then grows (a later chunk): neither touches the other datasets.
+  app.state.trees = [{ id: "ash-1", commonName: "Ash", latinName: "Fraxinus", tagNumber: "5150", ...makePoint(app, 0.004, 0) }];
+  const afterReplace = app.ensureSearchIndex();
+  assert.notEqual(afterReplace, before);
+  assert.deepEqual(afterReplace.filter((entry) => entry.type === "landmark"), landmarkEntries);
+  afterReplace.filter((entry) => entry.type === "landmark").forEach((entry, i) => assert.equal(entry, landmarkEntries[i], "the landmark entries are not rebuilt"));
+  afterReplace.filter((entry) => entry.type === "road").forEach((entry, i) => assert.equal(entry, roadEntries[i], "the road entries are not rebuilt"));
+  assert.equal(app.searchMapFeatures("5150").length, 1);
+  assert.equal(app.searchMapFeatures("1234").length, 0, "the replaced trees are gone from Search");
+
+  app.state.trees.push({ id: "elm-1", commonName: "Wych Elm", latinName: "Ulmus glabra", tagNumber: "7777", ...makePoint(app, 0.005, 0) });
+  assert.equal(app.searchMapFeatures("7777").length, 1, "a tree added to the same list is found");
+  assert.equal(app.searchMapFeatures("5150").length, 1, "and the ones already there still are");
+
+  // A list that gets shorter is read afresh rather than trusted.
+  app.state.trees.length = 1;
+  assert.equal(app.searchMapFeatures("7777").length, 0);
+  assert.equal(app.searchMapFeatures("5150").length, 1);
 });
 
 test("search finds a shop, a road and a tree tag, the three things the map is searched for", () => {
