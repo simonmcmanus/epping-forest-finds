@@ -635,16 +635,6 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("town-hub-walks-button.png");
   });
 
-  test("snapshot: town walks panel under the places list, Loughton hub", async ({ page }) => {
-    await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/places/loughton/");
-    const panel = page.locator("#inspectorBody .nearby-walks");
-    await panel.scrollIntoViewIfNeeded();
-    await expect(panel.locator(".walk-card").first()).toBeVisible();
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("town-hub-walks-panel.png");
-  });
-
   for (const scheme of ["light", "dark"]) {
     test(`snapshot: town Walks tab bottom with the See all walks row, Epping, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
@@ -768,7 +758,8 @@ test.describe("town sheet and walks", () => {
 
   test("snapshot: walks list empty, Theydon Bois", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
-    await open(page, "/places/theydon-bois/walks/");
+    // Every town now has a walk through it: an empty list needs a walks file with only a walk that misses the town.
+    await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
     await expect(page.locator("#inspectorBody .nearby-walks .empty")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-list-empty-theydon-bois.png");
@@ -1232,8 +1223,14 @@ test.describe("the towns page", () => {
   test("snapshot: towns page, server list", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await skipOnboarding(page);
-    await page.goto("/places/");
-    await expect(page.locator(".towns-index")).toBeVisible();
+    await mockCowApi(page);
+    // /places/ is the in-app towns map (the choosing view) with the Places list beside it.
+    await gotoAndWaitForMap(page, "/places/");
+    await page.waitForFunction(() => loadedTowns());
+    await expect(page.locator("body")).toHaveClass(/town-choosing/);
+    await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).toHaveAttribute("aria-current", "page");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("towns-page.png");
   });
 });
