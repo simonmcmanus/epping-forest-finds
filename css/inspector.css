@@ -5780,7 +5780,7 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .town-about > :last-child { margin-bottom: 0; }
 
 /* Place screen: the "On the <walk>" tiles sit under the location details; they press like a Nearby row and rise gently
-   when the screen opens (not with reduced motion). One icon-tile rule covers the walk rows' icon (place and Community). */
+   when the screen opens (not with reduced motion). The walk rows' badge (place and Community) is one unframed 72px image. */
 .place-walk-row { transition: var(--tile-transition); }
 .place-walk-row:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); }
 @keyframes place-card-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

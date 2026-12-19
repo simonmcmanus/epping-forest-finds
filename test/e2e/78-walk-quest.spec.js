@@ -1043,6 +1043,12 @@ test.describe("walk screens at phone widths", () => {
     await expect(row).toHaveAttribute("href", "/walks/loughton-pub-crawl");
     await expect(page.getByText("See this walk")).toHaveCount(0);
     expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    const placeUrl = page.url();
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Loughton pub crawl");
+    await page.goBack();
+    await expect(page).toHaveURL(placeUrl);
     expect(await row.locator(".app-icon").evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(64);
     expect(await row.locator(".app-icon").evaluate((el) => getComputedStyle(el).borderTopWidth), "the badge is not boxed inside the tile").toBe("0px");
   });
