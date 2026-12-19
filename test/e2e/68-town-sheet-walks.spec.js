@@ -736,7 +736,7 @@ test.describe("town sheet and walks", () => {
     const chip = page.locator(`${GOLDEN_HILL} .walk-card-coin-total`);
     await expect(chip.locator("img.walk-coin-img")).toBeVisible();
     const tileText = (await chip.innerText()).trim();
-    expect(tileText).toMatch(/^1 coin$/);
+    expect(tileText).toMatch(/^\+1$/);
     await page.locator(GOLDEN_HILL).click();
     const badge = page.locator("#inspectorBody .walk-coins-badge");
     await expect(badge).toBeVisible();
