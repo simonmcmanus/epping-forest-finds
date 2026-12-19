@@ -1314,6 +1314,7 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    watchTownCrumbFit(); // the kept page's own back chip still gets its title measured
     // The kept list has no pill of its own: a town's Walks button still belongs in the header.
     if (typeof townCategoryContext === "function" && townCategoryContext()) {
       els.inspectorBack.disabled = false;
@@ -1450,9 +1451,42 @@ function overviewListKeyOf(listHtml) {
 // The town category's "‹ <Town>" breadcrumb is the first thing in the panel header (above the heading), not part of the
 // list body. `html` "" removes it, null leaves whatever is there, and the same markup again keeps the node (the
 // generated page's own crumb survives the handoff untouched).
+// A short title sits centred against the badge with the chip in the corner beside it ("inline"); a title long enough to run
+// under the chip drops below the chip's row ("stacked", the CSS default). Measured, not guessed: the title's real lines
+// against the chip's box, again whenever the title text, the width or the fonts change.
+let crumbFitWatching = false;
+function fitTownCrumb() {
+  const section = els.inspectorTitleSection;
+  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
+  const title = document.getElementById("inspectorTitle");
+  if (!crumb || !title) return;
+  section.dataset.crumb = "inline";
+  const chip = crumb.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const gap = 8;
+  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
+  if (collides) section.dataset.crumb = "stacked";
+}
+function watchTownCrumbFit() {
+  const section = els.inspectorTitleSection;
+  if (crumbFitWatching || !section || typeof MutationObserver !== "function") return;
+  crumbFitWatching = true;
+  let queued = false;
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; fitTownCrumb(); });
+  };
+  new MutationObserver(queue).observe(section, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("resize", queue);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+  queue();
+}
 function syncTownCrumb(html) {
   const section = els.inspectorTitleSection;
   if (html === null || !section || typeof section.querySelector !== "function") return;
+  watchTownCrumbFit();
   const current = section.querySelector(":scope > .town-crumb");
   if (!html) {
     if (current) current.remove();

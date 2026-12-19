@@ -5195,6 +5195,12 @@ body.nearby-missing-open { overflow: hidden; }
 .panel-header > .town-crumb { grid-column: 2 / -1; grid-row: 1; align-self: end; margin: 0 0 var(--space-1); }
 .panel-header:has(> .town-crumb) > .inspector-title-emoji { grid-row: 1 / span 2; }
 .panel-header:has(> .town-crumb) > .inspector-title-copy { grid-column: 2 / -1; grid-row: 2; }
+/* A title that fits beside the chip is centred against the badge, as on every other header, with the chip in the top-right
+   corner out of the flow (js/inspector.js fitTownCrumb picks "inline" or "stacked" from the measured title). */
+.panel-header[data-crumb="inline"]:has(> .town-crumb) { grid-template-rows: auto; }
+.panel-header[data-crumb="inline"] > .town-crumb { position: absolute; top: var(--space-2); right: var(--space-4); margin: 0; z-index: 1; }
+.panel-header[data-crumb="inline"]:has(> .town-crumb) > .inspector-title-emoji { grid-row: 1; }
+.panel-header[data-crumb="inline"]:has(> .town-crumb) > .inspector-title-copy { grid-row: 1; }
 /* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom-color: transparent; }

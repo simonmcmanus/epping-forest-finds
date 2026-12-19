@@ -45,7 +45,7 @@
 
   /** The panel header, as app.html writes it. The app's CSS keys the title on #inspectorTitle, so each demo repeats that id. */
   function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "", typeHtml = "", typeClass = "", signOut = false, crumb = "" }) {
-    return `<div class="inspector-title-section panel-header">` +
+    return `<div class="inspector-title-section panel-header"${crumb ? ` data-crumb="${title.length <= 16 ? "inline" : "stacked"}"` : ""}>` +
       `<span class="inspector-title-emoji" aria-hidden="true"${emojiHtml ? "" : " hidden"}>${emojiHtml}</span>` +
       `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type${typeClass ? ` ${typeClass}` : ""}">${typeHtml || esc(sub)}</p></div>` +
       `<span class="inspector-header-action"${action ? "" : " hidden"}>${action}</span>` +
@@ -262,7 +262,7 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, title and subtitle are vertically centred. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
-      { title: "Back chip", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a quiet chip (the walk-chip look, 0.72rem, weight 500) in its own thin row above the title, right-aligned over the title column. The badge spans both rows, so the header stays 101px even for long names. The label is one line; the tap area is 44px through an invisible ::after, and the link's aria-label is \"Back to Epping\"." },
+      { title: "Back chip", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a quiet chip (the walk-chip look, 0.72rem, weight 500) in its own thin row above the title, right-aligned over the title column. A short title is centred against the badge with the chip in the top-right corner (data-crumb=\"inline\"); a title long enough to run under the chip drops below the chip's row (data-crumb=\"stacked\"), measured by js/inspector.js fitTownCrumb. The header stays 101px either way. The label is one line; the tap area is 44px through an invisible ::after, and the link's aria-label is \"Back to Epping\"." },
       { title: "Back chip, town page", html: header({ ...base, title: "Loughton", sub: "Town tagline", crumb: forestCrumbMarkup() }), note: "The same chip on a town page: \"‹ Epping Forest\", back to the Places overview. Same row, same tap area." },
       { title: "Small icon", html: header({ ...base, emojiHtml: headerUiIconHtml("search"), title: "Search", sub: "Search, Community and Settings" }), note: "A restrained monochrome line glyph, centred in the same icon box; the title-copy block is centred against it. The title column and header height do not change." },
     ];
