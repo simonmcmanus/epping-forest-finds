@@ -29,7 +29,7 @@ async function loadPlaces(page, { withBootFile }) {
       lat: place.latitude,
       lon: place.longitude,
       point: place.point,
-    })).sort((a, b) => String(a.id).localeCompare(String(b.id)) || String(a.name).localeCompare(String(b.name)));
+    })).sort((a, b) => String(a.id).localeCompare(String(b.id)) || String(a.category).localeCompare(String(b.category)) || String(a.name).localeCompare(String(b.name)));
   });
 }
 
@@ -194,17 +194,37 @@ test("when roads fail, Search stops saying paths and roads are still loading", a
 test.describe("first visit with a service worker", () => {
   test.use({ serviceWorkers: "allow" });
   test("each landmark, folklore and business file is requested once", async ({ page, context }) => {
-    // The page's own requests: the service worker's pass-through of each one is a second event, not a second download.
+    // The page's own requests. Once the worker controls the page, each of its requests passes through the worker, which
+    // shows as a worker request of the same URL: one download, seen twice. Those are set against the page's requests
+    // that were answered by the worker; anything beyond them is the worker fetching the file on its own.
     const urls = [];
     const workerUrls = [];
+    const passedThrough = [];
+    let pageRequestsAnswered = 0;
     context.on("request", (request) => { if (SOURCE_FILE_PATTERN.test(request.url())) (request.serviceWorker() ? workerUrls : urls).push(request.url()); });
+    context.on("requestfinished", async (request) => {
+      if (request.serviceWorker() || !SOURCE_FILE_PATTERN.test(request.url())) return;
+      const response = await request.response().catch(() => null);
+      if (response && response.fromServiceWorker()) passedThrough.push(request.url());
+      pageRequestsAnswered += 1;
+    });
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.goto("/nearby");
     await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
     await page.evaluate(() => mapDataHandOverSettled());
+    // The worker's own background save (SYNC_DATA) starts once the page has handed its files over: let it run its course,
+    // since that is where a second download would show.
+    await expect.poll(() => page.evaluate(() => Boolean(state.offlineSave && state.offlineSave.complete)), { timeout: 60000 }).toBe(true);
     expect([...urls].sort()).toEqual([...new Set(urls)].sort());
     expect(urls).toHaveLength(9);
-    expect(workerUrls, "the worker does not download them again").toEqual([]);
+    // A pass-through is the worker's answer to a page request, so it is counted once that request has finished.
+    await expect.poll(() => pageRequestsAnswered === urls.length && workerUrls.length >= passedThrough.length).toBe(true);
+    const ownDownloads = [...workerUrls];
+    for (const url of passedThrough) {
+      const at = ownDownloads.indexOf(url);
+      if (at >= 0) ownDownloads.splice(at, 1);
+    }
+    expect(ownDownloads, "the worker does not download them again").toEqual([]);
   });
 });

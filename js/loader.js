@@ -611,10 +611,15 @@ async function loadMapData() {
         return data;
       });
 
-    const landmarkSources = [];
-    const appendLandmarks = (places) => {
+    // Each file fills its own slot, and the list is always built in slot order (landmark files in LANDMARK_URLS order, then
+    // folklore, then events), never in arrival order: the same id can sit in two files, and which one reconcile keeps (and
+    // so which place is found, selected or linked) must not depend on which download finished first.
+    const sourceSlots = [];
+    let landmarkSources = [];
+    const appendLandmarks = (places, slot) => {
       if (!places.length) return;
-      landmarkSources.push(...places);
+      sourceSlots[slot] = places;
+      landmarkSources = sourceSlots.flat();
       if (swapOnce) return;
       state.landmarks = reconcileLinkedLandmarks(landmarkSources);
       pruneBeyondMapReach({ trees: false, cows: false });
@@ -630,7 +635,7 @@ async function loadMapData() {
 
     // A landmark file that failed or came back empty makes a rebuilt list partial: the swap then keeps the boot list.
     let landmarkFileMissing = false;
-    const landmarkPromises = LANDMARK_URLS.map((url) => fetchMapData(url)
+    const landmarkPromises = LANDMARK_URLS.map((url, index) => fetchMapData(url)
       .then((r) => {
         if (r.ok) return r.json();
         placeDataIncomplete = true;
@@ -645,7 +650,7 @@ async function loadMapData() {
       .then((data) => {
         const places = normalizeOsmLandmarks(data, businessFor);
         if (!places.length) landmarkFileMissing = true;
-        appendLandmarks(places);
+        appendLandmarks(places, index);
         return data;
       }));
 
@@ -659,12 +664,12 @@ async function loadMapData() {
         return { locations: [] };
       })
       .then((data) => {
-        appendLandmarks(normalizeFolklorePlaces(data, businessFor));
+        appendLandmarks(normalizeFolklorePlaces(data, businessFor), LANDMARK_URLS.length);
         return data;
       });
 
     const eventsPromise = eventsDataPromise.then((data) => {
-      appendLandmarks(normalizeEventLocations(data));
+      appendLandmarks(normalizeEventLocations(data), LANDMARK_URLS.length + 1);
       return data;
     });
 
