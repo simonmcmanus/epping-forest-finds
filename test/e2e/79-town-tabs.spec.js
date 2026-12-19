@@ -421,6 +421,9 @@ test.describe("category page headers with the filter rail on the panel", () => {
 });
 
 test.describe("town sheet header while Nearby is still finding places", () => {
+  // page.route() does not see requests made by the service worker, so keep it out of the way: once it controls the
+  // page the held places file is fetched around the route, the list fills in and the loading placeholder is gone.
+  test.use({ serviceWorkers: "block" });
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
     test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, async ({ page }) => {
       await page.setViewportSize(size);
