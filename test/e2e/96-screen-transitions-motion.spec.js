@@ -197,3 +197,54 @@ test.describe("screen transitions are seen to move", () => {
     expect(running, "no transform/opacity animation running in the inspector").toBe(0);
   });
 });
+
+test.describe("town About tab entrance", () => {
+  const aboutRunning = () => document.getAnimations().filter((a) => {
+    return a.playState === "running" && /^town-about-/.test(a.animationName || "");
+  });
+
+  test("the About tiles stagger in once, settle quickly and do not replay after a tab change", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // Record the entrance from the first frame the tiles exist (it is over within a second of the page opening).
+    await page.addInitScript(() => {
+      window.__about = { delays: [], first: 0, last: 0, plays: 0 };
+      const seen = new Map();
+      const tick = () => {
+        const running = document.getAnimations().filter((a) => a.playState === "running" && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".town-about"));
+        const now = performance.now();
+        if (running.length) {
+          if (!window.__about.first) window.__about.first = now;
+          window.__about.last = now;
+          for (const a of running) { if (!seen.has(a)) { seen.set(a, now); window.__about.plays += 1; } if (!a.effect.target.matches(".town-about.town-enter, .town-stats-list > li, .free-text, .town-royal")) continue; const ct = a.effect.getComputedTiming(); window.__about.longest = Math.max(window.__about.longest || 0, ct.delay + ct.duration); }
+          for (const a of running) if (a.effect.target.matches(".town-stats-list > li")) window.__about.delays.push(a.effect.getComputedTiming().delay);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    const rec = await page.evaluate(() => window.__about);
+    expect(new Set(rec.delays).size, "tiles start staggered").toBeGreaterThan(2);
+    expect(rec.longest, "every animation, delay included, is over within 700ms of mounting").toBeLessThan(700);
+    const tile = await page.locator(".town-stats-list > li").first().evaluate((el) => { const cs = getComputedStyle(el); return { opacity: +cs.opacity, transform: cs.transform }; });
+    expect(tile).toEqual({ opacity: 1, transform: "none" });
+
+    await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+    await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(aboutRunning).then((r) => r.length), "no About animation on the second visit").toBe(0);
+  });
+
+  test("under reduced motion the About tab shows at once with no animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/loughton/");
+    await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest && a.effect.target.closest(".town-about")).length)).toBe(0);
+    expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+  });
+});

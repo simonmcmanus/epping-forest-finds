@@ -5698,6 +5698,22 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in 340ms ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
+/* About tab entrance (same once-per-town mechanism): the stat tiles stagger in, then the story and the monarch card rise. Transform and
+   opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
+   marks it played (js/app.js). */
+@keyframes town-about-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes town-about-timer { from { opacity: 1; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .town-about.town-enter { animation: town-about-timer calc(var(--motion-slow) + 300ms) linear both; }
+  .town-about.town-enter .town-stats-list > li { animation: town-about-rise var(--motion-slow) var(--ease-out) 100ms both; }
+  .town-about.town-enter .town-stats-list > li:nth-child(2) { animation-delay: calc(100ms + 40ms); }
+  .town-about.town-enter .town-stats-list > li:nth-child(3) { animation-delay: calc(100ms + 80ms); }
+  .town-about.town-enter .town-stats-list > li:nth-child(4) { animation-delay: calc(100ms + 120ms); }
+  .town-about.town-enter .town-stats-list > li:nth-child(5) { animation-delay: calc(100ms + 160ms); }
+  .town-about.town-enter .town-stats-list > li:nth-child(n+6) { animation-delay: calc(100ms + 200ms); }
+  .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) 200ms both; }
+  .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) 300ms both; }
+}
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
 .town-tab {
