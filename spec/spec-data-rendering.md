@@ -1790,9 +1790,11 @@ reader's own input during the static hold is applied at once, see below, so that
   focusable placeholders, shimmer off under `prefers-reduced-motion`) is painted at first paint with `#inspectorType`
   reading "Finding places near you…" (a town sheet's header keeps its sign and name alone: the line is left empty there, since the rail's skeleton would cover half of it). Its rail, rows and heading match the real list's boxes so the swap does not shift
   layout (tested). A screen entry (back, Nearby tab) slides it in like any list.
-- **Release (`releaseNearbySkeleton()`).** Once position has settled (a fix, a refusal or no request) and the trees and
-  places have arrived or `NEARBY_SKELETON_TREE_WAIT_MS` (2 s) has passed, the hold ends and the list renders once. The hold
+- **Release (`releaseNearbySkeleton()`).** Once position has settled (a fix, a refusal or no request) and the places have arrived, then the trees
+  or at most `NEARBY_SKELETON_TREE_WAIT_MS` (2 s) more, the hold ends and the list renders once. The hold
   lasts that whole span, not only until a fix and data are in, so tree arrival cannot reorder a list already drawn.
+  Afterwards a burst of dataset arrivals (`notifyInteractiveDataChange`, `js/loader.js`) refreshes the list once, on a
+  150 ms trailing timer, not once per dataset; bounds and the map redraw are not delayed.
   If a gesture or an open Filters/Search screen makes `selectOverview()` return early, the next call draws the list.
 - **Bound.** `NEARBY_SKELETON_MAX_MS` (8 s) from boot. If the first fix is still on its way the hold stays (boot's own
   location bound, `BOOT_LOCATION_TIMEOUT_MS`, ends it) and the skeleton becomes the "Requesting your location…" state, so no

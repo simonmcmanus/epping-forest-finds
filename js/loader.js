@@ -434,10 +434,19 @@ async function loadMapData() {
     refreshPanLimitAfterBoundsChange();
     if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
-      else selectOverview();
+      else scheduleOverviewRefreshAfterData();
     }
     requestDraw();
     refitCategorySurveyAfterData();
+  };
+  // A burst of dataset arrivals rebuilds the Nearby list once, after the burst, not once per dataset.
+  let overviewRefreshTimer = null;
+  const scheduleOverviewRefreshAfterData = () => {
+    if (overviewRefreshTimer) return;
+    overviewRefreshTimer = setTimeout(() => {
+      overviewRefreshTimer = null;
+      if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) selectOverview();
+    }, 150);
   };
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 

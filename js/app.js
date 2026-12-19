@@ -1181,12 +1181,15 @@ async function boot() {
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
       if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
-    // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
-    // reorder the list, so give them a short bound before the one real render replaces the skeleton.
-    Promise.race([
-      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
-    ]).then(() => releaseNearbySkeleton());
+    // Position is settled (a fix, a refusal or no request). The places decide which rows exist, so the hold waits for
+    // them; the nearest trees arrive in chunks that reorder the list, so they get a short bound after that.
+    // The 8 s hold bound (NEARBY_SKELETON_MAX_MS) is the backstop.
+    Promise.resolve(mapData.placesPromise).catch(() => {})
+      .then(() => Promise.race([
+        Promise.resolve(mapData.treePromise).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
+      ]))
+      .then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
     // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
