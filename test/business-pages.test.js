@@ -201,5 +201,5 @@ test("static business page detail rows and note carry the same icon markup as th
   }
   assert.ok(html.includes(`<p class="details-description details-description--note">${icon("record-v1")}<span class="details-description-copy">A folklore note about this pub.</span></p>`));
   const tile = require("../scripts/lib/static-nearest-tile.js").staticNearestTileHtml(rules, "/x/", "", "X", 120);
-  assert.ok(tile.includes(rules.appIconHtml("walking-small", "app-icon walk-icon")), "the walking chip uses the live walking-small icon");
+  assert.ok(tile.includes(rules.appIconHtml("walking-large", "app-icon walk-icon")), "the walking chip uses the live walking-large icon");
 });

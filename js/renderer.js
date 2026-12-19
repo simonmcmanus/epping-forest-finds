@@ -884,6 +884,8 @@ function drawFrame() {
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
     drawSelectionExitMarkers(ctx, worldToScreen);
+    // The town names sit above the reader's dot and the pins.
+    drawTownChoiceNames(ctx);
   }
   drawSelectedRoadOverlay(ctx);
   drawSelectedPathOverlay(ctx);
@@ -973,6 +975,7 @@ function drawOverlay() {
     drawUser(ctx, toScreen, isTilted, "dot");
     drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
+    drawTownChoiceNames(ctx);
   }
   if (!state.townChoosing) drawFilterTransitionPins(ctx, toScreen);
   // The label is placed after the pins so it remains readable; its collision check uses the
@@ -1655,16 +1658,12 @@ function drawTownChoiceAreas(ctx) {
   const towns = loadedTowns();
   if (!towns) return;
   const dpr = pixelRatio();
-  // Plaques go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
-  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
-    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
   ctx.save();
   ctx.lineJoin = "round";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = `700 ${17 * dpr}px ${TOWN_NAME_FONT_STACK}`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-  const labels = [];
   for (const town of towns) {
     if (!Array.isArray(town.border) || town.border.length < 2) continue;
     const ring = townBorderWorld(town.border);
@@ -1686,18 +1685,31 @@ function drawTownChoiceAreas(ctx) {
     ctx.lineWidth = (town.slug === state.townSlug || hovered ? 2.5 : 1.5) * dpr;
     ctx.stroke();
     ctx.setLineDash([]);
-    labels.push(town);
   }
+  ctx.restore();
+}
+// The town names are drawn after the reader's dot and the map pins, so they sit above both (the "You" chip is kept clear by the layout).
+function drawTownChoiceNames(ctx) {
+  if (!state.townChoosing) return;
+  const towns = loadedTowns();
+  if (!towns) return;
+  const dpr = pixelRatio();
+  // Labels go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
+    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
+  const labels = towns.filter((town) => Array.isArray(town.border) && town.border.length >= 2);
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
   drawTownChoiceLabels(ctx, labels, view, dpr);
   ctx.restore();
 }
 
 // Town labels on the places map: each town's name and painted badge are one object, a slim name pill with the badge breaking out of its
-// left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label: the plaque only when zoomed well
-// in, the chip when every town's pill fits, else the compact phone size. A town whose pill cannot fit shows its badge alone, never nothing.
+// left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label and is fixed by the screen
+// (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
 const TOWN_BADGE_ASPECT = 63 / 96;
 const TOWN_LABEL_TIERS = {
-  plaque: { pill: 38, font: 19, badge: 54, overlap: 16, padL: 22, padR: 16, reach: 32, blur: 12 },
   chip: { pill: 31, font: 17, badge: 44, overlap: 13, padL: 18, padR: 13, reach: 28, blur: 10 },
   compact: { pill: 24, font: 13, badge: 34, overlap: 10, padL: 14, padR: 10, reach: 24, blur: 8 },
 };
@@ -1802,20 +1814,15 @@ function townLabelPlan(ctx, labels, view, dpr) {
   }).filter((item) => townLabelAnchorInView(item, view));
   const userLayout = townUserLayout(ctx, dpr);
   const avoid = userLayout ? userLayout.rects : [];
-  const tierNames = [...townLabelTierNames(state.viewport.scale, state.fitScale), "compact"];
-  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
+  // The tier follows the screen class alone: the full map width in css px against the phone breakpoint.
+  const fullView = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : view;
+  const tierName = townLabelTierFor(fullView.width / dpr);
+  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierName, avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
-    // tierNames run largest first: the first tier that keeps every name wins, else the one keeping the most, a larger tier winning a tie.
-    const attempts = {};
-    const chosen = chooseTownLabelTier(tierNames, (name) => {
-      const tier = TOWN_LABEL_TIERS[name];
-      const boxes = townLabelBoxes(ctx, items, tier, dpr);
-      const spots = placeTownBadgePills(boxes, view, { margin: 6 * dpr, gap: 3 * dpr, step: 4 * dpr, reach: tier.reach * dpr, avoid });
-      const named = boxes.filter((box) => spots[box.slug].named).length;
-      attempts[name] = { tier, boxes, spots, named };
-      return { named, total: boxes.length };
-    });
-    const best = attempts[chosen.name];
+    const tier = TOWN_LABEL_TIERS[tierName];
+    const boxes = townLabelBoxes(ctx, items, tier, dpr);
+    const spots = placeTownBadgePills(boxes, view, { margin: 6 * dpr, gap: 3 * dpr, step: 4 * dpr, reach: tier.reach * dpr, avoid });
+    const best = { tier, boxes, spots };
     best.boxes.sort((a, b) => (a.current || a.hover ? 1 : 0) - (b.current || b.hover ? 1 : 0));
     return best;
   });

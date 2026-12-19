@@ -831,6 +831,23 @@ test.describe("walks as quests", () => {
     expect(last, "the row is the last thing in the panel").toBe(true);
   });
 
+  test("a stop's town badge has its name centred beneath it with room between", async ({ page }) => {
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    const item = page.locator(".walk-stop-panel .walk-places-row .walk-place-item").first();
+    await item.scrollIntoViewIfNeeded();
+    await expect(item.locator("img")).toBeVisible();
+    const m = await item.evaluate((a) => {
+      const i = a.querySelector("img").getBoundingClientRect();
+      const r = document.createRange();
+      r.selectNodeContents(a.querySelector(".walk-place-name"));
+      const t = r.getBoundingClientRect();
+      return { dx: Math.abs(i.left + i.width / 2 - (t.left + t.width / 2)), gap: t.top - i.bottom };
+    });
+    expect(m.dx, "badge and name share a centre line").toBeLessThanOrEqual(1);
+    expect(m.gap, "space between badge and name").toBeGreaterThanOrEqual(8);
+  });
+
   test("snapshot: at a stop with the town shields pinned at the bottom", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });

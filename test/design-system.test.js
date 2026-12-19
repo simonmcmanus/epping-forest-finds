@@ -90,3 +90,26 @@ test("design system: the baseline is tight, so fixes are locked in", () => {
   }
   assert.deepEqual(slack, [], `Counts went down. Lock it in: UPDATE_DESIGN_BASELINE=1 node --test test/design-system.test.js\n${slack.join("\n")}`);
 });
+
+test("design system: the walker (.walk-icon) is one shared size and artwork", () => {
+  const cssDir = path.join(__dirname, "..", "css");
+  const sizeRules = [];
+  for (const file of fs.readdirSync(cssDir).filter((f) => f.endsWith(".css"))) {
+    const css = fs.readFileSync(path.join(cssDir, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]*\.walk-icon\b[^{}]*)\{([^}]*)\}/g)) {
+      if (/(^|;|\s)(width|height)\s*:/.test(m[2]) && !/var\(--walker-size\)/.test(m[2])) sizeRules.push(`${file}: ${m[1].trim()}`);
+    }
+  }
+  assert.deepEqual(sizeRules, [], "size .walk-icon only with var(--walker-size)");
+  const jsDir = path.join(__dirname, "..", "js");
+  const offenders = [];
+  for (const file of fs.readdirSync(jsDir).filter((f) => f.endsWith(".js"))) {
+    const src = fs.readFileSync(path.join(jsDir, file), "utf8");
+    if (/appIconHtml\("walking(?:-small)?", "app-icon walk-icon"\)/.test(src)) offenders.push(file);
+  }
+  for (const rel of ["scripts/lib/static-nearest-tile.js", "design-system/design-system.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
+    if (/"walking(?:-small)?", "app-icon walk-icon"/.test(src)) offenders.push(rel);
+  }
+  assert.deepEqual(offenders, [], "a .walk-icon uses the walking-large artwork");
+});
