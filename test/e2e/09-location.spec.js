@@ -755,6 +755,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       // map, so nothing below waits on it while the map is moving.
       await page.evaluate(() => ensureRoutingGraph());
       await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
+      expect(await page.evaluate(() => state.routingGraph != null), "the routing graph really built").toBe(true);
       // The flip is the subject, so motion is on (the suite defaults to reduced motion).
       await page.emulateMedia({ reducedMotion: "no-preference" });
     });
