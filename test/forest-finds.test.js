@@ -26840,7 +26840,7 @@ test("the figure puts north up, scales both spots to fit and names itself for as
   assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
 });
 
-test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 coins to someone who has not reported", () => {
+test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 to someone who has not reported", () => {
   withMovedTree((tree) => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
     const text = visibleTextOf(html).replace(/\s+/g, " ");
@@ -26851,7 +26851,8 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     assert.ok(text.includes("The official record is unchanged."));
     assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
     assert.ok(text.includes("Verify the new location"));
-    assert.ok(text.includes("+10") && text.includes("coins"), "the gold chip uses the currency word");
+    assert.ok(text.includes("+10"), "the gold chip shows the amount as +N");
+    assert.match(html, /aria-label="earn 10 coins"/, "and says what it is to a screen reader");
     assert.match(html, /<svg class="community-moved-fig"/);
     assert.ok(!text.includes("confirmed it at the reported spot"), "no confirmations yet");
     app.communityOverlay.entries[MOVED_TARGET] = movedEntry({ mv: 3 });

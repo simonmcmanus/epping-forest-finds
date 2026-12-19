@@ -187,7 +187,7 @@ test.describe("walking up to a selected tree", () => {
   test("a tree you are still far from says what the check is worth, never 0 coins", async ({ page }) => {
     await setup(page, TREE_HASH);
     const range = page.locator("#inspectorBody .community-range");
-    await expect(range).toContainText("Worth 2 coins when you're within 10m");
+    await expect(range).toContainText("Worth +2 when you're within 10m");
     await expect(range).not.toContainText("0 coins");
     await expect(range).toContainText("Walk within 10m to verify");
   });
@@ -195,21 +195,21 @@ test.describe("walking up to a selected tree", () => {
   test("snapshot: tree check card, far state says what arriving is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth 2 coins when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth +2 when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth.png", { fullPage: false });
   });
 
-  test("changing a 'no tree' report says the report is worth up to 2 coins when you are within 10m", async ({ page }) => {
+  test("changing a 'no tree' report says the report is worth +2 when you are within 10m", async ({ page }) => {
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth +2 when you're within 10m");
   });
 
   test("snapshot: tree check card, far state says what a problem report is worth", async ({ page }) => {
     await freezeForSnapshot(page);
     await openChangeReport(page);
-    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth up to 2 coins when you're within 10m");
+    await expect(page.locator("#inspectorBody .community-range")).toContainText("Worth +2 when you're within 10m");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("tree-check-far-worth-up-to.png", { fullPage: false });

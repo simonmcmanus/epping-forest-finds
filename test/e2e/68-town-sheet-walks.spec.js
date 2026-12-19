@@ -1197,10 +1197,11 @@ test.describe("the towns page", () => {
     await open(page, "/places/loughton/walks/");
     // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 1).
     const walk = page.locator('#inspectorBody .walk-card[data-walk-id="golden-hill-trail"]');
-    await expect(walk.locator(".walk-card-coin-total")).toHaveText(/1 coin/);
+    await expect(walk.locator(".walk-card-coin-total")).toHaveText("+1");
     await walk.click();
     const badge = page.locator(".walk-coins-badge");
-    await expect(badge).toContainText("1 coin to earn");
+    await expect(badge).toContainText("+1");
+    await expect(badge.locator("[aria-label=\"earn 1 coin\"]")).toHaveCount(1);
     const coin = badge.locator(".walk-coin-icon");
     await expect(coin.locator("img, svg").first()).toBeVisible();
     const chip = await badge.boundingBox();
