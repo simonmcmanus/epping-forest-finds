@@ -338,6 +338,7 @@ test.describe("town About tab entrance", () => {
     await page.waitForFunction(() => loadedTowns() && loadedWalks());
     await waitForUiToSettle(page);
     await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
     await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
     const shimmers = () => page.evaluate(() => window.__shimmerStarts);
     // Park the card well below the fold of its scroller (a tall spacer is added after the card), then check it has not shimmered.
@@ -367,9 +368,13 @@ test.describe("town About tab entrance", () => {
     await waitForUiToSettle(page);
     await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
     await expect(page.locator("#inspectorBody .town-royal")).toBeVisible();
+    // The redrawn card plays the badge's ordinary load animation; let it finish, then scrolling in must add nothing.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    const afterRedraw = await shimmers();
     await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    expect(await shimmers(), "no replay after a redraw").toBe(1);
+    expect(await shimmers(), "no replay after a redraw").toBe(afterRedraw);
   });
 
   test("re-rendering About while the monarch card is unseen keeps one watcher and one replay", async ({ page }) => {
@@ -389,6 +394,7 @@ test.describe("town About tab entrance", () => {
     await page.waitForFunction(() => loadedTowns() && loadedWalks());
     await waitForUiToSettle(page);
     await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
     await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
     await page.evaluate(() => { const card = document.querySelector("#inspectorBody .town-royal"); const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer"; card.parentNode.insertBefore(spacer, card); });
     for (let i = 0; i < 3; i++) {
@@ -402,10 +408,14 @@ test.describe("town About tab entrance", () => {
     const live = () => page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal") && t.isConnected)).length);
     expect(await live(), "one live watcher on the card in the page").toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal"))).length), "earlier watchers were disconnected").toBeLessThanOrEqual(1);
+    // A freshly drawn card plays the badge's ordinary load animation (0.38s delay), which the counter also sees: let it finish, then count only what scrolling in adds.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    const before = await page.evaluate(() => window.__shimmerStarts);
     await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => window.__shimmerStarts > 0);
-    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState === "running"));
-    expect(await page.evaluate(() => window.__shimmerStarts)).toBe(1);
+    await page.waitForFunction((n) => window.__shimmerStarts > n, before);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    expect(await page.evaluate((n) => window.__shimmerStarts - n, before), "one replay on scrolling in").toBe(1);
   });
 
   test("the monarch portrait replays on a short viewport where 60% of it can never show", async ({ page }) => {
@@ -415,6 +425,7 @@ test.describe("town About tab entrance", () => {
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => loadedTowns() && loadedWalks());
     await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
     await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
     await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => window.__shimmerStarts === 1, null, { timeout: 8000 });
