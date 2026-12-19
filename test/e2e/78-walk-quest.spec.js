@@ -843,7 +843,8 @@ test.describe("walks as quests", () => {
       const r = document.createRange();
       r.selectNodeContents(a.querySelector(".walk-place-name"));
       const t = r.getBoundingClientRect();
-      return { dx: Math.abs(i.left + i.width / 2 - (t.left + t.width / 2)), gap: t.top - i.bottom };
+      // The gap is measured to the name's own box, not its glyph rectangle: the glyph rectangle starts above the line box by an amount that depends on the font in use (7px on CI's font, 8px here).
+      return { dx: Math.abs(i.left + i.width / 2 - (t.left + t.width / 2)), gap: a.querySelector(".walk-place-name").getBoundingClientRect().top - i.bottom };
     });
     expect(m.dx, "badge and name share a centre line").toBeLessThanOrEqual(1);
     expect(m.gap, "space between badge and name").toBeGreaterThanOrEqual(8);
