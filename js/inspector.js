@@ -2596,6 +2596,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     els.inspectorBody.removeAttribute("aria-busy");
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     _transitionSnapshot = null;
+    _pendingSnapshotScreen = null;
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
     return;
@@ -2605,6 +2606,8 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   stashOverviewRows();
   const oldPill = els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle");
+  if (!preserveScroll) materializeScreenSnapshot(newHtml);
+  else _pendingSnapshotScreen = null;
   els.inspectorBody.innerHTML = newHtml;
   restoreStashedOverviewRows();
   // A pill already on screen is adopted by the new row, not replaced (its icon <img> does not reload).
@@ -2676,10 +2679,25 @@ function captureScreenSnapshot() {
   }
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const screen = scroll && scroll.querySelector(".inspector-screen");
-  // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
-  if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
-  _transitionSnapshot = screen ? screen.cloneNode(true) : null;
+  _transitionSnapshot = null;
   _transitionSnapshotTitle = els.inspectorTitle ? els.inspectorTitle.textContent : "";
+  // The clone is taken when the body is about to be replaced (materializeScreenSnapshot): a swap between two tabs of one place
+  // never shows the ghost, so it never pays for copying every card's inline SVG.
+  _pendingSnapshotScreen = screen || null;
+}
+
+let _pendingSnapshotScreen = null;
+function materializeScreenSnapshot(newHtml) {
+  const screen = _pendingSnapshotScreen;
+  _pendingSnapshotScreen = null;
+  if (!screen) return;
+  const title = els.inspectorTitle ? els.inspectorTitle.textContent : "";
+  const sameTabbedPlace = screen.querySelector(".town-tabs") && String(newHtml).includes("town-tabs")
+    && String(_transitionSnapshotTitle || "").trim() === String(title || "").trim();
+  if (sameTabbedPlace) return;
+  // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
+  if (typeof treeGuideSettle === "function") treeGuideSettle(screen);
+  _transitionSnapshot = screen.cloneNode(true);
   // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
   // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
   // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
@@ -2709,6 +2727,7 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
       _cleanupTransition();
     }
     _transitionSnapshot = null;
+    _pendingSnapshotScreen = null;
   }
 
   // Every other panel comes through here without preserveHeaderAction (selectOverview is the one caller with it).
