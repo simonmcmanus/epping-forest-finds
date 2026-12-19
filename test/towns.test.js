@@ -651,16 +651,18 @@ test("every town's treeCount in data/towns.json matches the veteran tree registe
   assert.ok(counts.get("loughton") > 1000, "Loughton holds the most trees");
 });
 
-test("royalFactMarkup shows a place fact's sources as the shared Sources block under the card, and a town's card has none", () => {
-  const { royalFactMarkup } = require("../js/towns.js");
+test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact card carries none and a town has none", () => {
+  const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
   const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const draw = (name) => `<i>${name}</i>`;
   const royal = { fact: "Traced back to 1752.", figure: "1752", icon: "history", sources: [{ label: "County History", url: "https://example.org/a" }, { label: "Bad", url: "javascript:alert(1)" }] };
-  const html = royalFactMarkup({ royal }, esc, draw);
-  assert.ok(html.indexOf("data-town-royal") < html.indexOf("Sources for this fact"), "sources follow the card");
+  assert.doesNotMatch(royalFactMarkup({ royal }, esc, draw), /sources-block/, "the card alone has no sources");
+  const html = royalSourcesMarkup({ royal });
+  assert.equal((html.match(/sources-heading/g) || []).length, 1);
+  assert.match(html, /<h3 class="detail-section-heading sources-heading">Sources<\/h3>/);
   assert.match(html, /<a class="sources-row" href="https:\/\/example\.org\/a" target="_blank" rel="noopener noreferrer">/);
   assert.doesNotMatch(html, /javascript:/);
   assert.equal((html.match(/sources-row"/g) || []).length, 1);
-  const town = royalFactMarkup({ royal: { ...royal, sources: undefined } }, esc, draw);
-  assert.doesNotMatch(town, /sources-block/);
+  assert.equal(royalSourcesMarkup({ royal: { ...royal, sources: undefined } }), "");
+  assert.equal(royalSourcesMarkup({}), "");
 });

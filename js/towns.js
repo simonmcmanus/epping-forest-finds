@@ -384,11 +384,24 @@ function royalFactMarkup(subject, escape, iconHtml) {
     : `${escape(royal.fact.slice(0, at))}<span class="town-royal-year">${escape(royal.figure)}</span>${escape(royal.fact.slice(at + royal.figure.length))}`;
   // .town-royal-fact is a flow root (css/inspector.css): the spacer pushes the floated badge to the bottom right, and the text wraps beside it.
   const card = `<div class="tree-detail town-royal" data-town-royal><div class="tree-measurement-story"><p class="town-royal-fact"><span class="town-royal-spacer" aria-hidden="true"></span><span class="town-royal-aside" aria-hidden="true">${picture}</span>${sentence}</p></div></div>`;
-  // A place's fact carries its public sources, shown as the shared Sources block straight under the card (data-driven; towns have none).
-  const sources = Array.isArray(royal.sources) ? royal.sources.filter((source) => source && /^https?:\/\//i.test(String(source.url || ""))) : [];
-  if (!sources.length) return card;
+  return card;
+}
+
+/** The http(s) sources behind a place's royal fact, as shared-block items ({ url, title }). Towns carry none. */
+function royalSourceItems(subject) {
+  const sources = subject && subject.royal && Array.isArray(subject.royal.sources) ? subject.royal.sources : [];
+  return sources.filter((source) => source && /^https?:\/\//i.test(String(source.url || ""))).map((source) => ({ url: source.url, title: source.label }));
+}
+
+/**
+ * The one "Sources" section at the bottom of a place page, listing every public source for its facts (the shared sourcesSectionHtml block:
+ * each link a .sources-row opening in a new tab). "" when there are none, so towns and pubs without a fact render nothing.
+ */
+function royalSourcesMarkup(subject, level = 3) {
+  const items = royalSourceItems(subject);
+  if (!items.length) return "";
   const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
-  return card + build(sources.map((source) => ({ url: source.url, title: source.label })), { heading: "Sources for this fact", level: 3 });
+  return build(items, { heading: "Sources", level });
 }
 
 /** Town pages and individual place pages use the same monarch card and the same design-system classes. */
@@ -665,6 +678,8 @@ if (typeof module !== "undefined" && module.exports) {
     townExploreMarkup,
     townNeighbours,
     royalFactMarkup,
+    royalSourcesMarkup,
+    royalSourceItems,
     townRoyalMarkup,
     townLocatedInMarkup,
     townRowMarkup,
