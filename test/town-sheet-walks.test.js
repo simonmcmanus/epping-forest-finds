@@ -227,6 +227,12 @@ test("an approximate boundary says 'in the area', never 'in the parish', whateve
   assert.equal(townsLib.townCategoryCountLine(pubs, 1, loughton), "1 pub in the parish");
 });
 
+test("the town page's back pill names the whole forest", () => {
+  const pill = townsLib.forestCrumbMarkup();
+  assert.match(pill, /href="\/nearby" aria-label="Back to Epping Forest"/);
+  assert.match(pill, /‹ Epping Forest/);
+});
+
 test("one category order everywhere, no 'Place page' caption, ", () => {
   assert.deepEqual(townsLib.TOWN_SUBFILTER_CHIP_KEYS, ["pubs", "cafes", "restaurants", "shops"]);
   assert.deepEqual(townsLib.TOWN_CATEGORY_DEFS.map((def) => def.label), ["Pubs", "Cafés", "Restaurants", "Shops", "History and plaques"]);
