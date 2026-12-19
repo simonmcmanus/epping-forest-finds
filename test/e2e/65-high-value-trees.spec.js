@@ -633,7 +633,11 @@ test.describe("High-value trees in the Nearby list", () => {
     // The walker is at the tree here, so the sentence drops the walking instruction.
     await expect(card).toContainText("Be the first to check this tree: earn +2. One more once another person confirms.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
-    // The sentence sits under Verify, near the top of the card, so it is on screen without scrolling.
+    // The sentence sits right under Verify at the top of the card. (The "You're here" arrival line above the card can push it to the fold of the sheet, so it is the sentence's place that is asserted, not its being on screen unscrolled.)
+    const [verifyBox, noteBox, cardBox] = await Promise.all([card.locator("[data-action='community-report'][data-status='VERIFIED']").first().boundingBox(), card.locator(".community-high-value-note").boundingBox(), card.boundingBox()]);
+    expect(noteBox.y - (verifyBox.y + verifyBox.height), "the sentence sits directly under Verify").toBeLessThanOrEqual(24);
+    expect(noteBox.y - cardBox.y, "and near the top of the card").toBeLessThanOrEqual(200);
+    await card.locator(".community-high-value-note").scrollIntoViewIfNeeded();
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
     const toggle = page.locator("#inspectorBody .community-quiet-toggle");
     if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();

@@ -5742,6 +5742,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-about p { margin: 0 0 var(--space-4); line-height: 1.5; font-size: 0.95rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .town-about p.town-about-facts { margin-bottom: 0; }
+.town-about p.list-cta { margin: var(--space-5) 0; } /* the generic .town-about p margin must not zero the Explore link's clearance from the neighbours */
 .town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: 0; }
 .town-stats { margin: 0 0 var(--space-4); }
 .town-stats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -5780,6 +5781,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */
 .town-about .town-neighbours .detail-section-heading { margin: var(--space-5) 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; }
+.town-about .sources-block .detail-section-heading { margin: 0 0 var(--space-2); font-size: 0.75rem; line-height: 1.2; } /* the generic .town-about h2 rule must not enlarge the generated page's Sources heading */
 /* The one Sources block (sourcesSectionHtml in js/shared.js): a section heading with a small outline icon over a card of tappable rows. */
 .sources-block { margin: var(--space-5) 0 0; }
 .sources-heading { margin-top: 0; }
@@ -5900,7 +5902,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .search-browse-towns a { display: inline-block; padding: 12px 8px; color: var(--ink, inherit); }
 
 /* One text inset for prose in a panel: a boxed block (the monarch card: 1px border + --space-4 padding) and unboxed free text start and end their words at the same distance from the panel's content edge. */
-:root { --panel-text-inset: calc(var(--space-4) + 1px); }
+:root { --panel-text-inset: calc(var(--space-3) + 1px); } /* the monarch card's 1px border + its --space-3 padding, so the story and the royal text share their edges */
 /* Free text: a run of reading prose in a panel (the story at the top of a town's About tab). One component so
    every panel reads the same: the panel's own 16px edge plus --panel-text-inset each side, --space-3 above and below, comfortable leading, and the type settings below
    pinned so desktop does not fall back to a different rendering from the phone. A picture set into it (.free-text-figure, first inside the paragraph) floats at its top right

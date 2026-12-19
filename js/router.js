@@ -1137,6 +1137,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
     state.townTab = walksRoute.tab;
     if (walksRoute.townSlug !== state.townSlug) {
       state.townSlug = walksRoute.townSlug;
+      state.townCameraMovedFor = null;
       state.townArrivalPending = filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
     } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
       // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
