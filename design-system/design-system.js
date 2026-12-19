@@ -441,7 +441,7 @@
     });
     demo("detail-fields", {
       title: "Value-only facts",
-      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("address-v1", "Hollow Ponds, Leytonstone")}${valueRow("website-v1", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
+      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("address-v1", "Hollow Ponds, Leytonstone")}${valueRow("website-v1", "eppingforest.gov.uk")}<div class="row row--value-only"><dd>Confidence: High</dd></div></dl></article>`, { cls: "" }),
       classes: [".row.row--value-only.row--with-icon", ".detail-field-icon"],
       source: "js/inspector.js detailsHtml(rows, { labels: false })",
       note: "Value-only rows keep the same icon column and divider treatment when the field label is omitted. Address and Location share the pin picture; a legend's certainty reads \"Confidence: High\" in the same row form.",

@@ -28377,9 +28377,18 @@ test("confidence shows only for a legend, as Confidence: Medium, never a bare le
   assert.doesNotMatch(history.text, /Confidence|\bHigh\b/);
   const legend = folkloreDetailsText({ name: "Dick Turpin's Cave", type: "legend", area: "High Beach", confidence: "medium" });
   assert.match(legend.text, /Confidence: Medium/);
-  const qualified = folkloreDetailsText({ name: "Ghost of the Warren", type: "ghost legend", confidence: "medium for story, low for pin" });
-  assert.match(qualified.text, /Confidence: Medium/);
-  assert.doesNotMatch(qualified.text, /low for pin/);
+  const legendWith = (confidence) => folkloreDetailsText({ name: "Ghost of the Warren", type: "ghost legend", confidence });
+  for (const qualified of ["high for site, low for Boudica claim", "low for exact location, medium for existence of the legend"]) {
+    assert.doesNotMatch(legendWith(qualified).text, /Confidence/, `${qualified} would mislead without its qualifiers`);
+  }
+  assert.match(legendWith("medium-high").text, /Confidence: Medium-high/);
+  assert.match(legendWith("low").text, /Confidence: Low/);
+});
+
+test("a plaque record from the folklore dataset reads Plaque with no Area label", () => {
+  const { type, text } = folkloreDetailsText({ name: "Plaque to Someone Notable", type: "plaque", folkloreCategory: "plaque", area: "Loughton", confidence: "high" });
+  assert.equal(type, "Plaque");
+  assert.doesNotMatch(text, /\bArea\b/);
 });
 
 // Keep this call last: a test() registered below it would be too late to run.

@@ -620,13 +620,14 @@ function hasBluePlaqueTitle(place) {
 }
 
 // How sure the dataset is of a specific story. Only a legend is a claim whose certainty matters; history,
-// film/TV and plain place entries and plaques say nothing. Long qualified values ("high for X, low for Y")
-// keep just their leading word.
+// film/TV and plain place entries and plaques say nothing. Only a plain level (low, medium, high or a pair
+// such as medium-high) shows; a qualified value ("high for X, low for Y") shows nothing, as any one word
+// of it would mislead without its qualifiers.
 function legendConfidenceText(place) {
   if (!place || place.folkloreCategory !== "legend" || !place.confidence) return null;
-  const word = String(place.confidence).split(" for ")[0].trim();
-  if (!word) return null;
-  return `Confidence: ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+  const value = String(place.confidence).trim().toLowerCase();
+  if (!/^(low|medium|high)([- ](low|medium|high))?$/.test(value)) return null;
+  return `Confidence: ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 }
 
 function showLandmarkDetails(place, distance) {
