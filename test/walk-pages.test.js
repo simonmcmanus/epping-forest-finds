@@ -7,7 +7,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { renderWalkPage, collectWalkPages, listWalkPagePaths } = require("../scripts/generate-find-pages.js");
+const { renderWalkPage, collectWalkPages, listWalkPagePaths, generateWalkPages } = require("../scripts/generate-find-pages.js");
+const { collectUrls } = require("../scripts/generate-sitemap.js");
 const { loadAppRules } = require("../scripts/report/map-inventory.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -65,7 +66,7 @@ test("a walk with no stops or no start name gets no page", () => {
   fs.writeFileSync(path.join(dir, "data", "walks-trails.json"), JSON.stringify(trails));
   const { pages, skipped } = collectWalkPages(ROOT, { trailsFile: path.join(dir, "data", "walks-trails.json") });
   assert.ok(!pages.some((page) => page.walk.id === trails.walks[0].id || page.walk.id === trails.walks[1].id));
-  assert.deepEqual(skipped.sort(), [trails.walks[0].id, trails.walks[1].id].sort());
+  assert.deepEqual(skipped.filter((id) => id !== "beech-trail-legacy").sort(), [trails.walks[0].id, trails.walks[1].id].sort());
 });
 
 test("the sitemap lists exactly the walk pages on disk", () => {
@@ -74,4 +75,37 @@ test("the sitemap lists exactly the walk pages on disk", () => {
   fs.writeFileSync(path.join(dir, "walks", "a-walk", "index.html"), "x");
   fs.mkdirSync(path.join(dir, "walks", "empty"), { recursive: true });
   assert.deepEqual(listWalkPagePaths(dir), ["/walks/a-walk/"]);
+});
+
+// Reuse terms for data/walks-trails.json are unconfirmed (data/README.md): its pages are noindex and out of the sitemap,
+// and a placeholder titled "verify before publishing" gets no page.
+function builtWalkSite() {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "walk-site-"));
+  fs.symlinkSync(path.join(ROOT, "app.html"), path.join(site, "app.html"));
+  fs.symlinkSync(path.join(ROOT, "data"), path.join(site, "data"));
+  generateWalkPages(site);
+  return site;
+}
+const ROBOTS = /<meta\s+name="robots"[^>]*>/gi;
+
+test("a walks.json walk page is indexable and listed in the sitemap", () => {
+  const site = builtWalkSite();
+  const html = fs.readFileSync(path.join(site, "walks/buckhurst-hill-pub-crawl/index.html"), "utf8");
+  assert.ok(!/noindex/i.test(html));
+  assert.ok(listWalkPagePaths(site).includes("/walks/buckhurst-hill-pub-crawl/"));
+  assert.ok(collectUrls(site).some((url) => url.loc === "/walks/buckhurst-hill-pub-crawl/"));
+});
+
+test("a trail walk page is noindex (one robots meta) and absent from the sitemap", () => {
+  const site = builtWalkSite();
+  const html = fs.readFileSync(path.join(site, "walks/holly-trail/index.html"), "utf8");
+  assert.deepEqual(html.match(ROBOTS), ['<meta name="robots" content="noindex, follow">']);
+  assert.ok(!listWalkPagePaths(site).includes("/walks/holly-trail/"));
+  assert.ok(!collectUrls(site).some((url) => url.loc === "/walks/holly-trail/"));
+});
+
+test("a walk titled 'verify before publishing' has no page", () => {
+  const site = builtWalkSite();
+  assert.ok(!fs.existsSync(path.join(site, "walks/beech-trail-legacy")));
+  assert.ok(!listWalkPagePaths(site).includes("/walks/beech-trail-legacy/"));
 });

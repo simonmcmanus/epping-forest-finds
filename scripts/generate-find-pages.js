@@ -1112,8 +1112,20 @@ function walkHasPage(walk) {
 }
 
 /**
+ * Walks whose title still says "verify before publishing" are placeholders, not publishable: they get no page.
+ * Reuse terms for the walks in data/walks-trails.json are unconfirmed (data/README.md, "link and credit only").
+ */
+function isUnpublishableWalk(walk) {
+  return /verify before publishing/i.test(String(walk && walk.title));
+}
+
+/** The robots meta every trail page carries until the publishers confirm reuse terms (data/README.md). */
+const TRAIL_ROBOTS_META = '<meta name="robots" content="noindex, follow">';
+const ROBOTS_META = /<meta\s+name="robots"[^>]*>/i;
+
+/**
  * Every walk (data/walks.json, then the trails in data/walks-trails.json) split into the ones that get a page and the ids
- * skipped. Returns { pages: [{ walk, town }], skipped: [id] }; the walks are already public (no coins).
+ * skipped. Returns { pages: [{ walk, town, trail }], skipped: [id] }; `trail` is true for a walk from data/walks-trails.json; the walks are already public (no coins).
  */
 function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = path.join(siteRoot, WALK_TRAILS_FILE) } = {}) {
   const towns = loadTowns(siteRoot);
@@ -1121,13 +1133,15 @@ function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = 
   const seen = new Set();
   const pages = [];
   const skipped = [];
-  for (const raw of [...loadWalks(siteRoot), ...trails]) {
+  const mainWalks = loadWalks(siteRoot);
+  const mainIds = new Set(mainWalks.map((walk) => walk && walk.id));
+  for (const raw of [...mainWalks, ...trails]) {
     if (!raw || seen.has(raw.id)) continue;
     seen.add(raw.id);
     const walk = publicWalk(raw);
     const town = towns.find((candidate) => candidate.slug === walk.town);
-    if (!walkHasPage(walk) || !town) { skipped.push(raw.id); continue; }
-    pages.push({ walk, town });
+    if (!walkHasPage(walk) || !town || isUnpublishableWalk(walk)) { skipped.push(raw.id); continue; }
+    pages.push({ walk, town, trail: !mainIds.has(raw.id) });
   }
   return { pages, skipped };
 }
@@ -1142,7 +1156,7 @@ function walkFacts(walk) {
 
 /** One walk's page. `context` is { walk, town, rules }; `walk` is already public. */
 function renderWalkPage(appHtml, context) {
-  const { walk, town, rules } = context;
+  const { walk, town, rules, trail } = context;
   const canonical = `${SITE_ORIGIN}/${WALK_DIR_NAME}/${walk.id}/`;
   const { kmText, duration } = walkFacts(walk);
   const titleTag = `${walk.title}: a walk near ${town.name} | ${SITE_NAME}`;
@@ -1174,6 +1188,7 @@ function renderWalkPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  if (trail) html = ROBOTS_META.test(html) ? html.replace(ROBOTS_META, TRAIL_ROBOTS_META) : replaceOnce(html, "</head>", `  ${TRAIL_ROBOTS_META}\n</head>`, "</head>");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, walk.title, `Starts at ${walk.start.name}`, walk.title);
@@ -1187,20 +1202,21 @@ function generateWalkPages(siteRoot = path.join(__dirname, "..")) {
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const { pages, skipped } = collectWalkPages(siteRoot);
   fs.rmSync(path.join(siteRoot, WALK_DIR_NAME), { recursive: true, force: true });
-  for (const { walk, town } of pages) {
+  for (const { walk, town, trail } of pages) {
     const dir = path.join(siteRoot, WALK_DIR_NAME, walk.id);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "index.html"), renderWalkPage(appHtml, { walk, town, rules }), "utf8");
+    fs.writeFileSync(path.join(dir, "index.html"), renderWalkPage(appHtml, { walk, town, rules, trail }), "utf8");
   }
   return { written: pages.map(({ walk }) => walk.id), skipped };
 }
 
-/** The public paths of every generated walk page on disk (/walks/<id>/), for the sitemap. */
+/** The public paths of every indexable generated walk page on disk (/walks/<id>/), for the sitemap; noindex trail pages are left out. */
 function listWalkPagePaths(siteRoot) {
   const base = path.join(siteRoot, WALK_DIR_NAME);
   if (!fs.existsSync(base)) return [];
   return fs.readdirSync(base, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(base, entry.name, "index.html")))
+    .filter((entry) => !/<meta\s+name="robots"[^>]*noindex/i.test(fs.readFileSync(path.join(base, entry.name, "index.html"), "utf8")))
     .map((entry) => `/${WALK_DIR_NAME}/${entry.name}/`).sort();
 }
 
