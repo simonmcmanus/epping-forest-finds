@@ -304,6 +304,82 @@ test.describe("town About tab entrance", () => {
     expect(await page.evaluate(() => ({ removed: window.__removed, same: window.__imgs.every((img) => img.isConnected) }))).toEqual({ removed: 0, same: true });
   });
 
+  test("the About count tiles pop into place in turn and rest settled", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      window.__pop = { names: new Set(), delays: new Set(), count: 0 };
+      const seen = new Set();
+      const tick = () => {
+        for (const a of document.getAnimations()) {
+          if (seen.has(a) || !a.effect || !a.effect.target || !a.effect.target.matches || !a.effect.target.matches(".town-stats-list > li")) continue;
+          seen.add(a); window.__pop.count += 1; window.__pop.names.add(a.animationName); window.__pop.delays.add(a.effect.getComputedTiming().delay);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__pop.count > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    const rec = await page.evaluate(() => ({ names: [...window.__pop.names], delays: window.__pop.delays.size, count: window.__pop.count }));
+    expect(rec.names).toEqual(["town-about-pop"]);
+    expect(rec.delays, "each tile starts later than the one before").toBeGreaterThan(2);
+    const tiles = await page.locator(".town-stats-list > li").evaluateAll((els) => els.map((el) => { const cs = getComputedStyle(el); return { opacity: +cs.opacity, transform: cs.transform }; }));
+    for (const t of tiles) { expect(t.opacity).toBe(1); expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(t.transform); }
+  });
+
+  test("the monarch card shimmers once when it is scrolled into view and never replays", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "town-royal-shimmer") window.__shimmerStarts += 1; }, true); });
+    const shimmers = () => page.evaluate(() => window.__shimmerStarts);
+    // Park the card well below the fold of its scroller (a tall spacer is added after the card), then check it has not shimmered.
+    const offscreen = await page.evaluate(() => {
+      const card = document.querySelector("#inspectorBody .town-royal");
+      if (!card) return false;
+            const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer";
+      card.parentNode.insertBefore(spacer, card);
+      return card.getBoundingClientRect().top > innerHeight;
+    });
+    expect(offscreen, "the card starts below the fold").toBe(true);
+    expect(await shimmers(), "no shimmer before it is seen").toBe(0);
+    expect(await page.locator("#inspectorBody .town-royal.town-royal--shimmer").count()).toBe(0);
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.locator("#inspectorBody .town-royal.town-royal--shimmer").waitFor();
+    await page.waitForFunction(() => window.__shimmerStarts > 0);
+    expect(await shimmers(), "exactly one shimmer runs").toBe(1);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.animationName === "town-royal-shimmer" && a.playState === "running"));
+    // Away and back: no replay.
+    await page.evaluate(() => { for (let el = document.querySelector("#ff-test-spacer"); el; el = el.parentElement) el.scrollTop = 0; });
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .town-royal").getBoundingClientRect().top > innerHeight);
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await shimmers(), "no replay when it is seen again").toBe(1);
+    // A redraw of the tab (tab change and back) does not play it again for this town.
+    await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+    await expect(page.locator("#inspectorBody .town-royal")).toBeVisible();
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await shimmers(), "no replay after a redraw").toBe(1);
+  });
+
+  test("under reduced motion the count tiles and monarch card show at once with no pop or shimmer", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/loughton/");
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => /^town-(about|royal)-/.test(a.animationName || "")).length)).toBe(0);
+    expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+    expect(await page.locator("#inspectorBody .town-royal").evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+  });
+
   test("under reduced motion the About tab shows at once with no animation", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/loughton/");

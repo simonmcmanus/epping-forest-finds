@@ -5708,10 +5708,16 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
    opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
    marks it played (js/app.js). */
 @keyframes town-about-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* The count tiles pop: they grow from a little smaller while rising, overshoot slightly and settle (each segment decelerates). */
+@keyframes town-about-pop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.9); }
+  60% { opacity: 1; transform: translateY(0) scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
 @keyframes town-about-timer { from { opacity: 1; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  .town-about.town-enter { animation: town-about-timer calc(var(--motion-slow) + var(--motion-base) + var(--motion-base) / 2) linear both; }
-  .town-about.town-enter .town-stats-list > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) / 2) both; }
+  .town-about.town-enter { animation: town-about-timer calc(var(--motion-slow) + var(--motion-base) + var(--motion-base) / 2 + var(--motion-fast) / 8) linear both; }
+  .town-about.town-enter .town-stats-list > li { animation: town-about-pop var(--motion-slow) var(--ease-out) calc(var(--motion-base) / 2) both; }
   .town-about.town-enter .town-stats-list > li:nth-child(2) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 1 / 3); }
   .town-about.town-enter .town-stats-list > li:nth-child(3) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 2 / 3); }
   .town-about.town-enter .town-stats-list > li:nth-child(4) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 3 / 3); }
@@ -5719,6 +5725,17 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .town-stats-list > li:nth-child(n+6) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 5 / 3); }
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
+}
+/* The monarch card's one shimmer (.town-royal--shimmer, added by js/app.js the first time the card is scrolled into view, once per town):
+   a soft diagonal highlight sweeps across it. Transform and opacity only, clipped to the card's radius. Nothing without JS or under reduced motion. */
+@keyframes town-royal-shimmer { 0% { opacity: 0; transform: translateX(-120%) skewX(-18deg); } 20% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(320%) skewX(-18deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .town-royal--shimmer .tree-measurement-story { position: relative; overflow: hidden; }
+  .town-royal--shimmer .tree-measurement-story::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; pointer-events: none; opacity: 0;
+    background: linear-gradient(90deg, transparent, var(--list-cta-glow), transparent);
+    animation: town-royal-shimmer calc(var(--motion-slow) * 2) var(--ease-in-out) both;
+  }
 }
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }

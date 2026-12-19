@@ -4431,7 +4431,7 @@ function townTabsHtml() {
 // The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -4446,6 +4446,29 @@ document.addEventListener("animationend", (event) => {
   if (mark.startsWith("about:") && event.target !== el) return;
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
+
+// The monarch card shimmers once, the first time it is scrolled into view for a town (css "town-royal--shimmer"). The class is added to
+// the painted node after render, so the markup (and the keep-the-nodes comparison of it) never changes. A card still arriving with the
+// About entrance waits for that animation to end first. No IntersectionObserver, nothing happens.
+function armTownRoyalShimmer(slug) {
+  if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
+  requestAnimationFrame(() => {
+    const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
+    if (!card || card.classList.contains("town-royal--shimmer") || townEntered.royal.has(slug)) return;
+    const play = () => {
+      if (!card.isConnected || townEntered.royal.has(slug)) return;
+      townEntered.royal.add(slug);
+      card.classList.add("town-royal--shimmer");
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
+      if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
+    }, { threshold: 0.6 });
+    observer.observe(card);
+  });
+}
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
@@ -4481,6 +4504,7 @@ function townAboutHtml() {
   const stats = townStatEntries(town, townCategoryChipEntries(context));
   const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
   const enter = townEntranceAttrs("about", town.slug);
+  armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
 
