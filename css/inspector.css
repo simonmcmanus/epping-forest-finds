@@ -5281,9 +5281,11 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 /* The places row: one row of 64px town shields (walk page end, bottom of every stop and checkpoint panel), name small beneath. */
 .walk-places { margin: var(--space-4) 0 0; }
 .walk-places-row { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3) var(--space-4); }
-.walk-place-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 44px; min-height: 44px; padding: var(--space-1); border-radius: var(--space-2); color: var(--ink, inherit); text-decoration: none; text-align: center; }
+.walk-place-item { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 44px; min-height: 44px; padding: var(--space-1); border-radius: var(--space-2); color: var(--ink, inherit); text-decoration: none; text-align: center; }
 a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
-.walk-place-shield, .walk-place-shield .app-icon { display: block; width: 64px; height: 64px; }
+.walk-place-shield { display: grid; place-items: center; }
+.walk-place-shield .app-icon { display: block; max-height: 64px; margin: 0; }
+.walk-place-shield .app-icon:not([src$="-badge.png"]) { width: 64px; height: 64px; }
 .walk-place-name { font-size: 0.8rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; max-width: 96px; }
 .walk-place-static { cursor: default; }
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
