@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-12-12T20:00:27.025889Z",
+  "generatedAt": "2026-12-19T10:15:03.597144Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -2136,7 +2136,7 @@
         "barrier": null,
         "entrance": null,
         "heritage": null,
-        "website": "http://tuscanychaipan.com/",
+        "website": null,
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 38.6,
@@ -3677,7 +3677,8 @@
         "phone": null,
         "address": "849-853 Romford Road, London E12 5JY",
         "distanceToForestBoundaryMetres": 251.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "openingHours": "Mo-Su 06:00-24:00"
       }
     },
     {
@@ -11220,7 +11221,8 @@
         "phone": "+44 20 7998 7858",
         "address": "12 Ranger's Road, London E4 7QH",
         "distanceToForestBoundaryMetres": 176.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "openingHours": "09:00-17:00"
       }
     },
     {
@@ -44403,6 +44405,181 @@
         "address": "670 Lea Bridge Road, Leyton, London, E10 6AP",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 238,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-tap-room",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.027674,
+          51.576712
+        ]
+      },
+      "properties": {
+        "id": "manual/the-tap-room",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Tap Room",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "147 High Street, Wanstead, E11 2RL",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 141.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/mad-and-chef",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.027674,
+          51.576712
+        ]
+      },
+      "properties": {
+        "id": "manual/mad-and-chef",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Mad and Chef",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "141 High Street, Wanstead, E11 2RL",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 141.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-super-store",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.021055,
+          51.60937
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-super-store",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Woodford Super Store",
+        "category": "convenience",
+        "categoryLabel": "Convenience Store",
+        "amenity": null,
+        "shop": "convenience",
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "399 High Road, Woodford Green, IG8 0XG",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 58.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/rippl",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0935773,
+          51.6754473
+        ]
+      },
+      "properties": {
+        "id": "manual/rippl",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Rippl",
+        "category": "convenience",
+        "categoryLabel": "Convenience Store",
+        "amenity": null,
+        "shop": "convenience",
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "18 Piercing Hill, Theydon Bois, Epping, Essex, CM16 7JN",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 62.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/coffee-lane",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0767105,
+          51.6564299
+        ]
+      },
+      "properties": {
+        "id": "manual/coffee-lane",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coffee lane",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Coffee Lane, 50 Pyrles Lane, Loughton, Essex, IG10 2NN",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 77.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
