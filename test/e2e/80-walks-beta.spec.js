@@ -518,7 +518,7 @@ test.describe("a walk's map once the reader has moved it", () => {
 test.describe("the /walks page", () => {
   test("the top-level Walks page frames the forest itself (routes that run beyond it leave the map) and draws no walking radius", async ({ page }) => {
     await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
+    await page.waitForFunction(() => loadedWalks() && loadedTowns() && loadedTowns().length);
     await waitForUiToSettle(page);
     await settleCamera(page);
     const view = await page.evaluate(() => {
@@ -538,6 +538,7 @@ test.describe("the /walks page", () => {
       const centres = towns.map((town) => visible((town.bounds[0] + town.bounds[2]) / 2, (town.bounds[1] + town.bounds[3]) / 2));
       return { visibleTowns: centres.filter(Boolean).length, towns: centres.length, ringOff: walkingRadiusOff() };
     });
+    expect(view.towns).toBeGreaterThan(0);
     expect(view.visibleTowns, "every town of the forest is on the visible map").toBe(view.towns);
     expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
   });
