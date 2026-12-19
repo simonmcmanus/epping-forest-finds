@@ -169,7 +169,7 @@ jobs:
             here (unlike a local run).
 
             SCOPE: research this week's changes, apply them to the food
-            dataset, test, commit, push, and open a PR for Simon to review.
+            dataset, test, commit, push, and open a PR; it merges itself once CI is green.
             Never run `gh pr merge` yourself: the separate "Ledger merge"
             workflow merges a weekly-data-report/* PR once CI is green on
             its head. Open the PR as a normal (non-draft) PR and stop. Never
@@ -205,7 +205,7 @@ jobs:
             If there IS an OPEN LEDGER PR, this run adds tonight's changes
             to that SAME PR and branch instead of opening a competing one --
             that is the whole point of this step, so there is only ever one
-            weekly-report PR for Simon to review and merge. Steps 4a, 4c/4d
+            weekly-report PR. Steps 4a, 4c/4d
             and 5 below say exactly where that changes what you'd otherwise
             do.
 
@@ -841,8 +841,9 @@ jobs:
                   workflow opens or updates, this one included; when
                   continuing an OPEN LEDGER PR, point it at tonight's new
                   report file, not the previous run's. Also mention in the
-                  PR body that CI starts automatically and that Simon should
-                  wait for those checks to go green; the Ledger merge workflow then merges it.
+                  PR body that CI starts automatically and that the PR
+                  merges itself when those checks go green, and Simon can
+                  close it before then to stop that.
                h. Do NOT merge the PR yourself and never open it as a
                   draft. The "Ledger merge" workflow merges it
                   automatically once every required CI check is green on

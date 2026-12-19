@@ -252,8 +252,8 @@ source this project doesn't check at all.
 When a real, repeating pattern turns up, the fix for it never rides the
 `weekly-data-report/*` branch, which stays data and the report only. A
 concrete, scoped code or script fix gets its own `weekly-data-quality/*`
-branch and its own pull request, opened and left open the same way as the
-data PR (no auto-merge). Something that needs a person's judgement instead
+branch and its own pull request, opened the same way as the
+data PR but never merged by `ledger-merge.yml`, so it waits for a person. Something that needs a person's judgement instead
 becomes a plain GitHub issue — never guessed at as code just to have
 something to push. Either way, the data-update PR's body carries only a
 one-line pointer to what was opened, not the change itself. Finding nothing
