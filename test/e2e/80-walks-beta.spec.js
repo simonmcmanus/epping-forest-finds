@@ -317,6 +317,16 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .nearby-walks, #inspectorBody .walk-card")).toHaveCount(0);
   });
 
+  test("without the beta a /walks/<id> link does not show the walk: it ends on Nearby", async ({ page }) => {
+    const release = await holdFeatures(page, false);
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    release();
+    await expect(page).toHaveURL(/\/nearby$/, { timeout: 20000 });
+    await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walk-screen")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText(/save the forest/i);
+  });
+
   test("a visitor the server answers 'not in the beta' ends on the town page", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
@@ -894,15 +904,14 @@ test.describe("the /walks page", () => {
     expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(44);
   });
 
-  test("a refresh or direct visit of /walks/<id>/ shows the walk with no script, and the app then keeps its address", async ({ browser, baseURL, page }) => {
+  test("a direct visit of /walks/<id>/ without script shows no walk (walks are beta-only), and the beta app then keeps its address", async ({ browser, baseURL, page }) => {
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
     const staticPage = await context.newPage();
     try {
       const response = await staticPage.goto("/walks/buckhurst-hill-pub-crawl/");
       expect(response.status()).toBe(200);
-      await expect(staticPage.getByRole("heading", { level: 1 })).toHaveCount(1);
-      await expect(staticPage.locator("#inspectorBody .walk-static-stops li").first()).toBeVisible();
-      await expect(staticPage.locator("#inspectorBody")).not.toContainText(/coin/i);
+      await expect(staticPage.locator("#inspectorBody .walk-static, #inspectorBody .walk-static-stops")).toHaveCount(0);
+      expect(await staticPage.content()).not.toMatch(/Buckhurst Hill pub crawl/i);
     } finally {
       await context.close();
     }
@@ -911,21 +920,6 @@ test.describe("the /walks page", () => {
     await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
     await expect(page).toHaveURL(/\/walks\/buckhurst-hill-pub-crawl\/?$/);
   });
-
-  for (const [name, id] of [["walk page, Buckhurst Hill pub crawl", "buckhurst-hill-pub-crawl"], ["trail walk page, Golden Hill Trail", "golden-hill-trail"]]) {
-    test(`snapshot: ${name}, as a visitor with no script reads it`, async ({ browser, baseURL }) => {
-      const { viewport, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
-      const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport, deviceScaleFactor, isMobile, hasTouch });
-      const staticPage = await context.newPage();
-      try {
-        await staticPage.goto(`/walks/${id}/`);
-        await expect(staticPage.locator("#inspectorBody .walk-static")).toBeVisible();
-        await expect(staticPage).toHaveScreenshot(`walk-page-${id}-no-script.png`);
-      } finally {
-        await context.close();
-      }
-    });
-  }
 });
 
 test.describe("walk lines on the map", () => {

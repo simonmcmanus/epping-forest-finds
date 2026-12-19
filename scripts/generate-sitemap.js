@@ -19,7 +19,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { listReportFiles } = require("./generate-reports-index.js");
-const { listFindSlugs, listTownPagePaths, listWalkPagePaths } = require("./generate-find-pages.js");
+const { listFindSlugs, listTownPagePaths } = require("./generate-find-pages.js");
 const { listBusinessSlugs, listPlaqueSlugs } = require("./generate-business-pages.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -53,7 +53,7 @@ const STATIC_PAGES = [
 // pages (scripts/generate-find-pages.js) live under that same /nearby/ prefix and must stay
 // crawlable, so "Disallow: /nearby" alone would silently swallow every one of them too.
 // /admin.html, /api/ and /.netlify/ have no such children to protect, so they stay bare.
-const DISALLOWED_PATHS = ["/admin.html", "/nearby$", "/nearby/search$", "/nearby/filter$", "/settings$", "/feedback$", "/community$", "/walks$", "/places/*/walks/", "/reports/tree-report$", "/api/", "/.netlify/"];
+const DISALLOWED_PATHS = ["/admin.html", "/nearby$", "/nearby/search$", "/nearby/filter$", "/settings$", "/feedback$", "/community$", "/walks$", "/walks/", "/places/*/walks/", "/reports/tree-report$", "/api/", "/.netlify/"];
 
 function isoDate(ms) {
   return new Date(ms).toISOString().slice(0, 10);
@@ -113,11 +113,6 @@ function collectUrls(siteRoot, now = Date.now()) {
   for (const loc of listTownPagePaths(siteRoot)) {
     const isTownPage = loc.split("/").filter(Boolean).length <= 2;
     urls.push({ loc, lastmod: isoDate(now), changefreq: "weekly", priority: isTownPage ? "0.6" : "0.5" });
-  }
-
-  // Walk pages (/walks/<id>/): the app page itself with the walk as static markup, public like the town pages.
-  for (const loc of listWalkPagePaths(siteRoot)) {
-    urls.push({ loc, lastmod: isoDate(now), changefreq: "monthly", priority: "0.5" });
   }
 
   // Individual business/location pages (scripts/generate-business-pages.js) and the events

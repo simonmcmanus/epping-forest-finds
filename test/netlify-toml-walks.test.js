@@ -1,6 +1,6 @@
 "use strict";
-// What netlify.toml ships for the walks paths: the list, and a walk's own page /walks/<id>/ (generated; the rewrite to the app
-// shell is only the fallback when no file exists). The owner authorised the walk pages.
+// What netlify.toml ships for the walks paths: the list and a walk's own URL /walks/<id>/ are the app shell (walks are a beta
+// feature: no generated page), and none is indexed.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -13,16 +13,13 @@ test("netlify.toml rewrites /walks to the app shell", () => {
   assert.ok(froms.includes("/walks"));
 });
 
-test("netlify.toml serves /walks/<id> and /walks/<id>/ (the generated page, or the app shell as fallback)", () => {
+test("netlify.toml serves /walks/<id> and /walks/<id>/ as the app shell, where the beta guard decides", () => {
   assert.ok(froms.includes("/walks/:id") && froms.includes("/walks/:id/"));
 });
 
-test("a walk's own page is public: not noindex, and not on the alpha gate's path list", () => {
+test("every walks URL is noindex: the list, each walk and a town's walks tab", () => {
   const noindexed = [...toml.matchAll(/\[\[headers\]\]\s+for = "([^"]+)"\s+\[headers\.values\]\s+X-Robots-Tag = "noindex"/g)].map((match) => match[1]);
-  assert.ok(noindexed.includes("/walks"));
-  assert.ok(!noindexed.some((pattern) => pattern.startsWith("/walks/") && !pattern.startsWith("/walks/*/")), "no noindex rule for /walks/<id>/");
-  const gate = fs.readFileSync(path.join(__dirname, "..", "netlify", "edge-functions", "alpha-gate.js"), "utf8");
-  assert.ok(!/\/walks\/:|\/walks\/\*/.test(gate), "the gate does not cover /walks/<id>");
+  for (const pattern of ["/walks", "/walks/*", "/places/*/walks/"]) assert.ok(noindexed.includes(pattern), `${pattern} is noindex`);
 });
 
 test("netlify.toml permanently redirects the old /towns URLs to /places", () => {
