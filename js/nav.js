@@ -3231,7 +3231,8 @@ const tapDebug = (() => {
     }
     box.textContent = lines.join("\n");
   };
-  const build = () => `build ${typeof APP_CACHE_VERSION === "string" ? APP_CACHE_VERSION : "?"} sw ${state.swVersion || "-"} page ${document.lastModified}`;
+  const swVersion = () => { try { return state.swVersion || "-"; } catch (e) { return "-"; } };
+  const build = () => `build ${typeof APP_CACHE_VERSION === "string" ? APP_CACHE_VERSION : "?"} sw ${swVersion()} page ${document.lastModified}`;
   show([build(), "press the map"]);
   return {
     press(event) { from = { x: event.clientX, y: event.clientY }; },
