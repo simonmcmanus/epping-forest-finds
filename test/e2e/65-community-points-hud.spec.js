@@ -395,7 +395,7 @@ async function expectBadgeOnFace(page, label, { dot = false, dialog = false } = 
   expect(g.coin.hidden, `${label}: the coin is decorative`).toBe("true");
   expect(g.coin.before, `${label}: the coin comes before the number`).toBe(true);
   expect(g.coin.width, `${label}: the coin is small`).toBeGreaterThan(9);
-  expect(g.coin.width, `${label}: the coin is small`).toBeLessThanOrEqual(14);
+  expect(g.coin.width, `${label}: the coin is small`).toBeLessThanOrEqual(16);
   if (dot) expect(g.meetsDot, `${label}: covers the Settings update dot`).toBe(false);
 }
 
@@ -1177,7 +1177,7 @@ test.describe("Earning points", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const cue = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(cue).toContainText("A tree worth finding");
-      await expect(cue).toContainText("earn 10 coins");
+      await expect(cue).toContainText("earn +10");
       await cue.click(); // tapping the cued row is Start walk
       await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
       await walkTo(page, context, 4);

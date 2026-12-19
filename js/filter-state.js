@@ -11,6 +11,12 @@ function sanitizeOverviewFilters(filters) {
   return Array.from(new Set((Array.isArray(filters) ? filters : []).filter((key) => ALL_OVERVIEW_FILTER_KEYS.has(key))));
 }
 
+// The keys "Everything" stands for: every point category. The Walks chip is a list, never part of Everything, so a saved
+// full list from before Walks existed still reads as Everything.
+function everythingFilterKeys() {
+  return FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => !WALK_FILTER_KEYS.has(key));
+}
+
 function sanitizeExpandedGroups(groups) {
   return Array.from(new Set((Array.isArray(groups) ? groups : []).filter((key) => FILTER_GROUPS_BY_KEY.has(key))));
 }
@@ -42,7 +48,7 @@ function getActivePlaceFilterKeys(currentSet = activeOverviewFilterSet()) {
 }
 
 function getActivePointFilterKeys(currentSet = activeOverviewFilterSet()) {
-  return Array.from(currentSet).filter((key) => !LAYER_FILTER_KEYS.has(key));
+  return Array.from(currentSet).filter((key) => !LAYER_FILTER_KEYS.has(key) && !WALK_FILTER_KEYS.has(key));
 }
 
 function pointFilterKeysForNearestFallback() {
@@ -50,7 +56,7 @@ function pointFilterKeysForNearestFallback() {
   if (state.overviewFilters.length > 0) return activePointFilters;
   return FILTER_SUBFILTERS
     .map((subfilter) => subfilter.key)
-    .filter((key) => !LAYER_FILTER_KEYS.has(key));
+    .filter((key) => !LAYER_FILTER_KEYS.has(key) && !WALK_FILTER_KEYS.has(key));
 }
 
 function saveFilterState() {
@@ -69,9 +75,12 @@ function loadStoredOverviewFilters() {
     const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
     if (d && Array.isArray(d.filters)) {
       const filters = sanitizeOverviewFilters(d.filters);
+      // The Walks chip on its own is the /walks page's view (and a town's Walks tab), not a Nearby preference: Nearby itself
+      // never opens as a walks list, so a saved walks-only set reads as the default filters.
+      if (filters.length === 1 && filters[0] === WALKS_FILTER_KEY) return DEFAULT_OVERVIEW_FILTER_KEYS.slice();
       // An empty set is never a saved choice: un-pressing the last pill selects Everything, so an
       // empty stored set reads as every category.
-      return filters.length > 0 ? filters : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+      return filters.length > 0 ? filters : everythingFilterKeys();
     }
   } catch {}
   return DEFAULT_OVERVIEW_FILTER_KEYS.slice();

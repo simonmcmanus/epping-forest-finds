@@ -17,6 +17,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
+  forestOverviewFill: "rgba(79, 139, 98, 0.42)",
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
@@ -34,13 +35,15 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
+  walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
   userBlue: "#1f5eff", userBlueRgb: "31, 94, 255", userLabelFill: "rgba(255, 255, 255, 0.94)",
   userLabelStroke: "rgba(20, 33, 29, 0.18)", userLabelInk: "#14211d",
   pinFill: "white",
   walkingDim: "rgba(18, 28, 23, 0.4)", coneDim: "rgba(18, 28, 23, 0.13)",
-  routeHalo: "rgba(255, 255, 255, 0.92)", routeLine: "rgba(179, 79, 49, 0.9)",
+  routeHalo: "rgb(255, 255, 255)", routeLine: "rgb(158, 45, 12)", routeWidth: 5, routeHaloExtra: 4,
   footprint: "#233d30",
   rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
@@ -53,6 +56,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
+  forestOverviewFill: "rgba(80, 150, 120, 0.36)",
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
@@ -70,11 +74,13 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
+  walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
   pinFill: "#cfd4da",
   walkingDim: "rgba(2, 4, 7, 0.74)", coneDim: "rgba(2, 4, 7, 0.26)",
-  routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)",
+  routeHalo: "rgba(9, 12, 16, 0.88)", routeLine: "rgba(242, 140, 108, 0.96)", routeWidth: 3, routeHaloExtra: 3,
   footprint: "#98bba9",
   rimHighlight: "rgba(235, 244, 255, 0.4)", rimShadow: "rgba(0, 0, 0, 0.1)",
   ringEdge: "rgba(196, 226, 255, 0.31)", ringEdgeBand: "rgba(4, 6, 10, 0.2)",
@@ -208,14 +214,35 @@ function selectedIconMotionFrame() {
   return { elapsed: (now - _selectedIconMotionStartedAt) / 1000 };
 }
 
+// A map icon that fails to load (a dropped request, a 5xx, a worker handing back a bad body) is retried
+// with backoff and the map redrawn when it arrives, so a transient failure never leaves blank pins for the
+// rest of the session. The failed entry stays cached while it waits so each frame does not re-request it. Once the quick retries
+// are spent (a long outage) the entry is dropped after a cooldown, so a later frame asks for the image again from the start.
+const MAP_IMAGE_RETRY_DELAYS_MS = [800, 2500, 7000, 20000];
+const MAP_IMAGE_COOLDOWN_MS = 60000;
+function loadMapImage(src, attempt) {
+  const img = new Image();
+  img.onload = () => { if (typeof requestDraw === "function") requestDraw(); };
+  img.onerror = () => {
+    if (attempt >= MAP_IMAGE_RETRY_DELAYS_MS.length) {
+      setTimeout(() => {
+        if (mapImageCache.get(src) !== img) return;
+        mapImageCache.delete(src);
+        if (typeof requestDraw === "function") requestDraw();
+      }, MAP_IMAGE_COOLDOWN_MS);
+      return;
+    }
+    setTimeout(() => {
+      if (mapImageCache.get(src) !== img) return;
+      mapImageCache.set(src, loadMapImage(src, attempt + 1));
+    }, MAP_IMAGE_RETRY_DELAYS_MS[attempt]);
+  };
+  img.src = src;
+  return img;
+}
+
 function getMapImage(src) {
-  if (!mapImageCache.has(src)) {
-    const img = new Image();
-    img.onload = () => { if (typeof requestDraw === "function") requestDraw(); };
-    img.onerror = () => { mapImageCache.delete(src); if (typeof requestDraw === "function") requestDraw(); };
-    img.src = src;
-    mapImageCache.set(src, img);
-  }
+  if (!mapImageCache.has(src)) mapImageCache.set(src, loadMapImage(src, 0));
   return mapImageCache.get(src);
 }
 
@@ -468,11 +495,390 @@ function draw() {
   _frameViewMemo = null;
   try {
     drawFrame();
+    if (typeof updateTownUserArrow === "function") updateTownUserArrow();
+    if (typeof updateTownMapBadge === "function") updateTownMapBadge();
   } finally {
     _frameFade = null;
     _frameViewScope = false;
     _frameViewMemo = null;
   }
+}
+
+// Zoom-level detail: 0 during a big camera move and while the map is zoomed out past the detail threshold (outline loaded), else 1.
+// The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
+// (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
+const OVERVIEW_DETAIL_FADE_MS = 450;
+const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the detail is the cost, and the camera is already moving
+let _overviewDetail = null;
+// A camera move big enough that its in-between frames would paint detail nobody can read: a zoom of BIG_MOVE_ZOOM_LEVELS or
+// more, or a pan of more than BIG_MOVE_PAN_VIEWS screens at the closer zoom. Worked out once per move (the move's target object).
+const BIG_MOVE_ZOOM_LEVELS = 1.5;
+const BIG_MOVE_PAN_VIEWS = 2;
+let _bigMoveFor = null;
+let _bigMoveFrom = null;
+let _bigMove = false;
+function bigCameraMoveActive() {
+  const to = state.viewportAnimationTo;
+  const from = state.viewportAnimationFrom;
+  if (!to || !from) return false;
+  if (_bigMoveFor === to && _bigMoveFrom === from) return _bigMove;
+  if (!(from.scale > 0) || !(to.scale > 0) || !(state.canvasLogicalWidth > 0)) return false;
+  _bigMoveFor = to;
+  _bigMoveFrom = from;
+  _bigMove = false;
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) return false;
+  const zoom = Math.abs(Math.log2(to.scale / from.scale));
+  const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
+  const dx = ((w / 2 - to.tx) / to.scale - (w / 2 - from.tx) / from.scale);
+  const dy = ((h / 2 - to.ty) / to.scale - (h / 2 - from.ty) / from.scale);
+  const viewWidth = w / Math.max(from.scale, to.scale);
+  _bigMove = zoom >= BIG_MOVE_ZOOM_LEVELS || Math.hypot(dx, dy) > BIG_MOVE_PAN_VIEWS * viewWidth;
+  return _bigMove;
+}
+// Detail follows the zoom level alone, whatever screen or route set the camera. The measure is metres of ground per CSS pixel,
+// which does not depend on the view or the viewport shape: roads and paths are 1 px or less across above ~20 m/px, so the map
+// keeps to the silhouette until it is closer than DETAIL_SHOW_METRES_PER_PX and drops the detail again past
+// DETAIL_HIDE_METRES_PER_PX (the gap stops it flickering around the threshold). A phone's town frame is ~12-19 m/px; the
+// forest-wide overview is ~24 m/px on a wide screen and ~65 on a phone.
+const DETAIL_SHOW_METRES_PER_PX = 21;
+const DETAIL_HIDE_METRES_PER_PX = 23;
+const METRES_PER_WORLD_UNIT = 111320 * Math.cos((51.66 * Math.PI) / 180); // the world x axis is degrees of longitude
+let _detailWanted = null;
+function metresPerPixelAt(scale) {
+  // The world-to-bitmap scale is in device pixels; the threshold is in CSS pixels so a 3x phone and a 1x desktop agree.
+  return scale > 0 ? (METRES_PER_WORLD_UNIT / scale) * pixelRatio() : Infinity;
+}
+function overviewDetailTarget() {
+  if (!state.forestOutline || !state.forestOutline.length) return 1;
+  // A big camera move (town to town, a long jump) runs on the silhouette and the detail fades in once it has settled.
+  if (bigCameraMoveActive()) return 0;
+  // A panel screen slide (js/inspector.js) runs on the silhouette too: its first frame must not wait on the detail.
+  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return 0;
+  const now = metresPerPixelAt(state.viewport.scale);
+  if (_detailWanted === null) _detailWanted = now <= DETAIL_SHOW_METRES_PER_PX;
+  else if (_detailWanted && now >= DETAIL_HIDE_METRES_PER_PX) _detailWanted = false;
+  else if (!_detailWanted && now <= DETAIL_SHOW_METRES_PER_PX) _detailWanted = true;
+  // A move that ends zoomed out drops the detail at its first frame, not after it has been painted all the way out.
+  const to = state.viewportAnimationTo;
+  if (_detailWanted && to && to.scale > 0 && metresPerPixelAt(to.scale) >= DETAIL_HIDE_METRES_PER_PX) return 0;
+  return _detailWanted ? 1 : 0;
+}
+// While the overview shows only the silhouette, the detailed layers' projections (the costly first-use work of a frame that draws
+// them: ~130k vertices) are warmed in idle slices, so the first move into a town does not pay for them in one frame.
+let _detailWarm = null;
+function warmOverviewDetail() {
+  const features = [...state.environmentFeatures, ...state.layers.flatMap((layer) => (layer.data && layer.data.features) || [])];
+  if (!features.length) return;
+  if (_detailWarm && _detailWarm.count === features.length) return;
+  const job = { count: features.length, index: 0 };
+  _detailWarm = job;
+  const step = () => {
+    if (_detailWarm !== job) return;
+    const stop = performance.now() + 8;
+    while (job.index < features.length && performance.now() < stop) {
+      const geometry = features[job.index].geometry;
+      if (geometry) projectedEnvironmentGeometry(geometry);
+      job.index += 1;
+    }
+    if (job.index < features.length) setTimeout(step, 30);
+    else { try { environmentFeaturesInView(state.environmentFeatures, environmentViewWorldBounds()); } catch (error) { /* warm only */ } }
+  };
+  setTimeout(step, 400);
+}
+// The detail arrives in three steps so the fade is never starved by the heavy paint: wait until the camera holds still (the
+// detail's inputs match the previous frame), paint the detail bitmap off-screen on one frame nobody can see the result of, then
+// fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait.
+let _detailRevealKey = null;
+function detailRevealReady(ctx) {
+  const key = ctx ? staticDetailKey(ctx) : null;
+  if (!key) return true;
+  if (!sameStaticDetailKey(_detailRevealKey, key)) {
+    _detailRevealKey = key;
+    requestDraw();
+    return false;
+  }
+  if (!_staticDetailCache || !sameStaticDetailKey(_staticDetailCache.key, key)) {
+    buildStaticDetailStep(ctx, key);
+    requestDraw();
+    return false;
+  }
+  return true;
+}
+// The off-screen detail bitmap is painted one layer group per frame (land, environment, roads, paths) while the silhouette shows,
+// so no single frame carries the whole paint. A change of inputs restarts it.
+const STATIC_DETAIL_STAGES = [
+  (c) => { for (const layer of state.layers) drawLayer(c, layer); drawCowPastures(c); },
+  (c) => inLodPass("base", () => drawEnvironment(c)),
+  (c) => inLodPass("base", () => drawRoads(c)),
+];
+let _staticDetailBuild = null;
+function buildStaticDetailStep(ctx, key) {
+  if (typeof document === "undefined") return;
+  let layer = _staticDetailCache;
+  if (!layer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return;
+    layer = _staticDetailCache = { canvas, ctx: layerCtx, key: null, hits: [] };
+  }
+  if (!_staticDetailBuild || !sameStaticDetailKey(_staticDetailBuild.key, key)) {
+    _staticDetailBuild = { key, stage: 0, hits: [] };
+    layer.key = null;
+    if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+    if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+    layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  }
+  const build = _staticDetailBuild;
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  STATIC_DETAIL_STAGES[build.stage](layer.ctx);
+  for (const hit of _mapLabelHitRegions.slice(hitsBefore)) build.hits.push(hit);
+  _mapLabelHitRegions.length = hitsBefore;
+  build.stage += 1;
+  if (build.stage >= STATIC_DETAIL_STAGES.length) {
+    layer.hits = build.hits;
+    layer.key = key;
+    _staticDetailBuild = null;
+  }
+}
+const detailFadeCurve = (t) => 1 - Math.pow(1 - t, 3);
+function overviewDetailMix(ctx) {
+  const target = overviewDetailTarget();
+  lodExtrasWanted(); // keeps the full-detail hysteresis current even while only the silhouette shows
+  const now = performance.now();
+  if (!_overviewDetail) _overviewDetail = { value: target, at: now };
+  const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (target === 1 && _overviewDetail.value === 0 && !reduced && !detailRevealReady(ctx)) {
+    _overviewDetail.at = performance.now();
+    return 0;
+  }
+  const step = Math.min(0.35, (now - _overviewDetail.at) / (target < _overviewDetail.value ? OVERVIEW_DETAIL_FADE_OUT_MS : OVERVIEW_DETAIL_FADE_MS));
+  _overviewDetail.at = now;
+  // Past the threshold (a pinch, a wheel turn or a camera move alike) the detail is gone from the first frame (it is what makes
+  // those frames slow), not faded out over frames that each still paint it.
+  if (target === 0) _overviewDetail.value = 0;
+  else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
+  else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
+  else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
+  if (_overviewDetail.value !== target) requestDraw();
+  return detailFadeCurve(_overviewDetail.value);
+}
+// The simplified forest (data/forest-outline.json, projected once by the loader) as one flat green fill, no outline.
+function drawForestOverviewFill(ctx, alpha) {
+  const outline = state.forestOutline;
+  if (!outline || !outline.length) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = MP.forestOverviewFill;
+  ctx.beginPath();
+  for (const ring of outline) {
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+  }
+  ctx.fill("nonzero");
+  ctx.restore();
+}
+
+// Graded detail. Below DETAIL_HIDE_METRES_PER_PX the map is the silhouette alone; from there in to DETAIL_FULL_HIDE_METRES_PER_PX
+// it is the "base": the land, the big areas (water, nature, open ground) and the major roads (motorway to tertiary), which is
+// all a town-level view needs; closer than that the "extras" join it and fade in: minor roads, paths, rail, gardens and
+// buildings. Draw functions read _lodPass: "base" and "extra" each draw their own share, null draws everything. The road and
+// environment lists are split once into a base and an extra array, so no feature is walked twice.
+const DETAIL_FULL_SHOW_METRES_PER_PX = 7;
+const DETAIL_FULL_HIDE_METRES_PER_PX = 8.5;
+const DETAIL_EXTRAS_FADE_MS = 300;
+const LOD_MAJOR_ROADS = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
+let _lodPass = null;
+let _lodFull = null;
+let _lodExtraMix = 0;
+let _lodExtraAt = 0;
+function inLodPass(pass, draw) {
+  const before = _lodPass;
+  _lodPass = pass;
+  try { draw(); } finally { _lodPass = before; }
+}
+function lodExtrasWanted() {
+  const now = metresPerPixelAt(state.viewport.scale);
+  if (_lodFull === null) _lodFull = now <= DETAIL_FULL_SHOW_METRES_PER_PX;
+  else if (_lodFull && now >= DETAIL_FULL_HIDE_METRES_PER_PX) _lodFull = false;
+  else if (!_lodFull && now <= DETAIL_FULL_SHOW_METRES_PER_PX) _lodFull = true;
+  return _lodFull;
+}
+// The array a pass walks: the whole list when no pass is set, else its base or extra half (split once per list and length).
+const _lodSplits = new WeakMap();
+function lodItems(list, isExtra) {
+  if (!_lodPass) return list;
+  let split = _lodSplits.get(list);
+  if (!split || split.length !== list.length) {
+    split = { length: list.length, base: [], extra: [] };
+    for (const item of list) (isExtra(item) ? split.extra : split.base).push(item);
+    _lodSplits.set(list, split);
+  }
+  return _lodPass === "base" ? split.base : split.extra;
+}
+function lodRoadIsExtra(road) { return !LOD_MAJOR_ROADS.has(road.roadType); }
+function lodEnvironmentIsExtra(feature) {
+  const type = feature.properties && feature.properties.featureType;
+  return type === "garden" || type === "railway" || type === "hydrology_line";
+}
+function drawOverviewDetail(ctx) {
+  for (const layer of state.layers) drawLayer(ctx, layer);
+  drawCowPastures(ctx);
+  inLodPass("base", () => { drawEnvironment(ctx); drawRoads(ctx); });
+}
+// The extras (minor roads, paths, rail, gardens) are kept as their own bitmap under the same key as the static detail, so a repaint
+// with the camera at rest (a pin fading, a panel opening) blits it instead of re-stroking them, and the fade-in is an alpha blit.
+let _lodExtraLayer = null;
+let _lodExtraLastKey = null;
+function releaseOverviewExtras() {
+  _lodExtraLastKey = null;
+  if (!_lodExtraLayer) return;
+  _lodExtraLayer.canvas.width = 0;
+  _lodExtraLayer.canvas.height = 0;
+  _lodExtraLayer = null;
+}
+function drawOverviewExtras(ctx) {
+  const wanted = lodExtrasWanted();
+  const now = performance.now();
+  const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (!wanted) { _lodExtraMix = 0; _lodExtraAt = now; }
+  else if (reduced) _lodExtraMix = 1;
+  else _lodExtraMix = Math.min(1, _lodExtraMix + Math.min(0.35, (_lodExtraMix > 0 ? now - (_lodExtraAt || now) : 0) / DETAIL_EXTRAS_FADE_MS) + 0.02);
+  _lodExtraAt = now;
+  if (_lodExtraMix <= 0) { releaseOverviewExtras(); return; }
+  const draw = (c) => inLodPass("extra", () => { drawEnvironment(c); drawRoads(c); drawPaths(c); });
+  const fading = _lodExtraMix < 1;
+  if (fading) requestDraw();
+  const key = staticDetailKey(ctx);
+  if (key && _lodExtraLayer && sameStaticDetailKey(_lodExtraLayer.key, key)) { blitStaticDetail(ctx, _lodExtraLayer, _lodExtraMix); return; }
+  // At full mix the first paint at a new camera goes straight to the screen (a pan never pays for the copy); the repeat is cached.
+  const repeat = !!key && sameStaticDetailKey(_lodExtraLastKey, key);
+  _lodExtraLastKey = key;
+  if (!fading && !repeat) { draw(ctx); return; }
+  if (typeof document === "undefined" || !ctx.canvas) { draw(ctx); return; }
+  if (!_lodExtraLayer) {
+    const canvas = document.createElement("canvas");
+    const c2 = canvas.getContext && canvas.getContext("2d");
+    if (!c2) { draw(ctx); return; }
+    _lodExtraLayer = { canvas, ctx: c2, key: null, hits: [] };
+  }
+  const layer = _lodExtraLayer;
+  layer.key = null;
+  if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+  if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  draw(layer.ctx);
+  layer.hits = _mapLabelHitRegions.slice(hitsBefore);
+  _mapLabelHitRegions.length = hitsBefore;
+  layer.key = key;
+  blitStaticDetail(ctx, layer, _lodExtraMix);
+}
+// The land, pastures, environment, roads and paths only change with the camera, the stage size, the theme and their data, yet every
+// repaint (a tab or nav switch asks for several while the camera is already at rest, and pins fading or a panel opening ask for
+// more) re-projected and re-stroked all of it: ~80% of a frame. Once the same inputs have painted twice in a row, the detail is
+// kept as one bitmap and blitted, with the label hit regions it registered. The first paint at any new camera still goes straight
+// to the screen, so a pan or zoom (a new camera every frame) never pays for the copy.
+const BUILDINGS_REVEAL_MS = 1200;
+let _staticDetailCache = null;
+let _staticDetailLastKey = null;
+function staticDetailKey(ctx) {
+  if (!ctx || !ctx.canvas || typeof ctx.getTransform !== "function") return null;
+  if (typeof tiltActive === "function" && tiltActive()) return null;
+  if (state.headingUpEntryAnim != null) return null;
+  if (state.buildingFeatures.length && state.buildingsRevealStartTime
+      && performance.now() - state.buildingsRevealStartTime < BUILDINGS_REVEAL_MS) return null;
+  const frame = typeof flatProjectionFrame === "function" ? flatProjectionFrame() : null;
+  if (!frame) return null;
+  return {
+    scale: frame.scale, tx: frame.tx, ty: frame.ty,
+    rotating: frame.rotating, cos: frame.cos, sin: frame.sin,
+    pivotX: frame.pivot ? frame.pivot.x : 0, pivotY: frame.pivot ? frame.pivot.y : 0,
+    palette: MP,
+    layers: state.layers, layerCount: state.layers.length,
+    pastures: state.cowPastures, pastureCount: state.cowPastures.length,
+    env: state.environmentFeatures, envCount: state.environmentFeatures.length,
+    buildings: state.buildingFeatures, buildingCount: state.buildingFeatures.length,
+    roads: state.roads, roadCount: state.roads.length,
+    paths: state.paths, pathCount: state.paths.length,
+    width: state.canvasLogicalWidth, height: state.canvasLogicalHeight,
+    canvasWidth: ctx.canvas.width, canvasHeight: ctx.canvas.height,
+    motion: state.canvasMotion.scale, dpr: pixelRatio(),
+  };
+}
+function sameStaticDetailKey(a, b) {
+  if (!a || !b) return false;
+  for (const k in a) if (a[k] !== b[k]) return false;
+  return true;
+}
+// The cached bitmap of the detail for the current inputs, painting it first when `build` is set (a cross-fade needs a bitmap
+// anyway) or when these inputs have already painted once straight to the screen. Null when it is not cached (and not built now),
+// or when the inputs cannot be cached (tilt, heading-up entry, buildings still revealing).
+function staticDetailLayer(ctx, build) {
+  const key = staticDetailKey(ctx);
+  if (!key || typeof document === "undefined") {
+    _staticDetailLastKey = null;
+    return null;
+  }
+  const cache = _staticDetailCache;
+  if (cache && sameStaticDetailKey(cache.key, key)) return cache;
+  const repeat = sameStaticDetailKey(_staticDetailLastKey, key);
+  _staticDetailLastKey = key;
+  if (!build && !repeat) return null;
+  let layer = cache;
+  if (!layer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return null;
+    layer = _staticDetailCache = { canvas, ctx: layerCtx, key: null, hits: [] };
+  }
+  layer.key = null;
+  if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+  if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  drawOverviewDetail(layer.ctx);
+  layer.hits = _mapLabelHitRegions.slice(hitsBefore);
+  layer.key = key;
+  return layer;
+}
+// Blits a cached detail bitmap onto the map at `alpha`, handing back the label hit regions it painted.
+function blitStaticDetail(ctx, layer, alpha) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (alpha < 1) ctx.globalAlpha = alpha;
+  ctx.drawImage(layer.canvas, 0, 0);
+  ctx.restore();
+  for (const hit of layer.hits) _mapLabelHitRegions.push(hit);
+}
+function paintOverviewDetailCached(ctx) {
+  const layer = staticDetailLayer(ctx, false);
+  if (layer) blitStaticDetail(ctx, layer, 1);
+  else drawOverviewDetail(ctx);
+}
+
+let _overviewDetailLayer = null;
+function overviewDetailLayerFor(ctx) {
+  if (typeof document === "undefined") return null;
+  if (!_overviewDetailLayer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return null;
+    _overviewDetailLayer = { canvas, ctx: layerCtx };
+  }
+  const { width, height } = ctx.canvas;
+  if (_overviewDetailLayer.canvas.width !== width) _overviewDetailLayer.canvas.width = width;
+  if (_overviewDetailLayer.canvas.height !== height) _overviewDetailLayer.canvas.height = height;
+  return _overviewDetailLayer;
 }
 
 function drawFrame() {
@@ -530,11 +936,38 @@ function drawFrame() {
     return;
   }
 
-  for (const layer of state.layers) drawLayer(ctx, layer);
-  drawCowPastures(ctx);
-  drawEnvironment(ctx);
-  drawRoads(ctx);
-  drawPaths(ctx);
+  // The forest-wide places overview shows the forest's shape alone (a tiny outline filled green); the land layer, pastures,
+  // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
+  const detail = overviewDetailMix(ctx);
+  if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
+  if (detail === 0) { releaseOverviewExtras(); warmOverviewDetail(); }
+  if (detail > 0 && detail < 1) releaseOverviewExtras();
+  if (detail >= 1) {
+    paintOverviewDetailCached(ctx);
+    drawOverviewExtras(ctx);
+  } else if (detail > 0) {
+    // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
+    // own alpha) fades together rather than only the fills and strokes.
+    const cachedLayer = staticDetailLayer(ctx, true);
+    const layer = cachedLayer ? null : overviewDetailLayerFor(ctx);
+    if (cachedLayer) {
+      blitStaticDetail(ctx, cachedLayer, detail);
+    } else if (layer) {
+      layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      layer.ctx.setTransform(ctx.getTransform());
+      drawOverviewDetail(layer.ctx);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = detail;
+      ctx.drawImage(layer.canvas, 0, 0);
+      ctx.restore();
+    } else {
+      drawOverviewDetail(ctx);
+    }
+  }
+  drawTownBorder(ctx);
+  drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);
   drawSelectedRoute(ctx);
   if (!useOverlayForPins) {
@@ -543,6 +976,8 @@ function drawFrame() {
     drawUser(ctx, worldToScreen, false, "dot");
     drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), worldToScreen);
     drawSelectionExitMarkers(ctx, worldToScreen);
+    // The town names sit above the reader's dot and the pins.
+    drawTownChoiceNames(ctx);
   }
   drawSelectedRoadOverlay(ctx);
   drawSelectedPathOverlay(ctx);
@@ -597,7 +1032,8 @@ function drawOverlay() {
   if (isTilted) drawUserRadarOverlayTilted(ctx);
   else drawUserRadarOverlay(ctx, toScreen);
   // Keep the limit colour above the radar wash, below the pins and labels.
-  const radiusGeometry = walkingRingHiddenOnScreen() || walkingRadiusOff() ? null : walkingRadiusScreenGeometry(true);
+  // The walking ring (and the dim it casts) is not drawn while a town frame is in force: the town is the map's subject.
+  const radiusGeometry = walkingRingHiddenOnScreen() || walkingRadiusOff() || townFrameScope() ? null : walkingRadiusScreenGeometry(true);
   if (radiusGeometry) {
     const { center, radiusPx, tilted, dpr } = radiusGeometry;
     drawWalkingRadiusLimitFeedback(ctx, center, radiusPx, tilted, dpr);
@@ -620,19 +1056,36 @@ function drawOverlay() {
     drawMapMarkers(ctx, [highlightedMarker], toScreen, false);
     _drawnMarkerSpecs = mainPassSpecs;
   }
+  // Walk lines sit under the location pins: drawn before the pins when the overlay draws them, else the pins (on the canvas below) are repainted over the lines.
+  const walkLinesOn = walkMapLines().length > 0 || Boolean(state.selected && state.selected.type === "walk");
+  if (useOverlayForPins) {
+    drawWalkStarts(ctx, toScreen);
+    drawWalkRoute(ctx, toScreen);
+  }
   if (useOverlayForPins) {
     // Keep the blue dot behind location pins in heading-up/tilted mode too.
     drawUser(ctx, toScreen, isTilted, "dot");
     drawMapMarkers(ctx, paintedMarkers, toScreen, true);
     drawSelectionExitMarkers(ctx, toScreen, true);
+    drawTownChoiceNames(ctx);
   }
-  drawFilterTransitionPins(ctx, toScreen);
+  if (!state.townChoosing) drawFilterTransitionPins(ctx, toScreen);
   // The label is placed after the pins so it remains readable; its collision check uses the
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
+  if (DEBUG_FRAME) drawDebugFrame(ctx);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
+  if (!useOverlayForPins) {
+    drawWalkStarts(ctx, toScreen);
+    drawWalkRoute(ctx, toScreen);
+    if (walkLinesOn && framePinFade() >= 1 && !mapPinFadeInProgress() && !filterPinTransitionActive()) {
+      const mainPassSpecs = _drawnMarkerSpecs;
+      drawMapMarkers(ctx, mapMarkersToPaint(worldToScreen, false), toScreen, false);
+      _drawnMarkerSpecs = mainPassSpecs;
+    }
+  }
   if (drawInspectorIconMotion(selectedIconMotionFrame())) _selectedIconMotionDrawn = true;
   if (_selectedIconMotionDrawn) {
     _selectedIconMotionTimer = setTimeout(drawOverlay, SELECTED_ICON_FRAME_MS);
@@ -852,6 +1305,342 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
 // nearbyOrigin/focusNearbyOnMapPoint) distinctly from the real "You" dot drawn just above, so
 // it's clear the radius/list have pivoted away from the user's actual GPS position without
 // moving it.
+// The open walk's route and numbered stops (js/app.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
+// once reached, the stop being looked at drawn larger. The world points are worked out once per walk.
+const _walkWorldPoints = new WeakMap();
+function walkWorldPoints(walk) {
+  let cached = _walkWorldPoints.get(walk);
+  if (!cached) {
+    cached = {
+      route: walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat)),
+      // The drawn runs of the route (walkRoutePieces): a leg with no walkable route is a gap between runs, never a line.
+      pieces: walkRoutePieces(walk).map((piece) => piece.map(([lon, lat]) => projectLonLat(lon, lat))),
+      stops: walk.stops.map((stop) => projectLonLat(stop.lon, stop.lat)),
+    };
+    _walkWorldPoints.set(walk, cached);
+  }
+  return cached;
+}
+
+// The Walks filter on the map: each walk's walking line (its route polyline), thin and themed, drawn only while the Walks chip is
+// on and the overview is showing (no walk or place open, no other screen over the map; the walks of the town on screen, else every
+// walk). A tap on a line opens that walk (walkStartAtScreenPoint, js/inspector.js), but a pin or group under the finger wins.
+// Start-point-only walks have no route and stay off the map.
+const WALK_LINE_TAP_REACH = 14;
+function walkMapLines() {
+  if (typeof loadedWalks !== "function" || typeof walksListActive !== "function" || !walksListActive()) return [];
+  if (state.selected && state.selected.type === "walk") return [];
+  // Lines belong to the walks list only (/walks and a town's Walks tab), the walks that list shows: not Nearby, and on a place,
+  // Settings, Search, Community or Report they stay off the map too.
+  if (typeof walksPageShowing !== "function" || !walksPageShowing()) return [];
+  if (state.townChoosing || (typeof isOverviewScreenActive === "function" && !isOverviewScreenActive())) return [];
+  const walks = loadedWalks();
+  if (!walks) return [];
+  const frame = typeof townFrameScope === "function" ? townFrameScope() : null;
+  return walks
+    .filter((walk) => !isStartOnlyWalk(walk) && walkRoutePieces(walk).length)
+    .filter((walk) => !frame || walk.town === frame.town.slug || (walk.towns || []).includes(frame.town.slug))
+    .map((walk) => ({ walk, route: walkWorldPoints(walk).route, pieces: walkWorldPoints(walk).pieces, colour: walkLineColour(walk) }));
+}
+
+// The walk's own route colour for the current theme (see walkColourFor, js/walks.js).
+function walkLineColour(walk) {
+  const colour = typeof walkColourFor === "function" ? walkColourFor(walk) : null;
+  if (!colour) return MP.walkLine;
+  return MP === MAP_PALETTE_DARK ? colour.dark : colour.light;
+}
+
+// A route as runs of screen points, split wherever a point cannot be drawn: off the map (not finite), or on a tilted map past the
+// horizon's distance fade (its projected scale has fallen below TILT_FAR_FADE_RATIO and the ground there is already erased), so
+// a long route never draws a line out over the sky nor takes a tap there.
+// `pieces` is a list of runs (walkWorldPoints().pieces); a gap between runs is never joined.
+function walkScreenRuns(pieces, toScreen) {
+  const horizonY = typeof tiltHorizonCanvasY === "function" ? tiltHorizonCanvasY() : null;
+  const farRatio = typeof TILT_FAR_FADE_RATIO === "number" ? TILT_FAR_FADE_RATIO : 0;
+  const runs = [];
+  for (const piece of pieces) {
+    let run = [];
+    for (const world of piece) {
+      const point = toScreen(world);
+      const drawable = Number.isFinite(point.x) && Number.isFinite(point.y)
+        && !(Number.isFinite(point.scale) && point.scale < farRatio)
+        && !(horizonY != null && point.y < horizonY);
+      if (drawable) {
+        run.push(point);
+      } else if (run.length) {
+        runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length) runs.push(run);
+  }
+  return runs.filter((points) => points.length >= 2);
+}
+
+// Traces a route as one path made of its drawable runs (see walkScreenRuns), so it breaks where the projection cannot place a point.
+function traceScreenRoute(ctx, pieces, toScreen) {
+  traceRuns(ctx, walkScreenRuns(pieces, toScreen));
+}
+function traceRuns(ctx, runs) {
+  ctx.beginPath();
+  for (const points of runs) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
+}
+
+// The walk the pointer is on (mouse hover) or the finger is long-pressing on the walks map, or null: the other walks fade so it stands out.
+let walkFocusId = null;
+const WALK_FADED_ALPHA = 0.18;
+function setWalkFocus(id) {
+  const next = id || null;
+  if (next === walkFocusId) return;
+  walkFocusId = next;
+  if (typeof requestDraw === "function") requestDraw();
+}
+
+// ?debugframe=1: outlines the visible map the camera frames into (magenta, the rect a fit aims at) and the town box or the forest-wide
+// extent being framed (cyan), with their numbers, so a screenshot of a wrong-looking frame says what the camera thought.
+const DEBUG_FRAME = typeof location !== "undefined" && /[?&]debugframe=1\b/.test(location.search);
+function drawDebugFrame(ctx) {
+  const dpr = pixelRatio();
+  const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
+  ctx.save();
+  ctx.lineWidth = 2 * dpr;
+  ctx.font = `${11 * dpr}px monospace`;
+  if (rect) {
+    ctx.strokeStyle = "#d0198f";
+    ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+    ctx.fillStyle = "#d0198f";
+    ctx.fillText(`rect ${Math.round(rect.x)},${Math.round(rect.y)} ${Math.round(rect.width)}x${Math.round(rect.height)} dpr ${dpr} scale ${Math.round(state.viewport.scale)}`, rect.x + 4 * dpr, rect.y + 14 * dpr);
+  }
+  if (scope && scope.town && scope.town.bounds) {
+    const [west, south, east, north] = scope.town.bounds;
+    const a = worldToScreen(projectLonLat(west, north));
+    const b = worldToScreen(projectLonLat(east, south));
+    ctx.strokeStyle = "#0891b2";
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.fillStyle = "#0891b2";
+    ctx.fillText(`${scope.town.slug} ${Math.round(a.x)},${Math.round(a.y)} to ${Math.round(b.x)},${Math.round(b.y)}`, Math.max(4, a.x) + 4 * dpr, Math.max(28 * dpr, a.y + 14 * dpr));
+  }
+  ctx.restore();
+}
+
+function drawWalkStarts(ctx, toScreen) {
+  let lines = walkMapLines();
+  if (!lines.length) return;
+  // The focused walk is drawn last (on top) at full strength; with no focused line on the map nothing fades.
+  const focused = walkFocusId && lines.some(({ walk }) => walk.id === walkFocusId) ? walkFocusId : null;
+  if (focused) lines = lines.filter(({ walk }) => walk.id !== focused).concat(lines.filter(({ walk }) => walk.id === focused));
+  const dpr = pixelRatio();
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const projected = new Map();
+  for (const { walk, pieces, colour } of lines) {
+    const runs = walkScreenRuns(pieces, toScreen);
+    if (!runs.length) continue;
+    projected.set(walk.id, runs);
+    const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
+    const trace = () => traceRuns(ctx, runs);
+    trace();
+    ctx.strokeStyle = MP.walkLineCasing;
+    ctx.globalAlpha = 0.7 * fade;
+    ctx.lineWidth = 3.5 * dpr;
+    ctx.stroke();
+    trace();
+    ctx.strokeStyle = colour;
+    ctx.globalAlpha = 0.95 * fade;
+    ctx.lineWidth = 2 * dpr;
+    ctx.stroke();
+  }
+  if (typeof walksPageSurvey === "function" && walksPageSurvey()) drawWalkExitCues(ctx, lines, projected, focused, dpr);
+  ctx.restore();
+}
+
+// The all-walks page frames the forest, so a route that carries on past the map edge is left running off it; this marks each place
+// one does with a small arrowhead in the route's colour, set just inside the visible map and pointing the way the route goes. Only
+// where a drawn line really crosses out of the visible map (not for a route wholly inside), one per spot, a few at most.
+const WALK_EXIT_CUE_LIMIT = 20;
+function drawWalkExitCues(ctx, lines, projected, focused, dpr) {
+  const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
+  if (!rect || !(rect.width > 0 && rect.height > 0)) return;
+  const inset = 6 * dpr;
+  const x0 = rect.x + inset, y0 = rect.y + inset, x1 = rect.x + rect.width - inset, y1 = rect.y + rect.height - inset;
+  const inside = (p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+  const size = 5 * dpr;
+  const grid = 16 * dpr;
+  const taken = new Set();
+  let count = 0;
+  // The focused walk is drawn last in `lines`; its cues are placed first so the limit never leaves it without one.
+  const ordered = focused ? lines.filter(({ walk }) => walk.id === focused).concat(lines.filter(({ walk }) => walk.id !== focused)) : lines;
+  for (const { walk, colour } of ordered) {
+    if (count >= WALK_EXIT_CUE_LIMIT) return;
+    const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
+    for (const run of projected.get(walk.id) || []) {
+      for (let i = 1; i < run.length && count < WALK_EXIT_CUE_LIMIT; i += 1) {
+        const a = run[i - 1];
+        const b = run[i];
+        if (!inside(a) || inside(b)) continue;
+        // Where the segment leaves the inset rectangle (the smallest parameter that reaches an edge).
+        const dx = b.x - a.x, dy = b.y - a.y;
+        let t = 1;
+        if (dx > 0) t = Math.min(t, (x1 - a.x) / dx); else if (dx < 0) t = Math.min(t, (x0 - a.x) / dx);
+        if (dy > 0) t = Math.min(t, (y1 - a.y) / dy); else if (dy < 0) t = Math.min(t, (y0 - a.y) / dy);
+        const length = Math.hypot(dx, dy);
+        if (!(length > 0) || !(t >= 0)) continue;
+        const key = `${Math.round((a.x + dx * t) / grid)},${Math.round((a.y + dy * t) / grid)}`;
+        if (taken.has(key)) continue;
+        taken.add(key);
+        count += 1;
+        const px = a.x + dx * t, py = a.y + dy * t;
+        // The heading is the route's drift over its last stretch before the edge, so a jagged final segment does not point it askew.
+        let back = run[i - 1];
+        for (let j = i - 1; j >= 0; j -= 1) {
+          back = run[j];
+          if (Math.hypot(px - back.x, py - back.y) >= 30 * dpr) break;
+        }
+        const drift = Math.hypot(px - back.x, py - back.y);
+        const ux = drift > 0 ? (px - back.x) / drift : dx / length, uy = drift > 0 ? (py - back.y) / drift : dy / length;
+        // A small arrowhead on the line, its tip at the map edge.
+        const arrow = () => {
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - ux * size * 1.6 - uy * size, py - uy * size * 1.6 + ux * size);
+          ctx.lineTo(px - ux * size * 1.6 + uy * size, py - uy * size * 1.6 - ux * size);
+          ctx.closePath();
+        };
+        arrow();
+        ctx.strokeStyle = MP.walkLineCasing;
+        ctx.lineJoin = "round";
+        ctx.globalAlpha = 0.7 * fade;
+        ctx.lineWidth = 3 * dpr;
+        ctx.stroke();
+        ctx.fillStyle = colour;
+        ctx.globalAlpha = 0.95 * fade;
+        ctx.fill();
+      }
+    }
+  }
+}
+
+// The walk whose line is under a tap (canvas pixels), or null. Measured on the projection the line is drawn with (flat, rotated
+// or tilted), like the pins' hit test.
+function walkStartAtScreenPoint(screen) {
+  const reach = WALK_LINE_TAP_REACH * pixelRatio();
+  const tilted = typeof tiltActive === "function" && tiltActive();
+  const toScreen = tilted && typeof worldToScreenForOverlayTilted === "function" ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive() && typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay
+      : worldToScreen;
+  let best = null;
+  for (const { walk, pieces } of walkMapLines()) {
+    for (const points of walkScreenRuns(pieces, toScreen)) {
+      for (let i = 1; i < points.length; i += 1) {
+        const a = points[i - 1];
+        const b = points[i];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((screen.x - a.x) * dx + (screen.y - a.y) * dy) / lengthSquared)) : 0;
+        const distance = Math.hypot(a.x + t * dx - screen.x, a.y + t * dy - screen.y);
+        if (distance <= reach && (!best || distance < best.distance)) best = { walk, distance };
+      }
+    }
+  }
+  return best ? best.walk : null;
+}
+
+// Set while a chosen stop's pin pulses: the frame loop asks for another draw so the pulse keeps going.
+let walkPulseWanted = false;
+function walkPulseTick() {
+  if (!walkPulseWanted) return;
+  walkPulseWanted = false;
+  requestAnimationFrame(() => { if (typeof requestDraw === "function") requestDraw(); });
+}
+
+/** The stop pin of the open walk under a screen point (pins stand on the stop, their heads above it), or -1. */
+function walkStopAtScreenPoint(screen) {
+  const sel = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = sel && typeof loadedWalkById === "function" ? loadedWalkById(sel.walkId) : null;
+  if (!walk) return -1;
+  const dpr = pixelRatio();
+  const { stops } = walkWorldPoints(walk);
+  let best = -1;
+  let bestDistance = 24 * dpr;
+  stops.forEach((world, index) => {
+    const point = worldToScreen(world);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const d = Math.min(Math.hypot(screen.x - point.x, screen.y - point.y), Math.hypot(screen.x - point.x, screen.y - (point.y - 18 * dpr)));
+    if (d < bestDistance) { bestDistance = d; best = index; }
+  });
+  return best;
+}
+
+function drawWalkRoute(ctx, toScreen) {
+  const screen = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
+  if (!walk) return;
+  const dpr = pixelRatio();
+  const { pieces, stops } = walkWorldPoints(walk);
+  // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
+  const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
+    ? checkpointsFor(walk.id, walkCheckpointsData) : null;
+  const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
+  const storeReached = trailCheckpoints ? readWalkCheckpoints()[walk.id] || [] : [];
+  const reached = trailCheckpoints
+    ? trailCheckpoints.map((cp, index) => storeReached.includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
+    : progressFor(walk.id, walk.stops.length).reached;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const line = () => traceScreenRoute(ctx, pieces, toScreen);
+  line();
+  ctx.strokeStyle = MP.walkLineCasing;
+  ctx.lineWidth = 4.5 * dpr;
+  ctx.stroke();
+  line();
+  ctx.strokeStyle = walkLineColour(walk);
+  ctx.lineWidth = 2.5 * dpr;
+  ctx.stroke();
+  // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
+  // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
+  markers.forEach((world, index) => {
+    const point = toScreen(world);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const done = reached.includes(index);
+    const chosen = trailCheckpoints ? index + 1 === walkHighlightedCheckpoint : index === screen.stopIndex;
+    // The chosen stop is bigger and pulses (a steady, larger pin with reduced motion).
+    const pulse = chosen && !(typeof prefersReducedMotion === "function" && prefersReducedMotion()) ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
+    const radius = (chosen ? 17 + 2 * pulse : 11) * dpr;
+    if (chosen) {
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, (10 + 14 * pulse) * dpr, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.45 * (1 - pulse);
+      ctx.fillStyle = MP.walkStopTodo;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      if (!(typeof prefersReducedMotion === "function" && prefersReducedMotion())) walkPulseWanted = true;
+    }
+    const cy = point.y - radius * 1.55;
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y);
+    ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
+    ctx.arc(point.x, cy, radius, Math.PI, 0);
+    ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
+    ctx.closePath();
+    ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
+    ctx.fill();
+    ctx.lineWidth = 2 * dpr;
+    ctx.strokeStyle = MP.walkStopRim;
+    ctx.stroke();
+    ctx.font = `800 ${(chosen ? 16 : 12) * dpr}px system-ui`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = MP.walkStopInk;
+    ctx.fillText(done ? "✓" : String(index + 1), point.x, cy + 0.5 * dpr);
+  });
+  ctx.restore();
+  walkPulseTick();
+}
+
 function drawNearbyAnchorMarker(ctx, toScreen) {
   if (!state.nearbyAnchor || hasRealSelection()) return;
   if (!toScreen) toScreen = worldToScreen;
@@ -915,6 +1704,297 @@ function drawCowPastures(ctx) {
   ctx.restore();
 }
 
+// The border of the town a town category page is scoped to (towns.json ring, js/towns.js), drawn as a line over the
+// land and under the pins while that scope is in force. Follows the environment layers' pattern: the ring is projected
+// to flat world coordinates once per town (a typed array, kept by the ring itself) and each frame only runs the
+// camera transform over it, and not at all when the town is off screen.
+const _townBorderWorld = new WeakMap();
+function townBorderWorld(border) {
+  let cached = _townBorderWorld.get(border);
+  if (cached) return cached;
+  const flat = new Float64Array(border.length * 2);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < border.length; i += 1) {
+    const point = projectLonLat(Number(border[i][0]), Number(border[i][1]));
+    flat[i * 2] = point.x;
+    flat[i * 2 + 1] = point.y;
+    if (point.x < minX) minX = point.x;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.y > maxY) maxY = point.y;
+  }
+  cached = { flat, count: border.length, minX, maxX, minY, maxY };
+  _townBorderWorld.set(border, cached);
+  return cached;
+}
+
+// While a town is being chosen every town's area is drawn and named (an approximate boundary dashed), the current one bolder.
+// Each name sits on a rounded chip (theme surface colour) at the middle of the town's area, with its signpost beside it. The chip is
+// clamped inside the visible map, so a town at the edge keeps a readable label that hangs off its area rather than off the screen.
+// The signpost beside each town's name on the towns map, in CSS px (about 1.7x what it was, so the towns are the map's subject).
+const TOWN_MARKER_ICON_CSS_PX = 52;
+// The heading face (Roboto Slab via --panel-heading-font), so the map's names match the page titles and the places list. A canvas can't
+// use a CSS variable, so the token is read once; the literal is the same stack for when it can't be read.
+const TOWN_NAME_FONT_FALLBACK = '"Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif';
+const TOWN_NAME_FONT_STACK = (() => {
+  try {
+    const value = typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue("--panel-heading-font").trim();
+    return value || TOWN_NAME_FONT_FALLBACK;
+  } catch (error) { return TOWN_NAME_FONT_FALLBACK; }
+})();
+const _townNameWidths = new Map();
+function townNameWidth(ctx, name) {
+  const key = `${ctx.font}|${ctx.letterSpacing}|${name}`;
+  let width = _townNameWidths.get(key);
+  if (width === undefined) { width = ctx.measureText(name).width; _townNameWidths.set(key, width); }
+  return width;
+}
+// The middle of a town's area in world coordinates (the polygon's centroid, or its centre point when the centroid falls outside a
+// concave outline), found once per ring.
+function townLabelAnchorWorld(town, ring) {
+  if (ring.anchor) return ring.anchor;
+  const { flat, count } = ring;
+  let area = 0, cx = 0, cy = 0;
+  for (let i = 0; i < count; i += 1) {
+    const j = (i + 1) % count;
+    const x0 = flat[i * 2], y0 = flat[i * 2 + 1], x1 = flat[j * 2], y1 = flat[j * 2 + 1];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross; cx += (x0 + x1) * cross; cy += (y0 + y1) * cross;
+  }
+  let anchor = projectLonLat(town.centre.lon, town.centre.lat);
+  if (Math.abs(area) > 1e-12) {
+    const candidate = { x: cx / (3 * area), y: cy / (3 * area) };
+    let inside = false;
+    for (let i = 0, j = count - 1; i < count; j = i, i += 1) {
+      const xi = flat[i * 2], yi = flat[i * 2 + 1], xj = flat[j * 2], yj = flat[j * 2 + 1];
+      if ((yi > candidate.y) !== (yj > candidate.y) && candidate.x < ((xj - xi) * (candidate.y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    if (inside) anchor = candidate;
+  }
+  ring.anchor = anchor;
+  return anchor;
+}
+function drawTownChoiceAreas(ctx) {
+  if (!state.townChoosing) return;
+  const towns = loadedTowns();
+  if (!towns) return;
+  const dpr = pixelRatio();
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 ${17 * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  for (const town of towns) {
+    if (!Array.isArray(town.border) || town.border.length < 2) continue;
+    const ring = townBorderWorld(town.border);
+    ctx.beginPath();
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+    const hovered = town.slug === state.townHover;
+    ctx.fillStyle = hovered ? "rgba(226, 188, 84, 0.34)" : "rgba(226, 188, 84, 0.18)";
+    ctx.fill();
+    ctx.setLineDash(town.borderQuality === "approximate" ? [8 * dpr, 6 * dpr] : []);
+    ctx.strokeStyle = MP.townBorderCasing;
+    ctx.lineWidth = 3.5 * dpr;
+    ctx.stroke();
+    ctx.strokeStyle = MP.townBorder;
+    ctx.lineWidth = (town.slug === state.townSlug || hovered ? 2.5 : 1.5) * dpr;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+// The town names are drawn after the reader's dot and the map pins, so they sit above both (the "You" chip is kept clear by the layout).
+function drawTownChoiceNames(ctx) {
+  if (!state.townChoosing) { townLabelHitRects = null; return; }
+  const towns = loadedTowns();
+  if (!towns) { townLabelHitRects = null; return; }
+  const dpr = pixelRatio();
+  // Labels go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
+    : typeof visibleCanvasRect === "function" ? visibleCanvasRect() : { x: 0, y: 0, width: ctx.canvas.width, height: ctx.canvas.height };
+  const labels = towns.filter((town) => Array.isArray(town.border) && town.border.length >= 2);
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  drawTownChoiceLabels(ctx, labels, view, dpr);
+  ctx.restore();
+}
+
+// Town labels on the places map: each town's name and painted badge are one object, a slim name pill with the badge breaking out of its
+// left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label and is fixed by the screen
+// (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
+const TOWN_BADGE_ASPECT = 63 / 96;
+const TOWN_LABEL_TIERS = {
+  chip: { pill: 31, font: 17, badge: 44, overlap: 13, padL: 18, padR: 13, reach: 28, blur: 10 },
+  compact: { pill: 24, font: 13, badge: 34, overlap: 10, padL: 14, padR: 10, reach: 24, blur: 8 },
+};
+const TOWN_LABEL_PAD = 14; // css px of transparent room around a cached label for its shadow
+function townBadgeSrc(town, tier, dpr) {
+  return `./data/icons/town-${town.slug}-badge-${tier.badge * dpr > 96 ? 192 : 96}.png`;
+}
+function townLabelBoxes(ctx, items, tier, dpr) {
+  ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
+  // Sized as if the badge is there, so the layout never jumps when its image arrives.
+  return items.map(({ town, x, y, size, current, hover }) => {
+    const badgeWidth = tier.badge * TOWN_BADGE_ASPECT * dpr;
+    const textWidth = townNameWidth(ctx, town.name);
+    const width = badgeWidth + (tier.padL + tier.padR) * dpr + textWidth;
+    return { town, slug: town.slug, x, y, size, width, height: tier.badge * dpr, badgeWidth, textWidth, current, hover };
+  });
+}
+function townLabelImage(town, tier, dpr) {
+  const image = getMapImage(townBadgeSrc(town, tier, dpr));
+  return image && image.complete && image.naturalWidth ? image : null;
+}
+// Draws one town's label into an offscreen canvas (cached) so a frame only blits it. Box-relative: the label's top-left is (PAD, PAD).
+const _townLabelSprites = new Map();
+function townLabelSprite(box, spot, tier, dpr) {
+  const image = townLabelImage(box.town, tier, dpr);
+  const hot = box.current || box.hover;
+  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
+  let sprite = _townLabelSprites.get(key);
+  if (sprite) return sprite;
+  if (_townLabelSprites.size > 120) _townLabelSprites.clear();
+  const pad = TOWN_LABEL_PAD * dpr;
+  const w = spot.named ? box.width : box.badgeWidth, h = box.height;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(w + pad * 2);
+  canvas.height = Math.ceil(h + pad * 2);
+  const c = canvas.getContext("2d");
+  c.lineJoin = "round";
+  const right = spot.side !== "left";
+  const badgeX = pad + (right || !spot.named ? 0 : w - box.badgeWidth);
+  if (spot.named) {
+    const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
+    const pillY = pad + h - 2 * dpr - pillH;
+    const pillX = right ? pad + box.badgeWidth - overlap : pad;
+    const pillW = w - box.badgeWidth + overlap;
+    c.beginPath();
+    c.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+    c.save();
+    c.shadowColor = MP.townLabelShadow;
+    c.shadowBlur = tier.blur * dpr;
+    c.shadowOffsetY = 2 * dpr;
+    c.fillStyle = MP.townLabelChip;
+    c.fill();
+    c.restore();
+    c.lineWidth = (hot ? 2 : 1) * dpr;
+    c.strokeStyle = MP.townBorder;
+    c.stroke();
+    c.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
+    if ("letterSpacing" in c) c.letterSpacing = "0px";
+    c.textAlign = "left";
+    c.textBaseline = "middle";
+    c.fillStyle = MP.townLabelInk;
+    const textX = right ? pad + box.badgeWidth + tier.padL * dpr : pad + tier.padR * dpr;
+    c.fillText(box.town.name, textX, pillY + pillH / 2 + 0.5 * dpr);
+  }
+  const badgeOnlyHot = hot && !spot.named;
+  if (image) {
+    // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
+    c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
+    c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
+    c.shadowOffsetY = badgeOnlyHot ? 0 : 1 * dpr;
+    if (badgeOnlyHot) c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+  } else if (badgeOnlyHot) {
+    c.beginPath();
+    c.roundRect(badgeX, pad, box.badgeWidth, h, box.badgeWidth / 2);
+    c.lineWidth = 2 * dpr;
+    c.strokeStyle = MP.townBorder;
+    c.stroke();
+  }
+  sprite = canvas;
+  _townLabelSprites.set(key, sprite);
+  return sprite;
+}
+// The label choice for this frame. It only depends on the view and each town's anchor, area and current flag, so an unchanged frame reuses it.
+// Towns whose anchor is off screen get no label (a clamped one would only stack against the edge and force a smaller tier); the town is not visible anyway.
+// Bumped when web fonts finish loading, so widths measured with the fallback face are not reused (the label key includes it).
+let townLabelFontEpoch = 0;
+// Canvas text alone may not start the web font download, so ask for the heading face up front.
+if (typeof document !== "undefined" && document.fonts && document.fonts.load) document.fonts.load('700 16px "Roboto Slab"').catch(() => {});
+if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener) {
+  document.fonts.addEventListener("loadingdone", () => {
+    townLabelFontEpoch += 1;
+    _townNameWidths.clear();
+    if (typeof requestDraw === "function") requestDraw();
+  });
+}
+function townLabelPlan(ctx, labels, view, dpr) {
+  const items = labels.map((town) => {
+    const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
+    const ring = townBorderWorld(town.border);
+    return { town, x: Math.round(anchor.x), y: Math.round(anchor.y), size: Math.round((ring.maxX - ring.minX) * (ring.maxY - ring.minY)), current: town.slug === state.townSlug, hover: town.slug === state.townHover };
+  }).filter((item) => townLabelAnchorInView(item, view));
+  const userLayout = townUserLayout(ctx, dpr);
+  const avoid = userLayout ? userLayout.rects : [];
+  // The tier follows the screen class alone: the full map width in css px against the phone breakpoint.
+  const fullView = typeof visibleCanvasRect === "function" ? visibleCanvasRect() : view;
+  const tierName = townLabelTierFor(fullView.width / dpr);
+  const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierName, avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
+  return townLabelDecision(key, () => {
+    const tier = TOWN_LABEL_TIERS[tierName];
+    const boxes = townLabelBoxes(ctx, items, tier, dpr);
+    const spots = placeTownBadgePills(boxes, view, { margin: 6 * dpr, gap: 3 * dpr, step: 4 * dpr, reach: tier.reach * dpr, avoid });
+    const best = { tier, boxes, spots };
+    best.boxes.sort((a, b) => (a.current || a.hover ? 1 : 0) - (b.current || b.hover ? 1 : 0));
+    return best;
+  });
+}
+// The label rects of the last drawn frame, bottom to top, { slug, x, y, w, h } in canvas device px (what canvasPoint returns), for
+// taps and hover; null when no labels are drawn. Built once per plan, so a frame with an unchanged plan allocates nothing.
+let townLabelHitRects = null;
+function townLabelRectsFor(plan) {
+  if (plan.hitRects) return plan.hitRects;
+  plan.hitRects = plan.boxes.map((box) => {
+    const spot = plan.spots[box.slug];
+    return { slug: box.slug, x: spot.x, y: spot.y, w: spot.named ? box.width : box.badgeWidth, h: box.height };
+  });
+  return plan.hitRects;
+}
+function drawTownChoiceLabels(ctx, labels, view, dpr) {
+  const plan = townLabelPlan(ctx, labels, view, dpr);
+  const pad = TOWN_LABEL_PAD * dpr;
+  townLabelHitRects = townLabelRectsFor(plan);
+  for (const box of plan.boxes) {
+    const spot = plan.spots[box.slug];
+    ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
+  }
+}
+
+function drawTownBorder(ctx) {
+  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
+  if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 2) return;
+  const ring = townBorderWorld(scope.town.border);
+  const view = environmentViewWorldBounds();
+  if (view && (ring.maxX < view.minX || ring.minX > view.maxX || ring.maxY < view.minY || ring.minY > view.maxY)) return;
+  const dpr = pixelRatio();
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let index = 0; index < ring.count; index += 1) {
+    const point = environmentVertexToScreen(ring.flat, index);
+    if (index === 0) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = MP.townBorderCasing;
+  ctx.lineWidth = 6 * dpr;
+  ctx.stroke();
+  ctx.strokeStyle = MP.townBorder;
+  ctx.lineWidth = 3 * dpr;
+  ctx.stroke();
+  ctx.restore();
+}
+
 // Traces a polyline into the current path, skipping any points behind the user's heading
 // in full 3D (tilt) mode — breaking into a fresh moveTo whenever the line re-enters the
 // ahead half so a road/path that dips behind and back doesn't get an incorrect connecting
@@ -927,6 +2007,17 @@ function drawCowPastures(ctx) {
 // without touching each item every frame: boxes live in one flat typed array built once per array
 // (rebuilt if its length changes). An item with no bbox is never culled. Order is preserved.
 const _bboxItemIndex = new WeakMap();
+// While the camera moves, a feature smaller than this many screen pixels in both directions is left out of the frame (the frame the
+// camera settles on draws everything): at the whole-forest zoom that is most of the ~26,000 building footprints, road stubs and path
+// pieces, none of them more than a speck, and they are what made a tab switch's camera move cost hundreds of milliseconds a frame.
+const MOTION_DETAIL_FLOOR_PX = 3;
+const MOTION_PATH_STEP_PX = 1.5;
+function motionDetailFloor(view, worldWidth) {
+  if (!(state.canvasMotion && state.canvasMotion.capped) || !(state.canvasLogicalWidth > 0)) return view;
+  view.minSize = (worldWidth / state.canvasLogicalWidth) * MOTION_DETAIL_FLOOR_PX;
+  return view;
+}
+
 function itemsOverlappingView(items, view) {
   if (!view) return items;
   let index = _bboxItemIndex.get(items);
@@ -943,29 +2034,34 @@ function itemsOverlappingView(items, view) {
     _bboxItemIndex.set(items, index);
   }
   const { boxes } = index;
+  const floor = view.minSize || 0;
   const visible = [];
   for (let i = 0; i < items.length; i += 1) {
     const o = i * 4;
     if (boxes[o + 1] < view.minX || boxes[o] > view.maxX || boxes[o + 3] < view.minY || boxes[o + 2] > view.maxY) continue;
+    if (floor && boxes[o + 1] - boxes[o] < floor && boxes[o + 3] - boxes[o + 2] < floor) continue;
     visible.push(items[i]);
   }
   return visible;
 }
 
-function traceAllPath(ctx, worldPoints) {
+// `minStep` (screen px, 0 = every point): while the camera moves, a point closer than that to the last one drawn is skipped, so a long
+// road is a few hundred segments instead of thousands; its last point is always drawn.
+function traceAllPath(ctx, worldPoints, minStep = 0) {
   let any = false;
+  let lastX = 0; let lastY = 0;
   for (let i = 0; i < worldPoints.length; i += 1) {
-    const worldPoint = worldPoints[i];
-    const screenPoint = worldToScreen(worldPoint);
-    if (i === 0) ctx.moveTo(screenPoint.x, screenPoint.y);
-    else ctx.lineTo(screenPoint.x, screenPoint.y);
-    any = true;
+    const screenPoint = worldToScreen(worldPoints[i]);
+    if (i === 0) { ctx.moveTo(screenPoint.x, screenPoint.y); lastX = screenPoint.x; lastY = screenPoint.y; any = true; continue; }
+    if (minStep && i < worldPoints.length - 1 && Math.abs(screenPoint.x - lastX) < minStep && Math.abs(screenPoint.y - lastY) < minStep) continue;
+    ctx.lineTo(screenPoint.x, screenPoint.y);
+    lastX = screenPoint.x; lastY = screenPoint.y;
   }
   return any;
 }
 
 function drawPaths(ctx) {
-  if (!state.paths.length) return;
+  if (!state.paths.length || _lodPass === "base") return;
 
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
@@ -976,12 +2072,13 @@ function drawPaths(ctx) {
   const raw = viewWorldCorners(w, h);
   const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
+  const cameraInMotion = Boolean(state.canvasMotion && state.canvasMotion.capped);
 
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const view = { minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin };
+  const view = motionDetailFloor({ minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin }, maxWorldX - minWorldX);
   for (const path of itemsOverlappingView(state.paths, view)) {
 
     const pathColor = path.pathType === "bridleway"
@@ -1006,7 +2103,7 @@ function drawPaths(ctx) {
     for (const segment of path.segments) {
       if (!segment || segment.length < 2) continue;
       ctx.beginPath();
-      if (!traceAllPath(ctx, segment)) continue;
+      if (!traceAllPath(ctx, segment, cameraInMotion ? MOTION_PATH_STEP_PX : 0)) continue;
 
       ctx.setLineDash(dash);
       ctx.lineWidth = baseWidth + 1.9 * dpr;
@@ -1062,13 +2159,14 @@ function drawRoads(ctx) {
   const raw = viewWorldCorners(w, h);
   const minWorldX = raw.minX, maxWorldX = raw.maxX, minWorldY = raw.minY, maxWorldY = raw.maxY;
   const margin = (maxWorldX - minWorldX) * 0.05;
+  const cameraInMotion = Boolean(state.canvasMotion && state.canvasMotion.capped);
 
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  const view = { minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin };
-  for (const road of itemsOverlappingView(state.roads, view)) {
+  const view = motionDetailFloor({ minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin }, maxWorldX - minWorldX);
+  for (const road of itemsOverlappingView(lodItems(state.roads, lodRoadIsExtra), view)) {
 
     let roadColor, roadWidth;
     switch (road.roadType) {
@@ -1113,11 +2211,15 @@ function drawRoads(ctx) {
       if (segment.length < 2) continue;
 
       ctx.beginPath();
-      if (!traceAllPath(ctx, segment)) continue;
+      if (!traceAllPath(ctx, segment, cameraInMotion ? MOTION_PATH_STEP_PX : 0)) continue;
 
-      ctx.strokeStyle = MP.roadCasing;
-      ctx.lineWidth = roadWidth + (1.5 * dpr);
-      ctx.stroke();
+      // While the camera is moving the casing (a second stroke of every road) is skipped: it is the thin outline under a road, too fine to
+      // be missed in motion, and it is half the road strokes of every frame. The frame the camera settles on draws it again.
+      if (!cameraInMotion) {
+        ctx.strokeStyle = MP.roadCasing;
+        ctx.lineWidth = roadWidth + (1.5 * dpr);
+        ctx.stroke();
+      }
 
       ctx.strokeStyle = roadColor;
       ctx.lineWidth = roadWidth;
@@ -1141,7 +2243,7 @@ function drawEnvironment(ctx) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  for (const feature of environmentFeaturesInView(state.environmentFeatures, view)) {
+  for (const feature of environmentFeaturesInView(lodItems(state.environmentFeatures, lodEnvironmentIsExtra), view)) {
     const geometry = feature.geometry || {};
     const type = feature.properties && feature.properties.featureType;
 
@@ -1216,8 +2318,8 @@ function drawEnvironment(ctx) {
   if (namedWaterLabels.length) drawWaterFeatureLabels(ctx, namedWaterLabels, dpr, zoomLevel);
 
   loadBuildingsIfNeeded();
-  if (state.buildingFeatures.length) {
-    const BUILDINGS_FADE_MS = 1200;
+  if (state.buildingFeatures.length && _lodPass !== "base") {
+    const BUILDINGS_FADE_MS = BUILDINGS_REVEAL_MS;
     const fadeAlpha = state.buildingsRevealStartTime
       ? Math.min(1, (performance.now() - state.buildingsRevealStartTime) / BUILDINGS_FADE_MS)
       : 1;
@@ -1226,7 +2328,7 @@ function drawEnvironment(ctx) {
     ctx.globalAlpha = fadeAlpha;
     // Whole-footprint bbox rather than the first vertex alone: never culls a building that
     // pokes into view, and reads a cached bbox instead of re-projecting ~20k vertices a frame.
-    for (const feature of environmentFeaturesInView(state.buildingFeatures, view)) {
+    for (const feature of environmentFeaturesInView(state.buildingFeatures, view ? motionDetailFloor({ ...view }, view.maxX - view.minX) : view)) {
       const geom = feature.geometry || {};
       drawEnvironmentPolygon(ctx, geom, {
         fill: MP.buildingFill,
@@ -1337,10 +2439,12 @@ function environmentFeaturesInView(features, view) {
     _environmentBoundsIndex.set(features, index);
   }
   const { boxes } = index;
+  const floor = view.minSize || 0;
   const visible = [];
   for (let i = 0; i < features.length; i += 1) {
     const o = i * 4;
     if (boxes[o + 1] < view.minX || boxes[o] > view.maxX || boxes[o + 3] < view.minY || boxes[o + 2] > view.maxY) continue;
+    if (floor && boxes[o + 1] - boxes[o] < floor && boxes[o + 3] - boxes[o + 2] < floor) continue;
     visible.push(features[i]);
   }
   return visible;
@@ -1824,7 +2928,8 @@ const RING_FADE_MS = 200;
 const _ringFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
 function walkingRingHiddenOnScreen() {
-  return typeof communityScreenOpen === "function" && communityScreenOpen();
+  // The places map (/places/) shows the whole forest clear of any circle.
+  return (typeof communityScreenOpen === "function" && communityScreenOpen()) || Boolean(state.townChoosing);
 }
 
 function walkingRingOpacity(now = performance.now()) {
@@ -1855,7 +2960,7 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
 function walkingRingRadiusOpacity(now = performance.now()) {
-  const target = walkingRadiusOff() ? 0 : 1;
+  const target = walkingRadiusOff() || townFrameScope() ? 0 : 1;
   const fade = _ringAllFade;
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;
@@ -2105,8 +3210,8 @@ function drawSelectedRoute(ctx) {
 
   const dpr = pixelRatio();
   const points = selectedRoutePoints(target).map(worldToScreen);
-  const routeLineWidth = 3 * dpr;
-  const haloLineWidth = routeLineWidth + 3 * dpr;
+  const routeLineWidth = MP.routeWidth * dpr;
+  const haloLineWidth = routeLineWidth + MP.routeHaloExtra * dpr;
 
   ctx.save();
   ctx.lineCap = "round";
@@ -2636,6 +3741,16 @@ function revealMapPinsAfterZoom() {
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
 // frozen last build re-projected through the live camera while it fades out, then nothing.
 function mapMarkersToPaint(toScreen, tilted) {
+  // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
+  if (state.townChoosing) return [];
+  // A walk's own page shows its route and checkpoints (drawn by drawWalkRoute), plus only the categories the reader has turned on
+  // there. Those are kept apart from the overview filters: none is on by default, and the overview filters are restored after.
+  if (state.selected && state.selected.type === "walk") {
+    if (!walkPageFilterKeys.length) return [];
+    const saved = state.overviewFilters;
+    state.overviewFilters = walkPageFilterKeys.slice();
+    try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+  }
   if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
   if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) {
@@ -5787,7 +6902,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // isDefault: see drawUser's own comment -- the device's real heading pointing out of a
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
   // not just a mislabelled dot.
-  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea || (typeof walksPageShowing === "function" && walksPageShowing())) {
     // Not painted at all: a later loss must not fade a cone from stale values.
     state.radarConeAlpha = 1;
     state.radarConeHeading = null;
@@ -6037,6 +7152,47 @@ function traceUserGroundCircle(ctx, flatPoint, radius, isTilted) {
   if (drawn > 2) ctx.closePath();
 }
 
+// The dot's radius and zoom scale: proportional to the actual zoom (not mapEmojiScale, which has a high floor), relative to baseFitScale or fitScale.
+function userDotSizing(dpr, pinScale = 1) {
+  const baseScale = state.baseFitScale > 0 ? state.baseFitScale : (state.fitScale > 0 ? state.fitScale : 1);
+  const dotScale = clamp(state.viewport.scale / baseScale, 0.1, 1.5) * pinScale;
+  return { dotScale, radius: Math.max(3 * dpr, 5 * dpr * dotScale) };
+}
+// On the forest-wide towns map: where the reader's dot and its "You" chip sit, as { x, y, w, h } rectangles the town labels keep clear of
+// (the dot's whole halo, and the chip). Null when drawUser would draw no dot. drawUser draws the chip at exactly `label`.
+// Memoised on the dot's screen point, zoom, dpr, visible area and font epoch, so a still map measures no text.
+let townUserLayoutMemo = null;
+function townUserLayout(ctx, dpr) {
+  if (!state.townChoosing || !state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return null;
+  const point = worldToScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const key = [point.x, point.y, state.viewport.scale, state.baseFitScale, state.fitScale, dpr, townLabelFontEpoch, view && view.x, view && view.y, view && view.width, view && view.height].join("|");
+  if (townUserLayoutMemo && townUserLayoutMemo.key === key) return townUserLayoutMemo.layout;
+  const layout = townUserLayoutCompute(ctx, dpr, point);
+  townUserLayoutMemo = { key, layout };
+  return layout;
+}
+function townUserLayoutCompute(ctx, dpr, point) {
+  // The towns map is flat (never tilted), so pinScale does not apply and the default of 1 is right.
+  const { dotScale, radius } = userDotSizing(dpr);
+  const fontSize = 11 * dpr * dotScale;
+  ctx.save();
+  ctx.font = `800 ${fontSize}px system-ui`;
+  const metrics = typeof ctx.measureText === "function" ? ctx.measureText("You") : null;
+  ctx.restore();
+  const textWidth = metrics ? metrics.width : fontSize * 1.8;
+  const ascent = metrics && metrics.actualBoundingBoxAscent > 0 ? metrics.actualBoundingBoxAscent : fontSize * 0.8;
+  const descent = metrics && metrics.actualBoundingBoxDescent >= 0 ? metrics.actualBoundingBoxDescent : fontSize * 0.2;
+  const visible = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const bounds = visible && Number.isFinite(visible.x) && Number.isFinite(visible.width)
+    ? { left: visible.x, right: visible.x + visible.width, top: visible.y, bottom: visible.y + visible.height } : null;
+  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, [], null, ascent, descent, 5 * dpr, 3 * dpr, bounds);
+  const halo = radius * 2.8;
+  const rects = [{ x: point.x - halo, y: point.y - halo, w: halo * 2, h: halo * 2 }];
+  if (label) rects.push({ x: label.box.left, y: label.box.top, w: label.box.right - label.box.left, h: label.box.bottom - label.box.top });
+  return { label, rects };
+}
 function drawUser(ctx, toScreen, isTilted, phase = "all") {
   // isDefault (applyDefaultLocation, js/app.js): DEFAULT_LOCATION's High Beach stand-in, not a
   // real fix -- drawing "You" there would tell the reader they've been located somewhere they
@@ -6070,10 +7226,8 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
 
   // Scale proportionally with actual zoom (not mapEmojiScale which has a high floor).
   // Use baseFitScale if set, otherwise fitScale, with a minimum of 1
-  const baseScale = state.baseFitScale > 0 ? state.baseFitScale : (state.fitScale > 0 ? state.fitScale : 1);
-  const dotScale = clamp(state.viewport.scale / baseScale, 0.1, 1.5) * pinScale;
-  const radius = Math.max(3 * dpr, 5 * dpr * dotScale);
-  
+  const { dotScale, radius } = userDotSizing(dpr, pinScale);
+
   const labelOnly = phase === "label";
   ctx.save();
   if (!labelOnly) {
@@ -6102,7 +7256,8 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     ctx.fillStyle = MP.userLabelFill;
     ctx.fill();
   }
-  if (phase === "dot" || !state.userLabelVisible) {
+  // The forest-wide towns map always names the dot (after the town labels, which keep clear of it); elsewhere the label shows on a tap.
+  if (state.townChoosing ? phase === "dot" : (phase === "dot" || !state.userLabelVisible)) {
     ctx.globalAlpha = 1;
     ctx.restore();
     return;
@@ -6132,7 +7287,9 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     && Number.isFinite(visible.width) && Number.isFinite(visible.height)
     ? { left: visible.x, right: visible.x + visible.width, top: visible.y, bottom: visible.y + visible.height }
     : null;
-  const label = placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
+  const townLayout = state.townChoosing ? townUserLayout(ctx, dpr) : null;
+  const label = townLayout ? townLayout.label
+    : placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
   if (label) {
     _userLabelSide = label.side;
     traceRoundedRect(ctx, label.box.left, label.box.top, label.box.right, label.box.bottom, 7 * dpr);

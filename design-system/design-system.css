@@ -1,0 +1,151 @@
+/* Guide chrome only (swatch grids, captions, the contents list). Every component on the page wears the app's own
+   classes from /css/*.css; nothing here restyles one. All colours, spacing and radii are the app's tokens. */
+html, body { height: auto; }
+body { overflow: auto; background: var(--paper); color: var(--ink); line-height: 1.45; }
+
+.ds-skip { position: absolute; left: var(--space-2); top: -64px; z-index: 30; padding: var(--space-2) var(--space-3); background: var(--surface); border-radius: var(--stat-chip-radius); }
+.ds-skip:focus { top: var(--space-2); }
+
+.ds-top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--line); }
+.ds-top { justify-content: space-between; }
+.ds-top h1 { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: -0.02em; }
+.ds-top p { margin: 0; color: var(--muted); font-size: 0.8rem; flex: 1 1 14rem; }
+@media (max-width: 699px) { .ds-top { flex-wrap: nowrap; padding: var(--space-2) var(--space-3); } .ds-top h1 { font-size: 0.85rem; } .ds-top p { display: none; } .ds-theme button { padding: 0 var(--space-2); } }
+.ds-theme { display: inline-flex; border: 1px solid var(--chip-outline); border-radius: 999px; overflow: hidden; }
+.ds-theme button { min-height: 36px; padding: 0 var(--space-3); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.8rem; border-radius: 0; }
+.ds-theme button + button { border-left: 1px solid var(--chip-outline); }
+.ds-theme button[aria-pressed="true"] { background: var(--action-solid); color: var(--surface); }
+
+.ds-layout { display: block; max-width: 1180px; margin: 0 auto; padding: 0 var(--space-4) 64px; }
+.ds-toc { position: sticky; top: var(--ds-top-h, 3.8rem); z-index: 10; margin: 0 calc(-1 * var(--space-4)); padding: var(--space-2) var(--space-4); background: var(--surface-soft); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.ds-toc h2 { display: none; }
+.ds-toc ol { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-2); white-space: nowrap; }
+.ds-toc li.ds-toc-group { display: none; }
+.ds-toc a { display: inline-block; padding: var(--space-1) var(--space-3); border-radius: 999px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); font-size: 0.8rem; font-weight: 650; text-decoration: none; min-height: 32px; line-height: 22px; }
+.ds-toc a[aria-current="true"] { background: var(--accent-soft); border-color: var(--border-accent); }
+.ds-main { min-width: 0; }
+
+@media (min-width: 900px) {
+  .ds-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-5); align-items: start; padding-top: var(--space-5); }
+  .ds-toc { top: calc(var(--ds-top-h, 3.8rem) + var(--space-4)); margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--tile-radius); max-height: calc(100vh - 96px); overflow-y: auto; }
+  .ds-toc h2 { display: block; margin: 0 0 var(--space-2); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .ds-toc ol { display: block; white-space: normal; }
+  .ds-toc li.ds-toc-group { display: block; margin: var(--space-3) 0 var(--space-1); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .ds-toc a { display: block; border: 0; background: none; border-radius: var(--stat-chip-radius); padding: var(--space-1) var(--space-2); }
+}
+
+.ds-main > section { padding-top: var(--space-5); scroll-margin-top: 120px; }
+.ds-main h2.ds-h2 { margin: 0 0 var(--space-1); font-size: 1.5rem; letter-spacing: -0.03em; }
+.ds-lead { margin: 0 0 var(--space-4); color: var(--muted); max-width: 62ch; }
+.ds-group { margin: var(--space-5) 0 var(--space-3); padding-top: var(--space-3); border-top: 2px solid var(--ink); font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.ds-main h3 { margin: var(--space-4) 0 var(--space-2); font-size: 1rem; }
+code, .ds-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.75rem; color: var(--muted); background: var(--surface-tint); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+.ds-cap { margin: var(--space-2) 0 0; font-size: 0.78rem; color: var(--muted); }
+.ds-cap code { margin-right: 2px; }
+
+/* One demo: a title, the stage the real component renders in, and the class / source captions. */
+.ds-demo { margin: 0 0 var(--space-5); min-width: 0; }
+.ds-demo > h3 { margin-top: 0; }
+.ds-stage { padding: var(--space-3); border: 1px dashed var(--line); border-radius: var(--tile-radius); background: var(--surface); min-width: 0; }
+.ds-stage.is-bare { padding: 0; border: 0; background: none; }
+.ds-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.ds-cols { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; }
+.ds-pair { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; }
+.ds-pair > .ds-frame { justify-self: stretch; }
+.ds-pair > .ds-stretch { justify-self: stretch; }
+
+/* A real inspector panel, but flowing on the page instead of docked to the map. */
+.ds-frame .inspector.ds-inspector, .ds-frame .inspector.ds-inspector[class] { position: relative !important; inset: auto !important; transform: none !important; width: 100% !important; max-width: 420px; height: auto !important; max-height: none !important; margin: 0 auto; }
+.ds-frame .inspector-scroll { overflow: visible; }
+.ds-frame .inspector-body { padding-top: var(--space-3); }
+.ds-frame .inspector-body:empty { display: none; }
+.ds-frame .inspector-body > * + * { margin-top: var(--space-3); }
+.ds-frame .inspector-title-section { position: relative; }
+.ds-frame .inspector-title-section .ds-hint { display: none; }
+
+/* Modals: the real overlay and card, held inside a frame instead of covering the page. */
+.ds-modal .onboarding-overlay { position: relative !important; inset: auto !important; min-height: 420px; border-radius: var(--tile-radius); animation: none !important; z-index: 0; }
+.ds-modal .onboarding-overlay .onboarding-card { animation: none !important; position: relative; }
+
+/* Foundations */
+.ds-space { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; }
+.ds-space i { display: block; height: 18px; background: var(--accent); border-radius: 3px; }
+.ds-swatches { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.ds-swatch { border: 1px solid var(--line); border-radius: var(--stat-chip-radius); overflow: hidden; background: var(--surface); }
+.ds-swatch-live { display: block; height: 44px; border-bottom: 1px solid var(--line); }
+.ds-swatch-body { padding: var(--space-2); display: grid; gap: 2px; font-size: 0.7rem; color: var(--muted); }
+.ds-swatch-body code { padding: 0; background: none; color: var(--ink); font-weight: 700; }
+.ds-swatch-pair { display: flex; align-items: center; gap: 6px; }
+.ds-swatch-pair i { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.55); }
+.ds-type-row { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
+.ds-type-row:last-child { border-bottom: 0; }
+.ds-type-row .ds-readout { color: var(--muted); font-size: 0.72rem; }
+.ds-radius-grid, .ds-shadow-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.ds-radius-grid div, .ds-shadow-grid div { height: 72px; display: grid; place-items: center; text-align: center; background: var(--surface); border: 1px solid var(--line); font-size: 0.72rem; color: var(--muted); padding: var(--space-2); }
+.ds-shadow-grid div { border-color: var(--tile-border); }
+.ds-motion { display: grid; gap: var(--space-3); }
+.ds-motion-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); align-items: center; }
+.ds-track { position: relative; height: 40px; border-radius: 999px; background: var(--surface-tint); grid-column: 1 / -1; }
+.ds-ball { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); }
+.ds-track.is-run .ds-ball { transform: translateX(calc(var(--ds-track-w, 240px) - 40px)); }
+.ds-play { min-height: 36px; padding: 0 var(--space-3); border-radius: 999px; border: 1px solid var(--chip-outline); background: var(--surface); color: var(--ink); font-weight: 700; }
+.ds-placeholder { padding: var(--space-3); border: 1px dashed var(--chip-outline); border-radius: var(--tile-radius); color: var(--muted); font-size: 0.85rem; background: var(--surface-soft); }
+.ds-structures { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.ds-structures li { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); }
+.ds-structures a { font-weight: 800; color: var(--nav); }
+.ds-structures span { color: var(--muted); font-size: 0.88rem; }
+.ds-frame .inspector.ds-inspector::before { display: none; }
+
+/* Demos always paint in full: the app defers off-screen rows (content-visibility) and lazy images, which leaves them blank in a long page capture. */
+.ds-frame .overview-list > li, .ds-frame .nearest-list > li { content-visibility: visible !important; }
+
+/* The demo overlay is always present on this page, so the app rule that hides the notice behind an open dialog must not apply. */
+body:has(.onboarding-overlay:not([hidden])) .ds-stage .consent-banner { visibility: visible; }
+.ds-pair > span > .app-icon, .ds-pair > span > img.app-icon { width: 100%; height: 100%; }
+
+/* Collapsible sections: the first demo is the representative one; the rest show when the section is open. */
+.ds-overview { padding-top: var(--space-4); }
+.ds-overview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.ds-overview-head .ds-cap { margin: 0; }
+.ds-overview-actions { display: flex; gap: var(--space-2); }
+.ds-overview-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.ds-overview-grid a { display: grid; gap: 2px; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--stat-chip-radius); background: var(--surface); color: var(--ink); text-decoration: none; }
+.ds-overview-grid strong { font-size: 0.82rem; }
+.ds-overview-grid span { font-size: 0.72rem; color: var(--muted); }
+.ds-overview-grid a:hover { background: var(--hover-surface); }
+.ds-main h2.ds-h2 .ds-toggle { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.ds-main h2.ds-h2 .ds-toggle::after { content: ""; flex: none; width: 10px; height: 10px; margin-left: auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform var(--motion-fast, 150ms) ease; }
+.ds-main h2.ds-h2 .ds-toggle[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.ds-collapsible:not(.is-open) .ds-host > .ds-demo:nth-child(n+2) { display: none; }
+.ds-more { display: block; margin-top: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border-radius: 999px; border: 1px solid var(--chip-outline); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.85rem; }
+@media (prefers-reduced-motion: reduce) { .ds-main h2.ds-h2 .ds-toggle::after { transition: none; } }
+
+/* Icons: each icon on a --surface panel and an --ink panel, so it is seen on a light and a dark ground in either theme. */
+.ds-icon-where { margin: 0 0 var(--space-3); max-width: 70ch; font-size: 0.85rem; }
+.ds-icon-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.ds-icon-card { display: grid; gap: var(--space-1); align-content: start; min-width: 0; padding: var(--space-2); border: 1px solid var(--tile-border); border-radius: var(--stat-chip-radius); background: var(--surface); }
+.ds-icon-card.ds-icon-wide { grid-column: 1 / -1; }
+.ds-icon-name { min-width: 0; }
+.ds-icon-panels { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+.ds-icon-panel { display: grid; place-items: center; min-height: 64px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--stat-chip-radius); }
+.ds-icon-on-surface { background: var(--surface); color: var(--ink); }
+.ds-icon-on-ink { background: var(--ink); color: var(--surface); }
+.ds-icon-panel img { width: 48px; height: 48px; object-fit: contain; }
+.ds-icon-panels.is-svg svg { width: 32px; height: 32px; }
+.ds-icon-panels.is-wide svg { width: 100%; height: auto; max-height: 120px; }
+.ds-icon-emoji { font-size: 2rem; line-height: 1; }
+.ds-icon-thumbs { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: center; }
+.ds-icon-thumbs img { width: 40px; height: 40px; }
+.ds-icon-used summary { cursor: pointer; font-size: 0.78rem; color: var(--muted); min-height: 24px; }
+.ds-icon-used ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); max-height: 160px; overflow: auto; font-size: 0.75rem; }
+p.ds-icon-used { margin: 0; }
+
+/* Map town label: the badge breaks out of the left end of a name pill. */
+.ds-town-label-panels { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.ds-town-label-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--stat-chip-radius); }
+.ds-town-label-panel.is-light { background: var(--surface); color: var(--ink); }
+.ds-town-label-panel.is-dark { background: var(--ink); color: var(--surface); }
+.ds-town-label { display: inline-flex; align-items: flex-end; }
+.ds-town-label-badge { position: relative; z-index: 1; height: calc(var(--space-5) + var(--space-3)); width: auto; filter: drop-shadow(0 calc(var(--space-1) / 4) calc(var(--space-1) / 2) var(--tile-border)); }
+.ds-town-label-name { margin-left: calc(var(--space-2) * -1); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); margin-bottom: calc(var(--space-1) / 2); border: 1px solid var(--tile-border); border-radius: calc(var(--tile-radius) * 2); background: var(--surface); color: var(--ink); font-family: var(--panel-heading-font); font-weight: 700; font-size: var(--tile-name-size); }
+@media (max-width: 40rem) { .ds-town-label-panels { grid-template-columns: 1fr; } }

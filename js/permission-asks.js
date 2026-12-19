@@ -121,8 +121,8 @@ function settledNearbySheetHeight() {
   return typeof settledExpandedInspectorRect === "function" && els.inspector ? settledExpandedInspectorRect().height : 0;
 }
 
-// While the first-run card (or its OK notice) is up, the Nearby sheet on a phone is shorter
-// (css/map-ui.css), and the rings were fitted to that. Once the sheet has grown back, fit them again for
+// The sheet has one height whether or not the first-run card is up (css/map-ui.css), so this is normally
+// a no-op; if the settled height does differ (for example the viewport changed meanwhile), fit the rings again for
 // its new height as one eased move, as any other change of the room the map has is handled. A map the
 // reader has panned, a minimised sheet and a place or screen that owns the camera are left alone.
 function refitNearbyIfSheetHeightChanged(heightBefore) {
@@ -146,7 +146,6 @@ function refitNearbyOwedAfterLocationRequest() {
 
 function hideNoticeCard(banner) {
   let finished = false;
-  // Only the floating first-run card shortens the sheet.
   // A location request out when the card is answered frames the map for the grown sheet when it lands (a refusal
   // raises the OK notice, whose own dismissal refits), so a granted fix is one eased move, not two. If it ends
   // without a fix, the refit owed here is made then.
@@ -517,13 +516,6 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
   else if (stage === "location") renderLocationStage();
   else renderAnalyticsStage();
   banner.classList.remove("fading-out");
-  // Revealing the card shortens the phone sheet (css/map-ui.css). On boot that must land at once under
-  // the server-rendered list rather than animate as a jump, so the sheet's height transition is
-  // suspended until the frame after the reveal.
-  if (banner.hidden) {
-    document.body.classList.add("consent-card-revealing");
-    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("consent-card-revealing")));
-  }
   banner.hidden = false;
   return true;
 }

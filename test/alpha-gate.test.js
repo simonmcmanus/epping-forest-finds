@@ -105,6 +105,10 @@ test("every route netlify.toml serves the app on is behind the gate", async () =
     .filter((rule) => rule.to === "/app.html" && rule.from)
     .map((rule) => rule.from);
   assert.ok(appRoutes.includes("/community"), "the parse should find the app's own routes");
-  assert.deepEqual(appRoutes.filter((route) => !gated.has(route)), [], "an app route that is not gated would open the alpha");
+  // A walk's own page (/walks/:id) is public too. Town pages are public by the owner's decision (spec/spec-alpha-access.md), like /nearby/<slug>/ and /find/<slug>: /places and
+  // every /places/... rewrite (the hub, generated category and nearby pages, and the app shell fallbacks) stay off the gate's path list.
+  const intentionallyPublic = (route) => route === "/places" || route.startsWith("/places/") || route.startsWith("/walks/:id") || route.startsWith("/plaques/:slug");
+  assert.deepEqual(appRoutes.filter((route) => !gated.has(route) && !intentionallyPublic(route)), [], "an app route that is not gated would open the alpha");
   assert.ok(gated.has("/app.html"), "the app's own entry page is gated as well");
+  assert.ok(gated.has("/walks") && gated.has("/walks/"), "the walks page is gated with and without its trailing slash");
 });

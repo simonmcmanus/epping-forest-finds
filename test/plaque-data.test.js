@@ -43,6 +43,21 @@ test('explicitly linked plaques combine OSM location with curated history in eit
   }
 });
 
+test('plaque confidence provenance is not copied into the client landmark model', () => {
+  const curated = ctx.normalizeFolkloreLocations({ locations: [{
+    id: 'folklore-confidence', osm_id: 'node/confidence', name: 'Blue Plaque: A Writer',
+    category: ['blue plaque'], confidence: 'high for plaque/address, house-level for coordinate',
+    coordinates: { latitude: 51.649, longitude: 0.0495 },
+  }] });
+  assert.equal(Object.prototype.hasOwnProperty.call(curated[0], 'confidence'), false);
+  const merged = ctx.reconcileLinkedLandmarks([{ ...curated[0] }, {
+    id: 'node/confidence', category: 'memorial', memorial: 'blue_plaque',
+    confidence: 'high for plaque/address, house-level for coordinate', latitude: 51.649,
+    longitude: 0.0495, point: { x: 1, y: 2 },
+  }]);
+  assert.equal(Object.prototype.hasOwnProperty.call(merged[0], 'confidence'), false);
+});
+
 const { auditPlaques, loadData } = require('../scripts/audit-plaques');
 test('the plaque audit flags an unlinked classification conflict without merging it', () => {
   const result = auditPlaques({

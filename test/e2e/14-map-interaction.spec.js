@@ -83,7 +83,7 @@ test.describe("Map interaction", () => {
       expect(after.anchorDistanceFromGroupCentre, "the anchor sits at the group's own centre").toBeLessThan(1);
       expect(after.radiusMetres, "the walking radius grows to cover the group's farthest member").toBeGreaterThanOrEqual(target.maxMetres);
       expect(after.hasListedItems, "the Nearby list is populated around the new anchor").toBe(true);
-      await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
     });
 
     test("the browser back button undoes a cluster tap and returns to the previous anchor", async ({ page }) => {
@@ -289,7 +289,7 @@ test.describe("Map interaction", () => {
         expect(after.originScreen).toEqual(before.originScreen);
         previousAnchor = after.anchor;
       }
-      await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
     });
   });
 

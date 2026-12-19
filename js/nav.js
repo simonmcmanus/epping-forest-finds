@@ -71,6 +71,11 @@ function ceilWalkingMinutes(minutes) {
   return Math.ceil(minutes / step - 1e-9) * step;
 }
 
+// True while the town's centre stands in for the reader: no real location shared yet, or too far from the forest to walk it.
+function townCentreStandInInForce() {
+  return !hasRealLocation() || isFarFromForest();
+}
+
 // The effective centre for everything the Nearby view shows (walking-radius circle, nearest-
 // item list, overview camera fit): state.nearbyAnchor when the user has tapped outside the
 // radius to browse another spot, otherwise the real GPS fix. Deliberately NOT used by the
@@ -78,6 +83,10 @@ function ceilWalkingMinutes(minutes) {
 // user actually is.
 function nearbyOrigin() {
   if (state.nearbyAnchor) return state.nearbyAnchor;
+  // A town category measures from the town centre until the reader shares a real location (and always when
+  // they are far from the forest): the same stand-in idea as High Beach, with the town as the centre.
+  const townScope = typeof townFrameScope === "function" ? townFrameScope() : null;
+  if (townScope && townCentreStandInInForce()) return townStandIn(townScope.town);
   return isFarFromForest() ? highBeachStandIn() : state.userLocation;
 }
 
@@ -147,6 +156,17 @@ function highBeachStandIn() {
     _highBeachStandIn = { latitude: DEFAULT_LOCATION.latitude, longitude: DEFAULT_LOCATION.longitude, accuracy: null, point, isDefault: true };
   }
   return _highBeachStandIn;
+}
+
+// A town's centre as a location object, for a town category before the reader has a real fix. Rebuilt only if the
+// town or the projection changes the point, so identity stays stable between calls.
+let _townStandIn = null;
+function townStandIn(town) {
+  const point = projectLonLat(town.centre.lon, town.centre.lat);
+  if (!_townStandIn || _townStandIn.slug !== town.slug || _townStandIn.point.x !== point.x || _townStandIn.point.y !== point.y) {
+    _townStandIn = { latitude: town.centre.lat, longitude: town.centre.lon, accuracy: null, point, isDefault: true, slug: town.slug };
+  }
+  return _townStandIn;
 }
 
 // A real GPS fix never holds perfectly still -- even standing on one spot, especially under
@@ -1225,7 +1245,11 @@ function refreshStageLayout() {
   if (activeNavTab) navHighlightPosition(activeNavTab);
   resizeCanvas();
   if (state.bounds) {
-    if (typeof headingUpActive === "function" && headingUpActive()) {
+    if (walkScreen() && !(state.selected && state.selected.navTarget)) {
+      // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it outright,
+      // unless the reader has moved the map: it stays where they put it.
+      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: false });
+    } else if (typeof headingUpActive === "function" && headingUpActive()) {
       // A resize changes the room the fit solves against, so it refits outright: the compass
       // follow's hold band would keep the old scale, and the fit is never animated.
       // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
@@ -1253,6 +1277,12 @@ function setupInspectorHandlers() {
   // section in js/app.js). With nothing of this app's own behind the current screen -- a
   // deep link opened in a fresh tab -- it still returns to Nearby rather than leaving.
   els.inspectorBack.addEventListener("click", () => {
+    // A town's own tabs, its walks and their stops are history entries: the arrow pops them like the browser
+    // button. Only with nothing of the app's own behind it does it leave the town for the whole forest.
+    if (els.inspectorBack.dataset.leaveTown && !canGoBackInApp()) {
+      navigateInApp("/places/", "back");
+      return;
+    }
     navigateBack();
   });
 
@@ -1309,16 +1339,38 @@ function shakeInspectorSheet() {
   inspector.addEventListener("animationend", sheetShakeEndHandler);
 }
 
+// The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
+function leaveTownForNearby() {
+  if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
+  state.townSlug = null;
+  state.townTab = "about";
+  state.townArrivalPending = false;
+  state.townNotFound = false;
+  _townContext = null;
+  _serverRenderedTownPage = null;
+  // The address first (a new entry, so Back returns to the town): the town context is read from the path.
+  if (window.location.pathname !== NEARBY_PATH) {
+    writeHistoryEntry("pushState", { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() }, NEARBY_PATH);
+  }
+  goToInitialView(true, { closeCard: true });
+  return true;
+}
+
 function setupFilterPanelHandlers() {
+  // The one slide between the Places | Nearby | Walks tabs, for every panel that has the strip (js/section-tabs.js).
+  if (typeof installSectionTabSlide === "function") installSectionTabSlide(els.inspectorBody);
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
       event.preventDefault();
+      // Nearby is always /nearby: from a town (its page or a category of it) the button leaves the town, never returns to it.
+      if (leaveTownForNearby()) return;
       // While Nearby is the screen, a tap is a refit that keeps what the reader set up, on any plain
       // Nearby URL. Only a real category landing page (its own URL) and a press from another screen
       // take the full return, which restores the saved filters and clears the view state.
       // A tree or cow opened on top of a Nearby URL (a #tree= / #cow= launch) is not Nearby itself: the
       // tap leaves it, so it takes the full return rather than the refit.
-      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected) {
+      // The /walks page is not plain Nearby: the tap takes the full return to the Nearby list.
+      if (els.nearbyToggle.classList.contains("screen-active") && !state.selected && !state.walksPage) {
         if (!isNearbyCategoryLandingPath()) {
           nearbyRetap();
           return;
@@ -1418,6 +1470,15 @@ function handleNearestListArrowKey(event) {
 // covers the browsers that honour it; cancelling these two events covers the rest.
 function setupRailPressGuards() {
   const railControlSelector = ".filter-rail button";
+  // Hovering a walk card (mouse) fades the other walks' lines on the map so that walk stands out; leaving the card restores them.
+  els.inspectorBody.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse" || typeof setWalkFocus !== "function") return;
+    const card = event.target.closest && event.target.closest(".walk-card[data-walk-id]");
+    setWalkFocus(card ? card.dataset.walkId : null);
+  });
+  els.inspectorBody.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse" && typeof setWalkFocus === "function") setWalkFocus(null);
+  });
   els.inspectorBody.addEventListener("contextmenu", (event) => {
     if (event.target.closest?.(railControlSelector)) event.preventDefault();
   });
@@ -1433,7 +1494,7 @@ function setupRailPressGuards() {
 // a run of downward scrolling past the threshold, and scroll events right after a card moved (the layout
 // settling, railScrollFreezeUntil in js/inspector.js) or focus moved inside the rail are ignored. Focus that was
 // inside the card goes to its icon.
-const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0 };
+const railScroll = { lastTop: 0, run: 0, intentUntil: 0, holdUntil: 0, focusFreezeUntil: 0, lastScrollAt: 0 };
 const RAIL_SCROLL_CLOSE_RUN_PX = 12;
 const RAIL_SCROLL_CLOSE_MIN_TOP_PX = 40;
 const RAIL_PULL_WHEEL_PX = 4;
@@ -1517,6 +1578,7 @@ function setupRailScrollClose() {
 
   scroller.addEventListener("scroll", () => {
     const top = scroller.scrollTop;
+    railScroll.lastScrollAt = performance.now();
     const delta = top - railScroll.lastTop;
     railScroll.lastTop = top;
     const now = performance.now();
@@ -1557,17 +1619,14 @@ function setupSearchAndNavHandlers() {
     setSearchQuery(input.value);
   });
 
-  // The walking-radius pill lives in the panel header (#inspectorHeaderAction), outside the body.
-  const headerAction = document.getElementById("inspectorHeaderAction");
-  if (headerAction) {
-    headerAction.addEventListener("click", (event) => {
-      if (!event.target.closest("[data-action='toggle-radius']")) return;
-      state.showAllOutsideRadius = !state.showAllOutsideRadius;
-      selectOverview();
-      ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-      requestDraw();
-    });
-  }
+  // The walking-radius pill sits in the Nearby body (.nearby-radius-row), which is replaced whole: delegated here.
+  els.inspectorBody.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-action='toggle-radius']")) return;
+    state.showAllOutsideRadius = !state.showAllOutsideRadius;
+    selectOverview();
+    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+    requestDraw();
+  });
 
   // Tab moves focus through the scrollable Nearby/Search results list using the browser's own
   // default order -- no keydown handler of ours runs for it -- so without this the focused row
@@ -1611,7 +1670,7 @@ function setupSearchAndNavHandlers() {
   // screen the URL names, so being called twice for one change costs nothing.
   window.addEventListener("popstate", () => {
     restoreNearbyAnchorFromHistory();
-    applyRouteFromUrl();
+    applyRouteFromUrl(popstateDirection());
   });
   window.addEventListener("hashchange", () => {
     applyRouteFromUrl();
@@ -1622,6 +1681,14 @@ function setupSearchAndNavHandlers() {
       if (event.target.closest("[data-action='reset-nearby-anchor']")) clearNearbyAnchor();
     });
   }
+
+  // The town breadcrumb sits in the panel header, outside #inspectorBody: its link to the town is an in-app move too.
+  document.addEventListener("click", (event) => {
+    const crumb = event.target.closest && event.target.closest(".inspector-title-section .town-crumb-link");
+    if (!crumb || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateInApp(crumb.getAttribute("href"));
+  });
 
   els.inspectorBody.addEventListener("click", (event) => {
     const searchClear = event.target.closest("#mapSearchClear");
@@ -1721,6 +1788,16 @@ function setupSearchAndNavHandlers() {
     // Server-rendered Nearby pills are anchors. Only the hydrated button rail is live; leave static
     // anchors to the ordinary internal-link handler below, including modified clicks that should open
     // the link in a new tab.
+    // The town picker's openers are handled by the document listener in js/app.js (the header's sit outside this body).
+    if (event.target.closest("[data-town-picker-open]")) return;
+    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/app.js).
+    if (typeof handleWalkScreenClick === "function" && walkScreen() && handleWalkScreenClick(event)) return;
+    // "On the <walk>" on a place and a walk card in the list both open that walk's screen.
+    const walkRow = event.target.closest("[data-walk-open]");
+    if (walkRow) { if (walkRow.tagName === "A") { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); } openWalk(walkRow.dataset.walkId); return; }
+    const walkCard = event.target.closest(".walk-card[data-walk-id]");
+    if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
+    if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
@@ -1730,13 +1807,21 @@ function setupSearchAndNavHandlers() {
       else if (railKey) toggleRailPeek(railKey, { viaKeyboard: event.detail === 0 });
       return;
     }
+    // A town's Trees tile (About tab) opens that town's Nearby list with only the Trees chip on.
+    const chipLink = event.target.closest("a[data-town-chip]");
+    if (chipLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigateInApp(chipLink.getAttribute("href"));
+      setOverviewFilters([chipLink.dataset.townChip], { persist: false });
+      return;
+    }
     // Any plain in-app link rendered into the inspector (nearbySectionsHtml's category/
     // group chips and nearest-tree/cow cards) -- an
     // external link (Open in Maps, a website row, OSM attribution) always opens target="_blank"
     // and is left to the browser untouched; so is a modified click (open in new tab/window),
     // same as any ordinary link.
     // API routes (sign-in, sign-out) are server redirects, not app screens: leave them to the browser.
-    const internalLink = event.target.closest("a[href^='/']:not([href^='/api/'])");
+    const internalLink = event.target.closest("a[href^='/']:not([href^='/api/']):not([data-full-nav]):not([data-forest-town]):not([data-forest-nearby]):not([data-explore-forest])");
     if (internalLink && internalLink.target !== "_blank"
       && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
@@ -1937,7 +2022,7 @@ function focusNearbyWithinWalkMinutes(latitude, longitude, minutes, label = null
   // with no location fix would list every place in every category, and there is no origin to sort them from,
   // so without a location it keeps the saved set instead: the Nearby list then asks for a location.
   if (state.userLocation) {
-    setOverviewFilters(Array.from(ALL_OVERVIEW_FILTER_KEYS), { persist: false, render: false });
+    setOverviewFilters(everythingFilterKeys(), { persist: false, render: false });
   } else {
     setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
     state.overviewFiltersEphemeral = false;
@@ -2264,9 +2349,11 @@ function updateNearbyAnchorBar() {
   // offering "Use my location", which it never asks for.
   const resetButton = bar.querySelector('[data-action="reset-nearby-anchor"]');
   if (resetButton) {
-    resetButton.hidden = isFarFromForest();
+    // On a town the way back is to the town (the frame is the town, not the reader), wherever the reader is.
+    const townFrame = typeof townFrameScope === "function" ? townFrameScope() : null;
+    resetButton.hidden = !townFrame && isFarFromForest();
     const resetLabel = resetButton.querySelector(".nearby-anchor-reset-label");
-    if (resetLabel) resetLabel.textContent = hasRealLocation() ? "Use my location" : "Back to High Beach";
+    if (resetLabel) resetLabel.textContent = townFrame ? `Back to ${townFrame.town.name}` : hasRealLocation() ? "Use my location" : "Back to High Beach";
   }
   // Mid-exit the card keeps its old wording; the generic fallback would flash in as it fades out.
   if (bar.classList && bar.classList.contains("is-leaving")) return;
@@ -3121,8 +3208,61 @@ function beginMapDrag(clientX, clientY) {
 // is pointed.
 const PANEL_EDGE_TAP_MARGIN_PX = 16;
 
+// ?debugtap=1 (kept for the session): a readout of the last map press, to see why a tap did or did not open a place on a real
+// phone. Nothing is created, and nothing runs per press, unless the flag is on.
+const tapDebug = (() => {
+  if (typeof window === "undefined" || !window.location || !window.document || !window.document.body) return null;
+  const flagged = /[?&]debugtap=1\b/.test(window.location.search);
+  let on = flagged;
+  try {
+    if (flagged) window.sessionStorage.setItem("ff-debugtap", "1");
+    on = flagged || window.sessionStorage.getItem("ff-debugtap") === "1";
+  } catch (e) { /* storage blocked: the URL flag alone */ }
+  if (!on) return null;
+  // TEMPORARY diagnostic for taps on a real phone; to be removed once the tap issue is closed.
+  let box = null;
+  let from = null;
+  const show = (lines) => {
+    if (!box) {
+      box = document.createElement("pre");
+      box.id = "tapDebug";
+      box.style.cssText = "position:fixed;top:var(--space-2);left:var(--space-2);z-index:9999;margin:0;padding:var(--space-2);pointer-events:none;"
+        + "font:inherit;font-size:smaller;line-height:1.3;color:var(--surface);background:var(--ink);border-radius:var(--stat-chip-radius);white-space:pre-wrap;max-width:80vw";
+      document.body.appendChild(box);
+    }
+    box.textContent = lines.join("\n");
+  };
+  const swVersion = () => { try { return state.swVersion || "-"; } catch (e) { return "-"; } };
+  const build = () => `build ${typeof APP_CACHE_VERSION === "string" ? APP_CACHE_VERSION : "?"} sw ${swVersion()} page ${document.lastModified}`;
+  show([build(), "press the map"]);
+  return {
+    press(event) { from = { x: event.clientX, y: event.clientY }; },
+    record(event, { wasClick, besidePanel }) {
+      const dx = from ? event.clientX - from.x : 0;
+      const dy = from ? event.clientY - from.y : 0;
+      let hit = "none";
+      if (state.townChoosing && typeof townLabelHitRects !== "undefined" && townLabelHitRects) {
+        const p = canvasPoint(event);
+        const label = townLabelAt(townLabelHitRects, p.x, p.y, 44 * pixelRatio());
+        if (label) hit = `label ${label.slug}`;
+        else if (typeof townAtScreenPoint === "function") { const t = townAtScreenPoint(p); if (t) hit = `area ${t.slug}`; }
+      }
+      show([build(), `pointer ${event.pointerType}  moved ${Math.hypot(dx, dy).toFixed(1)}px (dx ${dx.toFixed(1)} dy ${dy.toFixed(1)})`,
+        `counted as tap: ${wasClick}  beside panel rejected: ${besidePanel}`, `hit: ${hit}  townChoosing: ${Boolean(state.townChoosing)}`]);
+    },
+  };
+})();
+
+function tapIsOnTownLabel(event) {
+  if (!state.townChoosing || typeof townLabelHitRects === "undefined" || !townLabelHitRects) return false;
+  const screen = canvasPoint(event);
+  return Boolean(townLabelAt(townLabelHitRects, screen.x, screen.y, 44 * pixelRatio()));
+}
+
 function isTouchTapBesidePanel(event) {
   if (event.pointerType === "mouse") return false;
+  // A town label on the places map is a target in its own right: it wins over the strip beside the sheet.
+  if (tapIsOnTownLabel(event)) return false;
   const m = PANEL_EDGE_TAP_MARGIN_PX;
   return [els.inspector, els.inspectorActions].some((el) => {
     if (!el || el.hidden) return false;
@@ -3450,6 +3590,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
 
 // Called every frame (prepareCanvasForDraw): a free pan whose screen or selection has gone ends.
 function reconcileFreePan() {
+  syncWalkBackButton();
   if (state.freePan) setRecentreMapButtonLabel(recentreShowsRoute());
   // A pinch with no free pan behind it (Community far from the forest) is ended by nothing else when its screen
   // changes, and would go on writing the viewport against the new screen's refit.
@@ -3520,7 +3661,12 @@ function renderRecentreMapIcon() {
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
+  if (els.walkBackButton) {
+    els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
+    els.walkBackButton.addEventListener("click", walkBackToRoute);
+  }
   els.canvas.addEventListener("pointerdown", (event) => {
+    if (tapDebug) tapDebug.press(event);
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
     // ending it the gesture would never finish (stale target, notice and settle never run).
@@ -3604,7 +3750,25 @@ function setupMapCanvasHandlers() {
     // the release point (or resetting to Nearby) instead of just panning/re-fitting.
     let dx = event.clientX - state.dragStart.x;
     let dy = event.clientY - state.dragStart.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) {
+    // A press stays a tap (and the map stays put) until it wanders past the slop for its pointer type; a finger drifts
+    // several pixels during an ordinary tap. Once past it the drag follows the finger from the press point, as before.
+    if (!state.moved && pressIsTap(event.pointerType, dx, dy)) return;
+    // A finger's first drag frame would otherwise jump by the slop it already travelled: rebase the drag to the point where
+    // the finger's path crossed the slop circle (press point + unit direction * slop) and the viewport as it stands (nothing
+    // was panned while the press was still a tap). The map then pans by the distance beyond the slop at once, losing none.
+    const rebaseTouchDrag = !state.moved && event.pointerType !== "mouse";
+    if (rebaseTouchDrag) {
+      const len = Math.hypot(dx, dy) || 1;
+      state.dragStart = {
+        x: state.dragStart.x + (dx / len) * TOUCH_TAP_SLOP_PX,
+        y: state.dragStart.y + (dy / len) * TOUCH_TAP_SLOP_PX,
+        tx: state.viewport.tx,
+        ty: state.viewport.ty,
+      };
+      dx = event.clientX - state.dragStart.x;
+      dy = event.clientY - state.dragStart.y;
+    }
+    if (!state.moved || Math.abs(dx) + Math.abs(dy) > 4) {
       if (!state.moved && !state.anchoredDragHold && navigationAnchorActive()) {
         // The press has become a drag on the anchored map: from here the finger owns the camera
         // until release. Any refit that ran during the first few pixels is taken as the starting
@@ -3614,15 +3778,18 @@ function setupMapCanvasHandlers() {
         state.anchoredDragHold = true;
         // The view the refit left is where this drag begins, so the limit is judged from there.
         beginPanLimitGesture();
-        const applied = state.dragApplied || { dx: 0, dy: 0 };
-        state.dragStart = {
-          x: state.dragStart.x,
-          y: state.dragStart.y,
-          tx: state.viewport.tx - applied.dx,
-          ty: state.viewport.ty - applied.dy,
-        };
+        if (!rebaseTouchDrag) {
+          const applied = state.dragApplied || { dx: 0, dy: 0 };
+          state.dragStart = {
+            x: state.dragStart.x,
+            y: state.dragStart.y,
+            tx: state.viewport.tx - applied.dx,
+            ty: state.viewport.ty - applied.dy,
+          };
+        }
       }
       state.moved = true;
+      markWalkMapExplored();
       markSurveyCameraMoved();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
@@ -3720,7 +3887,11 @@ function setupMapCanvasHandlers() {
       && state.activePointers.has(event.pointerId);
     endMapPointer(event);
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
-    if (wasClick && !isTouchTapBesidePanel(event)) handleMapClick(event);
+    const afterLongPress = state.walkLongPressed;
+    state.walkLongPressed = false;
+    const besidePanel = wasClick && !afterLongPress && isTouchTapBesidePanel(event);
+    if (tapDebug) tapDebug.record(event, { wasClick, besidePanel });
+    if (wasClick && !afterLongPress && !besidePanel) handleMapClick(event);
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
@@ -3753,6 +3924,7 @@ function setupMapCanvasHandlers() {
     // a trackpad's small deltas are small steps. Clamped so a page-mode scroll cannot leap.
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
+    markWalkMapExplored();
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
     if (state.freePan || mapTakesGesturesAsFreePan()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
@@ -3831,6 +4003,7 @@ function setupMapCanvasHandlers() {
   window.addEventListener("pagehide", () => endAllZoomGestures({ dropPointers: true }));
 
   setupMapHoverHandlers();
+  if (typeof setupTownHoverRows === "function") setupTownHoverRows();
 }
 
 // Desktop-only: a mouse can rest on a spot without pressing, which is a hover, not a drag --
@@ -3868,14 +4041,64 @@ function setupMapHoverHandlers() {
     if (event.pointerType !== "mouse") return;
     pendingScreen = null;
     els.canvas.style.cursor = "";
+    setTownHover(null);
+    setWalkFocus(null);
   });
+
+  // Touch: a press held still on a walk's line fades the other walks (the long-press twin of the mouse hover); lifting the finger,
+  // moving it or the browser taking the touch puts them back. The tap that would follow a long press opens nothing.
+  let pressTimer = null;
+  let pressFrom = null;
+  const endPress = () => {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+    pressFrom = null;
+    setWalkFocus(null);
+  };
+  els.canvas.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse") return;
+    endPress();
+    state.walkLongPressed = false;
+    if (typeof walkStartAtScreenPoint !== "function") return;
+    const screen = canvasPoint(event);
+    pressFrom = { x: event.clientX, y: event.clientY };
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      if (state.pinchActive || state.activePointers.size !== 1) return;
+      const walk = walkStartAtScreenPoint(screen);
+      if (!walk) return;
+      state.walkLongPressed = true;
+      setWalkFocus(walk.id);
+    }, WALK_LONG_PRESS_MS);
+  });
+  els.canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse" || !pressFrom) return;
+    if (Math.hypot(event.clientX - pressFrom.x, event.clientY - pressFrom.y) > WALK_LONG_PRESS_SLOP) endPress();
+  });
+  for (const type of ["pointerup", "pointercancel"]) els.canvas.addEventListener(type, (event) => { if (event.pointerType !== "mouse") endPress(); });
+  els.canvas.addEventListener("contextmenu", (event) => { if (state.walkLongPressed) event.preventDefault(); });
 }
 
+const WALK_LONG_PRESS_MS = 450;
+const WALK_LONG_PRESS_SLOP = 10;
+
 function updateMapHoverState(screen) {
+  // Choosing a place: the town under a mouse pointer is highlighted (fine pointers only; setTownHover ignores the rest).
+  if (state.townChoosing) {
+    const town = townAtScreenPoint(screen);
+    setTownHover(town ? town.slug : null);
+    els.canvas.style.cursor = town ? "pointer" : "";
+    return;
+  }
   const cluster = findClusterHit(screen);
   const world = screenToWorld(screen.x, screen.y);
   const hit = cluster ? { type: cluster.itemType } : findHit(screen, world);
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
+  // The walking lines (the Walks pages only): hovering one fades the others so it stands out; a pin or group under the pointer wins.
+  const pinUnder = Boolean(cluster) || ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const walk = !pinUnder && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+  if (walk) els.canvas.style.cursor = "pointer";
+  setWalkFocus(walk ? walk.id : null);
 }
 
 // The sheet's real height as a percentage of the map area it sits in, so the handle's aria-valuenow is
@@ -3891,24 +4114,32 @@ function syncInspectorDragHandleValue() {
   handle.setAttribute("aria-valuenow", String(percent));
 }
 
+function isBottomSheetLayout() {
+  return window.innerWidth <= 760
+    || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
+}
+
+// The town sheet keeps one height on all its tabs (About, Nearby, Walks): the sheet's ordinary footprint, or the height the reader dragged it to.
+// Choosing a filter no longer grows it, so a tab never differs in height from the one beside it.
+
 function setupInspectorDragResize() {
   const dragHandle = els.inspectorDragHandle;
   if (!dragHandle) return;
   syncInspectorDragHandleValue();
   // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
   if (typeof ResizeObserver === "function") {
-    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); });
+    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); refitFramesIfOff(); });
     watch.observe(els.inspector);
     if (els.inspectorActions) watch.observe(els.inspectorActions);
   }
   // The default height eases in (and out again after a spring-back), so read it once it has settled.
   els.inspector.addEventListener("transitionend", (event) => {
-    if (event.target === els.inspector && event.propertyName === "height") syncInspectorDragHandleValue();
+    if (event.target === els.inspector && event.propertyName === "height") {
+      syncInspectorDragHandleValue();
+      refitFramesIfOff();
+      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
+    }
   });
-  function isBottomSheetLayout() {
-    return window.innerWidth <= 760
-      || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  }
 
   function setInspectorHeight(percent) {
     if (!isBottomSheetLayout()) return;
@@ -4144,7 +4375,8 @@ function clearSelectionForNearby() {
   clearManualCameraOverride();
 }
 
-function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false } = {}) {
+// `render: false` leaves drawing the list to the caller (chooseTown draws the town itself, so the place it leaves slides out once).
+function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = false, render = true } = {}) {
   // Leaving a /find/<slug>/ detail view is explicit Nearby navigation. Clear the launch-only
   // protection before selectOverview() runs so the old landing panel cannot survive one tap.
   findLandingSelectionPending = false;
@@ -4188,11 +4420,24 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // Nearby nav button, the Report form's Cancel, the inspector back arrow with no history to
   // retrace) never runs inside that depth, so this never suppresses a genuine "leave" there.
   const arrivingAtLandingPage = routeApplyDepth > 0 && filterKeysFromFindPath(window.location.pathname).length > 0;
-  if (state.overviewFiltersEphemeral && !arrivingAtLandingPage) setOverviewFilters(loadStoredOverviewFilters());
+  // Likewise Back from a walk (or a place) onto the town sheet's own address (or the all-walks page): the Walks chip is that view's default, not a leftover.
+  const arrivingAtTownSheet = routeApplyDepth > 0 && ((Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname))) || (state.walksPage && window.location.pathname === WALKS_PAGE_PATH));
+  // The Nearby button leaves the /walks page: the panel is Nearby again (a retraced entry on /walks keeps it).
+  if (state.walksPage && !arrivingAtTownSheet) state.walksPage = false;
+  // The filters go back quietly (render:false): this function renders the list once itself just below and refits the camera once
+  // after it, so rendering inside setOverviewFilters as well built the list twice and started a second camera fit.
+  let restoredFilters = false;
+  if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) {
+    setOverviewFilters(loadStoredOverviewFilters(), { render: false, pinTransition: false });
+    restoredFilters = true;
+  }
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
   // while the reader is still on that landing (selectOverview's own check), so clear it here.
   _serverRenderedNearbyList = false;
-  selectOverview(enterAnimated);
+  if (render) {
+    selectOverview(enterAnimated);
+    if (restoredFilters && typeof announceNearbyResultStatus === "function") announceNearbyResultStatus();
+  }
   springInspectorBack();
   // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
   // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.
@@ -4304,7 +4549,8 @@ function announceNearbyResultStatus(delay = 700) {
     if (!body) return;
     const empty = body.querySelector(".nearby-category-results p.empty, :scope > p.empty");
     const heading = body.querySelector("#nearbyResultsHeading");
-    const label = heading ? heading.textContent.trim() : "Nearby";
+    const section = body.querySelector(".nearby-category-results[aria-label]");
+    const label = heading ? heading.textContent.trim() : section ? section.getAttribute("aria-label") : "Nearby";
     if (empty) { announceInspectorStatus(`${label}: ${empty.textContent.trim()}`, 0); return; }
     const count = body.querySelectorAll(".nearest-list .nearest-item").length;
     if (!count) return;

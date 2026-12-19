@@ -368,7 +368,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
   /** The colour the element really sits on: its nearest opaque background (the page behind it is the dark panel). */
   const surfaceBehind = (locator) => locator.evaluate((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\)|transparent/.test(c)) return c; } return "rgb(28, 32, 37)"; });
 
-  test("dark: the closed card, its pill and its photo frames are legible and not white", async ({ page }) => {
+  test("dark: the closed card, its pill and its photo frames are legible and the photos keep their white print frame", async ({ page }) => {
     const guide = await openBeech(page);
     await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
     const look = await guide.evaluate((card) => {
@@ -379,23 +379,22 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
     expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
     expect(contrastOver(look.pill, look.card), `the Explore pill ${look.pill} stands out from the card ${look.card} (3:1)`).toBeGreaterThanOrEqual(3);
     expect(contrastOver("rgb(255, 255, 255)", look.pill), "the pill's white word on its fill (4.5:1)").toBeGreaterThanOrEqual(4.5);
-    expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} is not the white print frame of light`).toBeGreaterThanOrEqual(3);
+    // The photos keep their white print frame in dark too (d4d73edc): a bright border round the photo, not a dark one.
+    expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} stays the white print frame`).toBeLessThan(1.1);
     expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
   });
 
-  test("dark: the open card with its pollard note and link, rows, links and Credits open meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
+  test("dark: the open card with its pollard note and link, rows, links and Sources meets contrast, and its keyboard focus is visible (3:1)", async ({ page }) => {
     const guide = await openBeech(page);
     await guide.locator("> summary .tree-guide-toggle").click();
     await expect(guide).toHaveJSProperty("open", true);
     await expect(guide.locator(".tree-guide-form-note")).toContainText("Pollard: cut back to head height");
     const link = guide.getByRole("link", { name: /pollards and coppards/ });
     await expect(link).toBeVisible();
-    await guide.locator("details.tree-guide-credits > summary").click();
-    await expect(guide.locator("details.tree-guide-credits")).toHaveJSProperty("open", true);
-    await expect(guide.getByText(/Forest notes adapted from the/)).toBeVisible();
+    await expect(guide.getByText(/Forest notes adapted from this source/)).toBeVisible();
     await expect.poll(() => guide.locator(".tree-guide-body img:visible").evaluateAll((imgs) => imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await waitForUiToSettle(page);
-    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Credits", 12); // the image credit lines are gone, so the card now has 14 judged text items (was 20+); 12 keeps the audit meaningful
+    await expectClean(page, ".tree-detail .tree-guide", "How to identify, open with the form note and Sources", 12); // the image credit lines are gone, so the card now has 14 judged text items (was 20+); 12 keeps the audit meaningful
     // The pollards link specifically (the text that was 2:1): its ink on the card.
     const linkInk = await link.evaluate((a) => getComputedStyle(a).color);
     expect(contrastOver(linkInk, await surfaceBehind(link)), "the pollards link ink on the card").toBeGreaterThanOrEqual(4.5);
@@ -414,7 +413,7 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
       "the Explore pill (the ring is drawn round it, on the card)": [guide.locator("> summary"), ".tree-guide-toggle", guide],
       "a photo thumbnail": [rowBtn(guide, "bark"), null],
       "the pollards link": [link, null],
-      "the Credits summary": [guide.locator("details.tree-guide-credits > summary"), null],
+      "the Sources link": [guide.locator(".sources-block a.sources-row"), null],
       "Find other trees": [guide.getByRole("link", { name: "Find other beech trees" }), null],
       "the Woodland Trust link": [guide.locator(".tree-guide-links a").last(), null],
     };

@@ -125,3 +125,19 @@ test("dotfiles, dot-folders and node_modules are never served", async () => {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test("the walks list opens with or without a trailing slash, as on Netlify", async () => {
+  const { scratch, site } = scratchLayout();
+  fs.writeFileSync(path.join(site, "app.html"), "<!doctype html><p>the app shell</p>");
+  const server = await startServer(site);
+  try {
+    for (const route of ["/walks", "/walks/"]) {
+      const response = await fetch(`${server.base}${route}`);
+      assert.equal(response.status, 200, route);
+      assert.match(await response.text(), /the app shell/, route);
+    }
+  } finally {
+    server.stop();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});

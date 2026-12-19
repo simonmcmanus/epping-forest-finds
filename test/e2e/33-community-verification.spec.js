@@ -1464,10 +1464,10 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await page.evaluate(() => communityNudgeCheck());
     const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
     await expect(row).toHaveClass(/is-cue/);
-    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ coins? now/);
+    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \+\d+ now/);
     // The figure is the one a verify pays (the same one the check card shows), never a fixed number.
-    const earns = await page.evaluate(() => communityPointsPhrase(communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0])))));
-    await expect(row.locator(".nearest-cue")).toContainText(`earn ${earns} now`);
+    const earns = await page.evaluate(() => communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0]))));
+    await expect(row.locator(".nearest-cue")).toContainText(`earn +${earns} now`);
     await expect(page.locator("#communityNudge")).toHaveCount(0);
     // It is the ordinary row (name, distance, icon), not a second card.
     await expect(row.locator(".nearest-icon")).toBeVisible();
@@ -1565,7 +1565,7 @@ test.describe("Reporting from too far away", () => {
       await page.route(OVERLAY_URL, (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-      await expect(page.locator(".community-range")).toContainText("Worth 2 coins when you're within 10m");
+      await expect(page.locator(".community-range")).toContainText("Worth +2 when you're within 10m");
       await expect(page.locator(".community-range")).not.toContainText("0 coins");
     });
 
@@ -1587,7 +1587,7 @@ test.describe("Reporting from too far away", () => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Worth 2 coins when you're within 10m");
+    await expect(page.locator(".community-range")).toContainText("Worth +2 when you're within 10m");
     await expect(page.locator(".community-range")).not.toContainText("0 coins");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
