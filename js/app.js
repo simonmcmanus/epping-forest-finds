@@ -6365,7 +6365,8 @@ function toggleRailSubfilter(subKey) {
   const next = railNextFilters(railSelection(), [subKey]);
   // On a category landing (or a lens already picked from one) the rail is the page's own lens: the set stays a
   // view, and the URL, chips and map follow it together. Everything is the reader's own set again: saved.
-  if (state.overviewFiltersEphemeral && (isNearbyCategoryLandingPath() || railLensActive) && next.filter((key) => !WALK_FILTER_KEYS.has(key)).length < everythingFilterKeys().length) {
+  // A town category is the exception: the town stays the scope, so the rail saves and syncRailUrl moves it to the town's own address.
+  if (state.overviewFiltersEphemeral && !townCategoryRoute(window.location.pathname) && (isNearbyCategoryLandingPath() || railLensActive) && next.filter((key) => !WALK_FILTER_KEYS.has(key)).length < everythingFilterKeys().length) {
     railLensActive = true;
     pushRailLensUrl(next);
     railPatchPending = true;
