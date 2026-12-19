@@ -527,6 +527,13 @@
       html: `<div class="ds-row" style="gap:var(--space-3)">${plaques}</div>`,
       classes: [".walk-stop-num", ".walk-stop-num.is-reached", ".walk-stop-check"], source: "js/walks.js walkStopBadgeMarkup()", note: "Stops 1 and 2 reached, 3 to 5 not yet. Past stop 20 the blank plaque carries its number.",
     });
+    const pill = (n, zero) => `<span class="ds-pair" style="justify-items:center"><span class="nav-points" style="position:static;transform:none"><span class="nav-points-body${zero ? " is-zero" : ""}"><span class="nav-points-coin-slot" aria-hidden="true">${coinIcon()}</span><span class="nav-points-num" aria-hidden="true">${n}</span></span></span><span>${zero ? "Zero" : n > 99 ? "Three digits" : "Some coins"}</span></span>`;
+    demo("shields-badges", {
+      title: "Points count (above the Community tab)",
+      html: `<div class="ds-row" style="gap:var(--space-5)">${pill(0, true)}${pill(12)}${pill(248)}</div>`,
+      classes: [".nav-points", ".nav-points-body", ".nav-points-body.is-zero", ".nav-points-coin-slot", ".nav-points-num"], source: "css/inspector.css .nav-points; js/points-hud.js",
+      note: "The coin total in a pill over the Community tab: 24px tall, <code>--space-2</code> side padding, a 16px coin, digits at 0.95rem (held to 16px) in weight 800 with tabular numerals so they do not jitter while counting. It grows from a circle to a pill with more digits, and rests muted at zero.",
+    });
     if (walks && walks.length) {
       demo("shields-badges", {
         title: "Walk badges",

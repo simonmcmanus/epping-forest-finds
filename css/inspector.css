@@ -927,7 +927,7 @@ button.settings-toggle.has-update::after {
    (inside this element's own stacking context, so the opaque body never hides a piece); the ring, burst and pieces never take taps. */
 .nav-points {
   position: absolute;
-  top: -14px;
+  top: -16px;
   grid-column: 5 / 6;
   grid-row: 1;
   left: 50%;
@@ -940,19 +940,19 @@ button.settings-toggle.has-update::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* The coin (js/points-currency.js, a PNG): a 14px box holding the coin, with room for the glint and reverse that
+/* The coin (js/points-currency.js, a PNG): a 16px box holding the coin, with room for the glint and reverse that
    js/points-hud.js adds for a moment when a coin lands (the coin motion section at the end of the inspector styles). */
-.nav-points-coin-slot { display: inline-grid; flex: none; width: 14px; height: 14px; margin-right: 3px; transform-style: preserve-3d; }
-.nav-points-coin-slot > * { grid-area: 1 / 1; display: block; width: 14px; height: 14px; }
-.nav-points-coin-slot img { display: block; width: 14px; height: 14px; }
+.nav-points-coin-slot { display: inline-grid; flex: none; width: 16px; height: 16px; margin-right: 4px; transform-style: preserve-3d; }
+.nav-points-coin-slot > * { grid-area: 1 / 1; display: block; width: 16px; height: 16px; }
+.nav-points-coin-slot img { display: block; width: 16px; height: 16px; }
 
 .nav-points .nav-points-body {
   position: relative;
   z-index: 1;
   box-sizing: border-box;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--space-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -960,9 +960,9 @@ button.settings-toggle.has-update::after {
   border: 1px solid currentColor;
   background: var(--c-reward-tint);
   color: var(--c-reward-ink);
-  /* Readable digits, a notch below the first enlargement: 0.77rem, held to 13.5px so they fit the 20px badge at large text. */
-  font-size: min(0.77rem, 13.5px);
-  font-weight: 900;
+  /* Readable digits: 0.95rem at weight 800 (900 filled in at this size), held to 16px so they fit the 24px badge at large text. */
+  font-size: min(0.95rem, 16px);
+  font-weight: 800;
   line-height: 1;
   white-space: nowrap;
   transform-origin: center;
