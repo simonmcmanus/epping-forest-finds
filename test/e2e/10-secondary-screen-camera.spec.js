@@ -254,6 +254,14 @@ for (const [label, location, inForest] of [
       await waitForCameraIdle(page);
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
+      if (!inForest) {
+        // Far from the forest the visitor is taken to their nearest town's screen (with the far-away notice over it):
+        // these tests are about Community opened from Nearby, so go there first.
+        await expect(page).toHaveURL(/\/places\//);
+        await page.click("#nearbyToggle");
+        await waitForUiToSettle(page);
+        await waitForCameraIdle(page);
+      }
       nearbyFit = await readZoom(page);
       await page.click("#reportToggle");
       await waitForUiToSettle(page);
