@@ -630,3 +630,30 @@ test("badges that crowd a tiny view are still nudged apart, not stacked", () => 
   for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) assert.equal(rectsClash(rects[i], rects[j]), false);
 });
 
+
+test("town label hit: a point on a drawn label picks it, the grown 44px margin catches near misses, a neighbour's visible label wins, a miss is null", () => {
+  const { townLabelAt } = require("../js/towns.js");
+  const labels = [
+    { slug: "epping", x: 100, y: 100, w: 90, h: 30 },
+    { slug: "loughton", x: 200, y: 100, w: 90, h: 30 },
+  ];
+  assert.equal(townLabelAt(labels, 120, 115, 44).slug, "epping");
+  // 30px tall label grown to 44: 7px above and below.
+  assert.equal(townLabelAt(labels, 120, 94, 44).slug, "epping");
+  assert.equal(townLabelAt(labels, 120, 90, 44), null);
+  // A label already wider than 44 is not grown sideways.
+  assert.equal(townLabelAt(labels, 195, 115, 44), null);
+  // A narrow badge-only label grows to 44 wide, centred.
+  const badge = [{ slug: "wanstead", x: 100, y: 100, w: 20, h: 34 }];
+  assert.equal(townLabelAt(badge, 90, 117, 44).slug, "wanstead");
+  assert.equal(townLabelAt(badge, 85, 117, 44), null);
+  // The grown area of one label never steals a point on its neighbour's drawn rect.
+  const near = [
+    { slug: "a", x: 100, y: 100, w: 20, h: 34 },
+    { slug: "b", x: 125, y: 100, w: 60, h: 34 },
+  ];
+  assert.equal(townLabelAt(near, 122, 117, 44).slug, "a");
+  assert.equal(townLabelAt(near, 130, 117, 44).slug, "b");
+  assert.equal(townLabelAt(near, 5000, 5000, 44), null);
+  assert.equal(townLabelAt(null, 1, 1, 44), null);
+});
