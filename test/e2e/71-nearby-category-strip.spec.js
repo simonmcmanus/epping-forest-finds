@@ -351,7 +351,9 @@ test.describe("Nearby category strip", () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
-    await waitForUiToSettle(page);
+    await waitForSheetGeometry(page);
+    // CI finds the list already scrolled, which puts the rail off the screen and elementFromPoint answers null there.
+    await listAtTop(page);
     await waitForStableBoundingBox(page.locator("#inspectorBody .rail-ico").first());
     /** Clicks 20px above and below the visual centre: both must land on the control (a 44px hit area). */
     const hitsAbove = async (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => {
