@@ -32,6 +32,15 @@ test("renderBusinessPage uses the shared monarch box for a pub history fact", ()
   assert.match(html, /data\/icons\/monarchs\/queen-victoria\.png/);
   assert.match(html, /The Forresters was recorded by [\s\S]*Queen Victoria&#39;s reign\./);
 });
+test("renderBusinessPage renders a pub history fact with no monarch using the generic history icon", () => {
+  const rules = loadAppRules();
+  const entry = { ...FAKE_INDEX[0], royal: { fact: "The pub dates from the late 17th century.", figure: "late 17th century", icon: "history", source: "https://example.com/source" } };
+  const html = renderBusinessPage(entry, APP_HTML, rules, [entry, ...FAKE_INDEX.slice(1)]);
+  assert.match(html, /data-town-royal/);
+  assert.match(html, /class="town-royal-year">late 17th century<\/span>/);
+  assert.doesNotMatch(html, /tree-history-badge/);
+  assert.doesNotMatch(html, /example\.com\/source/);
+});
 test("haversineMetres returns a small distance for nearby points and a large one for far ones", () => {
   assert.ok(haversineMetres(FAKE_INDEX[0], FAKE_INDEX[1]) < 100);
   assert.ok(haversineMetres(FAKE_INDEX[0], FAKE_INDEX[2]) > 10000);

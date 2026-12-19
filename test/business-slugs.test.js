@@ -100,12 +100,16 @@ test("openingHours, summary and verifiedAt are carried through when the source d
   assert.ok(entries.some((e) => e.verifiedAt), "at least one real entry has a verification date");
 });
 
-test("curated pub history facts carry their monarch and portrait metadata", () => {
+test("curated pub history facts carry their figure, public source and portrait metadata", () => {
   const pubs = buildIndex().entries.filter((entry) => entry.key === "pubs" && entry.royal);
-  assert.ok(pubs.length >= 2);
+  assert.ok(pubs.length >= 19);
   for (const entry of pubs) {
     assert.ok(entry.royal.fact.includes(entry.royal.figure), entry.name);
-    assert.match(entry.royal.icon, /^monarch-/);
-    assert.ok(entry.royal.monarch);
+    assert.match(entry.royal.source, /^https:\/\/\S+$/, `${entry.name} needs a public https source`);
+    if (String(entry.royal.icon).startsWith("monarch-")) assert.ok(entry.royal.monarch, `${entry.name} has a portrait so names a monarch`);
+    else {
+      assert.equal(entry.royal.icon, "history", entry.name);
+      assert.equal(entry.royal.monarch, undefined, `${entry.name} has no reign so names no monarch`);
+    }
   }
 });
