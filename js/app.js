@@ -6653,7 +6653,9 @@ function overviewPlacesListHtml() {
   // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
   const loadingText = townCategoryLoadingText();
   if (loadingText) return `${navigationHtml}${overviewCategoryContentHtml(nearbyLoadingHtml(loadingText))}`;
-  if (!state.userLocation && !townScope) {
+  // A browse anchor is an origin of its own (nearbyOrigin, js/nav.js): a link from a place (near=) lists what is within the
+  // walking radius of that place, sorted and capped like any other list, never every place of the category.
+  if (!state.userLocation && !townScope && !state.nearbyAnchor) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
     // narrowed to one filter of their own -- list what it actually contains rather than the
