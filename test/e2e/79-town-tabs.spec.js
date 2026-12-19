@@ -422,7 +422,7 @@ test.describe("category page headers with the filter rail on the panel", () => {
 
 test.describe("town sheet header while Nearby is still finding places", () => {
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
-    test(`no line of text hangs under the town name behind the loading filter rail, ${label}`, async ({ page }) => {
+    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, async ({ page }) => {
       await page.setViewportSize(size);
       // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
       await skipOnboarding(page);
@@ -433,16 +433,20 @@ test.describe("town sheet header while Nearby is still finding places", () => {
       await page.goto("/places/loughton/nearby/");
       await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
       await expect(page.locator("#inspectorBody .nearby-skel-list")).toBeVisible({ timeout: 15000 });
-      // Whatever the list is doing, nothing readable sits under the name where the rail's top edge would cover half of it.
+      // Whatever the list is doing, the one line under the name is the tagline, and it ends inside the header, clear of the rail's top edge.
       const report = await page.evaluate(() => {
         const title = document.getElementById("inspectorTitle").getBoundingClientRect();
         const type = document.getElementById("inspectorType");
         const box = type.getBoundingClientRect();
         const visible = getComputedStyle(type).display !== "none" && box.height > 0 && type.textContent.trim() !== "";
-        return { visible, text: type.textContent.trim(), titleBottom: title.bottom, typeBottom: box.bottom };
+        return { visible, text: type.textContent.trim(), titleBottom: title.bottom, typeBottom: box.bottom, headerBottom: document.querySelector(".inspector-title-section").getBoundingClientRect().bottom };
       });
       release();
-      expect(report.visible, `no text under the name (${report.text})`).toBe(false);
+      const tagline = require("../../data/towns.json").towns.find((town) => town.slug === "loughton").tagline;
+      expect(report.visible, "the tagline is shown under the name").toBe(true);
+      expect(report.text, "the only line under the name is the town's tagline").toBe(tagline);
+      expect(report.typeBottom, "the tagline ends inside the header, above the rail").toBeLessThanOrEqual(report.headerBottom + 0.5);
+      expect(report.typeBottom, "the tagline sits under the name").toBeGreaterThanOrEqual(report.titleBottom);
     });
   }
 });
