@@ -3,6 +3,62 @@
 // stop is served in, so the transport lookup drops them before they reach here.
 const HAS_DIRECTIONAL_WORDING_REGEX = /bound|towards|via/i;
 
+// The sheet rests at a percentage height but a walk stop is as tall as its content (`height: auto`), and height cannot
+// transition to or from auto. So the change glides here: pin the old rendered height, flip the class, pin the new natural
+// height once the new panel has settled so the sheet's own height transition runs, then hand the resting height back to the CSS rule.
+let _walkStopGlideCleanup = null;
+function setWalkStopClass(on) {
+  const sheet = els.inspector;
+  const next = Boolean(on);
+  if (sheet.classList.contains("is-walk-stop") === next) return;
+  const bottomSheet = window.matchMedia("(max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
+  if (!bottomSheet || prefersReducedMotion() || sheet.classList.contains("minimized") || state.inspectorDragging) {
+    if (_walkStopGlideCleanup) _walkStopGlideCleanup();
+    sheet.classList.toggle("is-walk-stop", next);
+    return;
+  }
+  const from = sheet.getBoundingClientRect().height; // mid-glide this is the in-flight height, so a repeated toggle starts from there
+  if (_walkStopGlideCleanup) _walkStopGlideCleanup();
+  sheet.classList.toggle("is-walk-stop", next);
+  if (!(from > 0)) return;
+  // Hold the old height through this render (the screen's content is swapped after the class), then measure the new one.
+  sheet.style.transition = "none";
+  sheet.style.height = `${from}px`;
+  let frame = 0;
+  let timer = 0;
+  const done = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    sheet.removeEventListener("transitionend", onEnd);
+    sheet.style.removeProperty("transition");
+    sheet.style.removeProperty("height");
+    _walkStopGlideCleanup = null;
+  };
+  const onEnd = (event) => {
+    if (event.target === sheet && event.propertyName === "height") done();
+  };
+  _walkStopGlideCleanup = done;
+  // The new panel settles over the next few hundred ms (its content is built after the class and the screen change
+  // itself animates), so look for the new resting height on a short, bounded poll; no change by the end means none is needed.
+  const started = performance.now();
+  const settle = () => {
+    sheet.style.removeProperty("height");
+    const to = sheet.getBoundingClientRect().height; // transitions are off, so this is the resting height
+    sheet.style.height = `${from}px`;
+    if (Math.abs(to - from) <= 1) {
+      if (performance.now() - started < 1200) timer = setTimeout(settle, 100);
+      else done();
+      return;
+    }
+    void sheet.offsetHeight;
+    sheet.style.removeProperty("transition");
+    sheet.style.height = `${to}px`;
+    sheet.addEventListener("transitionend", onEnd);
+    timer = setTimeout(done, 700);
+  };
+  timer = setTimeout(settle, 100);
+}
+
 // --- Hit detection & map click ---
 
 // Where a tapped location sits, for the Nearby ring test. Point items carry their own coordinates;
@@ -2633,7 +2689,7 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   if (!preserveHeaderAction && els.inspector.classList.contains("nearby-overview") && typeof foldRailOnLeavingNearby === "function") foldRailOnLeavingNearby();
   els.inspector.classList.remove("nearby-overview");
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
-  els.inspector.classList.remove("is-walk-stop");
+  setWalkStopClass(false);
   els.inspector.style.removeProperty("--walk-colour");
   els.inspector.style.removeProperty("--walk-colour-dark");
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();

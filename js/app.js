@@ -5002,7 +5002,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
-  els.inspector.classList.toggle("is-walk-stop", (Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
+  setWalkStopClass((Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
   // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
   const walkColour = walkColourFor(walk);
   els.inspector.style.setProperty("--walk-colour", walkColour.light);
