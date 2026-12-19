@@ -858,8 +858,13 @@ page (from the folklore record), not one per record. The page is
 `plaques/<slug>/index.html`, written by `scripts/generate-business-pages.js`
 (gitignored build output) from the business page's template with plaque copy:
 the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
-town only when the address names one the app has a page for), the meta
-description is the inscription and the address, with the scheme and then "Find it on the free offline Epping Forest Finds map." included only while the whole stays within 160 characters (an over-long inscription is trimmed at a word boundary with "…" as a last resort), the title drops ", <Town>" and then " blue plaque" when it would pass 60 characters, the canonical URL
+town only when the address names one the app has a page for). The title drops
+", <Town>" and then " blue plaque" when it would pass 60 characters. The meta
+description starts with the inscription, then says "Blue plaque for <subject>"
+with the scheme and the address. It ends with "Find it on the free offline
+Epping Forest Finds map." The tail and then the scheme are left out when the
+whole would pass 160 characters. An inscription that is still too long is
+trimmed at a word boundary with "…" as a last resort. The canonical URL
 and `og:url` are `https://www.eppingforestfinds.uk/plaques/<slug>/`, the header
 is the subject with the type "Blue plaque" and the Plaques icon, and the JSON-LD
 is `LandmarksOrHistoricalBuildings` (name, description, address, geo; never a

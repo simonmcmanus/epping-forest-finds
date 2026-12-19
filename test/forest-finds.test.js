@@ -27134,6 +27134,13 @@ test("confirming a tree at its reported spot keeps the walker's own verify of th
   app.communityWriteLocal({});
 });
 
+test("a place in the community log links to its own page, an older find to its /find/ page, and any other to the map", () => {
+  const key = "place:id:node/4242";
+  assert.equal(app.communityTargetLabel(key, { name: "Ken Campbell blue plaque", path: "/plaques/ken-campbell/", slug: "ignored" }).href, "/plaques/ken-campbell/");
+  assert.equal(app.communityTargetLabel(key, { name: "Old Cafe", slug: "old-cafe" }).href, "/find/old-cafe/");
+  assert.equal(app.communityTargetLabel(key, { name: "Unpaged place" }).href, "/nearby#place=id:node/4242");
+});
+
 test("a stale overlay that offered coins: once the overlay shows the paid places taken, the pending +10 is taken back and the row says why", () => {
   withMovedTree(() => {
     const record = { id: "c", status: "MOVED_CONFIRMED", ts: 1000 };
