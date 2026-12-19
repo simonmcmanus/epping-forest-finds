@@ -208,6 +208,7 @@ module.exports = defineConfig({
         "**/84-places-map-labels.spec.js",
         "**/83-section-tabs.spec.js",
         "**/97-top-row-touch-targets.spec.js",
+        "**/101-map-detail-live-compass.spec.js",
       ],
     },
   ],

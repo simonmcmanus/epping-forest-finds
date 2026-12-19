@@ -587,11 +587,18 @@ function warmOverviewDetail() {
 }
 // The detail arrives in three steps so the fade is never starved by the heavy paint: wait until the camera holds still (the
 // detail's inputs match the previous frame), paint the detail bitmap off-screen on one frame nobody can see the result of, then
-// fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait.
+// fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait. The wait
+// is bounded (DETAIL_REVEAL_MAX_WAIT_MS): a live compass, data arriving or a continuous camera change never repeats a key, and
+// would otherwise leave the silhouette up indefinitely, so after that long the detail is painted and faded in anyway.
+const DETAIL_REVEAL_MAX_WAIT_MS = 700;
 let _detailRevealKey = null;
+let _detailRevealWaitStart = null;
 function detailRevealReady(ctx) {
   const key = ctx ? staticDetailKey(ctx) : null;
-  if (!key) return true;
+  if (!key) { _detailRevealWaitStart = null; return true; }
+  const now = performance.now();
+  if (_detailRevealWaitStart == null) _detailRevealWaitStart = now;
+  if (now - _detailRevealWaitStart >= DETAIL_REVEAL_MAX_WAIT_MS) { _detailRevealWaitStart = null; return true; }
   if (!sameStaticDetailKey(_detailRevealKey, key)) {
     _detailRevealKey = key;
     requestDraw();
@@ -602,6 +609,7 @@ function detailRevealReady(ctx) {
     requestDraw();
     return false;
   }
+  _detailRevealWaitStart = null;
   return true;
 }
 // The off-screen detail bitmap is painted one layer group per frame (land, environment, roads, paths) while the silhouette shows,
@@ -657,7 +665,7 @@ function overviewDetailMix(ctx) {
   _overviewDetail.at = now;
   // Past the threshold (a pinch, a wheel turn or a camera move alike) the detail is gone from the first frame (it is what makes
   // those frames slow), not faded out over frames that each still paint it.
-  if (target === 0) _overviewDetail.value = 0;
+  if (target === 0) { _overviewDetail.value = 0; _detailRevealWaitStart = null; }
   else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
   else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
