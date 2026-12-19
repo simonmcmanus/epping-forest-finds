@@ -370,8 +370,8 @@ test.describe("walks as quests", () => {
     if (testInfo.project.name === "mobile") {
       // The sheet eases to its height, so read it once it has settled.
       await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeGreaterThan(170);
-      // Measured 491px at a stop (progress row, 48px badge title row, travel line, three 48px action rows, fact box); 500 leaves a small margin.
-      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(500);
+      // Measured 617px at a stop (progress row, 96px waymark title row, travel line, action rows, fact box, town shield foot). The owner accepted this taller panel on 2026-12-19; 630 still guards against further growth.
+      await expect.poll(() => page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(630);
     }
   });
 
@@ -410,8 +410,8 @@ test.describe("walks as quests", () => {
     await standAtStop(page);
     await expect(button).toBeVisible();
     if (testInfo.project.name === "mobile") {
-      // Measured 491px at a stop (progress row, 48px badge title row, travel line, three 48px action rows, fact box); 500 leaves a small margin.
-      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(500);
+      // Measured 617px at a stop (progress row, 96px waymark title row, travel line, action rows, fact box, town shield foot). The owner accepted this taller panel on 2026-12-19; 630 still guards against further growth.
+      await expect.poll(() => panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(630);
     }
     const inside = async () => {
       const box = await button.boundingBox();
