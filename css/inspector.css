@@ -5111,16 +5111,16 @@ body.nearby-missing-open { overflow: hidden; }
 }
 
 /* Town category page (/places/<town>/<category>/): the breadcrumb back to the town page and the sub-filter chips.
-   Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. The crumb is the
-   first thing in the panel header, above the heading (design board 04-category-screen), so the header grid gains a
-   row for it and the emoji, heading, subtitle and radius pill step down one row. */
-.town-crumb { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); }
+   Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. The back pill is the
+   panel header's top-right action, on the title's own row, so the header gains no height. */
+.town-crumb { display: flex; align-items: center; margin: 0; }
 .town-crumb-link {
-  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-4) var(--space-1) var(--space-2);
+  display: inline-flex; align-items: center; min-height: 44px; padding: var(--space-1) var(--space-3); box-sizing: border-box;
   border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
   color: var(--tile-name-ink); font-weight: 800; text-decoration: none;
 }
-.town-crumb-link .app-icon { width: 28px; height: 28px; }
+/* The pill says just "Back" so a long town name never squeezes the title; the link's label names the town. */
+.town-crumb-link > span { white-space: nowrap; }
 
 /* Town sheet, walk cards, "Located in" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
 .town-sheet-icon, .town-sheet-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
@@ -5179,10 +5179,9 @@ body.nearby-missing-open { overflow: hidden; }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
-/* The category page's crumb is the first row of the header, above the icon, title and action. */
-.panel-header:has(> .town-crumb) { grid-template-rows: auto auto; align-content: start; }
-.panel-header > .town-crumb { grid-column: 1 / -1; grid-row: 1; }
-.panel-header:has(> .town-crumb) > :is(.inspector-title-emoji, .inspector-title-copy, .inspector-header-action) { grid-row: 2; }
+/* The category page's back pill is the header's top-right action, on the title's own row (no row of its own); the title column
+   shrinks to leave it room, so a long title wraps instead of running under it. */
+.panel-header > .town-crumb { grid-column: 3; grid-row: 1; align-self: start; margin-left: var(--space-3); }
 /* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom-color: transparent; }
@@ -5900,7 +5899,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 :root { --town-badge-w: 48px; }
 img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height: auto !important; max-width: none; aspect-ratio: auto; }
 .panel-header { --town-badge-w: var(--panel-icon); }
-.town-crumb-link, .town-link-icon { --town-badge-w: 18px; }
+.town-link-icon { --town-badge-w: 18px; }
 .panel-header > .inspector-title-emoji img.app-icon[src$="-badge.png"] { width: 100% !important; height: 100% !important; max-width: 100%; aspect-ratio: 1; object-fit: contain; }
 .panel-header > .inspector-title-emoji .town-sheet-icon { width: 100%; height: 100%; display: grid; place-items: center; }
 /* Header artwork always owns the shared 84px slot. Contain keeps transparent or unusually proportioned artwork from

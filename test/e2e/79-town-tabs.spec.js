@@ -402,7 +402,7 @@ test.describe("category page headers with the filter rail on the panel", () => {
     await open(page, "/places/loughton/pubs/");
     await page.addStyleTag({ content: "#consentBanner { display: none !important; }" });
     await expect(page.locator("#inspectorType")).toHaveText(/^\d+ pubs in the parish$/);
-    await page.getByRole("link", { name: /‹ Loughton/ }).click();
+    await page.getByRole("link", { name: "Back to Loughton" }).click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator(".town-tab.is-on")).toHaveText("About");
     await page.goBack();
