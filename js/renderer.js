@@ -551,6 +551,8 @@ function overviewDetailTarget() {
   if (!state.forestOutline || !state.forestOutline.length) return 1;
   // A big camera move (town to town, a long jump) runs on the silhouette and the detail fades in once it has settled.
   if (bigCameraMoveActive()) return 0;
+  // A panel screen slide (js/inspector.js) runs on the silhouette too: its first frame must not wait on the detail.
+  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return 0;
   const now = metresPerPixelAt(state.viewport.scale);
   if (_detailWanted === null) _detailWanted = now <= DETAIL_SHOW_METRES_PER_PX;
   else if (_detailWanted && now >= DETAIL_HIDE_METRES_PER_PX) _detailWanted = false;
