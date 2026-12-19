@@ -131,7 +131,11 @@ test("the page's count equals the town page's button and the heading says it", (
     const townPage = fs.readFileSync(path.join(SITE, "places", town.slug, "index.html"), "utf8");
     assert.doesNotMatch(townPage, /sits at the edge of Epping Forest/, `${town.slug}: the town page has no opening line`);
     const tile = new RegExp(`<a class="town-stat" href="/places/${town.slug}/${category.slug}/">(?:<span class="town-stat-icon"[^>]*>.*?</span>)?<strong class="town-stat-count">([\\d,]+)</strong> <span class="town-stat-label">[^<]*</span></a>`).exec(townPage);
-    // The town page shows the fixed tiles plus the two biggest other categories, so a category may have no tile; when it has one it says the count.
+    // The town page shows the fixed tiles plus the biggest other categories (selectTownStatTiles), so a category has a tile exactly when it is selected.
+    const { selectTownStatTiles } = require("../js/towns.js");
+    const selected = selectTownStatTiles(WRITTEN.filter((entry) => entry.town.slug === town.slug).map((entry) => ({ key: entry.category.key, count: entry.count }))
+      .concat([{ key: "trees", count: Number(town.treeCount) || 0 }]));
+    assert.equal(Boolean(tile), selected.some((entry) => entry.key === category.key), `${town.slug}/${category.slug}: the tile is there exactly when the category is selected`);
     if (tile) assert.equal(Number(tile[1].replace(/,/g, "")), count, `${town.slug}/${category.slug}: the tile says ${count}`);
     const html = readPage(town, category);
     assert.equal(cards(html).length, count);

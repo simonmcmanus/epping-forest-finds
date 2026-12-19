@@ -37,8 +37,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         expect(tiles.length, `${slug}: at most six tiles`).toBeLessThanOrEqual(6);
         for (const t of tiles) expect(Math.abs(t.tile.width - (list.width - 8) / 2), `${slug}: two equal columns`).toBeLessThanOrEqual(1);
         const labels = await page.locator("#inspectorBody .town-stats-list .town-stat-label").allTextContents();
-        const fixed = labels.map((label) => order.findIndex((word) => label.startsWith(word))).filter((index) => index >= 0);
-        expect(fixed, `${slug}: the fixed tiles come in order`).toEqual([...fixed].sort((x, y) => x - y));
+        const fixed = labels.map((label) => order.findIndex((word) => label.startsWith(word)));
+        // The fixed tiles come first and in order: once an "other" category (-1) appears, no fixed tile follows it.
+        const firstOther = fixed.indexOf(-1) === -1 ? fixed.length : fixed.indexOf(-1);
+        expect(fixed.slice(0, firstOther), `${slug}: the fixed tiles come first, in order`).toEqual([...fixed.slice(0, firstOther)].sort((x, y) => x - y));
+        expect(fixed.slice(firstOther).every((index) => index === -1), `${slug}: no fixed tile after an other category`).toBe(true);
       }
     });
 
