@@ -162,21 +162,23 @@ test.describe("screen transitions are seen to move", () => {
     await expect(page.locator("#inspectorBody")).not.toContainText("Tag number");
   });
 
-  test("on a phone the sheet glides to the walk's height and back, rather than jumping", async ({ page }) => {
+  test("on a phone the sheet keeps its height going to a walk's stop and back: it never jumps or resizes", async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 0) > 760, "the sheet only exists on phones");
+    // spec/spec-data-rendering.md "At a stop": the walk never resizes the sheet.
     await open(page, "/walks/save-the-forest");
+    const restTop = await page.evaluate(() => Math.round(document.getElementById("inspector").getBoundingClientRect().top));
     await arm(page, 1600);
     await page.locator("[data-walk-start]").click();
     const down = await collect(page);
     const tops = (r) => [...new Set(r.samples.map((s) => s.top))];
-    expect(tops(down).length, "sheet top passes through several heights going to the stop").toBeGreaterThanOrEqual(3);
+    expect(tops(down), "sheet top holds still going to the stop").toEqual([restTop]);
 
     await waitForUiToSettle(page);
     await waitForSlidesDone(page);
     await arm(page, 1600);
     await page.locator("#inspectorBack").click();
     const up = await collect(page);
-    expect(tops(up).length, "sheet top passes through several heights coming back").toBeGreaterThanOrEqual(3);
+    expect(tops(up), "sheet top holds still coming back").toEqual([restTop]);
   });
 
   test("under reduced motion nothing slides or fades and the destination is shown at once", async ({ page }) => {

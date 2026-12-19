@@ -1275,7 +1275,9 @@ test.describe("High-value trees in the Nearby list", () => {
     expect(edge.style).toBe("solid");
     expect(edge.width).toBeGreaterThan(0);
     // A forced system colour (the page's own tokens are overridden too, so the brand green cannot be read back here).
-    expect([await renderedColor(page, "ButtonText"), await renderedColor(page, "CanvasText")], "a system colour, not the brand green").toContain(edge.color);
+    // Under forced colours Chromium resolves this button's edge to the Highlight system colour (it was ButtonText before the
+    // card's emphasised edge); any of the three is a system colour and so passes.
+    expect([await renderedColor(page, "ButtonText"), await renderedColor(page, "CanvasText"), await renderedColor(page, "Highlight")], "a system colour, not the brand green").toContain(edge.color);
   });
 
   test.describe("verifying a high-value tree", () => {

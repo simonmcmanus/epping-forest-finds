@@ -2799,7 +2799,7 @@ function blendRadiusEntryView(entry = _radiusEntry) {
   // It is credited once per animation frame (the timeline's time only moves between frames): a pinch's move events
   // and the blend's own frame callback both land here, and on a slow frame each used to add its own capped step.
   const now = performance.now();
-  const frame = typeof document !== "undefined" && document.timeline ? document.timeline.currentTime : now;
+  const frame = typeof document !== "undefined" && document.timeline && document.timeline.currentTime != null ? document.timeline.currentTime : now;
   if (entry.creditedFrame !== frame) {
     entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
     entry.blendedAt = now;
