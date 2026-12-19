@@ -12400,12 +12400,15 @@ test("the app asks the controlling worker for a background data sync, but not of
   const controller = { postMessage: (m) => messages.push(m) };
 
   await withFakeServiceWorker(app, { controller }, () => Promise.all([app.requestBackgroundDataSync(), app.requestBackgroundDataSync({ force: true })]));
-  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  const syncs = () => JSON.parse(JSON.stringify(messages)).filter((m) => m.type === "SYNC_DATA");
+  // Each sync also says which badge size this screen renders, so the worker saves that one only (spec-data-fetching.md).
+  assert.deepEqual(syncs().map(({ type, force }) => ({ type, force })), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  assert.ok(syncs().every((m) => Array.isArray(m.badgeSizes) && m.badgeSizes.length === 1));
 
   messages.length = 0;
   await withFakeServiceWorker(app, { controller, online: false }, () => app.requestBackgroundDataSync());
   await withFakeServiceWorker(app, { controller: null }, () => app.requestBackgroundDataSync());
-  assert.deepEqual(messages, [], "nothing is sent offline, or on a first load with nothing cached to refresh");
+  assert.deepEqual(syncs(), [], "no sync is requested offline, or on a first load with nothing cached to refresh");
 });
 
 test("on a first visit the background sync waits until the page's own map downloads have reached the cache", async () => {
@@ -12432,7 +12435,7 @@ test("on a first visit the background sync waits until the page's own map downlo
     assert.deepEqual(messages, [], "no sync while the file is still on its way into the cache");
     finishHandOver();
     await sync;
-    assert.equal(messages.length, 1, "the sync goes out once the hand-over has landed");
+    assert.equal(messages.filter((m) => m.type === "SYNC_DATA").length, 1, "the sync goes out once the hand-over has landed");
   } finally {
     nav.onLine = wasOnline;
     app.swapGlobalFunction("fetch", previousFetch);

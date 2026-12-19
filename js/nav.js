@@ -227,6 +227,7 @@ function refreshSettingsVersionDisplay() {
   const el = document.getElementById("appVersionDisplay");
   if (el && state.swVersion) el.textContent = state.swVersion;
   renderAppUpdateStatus();
+  renderOfflineSaveStatus();
 }
 
 // The Settings "Updates" line: what the app knows about a newer release right now, so nobody has to
@@ -760,7 +761,7 @@ function requestDataRefresh({ target = null, force = true } = {}) {
     navigator.serviceWorker.addEventListener("message", onMessage);
     timer = setTimeout(() => finish(false), 120000);
     try {
-      controller.postMessage({ type: "SYNC_DATA", force, requestId });
+      controller.postMessage({ type: "SYNC_DATA", force, requestId, badgeSizes: deviceBadgeSizes() });
     } catch {
       finish(false);
     }
@@ -850,15 +851,119 @@ function requestPersistentStorage() {
 // otherwise start a sync that downloads again every file the page is still fetching.
 function requestBackgroundDataSync(options) {
   if (serviceWorkerDisabled || !("serviceWorker" in navigator)) return Promise.resolve();
-  if (!navigator.onLine) return Promise.resolve();
+  if (!navigator.onLine) { requestOfflineSaveStatus(); return Promise.resolve(); }
   const controller = navigator.serviceWorker.controller;
   if (!controller) return Promise.resolve(); // First load — nothing cached yet to refresh
   const settled = typeof mapDataHandOverSettled === "function" ? mapDataHandOverSettled() : Promise.resolve();
   return settled.then(() => {
     try {
-      controller.postMessage({ type: "SYNC_DATA", force: Boolean(options && options.force) });
+      controller.postMessage({ type: "SYNC_DATA", force: Boolean(options && options.force), badgeSizes: deviceBadgeSizes() });
     } catch {}
+    startOfflineSavePolling();
   });
+}
+
+// "Saved for offline": the worker counts what its own caches hold against what this device needs (SAVE_STATUS in
+// sw.js), so the answer never depends on what this page happened to load. The badge sizes this screen renders are
+// the only thing the page contributes: a walk or town badge is drawn at most ~64 CSS px wide, and the browser picks
+// the smallest generated size covering that at this screen's density (badgeImageAttributes, js/categories.js).
+function deviceBadgeSizes() {
+  const sizes = typeof RESPONSIVE_BADGE_SIZES !== "undefined" ? RESPONSIVE_BADGE_SIZES : [96, 192, 384];
+  const wanted = 64 * (window.devicePixelRatio || 1);
+  return [sizes.find((size) => size >= wanted) || sizes[sizes.length - 1]];
+}
+
+const OFFLINE_SAVED_TOAST_KEY = "ff-offline-saved-toast-v1";
+const OFFLINE_SAVE_POLL_MS = 2500;
+let offlineSavePollTimer = null;
+
+function offlineSaveView() {
+  const save = state.offlineSave;
+  if (!save || Native.isNative) return null;
+  if (save.complete) return { status: "complete", text: "Saved for offline" };
+  if (!navigator.onLine) return { status: "offline", text: "Not saved for offline yet: connect to finish" };
+  const percent = save.total > 0 ? Math.min(99, Math.floor((save.cached / save.total) * 100)) : 0;
+  return { status: "saving", text: `Saving for offline… ${percent}%` };
+}
+
+function offlineSaveStatusHtml() {
+  const view = offlineSaveView();
+  return `<p id="offlineSaveStatus" class="settings-description" role="status" aria-live="polite" data-status="${view ? view.status : ""}"${view ? "" : " hidden"}>${view ? escapeHtml(view.text) : ""}</p>`;
+}
+
+function renderOfflineSaveStatus() {
+  const row = document.getElementById("offlineSaveStatus");
+  if (!row) return;
+  const view = offlineSaveView();
+  row.hidden = !view;
+  row.dataset.status = view ? view.status : "";
+  if (view && row.textContent !== view.text) row.textContent = view.text;
+}
+
+// The worker's answer (on request, and when a sync it was asked for finishes).
+function setOfflineSaveStatus(data) {
+  if (!data || !Number.isFinite(data.total)) return;
+  state.offlineSave = { cached: data.cached, total: data.total, complete: data.complete === true };
+  renderOfflineSaveStatus();
+  if (state.offlineSave.complete) {
+    stopOfflineSavePolling();
+    showOfflineSavedToastOnce();
+  }
+}
+
+function requestOfflineSaveStatus() {
+  if (serviceWorkerDisabled || !("serviceWorker" in navigator) || Native.isNative) return;
+  const controller = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (!controller) return;
+  try { controller.postMessage({ type: "SAVE_STATUS", badgeSizes: deviceBadgeSizes() }); } catch {}
+}
+
+// Asks again every few seconds while the save is unfinished (and the page is on screen), so Settings can show
+// the percentage moving; stops as soon as the worker says it is complete.
+function startOfflineSavePolling() {
+  requestOfflineSaveStatus();
+  if (offlineSavePollTimer || (state.offlineSave && state.offlineSave.complete)) return;
+  const tick = () => {
+    offlineSavePollTimer = null;
+    if (state.offlineSave && state.offlineSave.complete) return;
+    if (document.visibilityState !== "hidden") requestOfflineSaveStatus();
+    offlineSavePollTimer = setTimeout(tick, OFFLINE_SAVE_POLL_MS);
+    if (offlineSavePollTimer && offlineSavePollTimer.unref) offlineSavePollTimer.unref();
+  };
+  offlineSavePollTimer = setTimeout(tick, OFFLINE_SAVE_POLL_MS);
+  if (offlineSavePollTimer && offlineSavePollTimer.unref) offlineSavePollTimer.unref();
+}
+
+function stopOfflineSavePolling() {
+  clearTimeout(offlineSavePollTimer);
+  offlineSavePollTimer = null;
+}
+
+// The first time everything is saved on this device: one calm, non-blocking line in the update banner's card
+// (a polite status, no action needed beyond closing it). Never again after that, in any later session.
+function showOfflineSavedToastOnce() {
+  if (Native.isNative || document.getElementById("offlineSavedBanner")) return;
+  try {
+    if (localStorage.getItem(OFFLINE_SAVED_TOAST_KEY)) return;
+    localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1");
+  } catch { return; }
+  const banner = document.createElement("div");
+  banner.id = "offlineSavedBanner";
+  banner.className = "update-banner";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
+  banner.innerHTML = '<span class="update-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>'
+    + '<span class="update-banner-text"><strong>Saved for offline</strong><span>The map now works without signal.</span></span>'
+    + '<button type="button">Got it</button>';
+  document.body.appendChild(banner);
+  const close = () => {
+    banner.classList.remove("is-visible");
+    banner.classList.add("is-exiting");
+    setTimeout(() => banner.remove(), 260);
+  };
+  banner.querySelector("button").addEventListener("click", close);
+  setTimeout(close, 8000);
+  requestAnimationFrame(() => banner.classList.add("is-visible"));
 }
 
 // Browsers only look for a new sw.js on navigation (and at most daily), which an installed app that
@@ -984,6 +1089,7 @@ function setupPwa() {
 
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "DATA_UPDATED") _markDataUpdateAvailable();
+      if (event.data?.type === "SAVE_STATUS") setOfflineSaveStatus(event.data);
     });
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {

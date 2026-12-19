@@ -1003,3 +1003,134 @@ test("walk and town badges are fetched smallest size first", () => {
   assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px, then 384 px");
   assert.equal(new Set(urls).size, urls.length, "no badge listed twice");
 });
+
+test.describe("saving for offline: one badge size per device", () => {
+  const badgeSizeOf = (url) => { const m = /-(96|192|384)\.png$/.exec(url); return m ? Number(m[1]) : null; };
+  const isBadge = (sw) => { const all = new Set(sw.constant("RESPONSIVE_BADGE_URLS")); return (url) => all.has(url); };
+  const fetchedBadgeSizes = (sw) => new Set(sw.requested.map((r) => r.url)
+    .filter((u) => /\/data\/icons\/(walk-badges\/|town-).*-(96|192|384)\.png$/.test(u)).map(badgeSizeOf));
+
+  // sizes: what the page told the worker on an earlier visit, which an update's install reads from the data cache.
+  async function warmWorker(sw, sizes) {
+    if (sizes) await (await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"))).put("./__data-sync-state", new Response(JSON.stringify({ badgeSizes: sizes })));
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+  }
+
+  test("a sync that is told this device needs 192 px badges downloads only that size", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw, [192]);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [192] });
+    assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    assert.ok(await dataCache.match("./data/icons/town-epping-badge-192.png"), "the needed size is saved");
+    assert.equal(await dataCache.match("./data/icons/town-epping-badge-384.png"), undefined, "the unused size is not");
+  });
+
+  test("a device that never said what it needs still gets every badge size", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), [96, 192, 384]);
+  });
+
+  test("the sizes a device asked for are remembered by later syncs that do not repeat them", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw, [96]);
+    sw.requested.length = 0;
+    await sw.message({ type: "SYNC_DATA", force: true });
+    assert.deepEqual([...fetchedBadgeSizes(sw)], [96]);
+  });
+
+  test("a badge size nobody precached is saved when it is first used, and then works offline", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`); } });
+    await warmWorker(sw);
+    await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [96] });
+    const url = "/data/icons/town-epping-badge-384.png";
+    const first = await sw.request(url);
+    assert.equal(first.response.status, 200);
+    await sw.settle();
+    offline = true;
+    const served = await sw.request(url);
+    assert.equal(served.response.status, 200, "the copy kept on first use is served with no network");
+  });
+
+  test("offline, a badge size that was never saved is answered with a size that was, not a broken image", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`); } });
+    await warmWorker(sw, [192]);
+    await sw.message({ type: "SYNC_DATA", force: true });
+    offline = true;
+    const result = await sw.request("/data/icons/town-epping-badge-384.png");
+    assert.equal(result.response.status, 200);
+    assert.match(await body(result.response), /town-epping-badge-192\.png/);
+  });
+
+  test("the amount a device has to save drops by two thirds of the badges when it needs one size", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warmWorker(sw);
+    const [all] = await sw.message({ type: "SAVE_STATUS" });
+    const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [192] });
+    const badges = Array.from(sw.constant("RESPONSIVE_BADGE_URLS")).length;
+    assert.equal(all.total - one.total, badges * 2 / 3);
+  });
+});
+
+test.describe("saving for offline: progress", () => {
+  async function warm(sw) {
+    await sw.dispatchLifecycle("activate");
+  }
+
+  test("progress counts what this worker's own caches hold against what this device needs", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warm(sw);
+    const [empty] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(empty.type, "SAVE_STATUS");
+    assert.equal(empty.complete, false);
+    assert.ok(empty.total > 0 && empty.cached < empty.total);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await dataCache.put("./data/events.json", new Response("[]"));
+    const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(one.cached, empty.cached + 1);
+    assert.equal(one.total, empty.total);
+  });
+
+  test("progress follows the cache itself: a file that leaves the cache stops counting", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await warm(sw);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    const [before] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    await dataCache.put("./data/events.json", new Response("[]"));
+    const [kept] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(kept.cached, before.cached + 1);
+    dataCache.entries.delete(absolute("./data/events.json"));
+    const [gone] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [96] });
+    assert.equal(gone.cached, before.cached);
+  });
+
+  test("a finished sync tells the page that asked whether everything is saved", async () => {
+    const sw = loadServiceWorker({ update: true });
+    await sw.dispatchLifecycle("install");
+    await warm(sw);
+    const replies = await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [192], requestId: "s1" });
+    const status = replies.find((m) => m.type === "SAVE_STATUS");
+    assert.ok(status, "the asker is told the save state");
+    assert.equal(status.complete, true);
+    assert.equal(status.cached, status.total);
+  });
+
+  test("a sync that could not fetch everything does not report complete", async () => {
+    const sw = loadServiceWorker({
+      update: true,
+      network: (url) => (url.endsWith("/data/local-roads.geojson") ? new Response("no", { status: 500 }) : new Response(`body of ${url}`)),
+    });
+    await warm(sw);
+    const replies = await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [192] });
+    const status = replies.find((m) => m.type === "SAVE_STATUS");
+    assert.equal(status.complete, false);
+    assert.ok(status.cached < status.total);
+  });
+});
