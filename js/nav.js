@@ -3753,13 +3753,20 @@ function setupMapCanvasHandlers() {
     // A press stays a tap (and the map stays put) until it wanders past the slop for its pointer type; a finger drifts
     // several pixels during an ordinary tap. Once past it the drag follows the finger from the press point, as before.
     if (!state.moved && pressIsTap(event.pointerType, dx, dy)) return;
-    // A finger's first drag frame would otherwise jump by the slop it already travelled: rebase the drag to the finger's
-    // current position and the viewport as it stands (nothing was panned while the press was still a tap).
+    // A finger's first drag frame would otherwise jump by the slop it already travelled: rebase the drag to the point where
+    // the finger's path crossed the slop circle (press point + unit direction * slop) and the viewport as it stands (nothing
+    // was panned while the press was still a tap). The map then pans by the distance beyond the slop at once, losing none.
     const rebaseTouchDrag = !state.moved && event.pointerType !== "mouse";
     if (rebaseTouchDrag) {
-      state.dragStart = { x: event.clientX, y: event.clientY, tx: state.viewport.tx, ty: state.viewport.ty };
-      dx = 0;
-      dy = 0;
+      const len = Math.hypot(dx, dy) || 1;
+      state.dragStart = {
+        x: state.dragStart.x + (dx / len) * TOUCH_TAP_SLOP_PX,
+        y: state.dragStart.y + (dy / len) * TOUCH_TAP_SLOP_PX,
+        tx: state.viewport.tx,
+        ty: state.viewport.ty,
+      };
+      dx = event.clientX - state.dragStart.x;
+      dy = event.clientY - state.dragStart.y;
     }
     if (!state.moved || Math.abs(dx) + Math.abs(dy) > 4) {
       if (!state.moved && !state.anchoredDragHold && navigationAnchorActive()) {
