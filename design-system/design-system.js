@@ -221,11 +221,11 @@
     if (!figure) return;
     const transitions = [
       ["Screen slide, forward and Back", "The whole panel: it moves 62% sideways while rising --space-2 and fading in, and the outgoing screen leaves the other way. Back comes in from the left.", "--motion-slow, --ease-in-out", "No slide: the new screen is shown at once."],
-      ["Tab switch", "Only the content under the header and strip; the selected bar slides to the new tab. The header and strip stay still.", "--motion-slow", "No slide, the bar jumps."],
+      ["Tab switch", "Only the content under the header and strip; the selected bar slides to the new tab. The header and strip stay still.", "--motion-slow, --ease-out", "No slide, the bar jumps."],
       ["Walk stop to stop", "The stop's body only; the progress marker slides along the bars, which stay put.", "--motion-slow, --ease-in-out", "No slide: the new stop is shown at once."],
       ["Phone sheet height", "The sheet glides between its resting height and a walk stop's content height (420ms sheet transition).", "420ms sheet transition", "The sheet jumps to its height."],
       ["Map detail", "Place detail fades in on the map after the camera moves and the slide ends (450ms).", "450ms fade", "Detail appears without the fade."],
-      ["List and chip entrances", "Rows and chips ease in as a list or screen appears.", "--motion-slow", "Shown at once."],
+      ["List and chip entrances", "Rows and chips ease in as a list or screen appears (rail chips run 260ms on the rail's own deceleration curve).", "260ms rail chips, rail ease", "Shown at once."],
       ["Press feedback", "A pressed button or tile changes colour or scale.", "--motion-fast, --ease-out", "Kept, as a state change without movement."],
     ];
     demo("motion", { title: "Screen transitions", html: `<table class="ds-motion-table" style="border-collapse:collapse;width:100%;text-align:left"><thead><tr><th>Transition</th><th>What moves</th><th>Token</th><th>Reduced motion</th></tr></thead><tbody>${transitions.map((row) => `<tr>${row.map((cell) => `<td style="vertical-align:top;padding:var(--space-1) var(--space-2) var(--space-1) 0">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`, source: "js/inspector.js applyScreenTransition, js/section-tabs.js" });
