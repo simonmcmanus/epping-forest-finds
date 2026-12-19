@@ -123,7 +123,13 @@ Each step transitions through states: `pending` → `loading` → `done` | `erro
 
 #### First-screen data preload
 
-`app.html` preloads (`<link rel="preload" as="fetch" crossorigin>`) the first screen's files: the seven landmark files, `business-slugs.json`, the folklore and events files, `forest-outline.json`, `trees/index.json` and `named-trees.json`. They start downloading with the page rather than once the scripts have run, and `loadMapData` reuses each request (same URL string as the `*_URL` constants in `js/app.js`, which must stay in step). Paths, roads, environment, buildings, forest land and tree chunks are not preloaded.
+`app.html` preloads (`<link rel="preload" as="fetch" crossorigin>`) the first screen's files: `boot-places.json` (below), the events file, `forest-outline.json`, `trees/index.json` and `named-trees.json`. They start downloading with the page rather than once the scripts have run, and `loadMapData` reuses each request (same URL string as `BOOT_PLACES_URL` in `js/loader.js` and the other `*_URL` constants in `js/app.js`, which must stay in step). Paths, roads, environment, buildings, forest land and tree chunks are not preloaded.
+
+#### First-screen places file
+
+The places list does not wait for the seven landmark files (5.4 MB), `business-slugs.json` and the folklore file, nor categorise and reconcile them on the main thread each visit. `data/boot-places.json` (about 1.7 MB, 0.2 MB compressed) holds the result: every place as the loader would have built it (category tags, plaque category, business slug, verified date and address, the folklore-to-OSM merge), one compact record per line. `scripts/generate-boot-places.js` writes it (`npm run regen:boot-places`, after `regen:business-slugs`), running the app's own `js/categories.js` and `js/normalize.js` in a vm so the rules have one source. Null properties and OSM bookkeeping nothing reads (`osmType`, the two distance-to-boundary values) are dropped, and coordinates are rounded to 6 decimal places (about 0.1 m). Events depend on today's date, so they stay a runtime fetch, appended to the places. The file records the SHA-256 of every source file it was built from (`sources`) and a `version` of the record shape.
+
+`loadMapData` (`js/loader.js`) fetches the boot file first, projects each place once and sets `state.landmarks`; the Places step is done when events are in. It then waits for the browser to be idle and downloads the full source files (they are what the offline cache holds, and `DATA_SHELL` still lists them) and compares each file's hash with `sources`. A match changes nothing the reader sees. A mismatch (a stale file, for example a dev server before regeneration) rebuilds the places from the source files exactly as before the boot file existed. A boot file that is missing, fails to load, has another `version` or an inconsistent `count` is never used: the places load from the source files and `placeDataIncomplete` behaves as before. The file is in `DATA_SHELL` (`sw.js`) and so offline. `test/boot-places.test.js` fails when the committed file differs from a fresh rebuild; `test/e2e/83-boot-places.spec.js` loads the app both ways and compares ids, names, categories, filter membership, business data and coordinates.
 
 #### Load order after first paint
 
@@ -146,7 +152,7 @@ still; labels, counts and the progress bar continue to communicate progress.
 
 - **Trees:** Try `data/trees/index.json` first, then load all listed chunk files with a concurrency limit of 6 and one retry per failed chunk. If chunk loading fails, fall back to the full register. On mobile/touch devices and constrained connections, full-file fallback tries the smaller base URL before the legacy enriched URL; other devices try the legacy enriched URL after the base retry.
 - **Static files:** Each JSON/GeoJSON read checks the HTTP status and has an abort timeout, so a stalled connection cannot leave boot or lazy buildings waiting indefinitely. Failed optional files return their existing empty-data fallback.
-- **Landmarks:** Each category file fetches independently; failed files return empty features.
+- **Landmarks:** The boot file is tried first (above). On the source-files path each category file fetches independently; failed files return empty features.
 - **Roads:** Use a longer 90-second first timeout for the large file, then retry once after two seconds with a 120-second timeout; a failed retry returns an empty road layer.
 - **Cows:** On localhost, use cached localStorage data; otherwise fetch with 7-second timeout.
 

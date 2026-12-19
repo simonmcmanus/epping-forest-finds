@@ -54,16 +54,8 @@ async function collectPreloadWarnings(page) {
 }
 
 const FIRST_SCREEN_FILES = [
-  "data/local-landmarks-food.geojson",
-  "data/local-landmarks-transport.geojson",
-  "data/local-landmarks-gates.geojson",
-  "data/local-landmarks-facilities.geojson",
-  "data/local-landmarks-historic.geojson",
-  "data/local-landmarks-tourism.geojson",
-  "data/local-landmarks-misc.geojson",
+  "data/boot-places.json",
   "data/forest-outline.json",
-  "data/business-slugs.json",
-  "data/epping_forest_folklore_locations.json",
   "data/events.json",
   "data/named-trees.json",
   "data/trees/index.json",

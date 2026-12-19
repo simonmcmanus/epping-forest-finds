@@ -91,6 +91,7 @@ const APP_SHELL = [
 const DATA_SHELL = [
   "./data/trees/index.json",
   "./data/forest-outline.json",
+  "./data/boot-places.json",
   "./data/epping-forest-land.geojson",
   "./data/epping-buffer-land.geojson",
   "./data/local-landmarks-food.geojson",
