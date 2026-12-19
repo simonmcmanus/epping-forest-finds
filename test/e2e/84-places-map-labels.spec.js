@@ -52,6 +52,33 @@ test.describe("places map town names", () => {
     expect(new Set(pills)).toEqual(new Set([expectedPill]));
   });
 
+  test("tapping a town's name on the map opens that town, even where the name sits outside the town's own area", async ({ page }) => {
+    await openPlacesMap(page);
+    const target = await page.evaluate(() => {
+      const rects = townLabelHitRects || [];
+      const view = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const rect = els.canvas.getBoundingClientRect();
+      const dpr = pixelRatio();
+      const areaOf = (x, y) => { const at = unprojectPoint(screenToWorld(x, y)); return townForPoint(loadedTowns(), at.longitude, at.latitude)?.slug || null; };
+      let fallback = null;
+      for (const l of rects) {
+        // The name end of the label, clear of the badge: sample the lower half of the rect (the pill) across its width.
+        for (let i = 1; i < 12; i += 1) {
+          const x = l.x + (l.w * i) / 12, y = l.y + l.h * 0.7;
+          if (x < view.x || x > view.x + view.width || y < view.y || y > view.y + view.height) continue;
+          if (townLabelAt(rects, x, y, 0)?.slug !== l.slug) continue;
+          const point = { slug: l.slug, outside: areaOf(x, y) !== l.slug, clientX: rect.left + x / dpr, clientY: rect.top + y / dpr };
+          if (point.outside) return point;
+          fallback = fallback || point;
+        }
+      }
+      return fallback;
+    });
+    expect(target, "a drawn label to tap").not.toBeNull();
+    await page.mouse.click(target.clientX, target.clientY);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe(target.slug);
+  });
+
   test.describe("with the reader inside Loughton", () => {
     test.use({ geolocation: { latitude: 51.6475, longitude: 0.056, accuracy: 10 }, permissions: ["geolocation"] });
 

@@ -5624,6 +5624,12 @@ function allTownsFitPoints() {
 
 // The town under a tap while choosing one, or null.
 function townAtScreenPoint(screen) {
+  // A town's drawn label (name pill and badge, at least 44 css px to tap) is a target before its area, so a label that
+  // hangs outside its own town, or over a neighbour, still opens the town it names.
+  if (state.townChoosing && townLabelHitRects) {
+    const label = townLabelAt(townLabelHitRects, screen.x, screen.y, 44 * pixelRatio());
+    if (label) return (loadedTowns() || []).find((town) => town.slug === label.slug) || null;
+  }
   const world = screenToWorld(screen.x, screen.y);
   const at = unprojectPoint(world);
   return townForPoint(loadedTowns() || [], at.longitude, at.latitude);

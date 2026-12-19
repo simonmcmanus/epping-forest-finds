@@ -1782,9 +1782,9 @@ function drawTownChoiceAreas(ctx) {
 }
 // The town names are drawn after the reader's dot and the map pins, so they sit above both (the "You" chip is kept clear by the layout).
 function drawTownChoiceNames(ctx) {
-  if (!state.townChoosing) return;
+  if (!state.townChoosing) { townLabelHitRects = null; return; }
   const towns = loadedTowns();
-  if (!towns) return;
+  if (!towns) { townLabelHitRects = null; return; }
   const dpr = pixelRatio();
   // Labels go in the part of the map the sheet and the top chrome leave open, so none is nudged under the sheet.
   const view = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true })
@@ -1919,9 +1919,21 @@ function townLabelPlan(ctx, labels, view, dpr) {
     return best;
   });
 }
+// The label rects of the last drawn frame, bottom to top, { slug, x, y, w, h } in canvas device px (what canvasPoint returns), for
+// taps and hover; null when no labels are drawn. Built once per plan, so a frame with an unchanged plan allocates nothing.
+let townLabelHitRects = null;
+function townLabelRectsFor(plan) {
+  if (plan.hitRects) return plan.hitRects;
+  plan.hitRects = plan.boxes.map((box) => {
+    const spot = plan.spots[box.slug];
+    return { slug: box.slug, x: spot.x, y: spot.y, w: spot.named ? box.width : box.badgeWidth, h: box.height };
+  });
+  return plan.hitRects;
+}
 function drawTownChoiceLabels(ctx, labels, view, dpr) {
   const plan = townLabelPlan(ctx, labels, view, dpr);
   const pad = TOWN_LABEL_PAD * dpr;
+  townLabelHitRects = townLabelRectsFor(plan);
   for (const box of plan.boxes) {
     const spot = plan.spots[box.slug];
     ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
