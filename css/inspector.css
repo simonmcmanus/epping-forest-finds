@@ -5331,16 +5331,17 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-progress-text { position: relative; font-weight: 800; font-size: 0.78rem; }
 .walks-empty-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .walks-empty-pick, .walks-retry { min-height: 44px; padding: 4px 14px; border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
-/* "On the <walk>" is the shared tile (the Places close by look: --tile-* border, radius and shadow) with a 40px crest,
+/* "On the <walk>" is the shared tile (the Places close by look: --tile-* border, radius and shadow) with a 72px badge (no frame, the Walks list's size),
    a muted 0.85rem label over an 800 name, and a chevron, 12px apart. Their vertical rhythm is the place panel's flex gap. */
-.place-walk-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; min-height: 64px; padding: var(--space-2) var(--space-3); margin: 0; text-align: left; text-decoration: none;
+.place-walk-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; min-height: 88px; padding: var(--space-2) var(--space-3); margin: 0; text-align: left; text-decoration: none;
   border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: inherit; font: inherit; cursor: pointer; }
-.place-walk-row .app-icon { width: 56px; height: 56px; flex: none; }
+.place-walk-row .app-icon { width: 72px; height: 72px; flex: none; }
 .place-walk-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
 .place-walk-meta, .place-walk-label { color: var(--muted); font-size: 0.85rem; line-height: 1.3; }
 .place-walk-title { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); }
-.place-walk-action { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 800; color: var(--forest-deep, inherit); }
-.place-walk-chev { font-size: 1.4rem; line-height: 1; color: var(--muted); }
+.place-walk-chev { flex: none; font-size: 1.4rem; line-height: 1; color: var(--muted); }
+.place-walk-row:focus-visible { outline: 3px solid var(--nav, #24382f); outline-offset: 2px; }
+:root[data-theme="dark"] .place-walk-row:focus-visible { outline-color: var(--ink); }
 .town-picker { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; background: var(--surface-soft, #f1efe9); overflow: auto; }
 .town-picker-close { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 1.8rem; cursor: pointer; color: inherit; }
 .town-picker-chip { min-height: 44px; padding: var(--space-1) var(--space-4); border: 1px solid var(--tile-border); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #1f5a3a); font: inherit; font-weight: 800; cursor: pointer; }
@@ -5782,16 +5783,6 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
    when the screen opens (not with reduced motion). One icon-tile rule covers the walk rows' icon (place and Community). */
 .place-walk-row { transition: var(--tile-transition); }
 .place-walk-row:active { transform: scale(var(--tile-press-scale)); background: var(--tile-press-bg); border-color: var(--tile-press-border); box-shadow: var(--tile-press-shadow); }
-.place-walk-row > .app-icon {
-  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 56px; height: 56px;
-  border-radius: var(--space-3); background: var(--surface, #fff); border: 1px solid var(--border-soft);
-}
-.place-walk-row > .app-icon { padding: var(--space-1); }
-/* Narrow phones: the walk row keeps only its chevron; "See this walk" stays for screen readers. */
-@media (max-width: 399.98px) {
-  .place-walk-action { font-size: 0; gap: 0; }
-  .place-walk-action .place-walk-chev { font-size: 1.4rem; }
-}
 @keyframes place-card-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .place-walk-row { animation: place-card-rise 0.35s ease-out both; }

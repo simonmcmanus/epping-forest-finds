@@ -104,6 +104,8 @@ test("a place that is a stop of a walk is found by name and position; tradition 
   const traditionIndex = turpin.stops.findIndex((s) => s.kind === "tradition");
   const row = walksLib.walkStopRowMarkup(turpin, traditionIndex, "1.9 km · about 23 min", "", esc);
   assert.match(row, /tradition, location approximate/);
+  assert.match(row, /^<a class="place-walk-row" href="\/walks\/turpins-trail"/, "the whole tile is one link");
+  assert.doesNotMatch(row, /See this walk/);
   assert.match(row, new RegExp(`Stop ${traditionIndex + 1} of ${turpin.stops.length}`));
 });
 

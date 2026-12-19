@@ -254,7 +254,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/loughton/walks/");
     await openCarpenters(page);
     await expect(page.locator(".place-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
-    const locatedIn = page.locator(".place-detail").getByRole("link", { name: /Loughton/ });
+    const locatedIn = page.locator(".place-detail").getByRole("link", { name: /^Loughton/ });
     await expect(locatedIn).toContainText("Loughton");
     await expect(locatedIn).toHaveAttribute("href", "/places/loughton/");
     await expect(page.locator(".place-walk-row")).toContainText("On the Loughton pub crawl");
@@ -264,9 +264,10 @@ test.describe("town sheet and walks", () => {
     const nearestTop = (await page.locator(".place-detail h3.detail-section-heading", { hasText: "Nearest" }).boundingBox()).y;
     expect(walksTop).toBeLessThan(nearestTop);
     // Non-vacuous: the same scope does hold real controls (the walk row is one), and none of them is a save control.
-    await expect(page.locator(".place-detail").getByRole("button", { name: /See this walk/ })).toHaveCount(1);
+    await expect(page.locator(".place-detail").getByRole("link", { name: /On the Loughton pub crawl/ })).toHaveCount(1);
+    await expect(page.locator(".place-detail").getByText("See this walk")).toHaveCount(0);
     await expect(page.locator(".place-detail").getByRole("button", { name: /^(save|bookmark|favourite)/i })).toHaveCount(0);
-    await Promise.all([page.waitForURL("**/places/loughton/"), page.locator(".place-detail").getByRole("link", { name: /Loughton/ }).click()]);
+    await Promise.all([page.waitForURL("**/places/loughton/"), page.locator(".place-detail").getByRole("link", { name: /^Loughton/ }).click()]);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator(SHEET_TITLE)).not.toContainText("Carpenters Arms");

@@ -357,6 +357,18 @@
     });
   }
 
+  function walkRow(walks) {
+    if (!walks || !walks.length) { placeholder("walk-row", "Walk row", [".place-walk-row", ".place-walk-text"], "js/walks.js walkStopRowMarkup()", "data/walks.json could not be loaded, so the sample walk is not drawn."); return; }
+    const walk = walks[0];
+    demo("walk-row", {
+      title: "On a place that is a stop of a walk",
+      html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
+      classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
+      source: "js/walks.js walkStopRowMarkup()",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+    });
+  }
+
   function coinsToEarn() {
     const row = (label, html, aria) => `<div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2)"><span style="min-width:48px">${esc(label)}</span>${html}<code>aria-label="${esc(aria)}"</code></div>`;
     const sizes = ["sm", "md", "lg"].map((size) => row(size, pointsCurrencyEarnHtml(3, { size }), pointsCurrencyEarnLabel(3))).join("");
@@ -921,6 +933,7 @@
     nearbyTiles(towns);
     townLabels(towns);
     walkTiles(walks);
+    walkRow(walks);
     coinsToEarn();
     stats(towns, walks);
     detailFields();

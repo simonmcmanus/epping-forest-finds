@@ -1794,7 +1794,7 @@ function setupSearchAndNavHandlers() {
     if (typeof handleWalkScreenClick === "function" && walkScreen() && handleWalkScreenClick(event)) return;
     // "On the <walk>" on a place and a walk card in the list both open that walk's screen.
     const walkRow = event.target.closest("[data-walk-open]");
-    if (walkRow) { openWalk(walkRow.dataset.walkId); return; }
+    if (walkRow) { if (walkRow.tagName === "A" && event.preventDefault) event.preventDefault(); openWalk(walkRow.dataset.walkId); return; }
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
