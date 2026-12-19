@@ -299,6 +299,8 @@ const state = {
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
   surveyCameraMovedFor: null,
+  // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
+  townCameraMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -3094,6 +3096,11 @@ function refitTownFrameIfOff() {
   if (!state.dataLoaded || !isOverviewScreenActive()) return;
   if (state.dragging || state.freePanPinch || state.zoomChase || state.freePan || manualCameraOverrideActive()) return;
   if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  // A sheet the reader has collapsed to see the map is left collapsed (the fit below would open it).
+  if (els.inspector && els.inspector.classList.contains("minimized")) return;
+  const scope = townFrameScope();
+  // The reader has moved this town's map by hand: it stays where they left it.
+  if (scope && scope.town && state.townCameraMovedFor === scope.town.slug) return;
   if (!townFrameOffScreen()) return;
   townFocusLive = true;
   try { ensureOverviewTargetsVisible({ animate: false }); } finally { townFocusLive = false; }
@@ -4274,6 +4281,7 @@ function settleTownArrival() {
   state.townArrivalPending = false;
   if (!loadedTownBySlug(state.townSlug)) {
     state.townSlug = null;
+  state.townCameraMovedFor = null;
     state.townNotFound = true;
     return;
   }
@@ -4706,6 +4714,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.walksPage = true;
   state.townSlug = null;
+  state.townCameraMovedFor = null;
   state.townTab = "about";
   state.townNotFound = false;
   state.townArrivalPending = false;
@@ -5648,6 +5657,7 @@ function chooseTown(slug) {
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
   dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.townSlug = next;
+  state.townCameraMovedFor = null;
   state.townTab = "about";
   state.townNotFound = false;
   state.townArrivalPending = false;
@@ -6037,6 +6047,8 @@ function categorySurveyFramePoints() {
 // manualCameraOverrideFor is on the selection, so another landing hands the camera back.
 function markSurveyCameraMoved() {
   if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+  const town = townFrameScope();
+  if (town && town.town) state.townCameraMovedFor = town.town.slug;
 }
 
 function surveyCameraMovedByReader() {

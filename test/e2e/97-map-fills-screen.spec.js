@@ -158,3 +158,37 @@ test.describe("a town frame that has drifted is put right by the next fix", () =
     expect(await wholeTown()).toBe(true);
   });
 });
+
+test.describe("a town map the reader has moved stays where they left it", () => {
+  test.use({ geolocation: { latitude: 51.6417, longitude: 0.0575, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("/places/loughton/ is not pulled back after a drag and a new fix", async ({ page, context }) => {
+    await open(page, "/places/loughton/");
+    await page.waitForFunction(() => state.userLocation && townFrameScope());
+    await settleCamera(page);
+    const from = await page.evaluate(() => {
+      const box = els.canvas.getBoundingClientRect();
+      for (const fy of [0.15, 0.25, 0.35]) for (const fx of [0.4, 0.3, 0.5]) {
+        const x = box.x + box.width * fx;
+        const y = box.y + box.height * fy;
+        if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
+      }
+      return null;
+    });
+    expect(from, "some bare map to drag").not.toBeNull();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 12 * i, from.y + 9 * i);
+    await page.mouse.up();
+    await settleCamera(page);
+    const moved = await page.evaluate(() => ({ tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), off: townFrameOffScreen() }));
+    expect(moved.off, "the drag took the town off its frame").toBe(true);
+    await context.setGeolocation({ latitude: 51.6421, longitude: 0.0579, accuracy: 10 });
+    await page.waitForFunction(() => state.userLocation.latitude > 51.642);
+    // The check that follows a fix, run now (it also runs on a timer after each fit).
+    await page.evaluate(() => refitTownFrameIfOff());
+    await settleCamera(page);
+    const after = await page.evaluate(() => ({ tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty) }));
+    expect(after, "the reader's pan is kept").toEqual({ tx: moved.tx, ty: moved.ty });
+  });
+});
