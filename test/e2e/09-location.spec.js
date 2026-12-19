@@ -750,6 +750,11 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       await mockCowApi(page);
       await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
       await gotoAndWaitForMap(page);
+      // The routing graph is built lazily, one slice per frame, so with a tilted compass-turned map redrawing every frame
+      // the build is paced by those draws and takes several times longer on a loaded runner. Build it now, on the idle
+      // map, so nothing below waits on it while the map is moving.
+      await page.evaluate(() => ensureRoutingGraph());
+      await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
       // The flip is the subject, so motion is on (the suite defaults to reduced motion).
       await page.emulateMedia({ reducedMotion: "no-preference" });
     });
@@ -777,8 +782,8 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
         await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
-        // The route's own refit lands when the routing graph is ready: let it, so it is not counted as part of the flip.
-        await expect.poll(() => page.evaluate(() => Boolean(state.routingGraphReady))).toBe(true);
+        // The graph was built in beforeEach, so the route is drawn and framed at once: let that settle, so it is not
+        // counted as part of the flip.
         await waitForUiToSettle(page);
         expect(await page.evaluate(() => state.farFromForest)).toBe(false);
         if (beta) expect(await page.evaluate(() => tiltRotateXDeg()), "the map is tilted").toBeGreaterThan(5);
