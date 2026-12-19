@@ -144,26 +144,26 @@ test("a switch between two tabs of the strip is told apart from any other screen
   const a = places();
   title = "Loughton";
   assert.equal(isSectionTabSwitch(a, nearby()), true, "same place title, different tab");
-  title = "Epping Forest";
+  title = "Epping Forest Finds";
   const forest = places();
   title = "Loughton";
   assert.equal(isSectionTabSwitch(nearby(), forest), false, "different title, different tab: a screen change");
-  title = "Epping Forest";
+  title = "Epping Forest Finds";
   const forest2 = places();
   title = "Loughton";
   assert.equal(isSectionTabSwitch(forest2, places()), false, "same tab, different place title: a screen change");
-  title = "Epping Forest";
+  title = "Epping Forest Finds";
   extra = "5 min";
   const forestNearby = nearby();
   extra = "";
   assert.equal(isSectionTabSwitch(forest, forestNearby), true, "extra chip text in the header does not make it another place");
   assert.equal(isSectionTabSwitch(forestNearby, forest), true, "and the other way round");
   // The app's header sits outside the screen, so it passes both titles itself.
-  assert.equal(isSectionTabSwitch(screen(["places", true]), screen(["places", true]), { before: "Epping Forest", after: "Loughton" }), false, "the Places list to a town: a screen change");
+  assert.equal(isSectionTabSwitch(screen(["places", true]), screen(["places", true]), { before: "Epping Forest Finds", after: "Loughton" }), false, "the Places list to a town: a screen change");
   assert.equal(isSectionTabSwitch(screen(["places", true]), screen(["nearby", true]), { before: "Loughton ", after: "Loughton" }), true, "a tab of the same place");
 });
 
-test("forest Places to Nearby is a tab switch even though the header title changes, and town to forest is not", () => {
+test("forest Places to Nearby is a tab switch under the one shared header title, and town to forest is not", () => {
   const { El } = fakeDom();
   const { isSectionTabSwitch } = require("../js/section-tabs.js");
   const screen = (current, hrefs, scope = "") => {
@@ -174,9 +174,9 @@ test("forest Places to Nearby is a tab switch even though the header title chang
   };
   const forest = (current) => screen(current, ["/places/", "/nearby", "/walks"], "forest");
   const town = (current) => screen(current, ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"]);
-  const titles = { before: "Epping Forest", after: "Epping Forest Finds" };
-  assert.equal(isSectionTabSwitch(forest(0), forest(1), titles), true, "same forest strip, different header title");
-  assert.equal(isSectionTabSwitch(town(0), forest(0), { before: "Loughton", after: "Epping Forest" }), false, "town to forest is a screen change");
+  const titles = { before: "Epping Forest Finds", after: "Epping Forest Finds" };
+  assert.equal(isSectionTabSwitch(forest(0), forest(1), titles), true, "same forest strip, same header title");
+  assert.equal(isSectionTabSwitch(town(0), forest(0), { before: "Loughton", after: "Epping Forest Finds" }), false, "town to forest is a screen change");
   assert.equal(isSectionTabSwitch(town(0), forest(0), { before: "Same", after: "Same" }), false, "different strips are different places even with equal titles");
   assert.equal(isSectionTabSwitch(town(0), town(1), { before: "Loughton", after: "Loughton" }), true);
   assert.equal(isSectionTabSwitch(town(0), town(0), { before: "Loughton", after: "Pubs in Loughton" }), false, "a town's About page to its category page share the strip but are separate screens");
