@@ -338,7 +338,7 @@ test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
 test("the About tab reads count tiles, story, royal card, then the neighbouring places", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  const stats = [{ href: "/places/waltham-abbey/pubs/", count: 4, label: "pubs", iconHtml: "" }];
+  const stats = [{ key: "pubs", href: "/places/waltham-abbey/pubs/", count: 4, label: "pubs", iconHtml: "" }, { key: "cafes", href: "/places/waltham-abbey/cafes/", count: 2, label: "cafés", iconHtml: "" }];
   const town = {
     slug: "waltham-abbey", name: "Waltham Abbey",
     story: { text: "A market town beside the abbey.", sources: [{ url: "https://example.org/a", label: "Example" }] },
@@ -493,17 +493,40 @@ test("the list footer CTA is one link with its label and a trailing arrow, and n
   assert.match(cta, /list-cta-icon/, "an icon given still draws its slot");
 });
 
-test("a town's Trees tile shows its count and opens the Nearby list, and is hidden under the threshold", () => {
-  const { townAboutMarkup, TOWN_TREE_TILE_MIN } = require("../js/towns.js");
+test("a town's Veteran trees tile shows its count and opens the Nearby list, and is left out with no trees", () => {
+  const { townAboutMarkup } = require("../js/towns.js");
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-  const stats = [{ href: "/places/loughton/pubs/", count: 10, label: "pubs", iconHtml: "" }];
+  const stats = [{ key: "pubs", href: "/places/loughton/pubs/", count: 10, label: "pubs", iconHtml: "" }];
   const about = (treeCount) => townAboutMarkup({ slug: "loughton", name: "Loughton", treeCount }, [], 0, escape, (name) => `<img data-icon="${name}">`, { stats });
-  const html = about(12506);
-  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/nearby\/" data-town-chip="trees"><span class="town-stat-icon" aria-hidden="true"><img data-icon="tree"><\/span><strong class="town-stat-count">12,506<\/strong> <span class="town-stat-label">trees<\/span><\/a>/);
-  assert.match(about(TOWN_TREE_TILE_MIN), /data-town-chip="trees"/, "at the threshold the tile shows");
-  assert.doesNotMatch(about(TOWN_TREE_TILE_MIN - 1), /data-town-chip/, "under the threshold it is hidden");
+  assert.match(about(12506), /<a class="town-stat" href="\/places\/loughton\/nearby\/" data-town-chip="trees"><span class="town-stat-icon" aria-hidden="true"><img data-icon="tree"><\/span><strong class="town-stat-count">12,506<\/strong> <span class="town-stat-label">veteran trees<\/span><\/a>/);
+  assert.match(about(1), />veteran tree<\/span>/);
+  assert.doesNotMatch(about(0), /data-town-chip/, "no veteran trees, no tile");
   assert.doesNotMatch(about(undefined), /data-town-chip/, "a town with no count shows no tile");
-  assert.equal(TOWN_TREE_TILE_MIN, 10);
+});
+
+test("selectTownStatTiles leads with veteran trees, pubs, walks and history, fills with the biggest other categories, and is always even", () => {
+  const { selectTownStatTiles } = require("../js/towns.js");
+  const tile = (key, count) => ({ key, count });
+  const keys = (tiles) => selectTownStatTiles(tiles).map((entry) => entry.key);
+  // Many categories: the four fixed ones in order, then the two biggest others (cafes 6 loses to shops 21 and restaurants 9).
+  assert.deepEqual(keys([tile("history", 76), tile("cafes", 6), tile("pubs", 14), tile("shops", 21), tile("restaurants", 9), tile("walks", 3), tile("trees", 5)]),
+    ["trees", "pubs", "walks", "history", "shops", "restaurants"]);
+  // Ties keep the order given.
+  assert.deepEqual(keys([tile("trees", 5), tile("pubs", 2), tile("walks", 1), tile("history", 1), tile("cafes", 4), tile("restaurants", 4), tile("shops", 4)]).slice(4),
+    ["cafes", "restaurants"]);
+  // A fixed tile with nothing to count is replaced by the next best category, so the grid stays full.
+  assert.deepEqual(keys([tile("trees", 0), tile("pubs", 3), tile("walks", 0), tile("history", 2), tile("cafes", 1), tile("restaurants", 8), tile("shops", 5)]),
+    ["pubs", "history", "restaurants", "shops"]);
+  // One other category after the four fixed: five would be odd, so the last tile is dropped.
+  assert.deepEqual(keys([tile("trees", 5), tile("pubs", 2), tile("walks", 1), tile("history", 1), tile("cafes", 4)]), ["trees", "pubs", "walks", "history"]);
+  // Few or nothing: three fixed and nothing else drops to two; none gives none.
+  assert.deepEqual(keys([tile("trees", 5), tile("pubs", 2), tile("history", 1)]), ["trees", "pubs"]);
+  assert.deepEqual(keys([tile("pubs", 0), tile("history", 0)]), []);
+  assert.deepEqual(keys([]), []);
+  for (let mask = 0; mask < 128; mask++) {
+    const all = ["trees", "pubs", "walks", "history", "cafes", "restaurants", "shops"].map((key, index) => tile(key, mask & (1 << index) ? index + 1 : 0));
+    assert.equal(selectTownStatTiles(all).length % 2, 0, `mask ${mask} is even`);
+  }
 });
 
 test("every town's treeCount in data/towns.json matches the veteran tree register", () => {

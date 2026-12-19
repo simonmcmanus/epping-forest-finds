@@ -1,6 +1,5 @@
 /**
- * The town About tab's "In the parish" count tiles: with an odd number the last tile keeps the full width
- * but its count, label and art sit exactly where the left-column tile above has them.
+ * The town About tab's "In the parish" count tiles: always an even number, led by veteran trees, pubs, walks and history sites.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -30,29 +29,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   test.describe(`town count tiles at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    test("an odd last tile spans the list but its count, label and art line up with the tile above; an even set is unchanged", async ({ page }) => {
-      const seen = { odd: 0, even: 0 };
+    test("every town shows an even number of tiles in two equal columns, led by veteran trees, pubs, walks and history sites", async ({ page }) => {
+      const order = ["veteran tree", "pub", "walk", "history site"];
       for (const slug of TOWNS) {
         const { list, tiles } = await tileBoxes(page, slug);
-        const n = tiles.length;
-        const last = tiles[n - 1];
-        if (n % 2 === 1) {
-          seen.odd += 1;
-          expect(Math.abs(last.tile.width - list.width), `${slug}: the odd last tile still spans the full list`).toBeLessThanOrEqual(1);
-          if (n >= 3) {
-            const above = tiles[n - 3];
-            expect(Math.abs(last.icon.left - above.icon.left), `${slug}: art left edge matches the tile above`).toBeLessThanOrEqual(1);
-            expect(Math.abs(last.icon.right - above.icon.right), `${slug}: art right edge matches`).toBeLessThanOrEqual(1);
-            expect(Math.abs(last.count.right - above.count.right), `${slug}: count right edge matches`).toBeLessThanOrEqual(1);
-            expect(Math.abs(last.count.left - above.count.left), `${slug}: count left edge matches`).toBeLessThanOrEqual(1);
-            expect(Math.abs(last.label.right - above.label.right), `${slug}: label right edge matches`).toBeLessThanOrEqual(1);
-          }
-        } else {
-          seen.even += 1;
-          for (const t of tiles) expect(Math.abs(t.tile.width - (list.width - 8) / 2), `${slug}: an even set stays two equal columns`).toBeLessThanOrEqual(1);
-        }
+        expect(tiles.length % 2, `${slug}: an even number of tiles`).toBe(0);
+        expect(tiles.length, `${slug}: at most six tiles`).toBeLessThanOrEqual(6);
+        for (const t of tiles) expect(Math.abs(t.tile.width - (list.width - 8) / 2), `${slug}: two equal columns`).toBeLessThanOrEqual(1);
+        const labels = await page.locator("#inspectorBody .town-stats-list .town-stat-label").allTextContents();
+        const fixed = labels.map((label) => order.findIndex((word) => label.startsWith(word))).filter((index) => index >= 0);
+        expect(fixed, `${slug}: the fixed tiles come in order`).toEqual([...fixed].sort((x, y) => x - y));
       }
-      expect(seen.odd, "the sample includes a town with an odd number of tiles").toBeGreaterThan(0);
     });
 
     test("the count tiles open the About tab with no visible title, and the section keeps an accessible name", async ({ page }) => {

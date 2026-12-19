@@ -383,49 +383,24 @@
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
       const art = { pubs: "beer", cafes: "cafe", restaurants: "restaurant", shops: "shop", history: "blue-plaques" };
-      const tiles = (count, walks, trees = 0) => {
-        const defs = TOWN_CATEGORY_DEFS.slice(0, count);
-        const entries = townStatEntries(towns[0], defs.map((def, i) => ({ def, count: [14, 6, 9, 21, 76][i], iconHtml: icon(art[def.key] || "pin") })));
+      // The tiles as the About tab picks them: `counts` by category key (a missing key has none), run through selectTownStatTiles via townStatsMarkup.
+      const tiles = (counts, walks, trees) => {
+        const defs = TOWN_CATEGORY_DEFS.filter((def) => counts[def.key] > 0);
+        const entries = townStatEntries(towns[0], defs.map((def) => ({ def, count: counts[def.key], iconHtml: icon(art[def.key] || "pin") })));
         const frameHtml = townStatsMarkup({ ...towns[0], treeCount: trees }, { stats: entries }, walks, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
         return frame(`<div class="town-about" style="max-width:390px;margin:0 auto">${frameHtml}</div>`);
       };
-      const classes = [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-icon", ".town-stat-count", ".town-stat-label"];
-      const source = "js/towns.js townStatsMarkup(), townStatEntries()";
+      const classes = [".town-stats", ".town-stats-list", ".town-stat", ".town-stat-icon", ".town-stat-count", ".town-stat-label", "[data-town-chip]"];
+      const source = "js/towns.js townStatsMarkup(), selectTownStatTiles(), townStatEntries(); scripts/sync-town-tree-counts.js";
       demo("stats", {
-        title: "Count tiles: even number",
-        html: tiles(4, 0), classes, source,
-        note: "Two tiles to a row, each linking to that category's list. In the left column the count sits over its label, both right-aligned against the category's own art at the right; the right column mirrors it, art at the left and the text left-aligned beside it, with no disc behind it (<code>.town-stat-icon</code>, 40px). A tile is 64px tall, padded <code>--space-2</code> by <code>--space-3</code>, with <code>--space-2</code> between text and art and <code>--space-2</code> between tiles. Counts are sample numbers.",
+        title: "Count tiles: the usual six",
+        html: tiles({ pubs: 14, cafes: 6, restaurants: 9, shops: 21, history: 76 }, 3, 12506), classes, source,
+        note: "Two tiles to a row, each linking to that category's list. Veteran trees, pubs, walks and history sites always lead, in that order; under them come the two other categories with the most places (here shops and restaurants, ties keep the category order). In the left column the count sits over its label, both right-aligned against the category's own art; the right column mirrors it. Veteran trees is not a place category: the tile shows <code>treeCount</code> from <code>data/towns.json</code> (<code>npm run sync:tree-counts</code>) and opens the town's Nearby list with the Trees chip on.",
       });
       demo("stats", {
-        title: "Count tiles: with a walks tile",
-        html: tiles(5, 3), classes, source,
-        note: "Five categories and a walks tile make six, three even rows. The walks tile appears only when walks start in the town.",
-      });
-      const withTrees = townStatsMarkup({ ...towns[0], treeCount: 12506 }, { stats: townStatEntries(towns[0], TOWN_CATEGORY_DEFS.slice(0, 4).map((def, i) => ({ def, count: [14, 6, 9, 21][i], iconHtml: icon(art[def.key]) }))) }, 3, "parish", (value) => esc(value), (name, cls) => icon(name, cls));
-      demo("stats", {
-        title: "Count tiles: with a Trees tile",
-        html: frame(`<div class="town-about" style="max-width:390px;margin:0 auto">${withTrees}</div>`), classes: classes.concat(["[data-town-chip]"]), source: source + "; scripts/sync-town-tree-counts.js",
-        note: "Trees are not a place category with a page of their own: the tile shows the town's tree count (<code>treeCount</code> in <code>data/towns.json</code>, kept by <code>npm run sync:tree-counts</code>) and opens the town's Nearby list with the Trees chip on. It is hidden under <code>TOWN_TREE_TILE_MIN</code> (10) trees. Here: four categories, trees and a walks tile.",
-      });
-      demo("stats", {
-        title: "Count tiles: odd number, last tile full width",
-        html: tiles(5, 0), classes, source,
-        note: "With an odd number the short last row stretches across the full width, so no cell is left empty, but its content does not spread: the count, label and art sit exactly where the left-column tile above has them (same right edge for the text, same x for the art). The tile's right padding is half the list width plus half the gap plus the tile padding (<code>calc(50% + var(--space-1) + var(--space-3))</code>).",
-      });
-      demo("stats", {
-        title: "Count tiles: three, the last one alone",
-        html: tiles(3, 0), classes, source,
-        note: "Three tiles: the third spans the row and lines up under the first.",
-      });
-      demo("stats", {
-        title: "Count tiles: seven, with trees and walks",
-        html: tiles(5, 3, 12506), classes, source,
-        note: "Five categories, the Trees tile and a walks tile make seven: the last tile lines up under the one two rows above it.",
-      });
-      demo("stats", {
-        title: "Count tiles: a single tile",
-        html: tiles(1, 0), classes, source,
-        note: "A lone tile spans the width with its content where a left-column tile has it.",
+        title: "Count tiles: a smaller town, still even",
+        html: tiles({ pubs: 2, cafes: 1, history: 1 }, 0, 568), classes, source,
+        note: "A fixed tile with nothing to count is left out and the next best category takes its place, and the total is always even so the grid has no orphan: here veteran trees, pubs, history sites and the one other category make four. When the count would be odd the last tile is dropped.",
       });
     }
   }
