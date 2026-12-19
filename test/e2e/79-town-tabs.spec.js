@@ -588,29 +588,31 @@ test.describe("the town About tab's crawl links", () => {
 });
 
 test.describe("the town About tab's foot", () => {
-  test("the About tab runs right down to the bottom of the sheet: no reserved gap under the last block", async ({ page }) => {
+  test("the About tab ends with the same breathing room as every other panel body, and no 'Something missing' footer", async ({ page }) => {
     await open(page, "/places/loughton/");
-    const gap = await page.evaluate(() => {
+    const { gap, pad } = await page.evaluate(() => {
       const scroller = document.querySelector("#inspector .inspector-scroll") || document.querySelector("#inspectorBody");
       scroller.scrollTop = scroller.scrollHeight;
-      const lastBlock = document.querySelector("#inspectorBody .town-about").lastElementChild.getBoundingClientRect();
-      return Math.round(scroller.getBoundingClientRect().bottom - lastBlock.bottom);
+      const body = document.querySelector("#inspectorBody");
+      const lastBlock = body.querySelector(".town-about").lastElementChild.getBoundingClientRect();
+      return { gap: Math.round(scroller.getBoundingClientRect().bottom - lastBlock.bottom), pad: parseFloat(getComputedStyle(body).paddingBottom) };
     });
-    expect(gap, "the last About block ends at the sheet's bottom edge").toBeLessThanOrEqual(2);
+    expect(pad, "the panel body keeps a real bottom gap").toBeGreaterThan(0);
+    expect(Math.abs(gap - pad), "the last About block ends the panel's bottom gap above the sheet's edge").toBeLessThanOrEqual(2);
     await expect(page.locator("#inspectorBody .nearby-missing-footer"), "the About tab has no 'Something missing' footer").toHaveCount(0);
   });
 });
 
 test.describe("the town's landmark picture", () => {
-  test("Loughton's About tab shows its landmark picture in the body, the header shows the signpost, on the generated page and after boot", async ({ page, browser, baseURL }) => {
+  test("Loughton's About tab shows its landmark picture in the body, the header shows the town badge, on the generated page and after boot", async ({ page, browser, baseURL }) => {
     const check = async (target) => {
       const figure = target.locator("#inspectorBody .town-about [data-town-figure] img");
       await expect(figure).toBeVisible();
       await expect.poll(() => figure.evaluate((img) => img.naturalWidth), "the picture loads").toBeGreaterThan(0);
       expect(await figure.getAttribute("src")).toContain("town-loughton.png");
       expect(await target.locator("#inspectorBody .town-about-figure").evaluate((el) => !el.closest(".inspector-title-section"))).toBe(true);
-      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the signpost").toMatch(/town-[a-z-]+-sign\.png/);
-      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header sign keeps its post").not.toContain("no-post");
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header shows the town badge").toMatch(/town-[a-z-]+-badge\.png/);
+      expect(await target.locator(".inspector-title-section .town-sheet-icon img").getAttribute("src"), "the header badge is the plain badge, not the old signpost").not.toContain("sign");
     };
     const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const staticPage = await noJs.newPage();
