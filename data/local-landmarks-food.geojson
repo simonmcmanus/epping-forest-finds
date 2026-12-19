@@ -352,7 +352,7 @@
         "distanceToForestBoundaryMetres": 309.1,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Black Lion is recorded under that name from 1755, in the reign of George II. It was the Black Boy before.",
+          "fact": "The Black Lion is recorded under that name by 1755, in the reign of George II. It was the Black Boy before.",
           "monarch": "George II",
           "icon": "monarch-george-ii",
           "figure": "1755",
@@ -467,7 +467,7 @@
         "distanceToForestBoundaryMetres": 454.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "A licensee is recorded at the George (now the George and Dragon) in 1769, in the reign of George III.",
+          "fact": "An alehouse licensee is recorded at the George (now the George and Dragon) in 1769, in the reign of George III.",
           "monarch": "George III",
           "icon": "monarch-george-iii",
           "figure": "1769",
@@ -3133,7 +3133,7 @@
         "distanceToForestBoundaryMetres": 74.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The pub is reported to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
+          "fact": "It is said to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1882",
@@ -9996,7 +9996,7 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "12:00-23:00",
         "royal": {
-          "fact": "The King William IV is reported to have been rebuilt in 1891, in Queen Victoria's reign.",
+          "fact": "The King William IV is said to have been rebuilt in 1891, in Queen Victoria's reign.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1891",
@@ -10928,7 +10928,7 @@
         "distanceToForestBoundaryMetres": 74.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Bald Faced Stag has been traced by name back to 1752, in the reign of George II. It is reported to have been rebuilt in 1938.",
+          "fact": "The Bald Faced Stag has been traced by name back to 1752, in the reign of George II. It is suggested that the present building dates from 1938.",
           "monarch": "George II",
           "icon": "monarch-george-ii",
           "figure": "1752",
@@ -10977,7 +10977,7 @@
         "distanceToForestBoundaryMetres": 465.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The present Royal Oak building is reported to date from 1906, in the reign of Edward VII.",
+          "fact": "It's suggested that the present Royal Oak building dates from 1906, in the reign of Edward VII.",
           "monarch": "Edward VII",
           "icon": "monarch-edward-vii",
           "figure": "1906",
@@ -12228,7 +12228,7 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
         "royal": {
-          "fact": "The Owl is reported to have been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is reported to have been rebuilt in 1975.",
+          "fact": "Rumour has it the Owl has been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is said to date from a 1975 rebuild.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1898",
@@ -14671,7 +14671,7 @@
         "distanceToForestBoundaryMetres": 251.8,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "A licensee is recorded at the Duke of Wellington in 1825, in the reign of George IV.",
+          "fact": "A pub history lists a licensee at the Duke of Wellington in 1825, in the reign of George IV.",
           "monarch": "George IV",
           "icon": "monarch-george-iv",
           "figure": "1825",
@@ -14815,7 +14815,7 @@
         "distanceToForestBoundaryMetres": 362.7,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "A licensee is recorded at the Bell in 1776, in the reign of George III.",
+          "fact": "A pub history lists a licensee at the Bell in 1776, in the reign of George III.",
           "monarch": "George III",
           "icon": "monarch-george-iii",
           "figure": "1776",
@@ -15854,7 +15854,7 @@
         "distanceToForestBoundaryMetres": 465.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The North Star is reported to have been founded as a beer house in 1858, in Queen Victoria's reign.",
+          "fact": "The North Star is thought to have started as a beer house in 1858, in Queen Victoria's reign.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1858",
