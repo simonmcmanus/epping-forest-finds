@@ -327,6 +327,22 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Mirrors netlify.toml: bare /plaques is the Nearby plaques list, and /plaques/<slug>/ is the generated page (the app shell when it has none).
+  if (url.pathname === "/plaques" || url.pathname === "/plaques/") {
+    res.writeHead(301, { Location: `/nearby/plaques/${url.search}`, "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
+  if (/^\/plaques\/[^/]+\/?$/.test(url.pathname)) {
+    const plaqueSlug = url.pathname.split("/")[2];
+    const plaqueFile = path.join(ROOT, "plaques", plaqueSlug, "index.html");
+    if (/^[a-z0-9-]+$/.test(plaqueSlug) && fs.existsSync(plaqueFile)) { sendAppHtml(res, plaqueFile); return; }
+    const appFile = path.join(ROOT, "app.html");
+    if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }
+    sendAppHtml(res, appFile);
+    return;
+  }
+
   if (["/nearby/search", "/nearby/filter", "/settings", "/feedback", "/community", "/walks", "/walks/"].includes(url.pathname)) {
     const appFile = path.join(ROOT, "app.html");
     if (!fs.existsSync(appFile)) { send(res, 404, "App not found"); return; }

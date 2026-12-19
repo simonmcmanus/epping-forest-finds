@@ -21,6 +21,7 @@ const SNAPSHOTS = [
   // The town category page (/places/<town>/<category>/): the app page with a real list for a visitor with no script.
   { name: "town-category-page", path: "/places/loughton/pubs/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
+  { name: "plaque-page", path: "/plaques/ken-campbell/", ready: "#inspectorBody .sources-block" },
   { name: "location-page-pub-history", path: `/find/${ROYAL_PUB.slug}/`, ready: "#inspectorBody .sources-block" },
 ];
 

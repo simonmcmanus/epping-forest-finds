@@ -156,6 +156,7 @@ module.exports = defineConfig({
         "**/45-camera-origin-ease.spec.js",
         "**/41-nearby-reselect.spec.js",
         "**/43-plaque-sources.spec.js",
+        "**/30-plaque-pages.spec.js",
         "**/44-ledger-event-planning.spec.js",
         "**/47-detail-panel-layout.spec.js",
         "**/49-check-proximity.spec.js",

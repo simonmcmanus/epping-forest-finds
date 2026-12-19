@@ -16,6 +16,7 @@ const LANDMARK_URLS = [
 ];
 const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
+const PLAQUE_SLUGS_URL = "data/plaque-slugs.json";
 const NAMED_TREES_URL = "data/named-trees.json";
 const TOWNS_URL = "data/towns.json";
 const WALKS_URL = "data/walks.json";
@@ -10813,18 +10814,6 @@ function findPlaceByHashKey(key) {
   return null;
 }
 
-// The reverse of a place's own findSlug (attached at load time, js/loader.js, from
-// data/business-slugs.json) -- used only to translate a /find/<slug>/ URL back into the place it
-// names (routeValueFromLocation), so popstate/back-forward within the SPA can re-select it through
-// the same "landmark" SELECTION_ROUTES entry every other place selection already uses.
-function findPlaceByFindSlug(slug) {
-  const probe = String(slug).trim().toLowerCase();
-  for (const place of state.landmarks) {
-    if (place.findSlug && place.findSlug.toLowerCase() === probe) return place;
-  }
-  return null;
-}
-
 function cowKey(cow) {
   return `cow:${String(cow.serialNo)}`;
 }
@@ -11094,7 +11083,7 @@ function refreshSelectedDetailForNearbyData() {
     longitude: item.longitude,
     name: selected.type === "tree" ? item.commonName || null : item.name,
     subfilterKey: selected.type === "tree" ? "trees" : placeLabelFilterKey(item),
-    findSlug: selected.type === "landmark" ? item.findSlug : null,
+    pagePath: selected.type === "landmark" ? placePagePath(item) : null,
   });
   if (slot.innerHTML === html) return;
   const scroll = els.inspector.querySelector(".inspector-scroll");

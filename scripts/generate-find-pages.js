@@ -35,7 +35,7 @@ const path = require("node:path");
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
+const { listBusinessesForFilterKey, loadEvents, entryPagePath } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
@@ -508,7 +508,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const nearestBusinesses = nearestWithinWalkingRadius(businesses, (b) => ({ latitude: b.lat, longitude: b.lon }));
   const businessListHtml = businesses.length
     ? nearestListHtml(nearestBusinesses.slice(0, NEAREST_ITEMS_COUNT).map(({ item: b, metres }) =>
-        nearestItemCardHtml(`/find/${b.slug}/`, rules.filterKindEmoji(b.key), b.name, metres, {
+        nearestItemCardHtml(entryPagePath(b), rules.filterKindEmoji(b.key), b.name, metres, {
           rules, typeLabel: page.label, latitude: b.lat, longitude: b.lon,
         })
       ))
@@ -831,7 +831,7 @@ function renderTownCategoryPage(appHtml, context) {
   const cards = entries.map(({ place, metres }) => {
     const business = businessesById.get(place.id) || (place.aliasIds || []).map((id) => businessesById.get(id)).find(Boolean);
     return nearestItemCardHtml(
-      business && business.slug ? `/find/${business.slug}/` : "",
+      business && business.slug ? entryPagePath(business) : "",
       rules.filterKindEmoji(rules.placeLabelFilterKey(place)),
       townPlaceName(place),
       metres,
@@ -876,14 +876,14 @@ function renderTownCategoryPage(appHtml, context) {
  */
 function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
   const { loadPlaces } = require("./report/map-inventory.js");
-  const { loadBusinessIndex } = require("./generate-business-pages.js");
+  const { loadPageIndex } = require("./generate-business-pages.js");
   const rules = loadAppRules();
   const towns = loadTowns(siteRoot);
   const places = loadPlaces(rules, siteRoot);
   const categories = townCategories(rules);
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const businessesById = new Map();
-  for (const entry of loadBusinessIndex()) businessesById.set(entry.id, entry);
+  for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
   const written = [];
   for (const town of towns) {
     const perCategory = categories.map((category) => ({ category, entries: townCategoryEntries(town, category, towns, places, rules) }));
@@ -916,14 +916,14 @@ const TOWN_NEARBY_LIMIT = 60;
  */
 function generateTownNearbyPages(siteRoot = path.join(__dirname, "..")) {
   const { loadPlaces } = require("./report/map-inventory.js");
-  const { loadBusinessIndex } = require("./generate-business-pages.js");
+  const { loadPageIndex } = require("./generate-business-pages.js");
   const rules = loadAppRules();
   const towns = loadTowns(siteRoot);
   const places = loadPlaces(rules, siteRoot);
   const category = townNearbyCategory(rules);
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const businessesById = new Map();
-  for (const entry of loadBusinessIndex()) businessesById.set(entry.id, entry);
+  for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
   return towns.map((town) => {
     const all = townCategoryEntries(town, category, towns, places, rules);
     const entries = all.slice(0, TOWN_NEARBY_LIMIT);
