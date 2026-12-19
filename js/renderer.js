@@ -512,7 +512,9 @@ const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the de
 const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
 let _overviewDetail = null;
 function overviewDetailTarget() {
-  if (!state.townChoosing || !state.forestOutline || !state.forestOutline.length) return 1;
+  // The forest-wide views: the places map and the all-walks map (whose walk lines are drawn apart from this detail).
+  const forestWide = state.townChoosing || (state.walksPage && !state.townSlug);
+  if (!forestWide || !state.forestOutline || !state.forestOutline.length) return 1;
   // A camera move that ends in the overview counts as being there already, so zooming out from a town drops the detail
   // at the start of the move rather than after it has been drawn at full detail all the way out.
   const scale = state.viewportAnimationTo && state.viewportAnimationTo.scale > 0 ? state.viewportAnimationTo.scale : state.viewport.scale;
