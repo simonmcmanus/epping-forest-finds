@@ -112,6 +112,26 @@ function townForPoint(towns, lon, lat) {
 }
 
 /**
+ * The town label under a point on the places map, or null. `labels` are the drawn label rects { slug, x, y, w, h } in draw order
+ * (the last is on top), `minSize` the smallest tap target in the same units. A point inside a label's drawn rect belongs to
+ * the topmost such label; otherwise a label's rect grown to at least minSize x minSize (centred) catches it, topmost first,
+ * so a grown margin never steals from a neighbour's visible label.
+ */
+function townLabelAt(labels, x, y, minSize = 0) {
+  if (!labels) return null;
+  for (let i = labels.length - 1; i >= 0; i -= 1) {
+    const l = labels[i];
+    if (x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h) return l;
+  }
+  for (let i = labels.length - 1; i >= 0; i -= 1) {
+    const l = labels[i];
+    const gx = Math.max(0, (minSize - l.w) / 2), gy = Math.max(0, (minSize - l.h) / 2);
+    if (x >= l.x - gx && x <= l.x + l.w + gx && y >= l.y - gy && y <= l.y + l.h + gy) return l;
+  }
+  return null;
+}
+
+/**
  * Every place the town categories could list, grouped by the town it is in: Map<town slug, [{ place, key }]> in the
  * order of `places`. `keys` are the chips of interest (a place under any other chip is left out); `key` is the chip
  * `labelKeyFor` (the app's placeLabelFilterKey) gives the place. A place's town is townForPoint, so overlapping
@@ -610,6 +630,7 @@ if (typeof module !== "undefined" && module.exports) {
     townLabelTierFor,
     TOWN_PHONE_MAX_WIDTH,
     townForPoint,
+    townLabelAt,
     townPlaceIndex,
     townIndexPlaces,
     townCategoryPlaces,

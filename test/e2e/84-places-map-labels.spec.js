@@ -52,6 +52,47 @@ test.describe("places map town names", () => {
     expect(new Set(pills)).toEqual(new Set([expectedPill]));
   });
 
+  // A point on a drawn label (its pill end, clear of the badge) that lies outside that town's own area, found from the recorded rects and the area test only, so a tap or hover there can only choose the town through label priority.
+  async function pointOnLabelOutsideItsArea(page) {
+    return page.evaluate(() => {
+      const rects = townLabelHitRects || [];
+      const view = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+      const rect = els.canvas.getBoundingClientRect();
+      const dpr = pixelRatio();
+      const areaOf = (x, y) => { const at = unprojectPoint(screenToWorld(x, y)); return townForPoint(loadedTowns(), at.longitude, at.latitude)?.slug || null; };
+      const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      for (let k = 0; k < rects.length; k += 1) {
+        const l = rects[k];
+        for (let i = 1; i < 12; i += 1) {
+          const x = l.x + (l.w * i) / 12, y = l.y + l.h * 0.7;
+          if (x < view.x || x > view.x + view.width || y < view.y || y > view.y + view.height) continue;
+          if (rects.slice(k + 1).some((r) => inside(r, x, y))) continue;
+          if (areaOf(x, y) === l.slug) continue;
+          return { slug: l.slug, outside: true, clientX: rect.left + x / dpr, clientY: rect.top + y / dpr };
+        }
+      }
+      return { outside: false };
+    });
+  }
+
+  test("tapping a town's name on the map opens that town, even where the name sits outside the town's own area", async ({ page }) => {
+    await openPlacesMap(page);
+    const target = await pointOnLabelOutsideItsArea(page);
+    expect(target.outside, "a drawn label with a point outside its own town area").toBe(true);
+    await page.mouse.click(target.clientX, target.clientY);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe(target.slug);
+  });
+
+  test("hovering a town's name on the map highlights that town and its list row (desktop)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "mobile", "hover is a desktop pointer behaviour");
+    await openPlacesMap(page);
+    const target = await pointOnLabelOutsideItsArea(page);
+    expect(target.outside, "a drawn label with a point outside its own town area").toBe(true);
+    await page.mouse.move(target.clientX, target.clientY);
+    await expect.poll(() => page.evaluate(() => state.townHover)).toBe(target.slug);
+    await expect(page.locator(`[data-forest-town="${target.slug}"].town-row`)).toHaveClass(/is-map-hover/);
+  });
+
   test.describe("with the reader inside Loughton", () => {
     test.use({ geolocation: { latitude: 51.6475, longitude: 0.056, accuracy: 10 }, permissions: ["geolocation"] });
 
