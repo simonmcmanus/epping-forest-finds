@@ -406,10 +406,10 @@ test.describe("Plain Nearby with the radius pill on All", () => {
   });
 });
 
-// Owner feedback on the preview: a blurb-only landing (plaques: nothing within the High Beach walk, so the
-// generated page carries a sentence and no rows) used to sit with no list while the map showed every pin.
+// Owner feedback on the preview: a blurb-only landing (monuments: nothing within the High Beach walk, so the
+// generated page carries a sentence and no rows; plaques have since been given a list of their own on the page) used to sit with no list while the map showed every pin.
 test.describe("Category landing list on the survey", () => {
-  test("plaques: a loading state first, then every plaque on the map listed nearest High Beach first", async ({ page }) => {
+  test("monuments: a loading state first, then every monument on the map listed nearest High Beach first", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     // Record every body mutation from the first paint: the skeleton must be seen before any row, and the
@@ -428,7 +428,7 @@ test.describe("Category landing list on the survey", () => {
       };
       new MutationObserver(note).observe(document, { childList: true, subtree: true, characterData: true });
     });
-    await page.goto("/nearby/plaques/");
+    await page.goto("/nearby/monuments/");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20000 });
     await waitForUiToSettle(page);
     const { rows, total, text } = await page.evaluate(() => ({
@@ -444,7 +444,7 @@ test.describe("Category landing list on the survey", () => {
     expect(await page.evaluate(() => window.__titles.filter((t) => t === "Nearby"))).toEqual([]);
   });
 
-  test("plaques: when boot cannot load the map data the blurb comes back instead of a skeleton that never ends", async ({ page }) => {
+  test("monuments: when boot cannot load the map data the blurb comes back instead of a skeleton that never ends", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     // loadMapData tolerates single failed files, so a dead network is simulated as boot's data step throwing.
@@ -452,10 +452,10 @@ test.describe("Category landing list on the survey", () => {
       const response = await route.fetch();
       await route.fulfill({ response, body: `${await response.text()}\nloadMapData = async () => { throw new Error("map data unavailable"); };` });
     });
-    await page.goto("/nearby/plaques/");
+    await page.goto("/nearby/monuments/");
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0, { timeout: 20000 });
     await expect(page.locator("#inspectorBody")).toContainText("mapped and ready to walk to");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Plaques");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Monuments");
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 });
