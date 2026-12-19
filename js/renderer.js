@@ -731,32 +731,55 @@ function drawOverviewDetail(ctx) {
   drawCowPastures(ctx);
   inLodPass("base", () => { drawEnvironment(ctx); drawRoads(ctx); });
 }
+// The extras (minor roads, paths, rail, gardens) are kept as their own bitmap under the same key as the static detail, so a repaint
+// with the camera at rest (a pin fading, a panel opening) blits it instead of re-stroking them, and the fade-in is an alpha blit.
 let _lodExtraLayer = null;
+let _lodExtraLastKey = null;
+function releaseOverviewExtras() {
+  _lodExtraLastKey = null;
+  if (!_lodExtraLayer) return;
+  _lodExtraLayer.canvas.width = 0;
+  _lodExtraLayer.canvas.height = 0;
+  _lodExtraLayer = null;
+}
 function drawOverviewExtras(ctx) {
   const wanted = lodExtrasWanted();
   const now = performance.now();
   const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
-  if (!wanted) _lodExtraMix = 0;
+  if (!wanted) { _lodExtraMix = 0; _lodExtraAt = now; }
   else if (reduced) _lodExtraMix = 1;
-  else _lodExtraMix = Math.min(1, _lodExtraMix + Math.min(0.35, (now - (_lodExtraAt || now)) / DETAIL_EXTRAS_FADE_MS) + 0.02);
+  else _lodExtraMix = Math.min(1, _lodExtraMix + Math.min(0.35, (_lodExtraMix > 0 ? now - (_lodExtraAt || now) : 0) / DETAIL_EXTRAS_FADE_MS) + 0.02);
   _lodExtraAt = now;
-  if (_lodExtraMix <= 0) return;
+  if (_lodExtraMix <= 0) { releaseOverviewExtras(); return; }
   const draw = (c) => inLodPass("extra", () => { drawEnvironment(c); drawRoads(c); drawPaths(c); });
-  if (_lodExtraMix >= 1) { draw(ctx); return; }
-  requestDraw();
-  const layer = typeof document !== "undefined" ? (_lodExtraLayer || (_lodExtraLayer = (() => { const canvas = document.createElement("canvas"); const c2 = canvas.getContext && canvas.getContext("2d"); return c2 ? { canvas, ctx: c2 } : null; })())) : null;
-  if (!layer || !ctx.canvas) { draw(ctx); return; }
+  const fading = _lodExtraMix < 1;
+  if (fading) requestDraw();
+  const key = staticDetailKey(ctx);
+  if (key && _lodExtraLayer && sameStaticDetailKey(_lodExtraLayer.key, key)) { blitStaticDetail(ctx, _lodExtraLayer, _lodExtraMix); return; }
+  // At full mix the first paint at a new camera goes straight to the screen (a pan never pays for the copy); the repeat is cached.
+  const repeat = !!key && sameStaticDetailKey(_lodExtraLastKey, key);
+  _lodExtraLastKey = key;
+  if (!fading && !repeat) { draw(ctx); return; }
+  if (typeof document === "undefined" || !ctx.canvas) { draw(ctx); return; }
+  if (!_lodExtraLayer) {
+    const canvas = document.createElement("canvas");
+    const c2 = canvas.getContext && canvas.getContext("2d");
+    if (!c2) { draw(ctx); return; }
+    _lodExtraLayer = { canvas, ctx: c2, key: null, hits: [] };
+  }
+  const layer = _lodExtraLayer;
+  layer.key = null;
   if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
   if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
   layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
   layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
   layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
   draw(layer.ctx);
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = _lodExtraMix;
-  ctx.drawImage(layer.canvas, 0, 0);
-  ctx.restore();
+  layer.hits = _mapLabelHitRegions.slice(hitsBefore);
+  _mapLabelHitRegions.length = hitsBefore;
+  layer.key = key;
+  blitStaticDetail(ctx, layer, _lodExtraMix);
 }
 // The land, pastures, environment, roads and paths only change with the camera, the stage size, the theme and their data, yet every
 // repaint (a tab or nav switch asks for several while the camera is already at rest, and pins fading or a panel opening ask for
@@ -917,7 +940,8 @@ function drawFrame() {
   // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
   const detail = overviewDetailMix(ctx);
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
-  if (detail === 0) warmOverviewDetail();
+  if (detail === 0) { releaseOverviewExtras(); warmOverviewDetail(); }
+  if (detail > 0 && detail < 1) releaseOverviewExtras();
   if (detail >= 1) {
     paintOverviewDetailCached(ctx);
     drawOverviewExtras(ctx);

@@ -204,3 +204,47 @@ test("graded detail: major roads only through town-level zoom, minor roads and p
   assert.deepEqual(JSON.parse(JSON.stringify(extra)), ["residential", "service"], "the extra pass walks the rest, so no road is walked twice");
   assert.equal(all, roads, "outside a pass every road is drawn");
 });
+
+// Stubs what the extras layer needs: an off-screen canvas, a camera frame that follows the viewport, and a clock.
+function extrasHarness({ reduced }) {
+  const h = loadRenderer();
+  const { context, state } = h;
+  let nowMs = 1000;
+  context.performance = { now: () => nowMs };
+  context.requestDraw = () => {};
+  context.prefersReducedMotion = () => reduced;
+  context.flatProjectionFrame = () => ({ scale: state.viewport.scale, tx: state.viewport.x, ty: 0, rotating: false, cos: 1, sin: 0, pivot: null });
+  Object.assign(state, { layers: [], cowPastures: [], environmentFeatures: [], buildingFeatures: [], canvasMotion: { scale: 1 } });
+  const blank = () => new Proxy({ canvas: null, getTransform: () => ({}) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  context.document = { addEventListener() {}, createElement: () => { const canvas = { width: 0, height: 0 }; const c = blank(); c.canvas = canvas; canvas.getContext = () => c; return canvas; } };
+  const screen = blank();
+  screen.canvas = { width: 400, height: 300 };
+  const scaleFor = (m) => (111320 * Math.cos((51.66 * Math.PI) / 180)) / m;
+  state.viewport.scale = scaleFor(5); // close in: the extras are wanted
+  const drawn = { count: 0 };
+  context.drawRoads = () => { drawn.count += 1; };
+  context.drawPaths = () => {};
+  context.drawEnvironment = () => {};
+  return { ...h, screen, drawn, advance: (ms) => { nowMs += ms; } };
+}
+
+test("with the camera at rest the minor roads and paths are not re-stroked each repaint, and a camera move paints them again", () => {
+  const { context, state, screen, drawn, advance } = extrasHarness({ reduced: true });
+  for (let i = 0; i < 3; i += 1) { context.drawOverviewExtras(screen); advance(16); } // first paint is direct, the repeat is cached
+  const settled = drawn.count;
+  for (let i = 0; i < 5; i += 1) { context.drawOverviewExtras(screen); advance(16); } // pins fading, a panel opening
+  assert.equal(drawn.count, settled, "repaints at rest reuse the extras bitmap");
+  state.viewport.x += 5; // a pan
+  context.drawOverviewExtras(screen);
+  assert.ok(drawn.count > settled, "a camera change paints the extras again");
+});
+
+test("the extras fade in from a small first step after the camera zooms in, not from a stale clock", () => {
+  const { context, state, screen, advance } = extrasHarness({ reduced: false });
+  const scaleFor = (m) => (111320 * Math.cos((51.66 * Math.PI) / 180)) / m;
+  state.viewport.scale = scaleFor(15); // town level: extras off
+  for (let i = 0; i < 5; i += 1) { context.drawOverviewExtras(screen); advance(1000); } // a long time in town view
+  state.viewport.scale = scaleFor(5);
+  context.drawOverviewExtras(screen);
+  assert.ok(vm.runInContext("_lodExtraMix", context) <= 0.1, "the fade starts from its beginning");
+});
