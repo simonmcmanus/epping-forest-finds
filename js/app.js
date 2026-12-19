@@ -168,10 +168,6 @@ function cappedDevicePixelRatio() {
 }
 const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion loads from caches.keys() (see setupPwa in nav.js).
 // The town badge is updated by the first boot draw, before the function declaration below is reached.
-let townMapBadgeHideTimer = null;
-let townMapBadgeKey = null;
-let townMapBadgeSettlePending = false;
-let townMapBadgePhoneQuery = null;
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
@@ -3082,7 +3078,7 @@ function townFrameOffScreen() {
   forgetPanVisibleRect();
   townFocusLive = true;
   let rect;
-  try { rect = townMapBadgeFocusRect(); } finally { townFocusLive = false; }
+  try { rect = townFocusRect(); } finally { townFocusLive = false; }
   if (!rect || !(rect.width > 0 && rect.height > 0)) return false;
   const points = townFitPoints(scope).map((point) => worldToScreen(point));
   const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
@@ -5751,29 +5747,10 @@ function townFitPoints(context) {
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
-// The crest occupies the map's upper-left corner, so reserve that horizontal strip for the town frame. Keeping the full
-// vertical map area available matters on a short phone, where taking the badge's height out of the fit would clip the town
-// behind the sheet.
-let townFocusLive = false; // set while a town refit measures the map as it actually is, once the sheet has settled
-function townMapBadgeFocusRect() {
-  const focus = bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
-  if (townMapBadgeHiddenOnPhone()) return focus;
-  const badge = document.getElementById("townMapBadge");
-  const canvas = (els.canvas || els.mapStage);
-  if (!badge || badge.hidden || !canvas) return focus;
-  const badgeRect = badge.getBoundingClientRect();
-  const canvasRect = canvas.getBoundingClientRect();
-  if (!(badgeRect.width > 0) || !(badgeRect.height > 0) || !(canvasRect.width > 0) || !(state.canvasLogicalWidth > 0)) return focus;
-  const toCanvas = state.canvasLogicalWidth / canvasRect.width;
-  const gap = 8 * toCanvas;
-  const right = (badgeRect.right - canvasRect.left) * toCanvas + gap;
-  const x = Math.max(focus.x, right);
-  return {
-    x,
-    y: focus.y,
-    width: Math.max(1, focus.x + focus.width - x),
-    height: focus.height,
-  };
+// The map a town is framed in: the sheet and nav left out, measured once the sheet has settled when townFocusLive is set.
+let townFocusLive = false;
+function townFocusRect() {
+  return bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
 }
 
 // On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
@@ -5811,75 +5788,6 @@ function updateTownUserArrow() {
   arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
   arrow.hidden = false;
-}
-
-// A large, square town crest sits in the map's quiet upper-left corner while a town page or a place inside that town is open.
-// The town camera fits the whole boundary with breathing room, so the corner remains clear of the town itself; individual walk
-// screens own that corner for their route artwork and do not show the town crest.
-function townMapBadgeHiddenOnPhone() {
-  if (townMapBadgePhoneQuery === null) {
-    townMapBadgePhoneQuery = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 760px)") : false;
-  }
-  return Boolean(townMapBadgePhoneQuery && townMapBadgePhoneQuery.matches);
-}
-
-function updateTownMapBadge() {
-  const badge = document.getElementById("townMapBadge");
-  const image = document.getElementById("townMapBadgeImage");
-  if (!badge || !image) return;
-  // css/map-ui.css hides the crest on phones (same breakpoint), so the per-frame call from draw() does nothing there.
-  if (townMapBadgeHiddenOnPhone()) return;
-  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
-  const show = Boolean(state.dataLoaded && scope && !state.townChoosing && !(typeof walkScreen === "function" && walkScreen()));
-  const moving = Boolean(state.canvasMotion && state.canvasMotion.capped) || state.viewportAnimationFrame != null;
-  // draw() calls this every frame: nothing below changes unless one of these inputs has.
-  const key = [show, show ? scope.town.id || scope.town.name : "", moving, Boolean(state.selectionTransition?.mapHeld),
-    badge.hidden, badge.classList.contains("is-settled"), townMapBadgeHideTimer != null, townMapBadgeSettlePending].join("|");
-  if (key === townMapBadgeKey) return;
-  townMapBadgeKey = key;
-  if (!show) {
-    if (townMapBadgeHideTimer != null) return;
-    if (badge.hidden) return;
-    badge.classList.remove("is-settled");
-    townMapBadgeHideTimer = setTimeout(() => {
-      badge.hidden = true;
-      townMapBadgeHideTimer = null;
-    }, 430);
-    return;
-  }
-  if (townMapBadgeHideTimer != null) {
-    clearTimeout(townMapBadgeHideTimer);
-    townMapBadgeHideTimer = null;
-  }
-  const town = scope.town;
-  const icon = typeof townButtonIconName === "function" ? townButtonIconName(town.signpost) : null;
-  const src = icon && typeof iconPath === "function" ? iconPath(icon) : null;
-  if (!src) {
-    badge.hidden = true;
-    return;
-  }
-  if (image.getAttribute("src") !== src) image.src = src;
-  const label = `${town.name} town badge`;
-  if (badge.getAttribute("aria-label") !== label) badge.setAttribute("aria-label", label);
-  badge.hidden = false;
-  // Keep an already-visible town badge in place while a place-to-place camera tween runs. The map may
-  // move within the same town without changing the badge's subject; hiding it here made every nearby
-  // place transition flash the crest out and back in. A free map move still retreats the badge, and a
-  // newly shown badge still waits for motion to end because it has not acquired the settled class yet.
-  if (moving) {
-    if (!state.selectionTransition?.mapHeld) badge.classList.remove("is-settled");
-    return;
-  }
-  if (!badge.classList.contains("is-settled") && !townMapBadgeSettlePending) {
-    townMapBadgeSettlePending = true;
-    const settle = () => {
-      townMapBadgeSettlePending = false;
-      townMapBadgeKey = null;
-      if (!badge.hidden && townFrameScope() && !state.townChoosing) badge.classList.add("is-settled");
-    };
-    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(settle);
-    else setTimeout(settle, 16);
-  }
 }
 
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
@@ -10855,7 +10763,6 @@ function ensureOverviewTargetsVisible(options = {}) {
   try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
-    if (townFrameScope() && typeof updateTownMapBadge === "function") updateTownMapBadge();
     if (townFrameScope() && !townFocusLive) scheduleTownFrameCheck();
     fitToPoints(points, false, {
       focusVisibleArea: true,
@@ -10866,7 +10773,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
-      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      customFocusRect: townFrameScope() ? townFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
       // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
       fillScreen: walksPageSurvey() || undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
