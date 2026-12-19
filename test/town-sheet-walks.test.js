@@ -229,7 +229,7 @@ test("an approximate boundary says 'in the area', never 'in the parish', whateve
 
 test("the town page's back pill names the whole forest", () => {
   const pill = townsLib.forestCrumbMarkup();
-  assert.match(pill, /href="\/nearby" aria-label="Back to Epping Forest"/);
+  assert.match(pill, /href="\/places\/" aria-label="Back to Epping Forest"/);
   assert.match(pill, /‹ Epping Forest/);
 });
 
