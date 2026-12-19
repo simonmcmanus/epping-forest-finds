@@ -4431,7 +4431,7 @@ function townTabsHtml() {
 // The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -4446,6 +4446,45 @@ document.addEventListener("animationend", (event) => {
   if (mark.startsWith("about:") && event.target !== el) return;
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
+
+// The monarch card shimmers once, the first time it is scrolled into view for a town (css "town-royal--shimmer"). The class is added to
+// the painted node after render, so the markup (and the keep-the-nodes comparison of it) never changes. A card still arriving with the
+// About entrance waits for that animation to end first. No IntersectionObserver, nothing happens.
+// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
+// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
+let townRoyalObserver = null;
+function armTownRoyalShimmer(slug) {
+  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+  if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
+  requestAnimationFrame(() => {
+    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+    const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
+    if (!card || card.classList.contains("town-royal--shimmer") || townEntered.royal.has(slug)) return;
+    const play = () => {
+      if (!card.isConnected || townEntered.royal.has(slug)) return;
+      townEntered.royal.add(slug);
+      card.classList.add("town-royal--shimmer");
+      // Once it has swept, the class goes: a node kept across a tab change (hidden, then shown) would otherwise restart the animation.
+      card.addEventListener("animationend", (event) => { if (event.animationName === "town-royal-shimmer") card.classList.remove("town-royal--shimmer"); });
+    };
+    const seen = (entry) => {
+      if (!entry.isIntersecting) return false;
+      if (entry.intersectionRatio >= 0.6) return true;
+      const root = entry.rootBounds || { height: innerHeight };
+      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
+      if (!entries.some(seen)) return;
+      observer.disconnect();
+      if (townRoyalObserver === observer) townRoyalObserver = null;
+      const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
+      if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
+    }, { threshold: [0, 0.6, 1] });
+    townRoyalObserver = observer;
+    observer.observe(card);
+  });
+}
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
@@ -4481,6 +4520,7 @@ function townAboutHtml() {
   const stats = townStatEntries(town, townCategoryChipEntries(context));
   const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
   const enter = townEntranceAttrs("about", town.slug);
+  armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
 

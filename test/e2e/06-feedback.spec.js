@@ -374,7 +374,7 @@ test.describe("Feedback / Report screen — keyboard avoidance (VisualViewport)"
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click("#searchToggle");
     await page.locator("#mapSearchInput").focus();
-    const normalBottom = (await page.locator("#inspector").boundingBox()).y;
+    const normalBottom = (await waitForStableBoundingBox(page.locator("#inspector"))).y;
     await simulateKeyboardInset(page, 260);
     await expect(page.locator("#inspector")).toHaveClass(/keyboard-avoiding/);
     const raisedY = (await page.locator("#inspector").boundingBox()).y;
