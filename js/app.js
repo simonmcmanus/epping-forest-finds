@@ -4447,9 +4447,11 @@ document.addEventListener("animationend", (event) => {
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
 
-// The monarch card shimmers once, the first time it is scrolled into view for a town (css "town-royal--shimmer"). The class is added to
-// the painted node after render, so the markup (and the keep-the-nodes comparison of it) never changes. A card still arriving with the
-// About entrance waits for that animation to end first. No IntersectionObserver, nothing happens.
+// The monarch's portrait (.tree-history-badge) replays its existing load animation once, the first time the card is scrolled into view for a
+// town (it already played on load, often off-screen). Replay = css ".town-royal--replay" switches the animations off for one reflow, then
+// comes off again so they restart; the class is added to the painted node after render, so the markup (and the keep-the-nodes comparison of
+// it) never changes. A card still arriving with the About entrance waits for that animation to end first. No IntersectionObserver or reduced
+// motion, nothing happens.
 // One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
 // unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
 let townRoyalObserver = null;
@@ -4459,13 +4461,14 @@ function armTownRoyalShimmer(slug) {
   requestAnimationFrame(() => {
     if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
     const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
-    if (!card || card.classList.contains("town-royal--shimmer") || townEntered.royal.has(slug)) return;
+    if (!card || townEntered.royal.has(slug)) return;
     const play = () => {
       if (!card.isConnected || townEntered.royal.has(slug)) return;
       townEntered.royal.add(slug);
-      card.classList.add("town-royal--shimmer");
-      // Once it has swept, the class goes: a node kept across a tab change (hidden, then shown) would otherwise restart the animation.
-      card.addEventListener("animationend", (event) => { if (event.animationName === "town-royal-shimmer") card.classList.remove("town-royal--shimmer"); });
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      card.classList.add("town-royal--replay");
+      void card.offsetWidth; // commit the animation-less style so removing the class restarts the animations
+      card.classList.remove("town-royal--replay");
     };
     const seen = (entry) => {
       if (!entry.isIntersecting) return false;
