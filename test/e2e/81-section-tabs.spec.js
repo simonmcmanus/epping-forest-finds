@@ -47,49 +47,57 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
-  const record = (page) => page.evaluate(() => {
-    const rec = { ghosts: 0, targets: [] };
-    window.__tabRec = rec;
-    const describe = (el) => ({
-      strip: !!el.closest(".town-tabs") || el.classList.contains("town-tabs"),
-      header: !!el.closest(".inspector-title-section"),
-      screen: el.classList.contains("inspector-screen"),
-      content: !!el.closest("[data-tab-slide-layer]") || !!(el.closest("#inspectorBody") && (document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)),
-    });
-    const original = Element.prototype.animate;
-    Element.prototype.animate = function (...args) { rec.targets.push(describe(this)); return original.apply(this, args); };
-    new MutationObserver((records) => {
-      for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains("inspector-screen-ghost") || n.querySelector(".inspector-screen-ghost"))) rec.ghosts += 1;
-    }).observe(document.querySelector(".inspector-scroll") || document.body, { childList: true, subtree: true });
-  });
+  // These assert slides, so they run with motion on (the suite default is reduced motion).
+  test.describe("with motion on", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  const FOREST = { "/places/": "Places", "/nearby": "Nearby", "/walks": "Walks" };
-  for (const [from, fromLabel] of Object.entries(FOREST)) {
-    for (const [, toLabel] of Object.entries(FOREST).filter(([, label]) => label !== fromLabel)) {
-      test(`tapping ${toLabel} on the forest ${fromLabel} page slides only the content: no ghost screen, header and strip stay still`, async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await open(page, from);
-        await record(page);
-        await strip(page).getByRole("link", { name: toLabel }).click();
-        await expect(strip(page).locator("[aria-current='page']")).toHaveText(toLabel);
-        await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody [data-tab-slide-layer]") === null && document.getAnimations().every((a) => a.playState !== "running")), "the content slide has settled").toBe(true);
-        const rec = await page.evaluate(() => window.__tabRec);
-        expect(rec.ghosts, "no whole-screen ghost ever appears").toBe(0);
-        expect(rec.targets.filter((t) => t.strip), "the strip is never animated").toHaveLength(0);
-        expect(rec.targets.filter((t) => t.header), "the header is never animated").toHaveLength(0);
-        expect(rec.targets.filter((t) => t.screen), "the screen itself never slides").toHaveLength(0);
-        expect(rec.targets.filter((t) => t.content).length, "the content under the strip slides").toBeGreaterThan(0);
+    const record = (page) => page.evaluate(() => {
+      const rec = { ghosts: 0, targets: [] };
+      window.__tabRec = rec;
+      const describe = (el) => ({
+        strip: !!el.closest(".town-tabs") || el.classList.contains("town-tabs"),
+        header: !!el.closest(".inspector-title-section"),
+        screen: el.classList.contains("inspector-screen"),
+        content: !!el.closest("[data-tab-slide-layer]") || !!(el.closest("#inspectorBody") && (document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)),
       });
-    }
-  }
+      const original = Element.prototype.animate;
+      // The selected bar slides along the strip as the tab's ::before; that is the strip's own marker, not the strip or its content moving.
+      Element.prototype.animate = function (...args) { if (!(args[1] && args[1].pseudoElement)) rec.targets.push(describe(this)); return original.apply(this, args); };
+      new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains("inspector-screen-ghost") || n.querySelector(".inspector-screen-ghost"))) rec.ghosts += 1;
+      }).observe(document.querySelector(".inspector-scroll") || document.body, { childList: true, subtree: true });
+    });
 
-  test("going from a town's Nearby page to the forest Places page is a change of place, so the whole screen still slides", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "/places/loughton/nearby/");
-    await record(page);
-    await page.evaluate(() => { history.pushState({}, "", "/places/"); window.dispatchEvent(new PopStateEvent("popstate")); });
-    await expect(strip(page).locator("[aria-current='page']")).toHaveText("Places");
-    await expect.poll(() => page.evaluate(() => window.__tabRec.ghosts), "a change of place keeps the whole-screen ghost").toBeGreaterThan(0);
+    const FOREST = { "/places/": "Places", "/nearby": "Nearby", "/walks": "Walks" };
+    for (const [from, fromLabel] of Object.entries(FOREST)) {
+      for (const [, toLabel] of Object.entries(FOREST).filter(([, label]) => label !== fromLabel)) {
+        test(`tapping ${toLabel} on the forest ${fromLabel} page slides only the content: no ghost screen, header and strip stay still`, async ({ page }) => {
+          await page.setViewportSize({ width: 390, height: 844 });
+          await open(page, from);
+          await record(page);
+          await strip(page).getByRole("link", { name: toLabel }).click();
+          await expect(strip(page).locator("[aria-current='page']")).toHaveText(toLabel);
+          await expect.poll(() => page.evaluate(() => document.querySelector("#inspectorBody [data-tab-slide-layer]") === null && document.getAnimations().every((a) => a.playState !== "running")), "the content slide has settled").toBe(true);
+          const rec = await page.evaluate(() => window.__tabRec);
+          expect(rec.ghosts, "no whole-screen ghost ever appears").toBe(0);
+          expect(rec.targets.filter((t) => t.strip), "the strip is never animated").toHaveLength(0);
+          expect(rec.targets.filter((t) => t.header), "the header is never animated").toHaveLength(0);
+          expect(rec.targets.filter((t) => t.screen), "the screen itself never slides").toHaveLength(0);
+          expect(rec.targets.filter((t) => t.content).length, "the content under the strip slides").toBeGreaterThan(0);
+        });
+      }
+    }
+
+    test("leaving a town for the forest pages is a change of place, so the whole screen still slides", async ({ page }) => {
+      // The town's Back arrow lands on the forest's own pages (today /nearby, not /places/), which have a different strip.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, "/places/loughton/nearby/");
+      await record(page);
+      await page.locator("#inspectorBack").click();
+      await expect(page).not.toHaveURL(/\/places\/loughton/);
+      await expect(strip(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
+      await expect.poll(() => page.evaluate(() => window.__tabRec.ghosts), "a change of place keeps the whole-screen ghost").toBeGreaterThan(0);
+    });
   });
 
   for (const reduced of [false, true]) {
