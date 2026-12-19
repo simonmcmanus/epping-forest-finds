@@ -4052,7 +4052,7 @@ function setupInspectorDragResize() {
   syncInspectorDragHandleValue();
   // The sheet and nav bar bound the visible map the pan-reach scan covers: when either resizes the scan is retaken.
   if (typeof ResizeObserver === "function") {
-    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); refitFillScreenIfBelowFloor(); });
+    const watch = new ResizeObserver(() => { forgetPanVisibleRect(); rescanPanReachForVisibleRect(); refitFramesIfOff(); });
     watch.observe(els.inspector);
     if (els.inspectorActions) watch.observe(els.inspectorActions);
   }
@@ -4060,6 +4060,7 @@ function setupInspectorDragResize() {
   els.inspector.addEventListener("transitionend", (event) => {
     if (event.target === els.inspector && event.propertyName === "height") {
       syncInspectorDragHandleValue();
+      refitFramesIfOff();
       if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
     }
   });

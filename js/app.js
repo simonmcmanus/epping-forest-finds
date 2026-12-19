@@ -299,6 +299,8 @@ const state = {
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
   surveyCameraMovedFor: null,
+  // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
+  townCameraMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -1495,6 +1497,7 @@ function locateUser({ initial, preserveSelection = false }) {
           keepOverviewCenteredOnUser(previousPoint);
         }
       }
+      refitFramesIfOff();
       if (!initial) {
         const nearestTreeText = state.nearestTree
           ? formatDistance(state.nearestTree.metres)
@@ -3036,7 +3039,7 @@ function beginPanLimitGesture() {
 function refreshPanLimitAfterBoundsChange() {
   if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
   // The extent the fill floor is measured against has changed: a forest-wide screen already framed may now sit below it.
-  refitFillScreenIfBelowFloor();
+  refitFramesIfOff();
 }
 
 // The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
@@ -3067,6 +3070,51 @@ function refitFillScreenIfBelowFloor() {
     padding: choosing ? OVERVIEW_FIT_PADDING_PX : WALKS_PAGE_FIT_PADDING_PX,
     fillScreen: true,
   });
+}
+
+// A town's frame is the whole town in the map the sheet leaves. A late fix, heading, sheet height or toolbar change must never leave it
+// cut off or off-centre: when the town's box is not inside the visible map, fit it again (never while the reader is moving the map
+// or after they have, and never cutting a camera move short).
+function townFrameOffScreen() {
+  const scope = townFrameScope();
+  if (!scope || state.townChoosing || state.selected || walkScreen()) return false;
+  // Judged against the map as it is now (the settled sheet, measured, not predicted).
+  forgetPanVisibleRect();
+  townFocusLive = true;
+  let rect;
+  try { rect = townMapBadgeFocusRect(); } finally { townFocusLive = false; }
+  if (!rect || !(rect.width > 0 && rect.height > 0)) return false;
+  const points = townFitPoints(scope).map((point) => worldToScreen(point));
+  const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
+  const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
+  const slack = Math.min(rect.width, rect.height) * 0.04;
+  if (minX < rect.x - slack || maxX > rect.x + rect.width + slack || minY < rect.y - slack || maxY > rect.y + rect.height + slack) return true;
+  // Centred on the available map: the town's middle sits on the middle of that area.
+  return Math.hypot((minX + maxX) / 2 - (rect.x + rect.width / 2), (minY + maxY) / 2 - (rect.y + rect.height / 2)) > slack;
+}
+function refitTownFrameIfOff() {
+  if (!state.dataLoaded || !isOverviewScreenActive()) return;
+  if (state.dragging || state.freePanPinch || state.zoomChase || state.freePan || manualCameraOverrideActive()) return;
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  // A sheet the reader has collapsed to see the map is left collapsed (the fit below would open it).
+  if (els.inspector && els.inspector.classList.contains("minimized")) return;
+  const scope = townFrameScope();
+  // The reader has moved this town's map by hand: it stays where they left it.
+  if (scope && scope.town && state.townCameraMovedFor === scope.town.slug) return;
+  if (!townFrameOffScreen()) return;
+  townFocusLive = true;
+  try { ensureOverviewTargetsVisible({ animate: false }); } finally { townFocusLive = false; }
+}
+// A town frame is checked once its camera move and the sheet have settled (and after each fix, resize and sheet change), because the
+// sheet's height is only known for certain then.
+let townFrameCheckTimer = 0;
+function scheduleTownFrameCheck() {
+  if (townFrameCheckTimer) clearTimeout(townFrameCheckTimer);
+  townFrameCheckTimer = setTimeout(() => { townFrameCheckTimer = 0; refitTownFrameIfOff(); }, 700);
+}
+function refitFramesIfOff() {
+  refitFillScreenIfBelowFloor();
+  refitTownFrameIfOff();
 }
 
 // The scale at which the drawn extent (state.bounds, less the pan margin) just fills `rect` on its shorter axis:
@@ -4233,6 +4281,7 @@ function settleTownArrival() {
   state.townArrivalPending = false;
   if (!loadedTownBySlug(state.townSlug)) {
     state.townSlug = null;
+  state.townCameraMovedFor = null;
     state.townNotFound = true;
     return;
   }
@@ -4665,6 +4714,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.walksPage = true;
   state.townSlug = null;
+  state.townCameraMovedFor = null;
   state.townTab = "about";
   state.townNotFound = false;
   state.townArrivalPending = false;
@@ -4706,9 +4756,13 @@ function forestSectionTabsHtml(current) {
 function forestTabsHtml() {
   return forestSectionTabsHtml("places");
 }
+// The fix the Places list is sorted for (js/towns.js nextTownAnchor): rows re-sort and re-measure only when the reader has moved on.
+let forestOrderAnchor = null;
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
-  const items = towns.map((town) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
+  const fix = hasRealLocation() ? { latitude: state.userLocation.latitude, longitude: state.userLocation.longitude } : null;
+  forestOrderAnchor = nextTownAnchor(forestOrderAnchor, fix, distanceMetres);
+  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town, metres }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), distance: metres === null ? "" : formatDistance(metres), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards">${items}</ul></section>`;
 }
 
@@ -5603,6 +5657,7 @@ function chooseTown(slug) {
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
   dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.townSlug = next;
+  state.townCameraMovedFor = null;
   state.townTab = "about";
   state.townNotFound = false;
   state.townArrivalPending = false;
@@ -5698,8 +5753,9 @@ function townFitPoints(context) {
 // The crest occupies the map's upper-left corner, so reserve that horizontal strip for the town frame. Keeping the full
 // vertical map area available matters on a short phone, where taking the badge's height out of the fit would clip the town
 // behind the sheet.
+let townFocusLive = false; // set while a town refit measures the map as it actually is, once the sheet has settled
 function townMapBadgeFocusRect() {
-  const focus = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const focus = bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
   if (townMapBadgeHiddenOnPhone()) return focus;
   const badge = document.getElementById("townMapBadge");
   const canvas = (els.canvas || els.mapStage);
@@ -5991,6 +6047,8 @@ function categorySurveyFramePoints() {
 // manualCameraOverrideFor is on the selection, so another landing hands the camera back.
 function markSurveyCameraMoved() {
   if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+  const town = townFrameScope();
+  if (town && town.town) state.townCameraMovedFor = town.town.slug;
 }
 
 function surveyCameraMovedByReader() {
@@ -7674,6 +7732,7 @@ function ensureLocationWatch() {
       }
       updateOverviewDirectionArrows();
       updateSelectedDetailFields();
+      refitFramesIfOff();
       if (recentred) {
         // The flip has just started the one camera move onto the place; the follow below would start a second.
         updateCompassOverlay();
@@ -10796,6 +10855,7 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   if (points.length) {
     if (townFrameScope() && typeof updateTownMapBadge === "function") updateTownMapBadge();
+    if (townFrameScope() && !townFocusLive) scheduleTownFrameCheck();
     fitToPoints(points, false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,

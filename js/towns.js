@@ -360,7 +360,7 @@ function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
 /** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the tagline
  *  on one line. The forest Places list (a button that opens the town in place) and a town's
  *  Neighbouring places (a link) both draw it. */
-function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
+function townRowMarkup({ href, slug, name, tagline, iconHtml, distance }, escape) {
   const build = typeof nearestTileHtml === "function" ? nearestTileHtml : require("./shared.js").nearestTileHtml;
   return build({
     tag: href ? "a" : "button",
@@ -369,10 +369,36 @@ function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
     attrs: `data-forest-town="${escape(slug)}"`,
     iconHtml: iconHtml || undefined,
     name,
-    metaParts: tagline ? [escape(tagline)] : [],
+    metaParts: [distance, tagline].filter(Boolean).map((part) => escape(part)),
     chevron: true,
     escape,
   });
+}
+
+/** How far the reader must move from the fix the Places list was last sorted for before it sorts again (metres), so rows do not reshuffle on every GPS tick. */
+const TOWN_ORDER_HYSTERESIS_METRES = 250;
+
+/**
+ * The fix the Places list is sorted for: `anchor` kept while `fix` ({ latitude, longitude }) is within the hysteresis of it,
+ * else `fix` (the first real fix, or one more than 250 m away). No fix gives null, so the list falls back to file order.
+ * `distance` is distanceMetres (lat1, lon1, lat2, lon2), passed in so this file stays free of other scripts.
+ */
+function nextTownAnchor(anchor, fix, distance) {
+  if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return null;
+  if (anchor && distance(anchor.latitude, anchor.longitude, fix.latitude, fix.longitude) <= TOWN_ORDER_HYSTERESIS_METRES) return anchor;
+  return { latitude: fix.latitude, longitude: fix.longitude };
+}
+
+/** [{ town, metres }] nearest first by distance from `anchor` to each town's centre; ties keep file order. With no anchor: file order, metres null. */
+function townsNearestFirst(towns, anchor, distance) {
+  const rows = (towns || []).map((town, index) => ({
+    town,
+    index,
+    metres: anchor && town.centre ? distance(anchor.latitude, anchor.longitude, town.centre.lat, town.centre.lon) : null,
+  }));
+  if (!anchor) return rows.map(({ town }) => ({ town, metres: null }));
+  rows.sort((a, b) => (a.metres === null) - (b.metres === null) || (a.metres - b.metres) || (a.index - b.index));
+  return rows.map(({ town, metres }) => ({ town, metres }));
 }
 
 function townNeighboursMarkup(town, explore, escape, iconHtml) {
@@ -656,6 +682,9 @@ if (typeof module !== "undefined" && module.exports) {
     townRoyalMarkup,
     townLocatedInMarkup,
     townRowMarkup,
+    nextTownAnchor,
+    townsNearestFirst,
+    TOWN_ORDER_HYSTERESIS_METRES,
     listCtaMarkup,
     townTagline,
     townSheetLineMarkup,
