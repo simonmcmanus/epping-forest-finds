@@ -1234,6 +1234,8 @@ globalThis.__forestFindsTest = {
   HEADING_SOURCE_ABSOLUTE,
   ANIMATION_FRAME_WEDGED_MS,
   handleForegroundResume,
+  deviceBadgeSizes,
+  RESPONSIVE_BADGE_SIZES,
   COMPASS_STALE_MS,
   COMPASS_HEADINGLESS_PROMPT_MS,
   SENSOR_WATCHDOG_INTERVAL_MS,
@@ -28325,4 +28327,19 @@ test("a town's button and list-row icon is its sign without the post, falling ba
   assert.ok(iconPath(townButtonIconName("town-loughton-sign")), "the town badge is a registered icon");
   assert.equal(townButtonIconName("nearby"), "nearby", "an icon with no no-post form is unchanged");
   assert.equal(townButtonIconName(null), null);
+});
+
+// "Saved for offline" must count every badge size the screens can ask the browser for. A walk or town badge is
+// drawn from 28 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
+test("the badge sizes a device reports are every size its screens can select at its density", () => {
+  const { deviceBadgeSizes, RESPONSIVE_BADGE_SIZES, windowStub } = app;
+  const widths = [28, 40, 48, 56, 64, 80, 84, 88];
+  for (const density of [1, 2, 2.625, 3]) {
+    windowStub.devicePixelRatio = density;
+    const wanted = new Set(widths.map((css) => RESPONSIVE_BADGE_SIZES.find((size) => size >= css * density) || RESPONSIVE_BADGE_SIZES.at(-1)));
+    assert.deepEqual(deviceBadgeSizes(), RESPONSIVE_BADGE_SIZES.filter((size) => wanted.has(size)), `density ${density}`);
+  }
+  windowStub.devicePixelRatio = 3;
+  assert.ok(deviceBadgeSizes().includes(384), "an 88 px badge on a 3x screen needs the 384 px file");
+  windowStub.devicePixelRatio = 1;
 });

@@ -162,9 +162,8 @@ test.describe("Saved for offline: with the real service worker", () => {
       }
       return [...found];
     });
-    // The size this screen needs is saved up front; another size is only there if this page itself used it (cached on use).
-    expect(sizes).toContain((await page.evaluate(() => deviceBadgeSizes()))[0]);
-    expect(sizes.length).toBeLessThan(3);
+    // Every size this screen can select at its density is saved up front; a size outside that is only there if this page itself used it (cached on use).
+    for (const size of await page.evaluate(() => deviceBadgeSizes())) expect(sizes).toContain(size);
     await page.click("#settingsToggle");
     await expect(page.locator("#offlineSaveStatus")).toHaveText("Saved for offline");
   });

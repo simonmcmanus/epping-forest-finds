@@ -864,13 +864,28 @@ function requestBackgroundDataSync(options) {
 }
 
 // "Saved for offline": the worker counts what its own caches hold against what this device needs (SAVE_STATUS in
-// sw.js), so the answer never depends on what this page happened to load. The badge sizes this screen renders are
-// the only thing the page contributes: a walk or town badge is drawn at most ~64 CSS px wide, and the browser picks
-// the smallest generated size covering that at this screen's density (badgeImageAttributes, js/categories.js).
-function deviceBadgeSizes() {
+// sw.js), so the answer never depends on what this page happened to load. The badge sizes this screen can select
+// are the only thing the page contributes. A walk or town badge is drawn from 28 up to 88 CSS px wide
+// (badgeImageAttributes, js/categories.js), and the browser picks the smallest generated size that covers the
+// drawn width at this screen's density. The display widths are read from badgeImageAttributes itself, so this list
+// cannot drift from what the screens render.
+const BADGE_DISPLAY_CLASSES = ["walk-card-app-icon", "walk-title-icon", "walk-panel-icon", "walk-next-icon", "walk-share-icon", "title-icon", "walk-place-shield-icon", ""];
+function badgeDisplayWidths() {
+  const widths = new Set();
+  for (const className of BADGE_DISPLAY_CLASSES) {
+    for (const src of ["/data/icons/walk-badges/probe.png", "/data/icons/town-probe-badge.png"]) {
+      const px = /^(\d+)px$/.exec(badgeImageAttributes(src, className).sizes);
+      if (px) widths.add(Number(px[1]));
+    }
+  }
+  return [...widths];
+}
+
+function deviceBadgeSizes(density) {
   const sizes = typeof RESPONSIVE_BADGE_SIZES !== "undefined" ? RESPONSIVE_BADGE_SIZES : [96, 192, 384];
-  const wanted = 64 * (window.devicePixelRatio || 1);
-  return [sizes.find((size) => size >= wanted) || sizes[sizes.length - 1]];
+  const dpr = density || window.devicePixelRatio || 1;
+  const picked = new Set(badgeDisplayWidths().map((width) => sizes.find((size) => size >= width * dpr) || sizes[sizes.length - 1]));
+  return sizes.filter((size) => picked.has(size));
 }
 
 const OFFLINE_SAVED_TOAST_KEY = "ff-offline-saved-toast-v1";
