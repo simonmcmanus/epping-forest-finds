@@ -1845,11 +1845,13 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
     await page.evaluate(() => { communityRefreshFeatures(); });
     await expect.poll(() => held.size).toBeGreaterThan(0);
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
   test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
@@ -1908,9 +1910,11 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
+    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
     await page.evaluate(() => { communityRefreshFeatures(); });
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
+    await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
   test("a failed cold feature request that nobody joined is not retried, so the clue stays off", async ({ page }) => {
