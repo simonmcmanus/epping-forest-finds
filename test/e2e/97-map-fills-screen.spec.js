@@ -180,6 +180,8 @@ test.describe("a town map the reader has moved stays where they left it", () => 
     await page.mouse.down();
     for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 12 * i, from.y + 9 * i);
     await page.mouse.up();
+    // The baseline is taken once the drag's own aftermath (the sheet and pins settling on a slow runner) is over, so only the fix can move it.
+    await waitForUiToSettle(page);
     await settleCamera(page);
     const moved = await page.evaluate(() => ({ tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), off: townFrameOffScreen() }));
     expect(moved.off, "the drag took the town off its frame").toBe(true);
