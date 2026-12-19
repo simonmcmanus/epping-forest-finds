@@ -352,7 +352,9 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   late data never moves a camera the reader has taken. With no ring to resize, a wheel or pinch on the
   survey zooms the map (it never changes the saved walking radius). That "reader has moved it" note
   belongs to one survey: it is cleared when the survey ends or another landing replaces it, so
-  returning to the same landing frames afresh. A
+  returning to the same landing frames afresh. A town map the reader has panned or zoomed likewise stays
+  where they left it when a new fix arrives: the You marker moves but the map is not slid under it
+  (`overviewFollowsUser`). A
   category with nothing located falls back to the ring. The static heading the generator writes for
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
   selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view, ring and pill; the plain Nearby

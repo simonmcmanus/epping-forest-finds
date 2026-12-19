@@ -271,6 +271,9 @@ function overviewFollowsUser() {
   // A category survey frames the category, not the reader: a fix (real or not) never recentres it.
   if (radiusOffSurvey()) return false;
   if (communityFramesOwnMarksOnly()) return false;
+  // A town map the reader has moved by hand stays where they left it: a fix does not slide it under them.
+  const town = townFrameScope();
+  if (town && town.town && state.townCameraMovedFor === town.town.slug) return false;
   return true;
 }
 
