@@ -310,6 +310,10 @@
 [functions."community-validate-scheduled"]
   schedule = "@daily"
 
+# Deletes expired native sign-in code and revocation records (netlify/functions/auth-native-prune-scheduled.js).
+[functions."auth-native-prune-scheduled"]
+  schedule = "@daily"
+
 # Folds usage-tracking batches into one file per day (netlify/functions/track-compact-scheduled.js).
 [functions."track-compact-scheduled"]
   schedule = "*/10 * * * *"
