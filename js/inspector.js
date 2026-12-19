@@ -1221,6 +1221,8 @@ function overviewScreenKey() {
 
 const OVERVIEW_SCROLL_REST_MS = 200;
 let _overviewRefreshTimer = null;
+// True while a reader's own Show more activation redraws the list: it is a deliberate act, so the scroll-rest hold below must not delay it.
+let overviewRefreshNow = false;
 function overviewListIsScrolling() {
   return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
 }
@@ -1260,7 +1262,7 @@ function selectOverview(animate = false) {
   // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
   // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
   // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
-  if (preserveScroll && overviewListIsScrolling()) {
+  if (preserveScroll && overviewListIsScrolling() && !overviewRefreshNow) {
     deferOverviewRefreshUntilScrollRests();
     return;
   }

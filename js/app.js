@@ -6559,7 +6559,9 @@ function loadMoreTownListRows() {
   const hadFocus = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-nearby-more]"));
   townListShown += TOWN_LIST_CHUNK;
   railPatchPending = true;
-  selectOverview();
+  // Focus on the button means the reader asked for it (keyboard); bring the rows in now even if focusing scrolled the list a moment ago.
+  overviewRefreshNow = hadFocus;
+  try { selectOverview(); } finally { overviewRefreshNow = false; }
   railPatchPending = false; // a render that bailed out must not leave the next, unrelated one patching
   // The button was replaced by the new stretch's own: keep the keyboard reader's place at the first new row.
   const first = hadFocus ? rows()[before] : null;

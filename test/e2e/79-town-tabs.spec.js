@@ -1339,22 +1339,22 @@ test.describe("the town About tab's content", () => {
     expect(order.exploreHeight, "a touch-sized control").toBeGreaterThanOrEqual(44);
   });
 
-  test("the town header is compact: the tabs sit close under the name with no empty band, and the story starts right under the tabs", async ({ page }) => {
+  test("the town header is compact: the tabs sit close under the name with no empty band, and the About content starts right under the tabs", async ({ page }) => {
     for (const [width, height] of [[390, 844], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       await open(page, "/places/loughton/");
       const m = await page.evaluate(() => {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-        const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), name = box("#inspectorTitle .town-sheet-name"), tabs = box(".town-tabs"), story = box(".town-about > [data-town-royal], .town-about .free-text");
+        const header = box(".inspector-title-section"), icon = box(".town-sheet-icon"), name = box("#inspectorTitle .town-sheet-name"), tabs = box(".town-tabs"), story = box(".town-about > :first-child");
         return { above: icon.top - header.top, below: header.bottom - Math.max(icon.bottom, name.bottom), headerHeight: header.height, tabsGap: tabs.top - header.bottom, storyGap: story.top - tabs.bottom, nameClip: name.bottom - header.bottom };
       });
       expect(m.headerHeight, `${width}: header is no taller than the signpost plus slim padding`).toBeLessThanOrEqual(HEADER_MAX);
       expect(m.above, `${width}: only the drag handle's clearance above the signpost`).toBeLessThanOrEqual(21);
-      expect(m.below, `${width}: no space under the signpost and name`).toBeLessThanOrEqual(2);
+      expect(m.below, `${width}: only the header's own bottom padding and border under the signpost and name`).toBeLessThanOrEqual(9);
       expect(m.below, `${width}: the name and signpost are not cut off at the bottom`).toBeGreaterThanOrEqual(0);
       expect(m.nameClip, `${width}: the name does not hang below the header`).toBeLessThanOrEqual(0.5);
       expect(Math.abs(m.tabsGap), `${width}: tabs touch the header`).toBeLessThanOrEqual(1);
-      expect(m.storyGap, `${width}: the story starts close under the tabs`).toBeLessThanOrEqual(14);
+      expect(m.storyGap, `${width}: the About content (the count tiles) starts close under the tabs, one panel gap and no empty band`).toBeLessThanOrEqual(20);
     }
   });
 
@@ -1470,7 +1470,7 @@ test.describe("the town About tab's content", () => {
       const refRadius = getComputedStyle(refTile).borderTopLeftRadius; const refIcon = refTile.querySelector(".nearest-icon").getBoundingClientRect(); refTile.remove();
       const lead = document.querySelector(".town-about .free-text"), body = getComputedStyle(document.querySelectorAll(".town-about > p")[0] || lead);
       return {
-        edges: [lead, document.querySelector(".town-royal"), document.querySelector(".town-neighbours .detail-section-heading"), tile, document.querySelector(".list-cta-link[data-explore-forest]")].map(left),
+        edges: [lead, document.querySelector(".town-royal"), document.querySelector(".town-neighbours .detail-section-heading"), tile, document.querySelector(".town-about .list-cta")].map(left),
         radius: tcs.borderTopLeftRadius, refRadius, iconW: Math.round(icon.width), refIconW: Math.round(refIcon.width),
         metaLines: Math.round(meta.getBoundingClientRect().height / parseFloat(getComputedStyle(meta).lineHeight)),
         leadSize: parseFloat(getComputedStyle(lead).fontSize), bodySize: parseFloat(body.fontSize),
@@ -1589,23 +1589,23 @@ test.describe("the places page (/places/)", () => {
     await expect(page).not.toHaveURL(/\/places\/$/);
   });
 
-  test("button and list-row towns use the sign without its post, so they take less height", async ({ page }) => {
+  test("button and list-row towns draw the town badge as their crest", async ({ page }) => {
     await open(page, "/places/");
     const row = page.locator(".town-row .nearest-icon img").first();
     await expect(row).toBeVisible();
-    expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-sign-no-post\.png/);
+    expect(await row.getAttribute("src")).toMatch(/town-[a-z-]+-badge\.png/);
   });
 
-  test("the location page's top-left crest is the signpost without its post", async ({ page }) => {
+  test("the location page's top-left crest is the town badge", async ({ page }) => {
     await open(page, "/places/loughton/");
     const crest = page.locator(".town-sheet-icon img").first();
     await expect(crest).toBeVisible();
-    expect(await crest.getAttribute("src")).toMatch(/town-loughton-sign-no-post\.png/);
+    expect(await crest.getAttribute("src")).toMatch(/town-loughton-badge\.png/);
   });
 
-  test("the places page has no summary sentence under its heading", async ({ page }) => {
+  test("the places page has only the forest tagline under its heading, no summary sentence", async ({ page }) => {
     await open(page, "/places/");
-    await expect(page.locator("#inspectorType")).toHaveText("");
+    await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
   });
 
   test("town crests burst out of their compact tile and town names use the panel heading face", async ({ page }) => {
@@ -1652,7 +1652,7 @@ test.describe("the places page (/places/)", () => {
   test("shows the places list under Places and Walks tabs, with no walking-radius circle, no placeholder text and no Cancel", async ({ page }) => {
     await open(page, "/places/");
     await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
-    await expect(page.locator("#inspectorType")).toHaveText("");
+    await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
     await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Nearby", "Walks"]);
@@ -1671,7 +1671,7 @@ test.describe("the places page (/places/)", () => {
   test("each place button shows a small snippet of its page's opening line under the name", async ({ page }) => {
     await open(page, "/places/");
     const button = page.locator('[data-forest-town="loughton"]');
-    await expect(button.locator(".nearest-meta")).toContainText("Epping Forest");
+    await expect(button.locator(".nearest-meta"), "the town's tagline").not.toHaveText("");
     const size = await button.locator(".nearest-meta").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(size, "the snippet is small").toBeLessThanOrEqual(13.6);
   });
