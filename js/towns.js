@@ -360,7 +360,7 @@ function listCtaMarkup({ href, label, iconHtml = "", icon = "", attrs = "" }) {
 /** One town row: exactly the Nearby tile (.nearest-item, the "Places close by" markup) with the town's crest as its icon and the tagline
  *  on one line. The forest Places list (a button that opens the town in place) and a town's
  *  Neighbouring places (a link) both draw it. */
-function townRowMarkup({ href, slug, name, tagline, iconHtml, distance }, escape) {
+function townRowMarkup({ href, slug, name, tagline, iconHtml }, escape) {
   const build = typeof nearestTileHtml === "function" ? nearestTileHtml : require("./shared.js").nearestTileHtml;
   return build({
     tag: href ? "a" : "button",
@@ -369,7 +369,7 @@ function townRowMarkup({ href, slug, name, tagline, iconHtml, distance }, escape
     attrs: `data-forest-town="${escape(slug)}"`,
     iconHtml: iconHtml || undefined,
     name,
-    metaParts: [distance, tagline].filter(Boolean).map((part) => escape(part)),
+    metaParts: [tagline].filter(Boolean).map((part) => escape(part)),
     chevron: true,
     escape,
   });
