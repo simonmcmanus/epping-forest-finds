@@ -4012,8 +4012,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 /* Empty until arrival: collapsed to nothing but still rendered (never display:none), so nothing shifts when it fills. */
 .arrival-line:empty, .place-detail > .arrival-line:empty { margin: 0; padding: 0; min-height: 0; height: 0; overflow: hidden; }
-/* A place's promoted card carries 16px of its own top margin, a tree's none, so the line gives 4px back to keep the tree's rhythm. */
-.place-detail > .arrival-line { margin-bottom: -4px; }
+/* In a place the line is a panel, so the panel gap (12px) sits between it and the promoted card: the tree's own 12px rhythm. */
+.place-detail > .arrival-line { margin-bottom: 0; }
 .arrival-line-icon { flex: none; width: 18px; height: 18px; }
 /* The history line's sentence and picture; the line itself is laid out inside the tree story card (see .tree-measurement-story below). */
 .tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
