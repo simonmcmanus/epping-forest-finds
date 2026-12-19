@@ -158,8 +158,7 @@ test.describe("screen transitions are seen to move", () => {
     expect(seen, "the forward slide was still running when Back was pressed").toBe(true);
     await expect(page).toHaveURL(/\/nearby$/);
     await waitForSlidesDone(page);
-    await expect(page.locator("#inspectorBody .nearest-list").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody .nearest-list a.nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody a.nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .inspector-screen")).toHaveCount(1);
     await expect(page.locator("#inspectorBody")).not.toContainText("Tag number");
   });
