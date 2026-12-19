@@ -1230,6 +1230,30 @@ async function boot() {
 // read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
 // One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
 // pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+// Builds the Walks page's cards ahead of the tap (the card markup is memoised per walk, and the map backdrops behind each are
+// projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
+// images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
+let _warmedWalkImages = [];
+function warmWalksPage() {
+  if (typeof walksEnabled !== "function" || !walksEnabled() || typeof loadedWalks !== "function") return;
+  const walks = loadedWalks();
+  if (!walks || !walks.length || typeof document === "undefined") return;
+  const template = document.createElement("template");
+  template.innerHTML = walksPageGroupsHtml(walks);
+  const images = [];
+  template.content.querySelectorAll("img").forEach((img) => {
+    const src = img.getAttribute("src");
+    if (!src) return;
+    const warm = new Image();
+    if (img.getAttribute("sizes")) warm.sizes = img.getAttribute("sizes");
+    if (img.getAttribute("srcset")) warm.srcset = img.getAttribute("srcset");
+    warm.src = src;
+    if (typeof warm.decode === "function") warm.decode().catch(() => {});
+    images.push(warm);
+  });
+  _warmedWalkImages = images;
+}
+
 let _navScreensPrepareQueued = false;
 let _navScreensPrepareRerun = false;
 function prepareNavScreensWhenIdle() {
@@ -1239,6 +1263,7 @@ function prepareNavScreensWhenIdle() {
   const steps = [
     () => { if (state.dataLoaded) ensureSearchIndex(); },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
+    () => { if (state.dataLoaded) warmWalksPage(); },
   ];
   const next = () => {
     const step = steps.shift();
@@ -1883,6 +1908,11 @@ function applyBoundsToViewport(bounds, options = {}) {
   state.fitScale = Math.min((viewportWidth - padding * 2) / rangeX, (viewportHeight - padding * 2) / rangeY);
   if (options.minScale > 0) {
     state.fitScale = Math.max(state.fitScale, options.minScale);
+  }
+  // The forest-wide screens (the places map, the walks page) never zoom out past the point where the drawn
+  // extent fills the visible map: the same floor a pinch or wheel zoom-out stops at (panExtentFitScale).
+  if (options.fillScreen) {
+    state.fitScale = Math.max(state.fitScale, extentFillScale(focusRect), panExtentFitScale());
   }
   // Same ceiling the manual pinch-to-zoom gesture already enforces (state.fitScale * 220 there),
   // so a fit never asks for more zoom than a user could reach by hand -- unless the caller
@@ -2992,6 +3022,8 @@ function beginPanLimitGesture() {
 // the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
 function refreshPanLimitAfterBoundsChange() {
   if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+  // The extent the fill floor is measured against has changed: a forest-wide screen already framed may now sit below it.
+  refitFillScreenIfBelowFloor();
 }
 
 // The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
@@ -2999,9 +3031,36 @@ function refreshPanLimitAfterBoundsChange() {
 // the extent and the screen differ in shape, and a floor that filled both would hide part of the forest.) 0 when it
 // cannot be judged.
 function panExtentFitScale() {
+  return extentFillScale(panVisibleRect());
+}
+
+// The sheet settled at a different height than the one the forest-wide fit assumed (or the window was resized): if the places map
+// or the walks page now sits zoomed out past the fill scale, fit it again. Never acts at or above the floor, so a reader's own zoom
+// and pan are left alone, and it settles in one step (the refit lands on the floor).
+function refitFillScreenIfBelowFloor() {
+  if (!state.dataLoaded || !(state.townChoosing || walksPageSurvey())) return;
+  if (state.dragging || state.freePanPinch || state.zoomChase) return;
+  // A camera move in flight is on its way somewhere else; it is not cut short, and its end is judged on the next change.
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  const floor = panExtentFitScale();
+  if (!(floor > 0) || state.viewport.scale >= floor * 0.999) return;
+  // Fit directly (not through ensureOverviewTargetsVisible, which also opens a minimised sheet and needs a location).
+  const choosing = state.townChoosing;
+  fitToPoints(choosing ? allTownsFitPoints() : walksPageFitPoints(), false, {
+    focusVisibleArea: true,
+    assumeInspectorOpen: true,
+    animate: false,
+    customFocusRect: choosing ? undefined : surveyFocusRect(),
+    padding: choosing ? OVERVIEW_FIT_PADDING_PX : DEFAULT_FIT_PADDING_PX,
+    fillScreen: true,
+  });
+}
+
+// The scale at which the drawn extent (state.bounds, less the pan margin) just fills `rect` on its shorter axis:
+// zooming out past it only shows blank canvas. 0 when it cannot be judged.
+function extentFillScale(rect) {
   const extent = state.bounds;
-  if (!extent || !Number.isFinite(extent.minX)) return 0;
-  const rect = panVisibleRect();
+  if (!extent || !Number.isFinite(extent.minX) || !rect) return 0;
   const width = extent.maxX - extent.minX;
   const height = extent.maxY - extent.minY;
   if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return 0;
@@ -3092,7 +3151,9 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false } = {}) {
+// pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
+// 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
+function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -3103,7 +3164,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // Capture the currently visible pin set before changing state so the canvas renderer can
   // animate additions and removals by item identity. Initial boot calls this with render:false;
   // that path should remain a quiet data/setup render rather than replaying a filter animation.
-  const previousPinLookup = render && filtersChanged && typeof buildNearbyIconLookup === "function"
+  const previousPinLookup = render && pinTransition && filtersChanged && typeof buildNearbyIconLookup === "function"
     ? buildNearbyIconLookup()
     : null;
   state.overviewFilters = sanitizedFilters;
@@ -3375,7 +3436,7 @@ function applyFeatureGates() {
   // A /places/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
   if (!on && communityFeaturesKnown() && (state.townTab === "walks" || state.walksPage)) applyShowFilterFromQuery();
   // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
-  if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true });
+  if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true, pinTransition: false });
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
   const icon = tab.querySelector("svg");
@@ -10657,6 +10718,7 @@ function ensureOverviewTargetsVisible(options = {}) {
     fitToPoints(allTownsFitPoints(), false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,
+      fillScreen: true,
       animate: Boolean(options.animate),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
@@ -10707,6 +10769,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
       customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
+      fillScreen: walksPageSurvey() || undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
       minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,

@@ -85,6 +85,7 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     const tab = strip && strip.querySelector(".is-on");
     bar = tab ? barGeometry(strip.getBoundingClientRect(), tab.getBoundingClientRect(), insetOf(tab)) : null;
   };
+  let measureQueued = false;
   measure();
   if (typeof window !== "undefined") window.addEventListener("resize", measure);
   const observer = new MutationObserver((records) => {
@@ -93,6 +94,12 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     const before = seen;
     seen = now;
     const previousBar = bar;
+    // A body re-render that keeps the same tab (a GPS refresh, a list rebuild) only needs the bar remembered for later:
+    // measuring it here forced layout of the new list straight after the write, so it waits for the next frame instead.
+    if (strip && now && before === now && typeof requestAnimationFrame === "function") {
+      if (!measureQueued) { measureQueued = true; requestAnimationFrame(() => { measureQueued = false; measure(); }); }
+      return;
+    }
     measure();
     if (!strip || !now || !before || before === now || reducedMotion()) return;
     const outgoing = [];

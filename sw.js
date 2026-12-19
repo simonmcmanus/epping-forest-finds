@@ -232,7 +232,11 @@ const TOWN_BADGE_IDS = [
 const TOWN_BADGE_URLS = TOWN_BADGE_IDS.flatMap((id) =>
   WALK_BADGE_SIZES.map((size) => `./data/icons/town-${id}-badge-${size}.png`)
 );
-const RESPONSIVE_BADGE_URLS = [...WALK_BADGE_URLS, ...TOWN_BADGE_URLS];
+// Smallest sizes first: the install fetch and the data sync work through this list in order, so a visitor who taps Walks soon after
+// install finds every badge at its 96 and 192 px size (a few KB each) cached long before the 240 KB 384 px copies finish.
+const RESPONSIVE_BADGE_URLS = [...WALK_BADGE_SIZES].sort((a, b) => a - b).flatMap((size) =>
+  [...WALK_BADGE_URLS, ...TOWN_BADGE_URLS].filter((url) => url.endsWith(`-${size}.png`))
+);
 // Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
 // fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
 // (./data/walks.json, ./data/walks-trails.json and ./data/walk-checkpoints.json: only walk cards and screens read the last)

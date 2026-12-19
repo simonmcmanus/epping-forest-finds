@@ -146,6 +146,11 @@ function walksOriginCaption(town, fromCentre) {
 // so the pre-boot list and the booted one are drawn the same way and nothing shifts at the handoff.
 
 /** The "‹ <Town>" back pill in the panel header's top-right corner (text only: a badge that small is not legible). A plain link; the app opens it in place (js/nav.js). */
+/** The same pill on a town page, leaving the town for the whole forest: "‹ Epping Forest" (the header arrow's destination, /nearby). */
+function forestCrumbMarkup() {
+  return `<div class="town-crumb"><a class="town-crumb-link" href="/nearby" aria-label="Back to Epping Forest"><span aria-hidden="true">‹ Epping Forest</span></a></div>`;
+}
+
 function townCrumbMarkup(town, escape) {
   return `<div class="town-crumb"><a class="town-crumb-link" href="${escape(townPagePathFor(town.slug))}" aria-label="Back to ${escape(town.name)}"><span aria-hidden="true">‹ ${escape(town.name)}</span></a></div>`;
 }
@@ -643,6 +648,7 @@ if (typeof module !== "undefined" && module.exports) {
     townCategoryResultsHeading,
     walksOriginCaption,
     townCrumbMarkup,
+    forestCrumbMarkup,
     TOWN_SUBFILTER_CHIP_KEYS,
     townWalksRoute,
     townWalksPathFor,

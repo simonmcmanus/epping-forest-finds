@@ -994,3 +994,12 @@ test("the species identification guide is bundled in the app shell and loads bef
   assert.ok(scripts.includes("js/tree-guide.js"), "app.html loads the guide");
   assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
 });
+
+test("walk and town badges are fetched smallest size first", () => {
+  const sw = loadServiceWorker();
+  const urls = Array.from(sw.constant("RESPONSIVE_BADGE_URLS"));
+  const sizeOf = (url) => Number(/-(\d+)\.png$/.exec(url)[1]);
+  const sizes = urls.map(sizeOf);
+  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px, then 384 px");
+  assert.equal(new Set(urls).size, urls.length, "no badge listed twice");
+});

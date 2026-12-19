@@ -504,22 +504,85 @@ function draw() {
   }
 }
 
-// Overview-only detail: 0 while the forest-wide places map is at its resting zoom (and the outline is loaded), 1 everywhere else.
+// Zoom-level detail: 0 during a big camera move and while the map is zoomed out past the detail threshold (outline loaded), else 1.
 // The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
 // (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
 const OVERVIEW_DETAIL_FADE_MS = 450;
 const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the detail is the cost, and the camera is already moving
-const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
 let _overviewDetail = null;
+// A camera move big enough that its in-between frames would paint detail nobody can read: a zoom of BIG_MOVE_ZOOM_LEVELS or
+// more, or a pan of more than BIG_MOVE_PAN_VIEWS screens at the closer zoom. Worked out once per move (the move's target object).
+const BIG_MOVE_ZOOM_LEVELS = 1.5;
+const BIG_MOVE_PAN_VIEWS = 2;
+let _bigMoveFor = null;
+let _bigMoveFrom = null;
+let _bigMove = false;
+function bigCameraMoveActive() {
+  const to = state.viewportAnimationTo;
+  const from = state.viewportAnimationFrom;
+  if (!to || !from) return false;
+  if (_bigMoveFor === to && _bigMoveFrom === from) return _bigMove;
+  if (!(from.scale > 0) || !(to.scale > 0) || !(state.canvasLogicalWidth > 0)) return false;
+  _bigMoveFor = to;
+  _bigMoveFrom = from;
+  _bigMove = false;
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) return false;
+  const zoom = Math.abs(Math.log2(to.scale / from.scale));
+  const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
+  const dx = ((w / 2 - to.tx) / to.scale - (w / 2 - from.tx) / from.scale);
+  const dy = ((h / 2 - to.ty) / to.scale - (h / 2 - from.ty) / from.scale);
+  const viewWidth = w / Math.max(from.scale, to.scale);
+  _bigMove = zoom >= BIG_MOVE_ZOOM_LEVELS || Math.hypot(dx, dy) > BIG_MOVE_PAN_VIEWS * viewWidth;
+  return _bigMove;
+}
+// Detail follows the zoom level alone, whatever screen or route set the camera. The measure is metres of ground per CSS pixel,
+// which does not depend on the view or the viewport shape: roads and paths are 1 px or less across above ~20 m/px, so the map
+// keeps to the silhouette until it is closer than DETAIL_SHOW_METRES_PER_PX and drops the detail again past
+// DETAIL_HIDE_METRES_PER_PX (the gap stops it flickering around the threshold). A phone's town frame is ~12-19 m/px; the
+// forest-wide overview is ~24 m/px on a wide screen and ~65 on a phone.
+const DETAIL_SHOW_METRES_PER_PX = 21;
+const DETAIL_HIDE_METRES_PER_PX = 23;
+const METRES_PER_WORLD_UNIT = 111320 * Math.cos((51.66 * Math.PI) / 180); // the world x axis is degrees of longitude
+let _detailWanted = null;
+function metresPerPixelAt(scale) {
+  return scale > 0 ? METRES_PER_WORLD_UNIT / scale : Infinity;
+}
 function overviewDetailTarget() {
-  // The forest-wide views: the places map and the all-walks map (whose walk lines are drawn apart from this detail).
-  const forestWide = state.townChoosing || (state.walksPage && !state.townSlug);
-  if (!forestWide || !state.forestOutline || !state.forestOutline.length) return 1;
-  // A camera move that ends in the overview counts as being there already, so zooming out from a town drops the detail
-  // at the start of the move rather than after it has been drawn at full detail all the way out.
-  const scale = state.viewportAnimationTo && state.viewportAnimationTo.scale > 0 ? state.viewportAnimationTo.scale : state.viewport.scale;
-  const zoomLevel = Math.log2(scale / state.fitScale);
-  return zoomLevel >= OVERVIEW_DETAIL_ZOOM_LEVELS ? 1 : 0;
+  if (!state.forestOutline || !state.forestOutline.length) return 1;
+  // A big camera move (town to town, a long jump) runs on the silhouette and the detail fades in once it has settled.
+  if (bigCameraMoveActive()) return 0;
+  // A panel screen slide (js/inspector.js) runs on the silhouette too: its first frame must not wait on the detail.
+  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return 0;
+  const now = metresPerPixelAt(state.viewport.scale);
+  if (_detailWanted === null) _detailWanted = now <= DETAIL_SHOW_METRES_PER_PX;
+  else if (_detailWanted && now >= DETAIL_HIDE_METRES_PER_PX) _detailWanted = false;
+  else if (!_detailWanted && now <= DETAIL_SHOW_METRES_PER_PX) _detailWanted = true;
+  // A move that ends zoomed out drops the detail at its first frame, not after it has been painted all the way out.
+  const to = state.viewportAnimationTo;
+  if (_detailWanted && to && to.scale > 0 && metresPerPixelAt(to.scale) >= DETAIL_HIDE_METRES_PER_PX) return 0;
+  return _detailWanted ? 1 : 0;
+}
+// While the overview shows only the silhouette, the detailed layers' projections (the costly first-use work of a frame that draws
+// them: ~130k vertices) are warmed in idle slices, so the first move into a town does not pay for them in one frame.
+let _detailWarm = null;
+function warmOverviewDetail() {
+  const features = [...state.environmentFeatures, ...state.layers.flatMap((layer) => (layer.data && layer.data.features) || [])];
+  if (!features.length) return;
+  if (_detailWarm && _detailWarm.count === features.length) return;
+  const job = { count: features.length, index: 0 };
+  _detailWarm = job;
+  const step = () => {
+    if (_detailWarm !== job) return;
+    const stop = performance.now() + 8;
+    while (job.index < features.length && performance.now() < stop) {
+      const geometry = features[job.index].geometry;
+      if (geometry) projectedEnvironmentGeometry(geometry);
+      job.index += 1;
+    }
+    if (job.index < features.length) setTimeout(step, 30);
+    else { try { environmentFeaturesInView(state.environmentFeatures, environmentViewWorldBounds()); } catch (error) { /* warm only */ } }
+  };
+  setTimeout(step, 400);
 }
 function overviewDetailMix() {
   const target = overviewDetailTarget();
@@ -563,6 +626,91 @@ function drawOverviewDetail(ctx) {
   drawRoads(ctx);
   drawPaths(ctx);
 }
+// The land, pastures, environment, roads and paths only change with the camera, the stage size, the theme and their data, yet every
+// repaint (a tab or nav switch asks for several while the camera is already at rest, and pins fading or a panel opening ask for
+// more) re-projected and re-stroked all of it: ~80% of a frame. Once the same inputs have painted twice in a row, the detail is
+// kept as one bitmap and blitted, with the label hit regions it registered. The first paint at any new camera still goes straight
+// to the screen, so a pan or zoom (a new camera every frame) never pays for the copy.
+const BUILDINGS_REVEAL_MS = 1200;
+let _staticDetailCache = null;
+let _staticDetailLastKey = null;
+function staticDetailKey(ctx) {
+  if (!ctx || !ctx.canvas || typeof ctx.getTransform !== "function") return null;
+  if (typeof tiltActive === "function" && tiltActive()) return null;
+  if (state.headingUpEntryAnim != null) return null;
+  if (state.buildingFeatures.length && state.buildingsRevealStartTime
+      && performance.now() - state.buildingsRevealStartTime < BUILDINGS_REVEAL_MS) return null;
+  const frame = typeof flatProjectionFrame === "function" ? flatProjectionFrame() : null;
+  if (!frame) return null;
+  return {
+    scale: frame.scale, tx: frame.tx, ty: frame.ty,
+    rotating: frame.rotating, cos: frame.cos, sin: frame.sin,
+    pivotX: frame.pivot ? frame.pivot.x : 0, pivotY: frame.pivot ? frame.pivot.y : 0,
+    palette: MP,
+    layers: state.layers, layerCount: state.layers.length,
+    pastures: state.cowPastures, pastureCount: state.cowPastures.length,
+    env: state.environmentFeatures, envCount: state.environmentFeatures.length,
+    buildings: state.buildingFeatures, buildingCount: state.buildingFeatures.length,
+    roads: state.roads, roadCount: state.roads.length,
+    paths: state.paths, pathCount: state.paths.length,
+    width: state.canvasLogicalWidth, height: state.canvasLogicalHeight,
+    canvasWidth: ctx.canvas.width, canvasHeight: ctx.canvas.height,
+    motion: state.canvasMotion.scale, dpr: pixelRatio(),
+  };
+}
+function sameStaticDetailKey(a, b) {
+  if (!a || !b) return false;
+  for (const k in a) if (a[k] !== b[k]) return false;
+  return true;
+}
+// The cached bitmap of the detail for the current inputs, painting it first when `build` is set (a cross-fade needs a bitmap
+// anyway) or when these inputs have already painted once straight to the screen. Null when it is not cached (and not built now),
+// or when the inputs cannot be cached (tilt, heading-up entry, buildings still revealing).
+function staticDetailLayer(ctx, build) {
+  const key = staticDetailKey(ctx);
+  if (!key || typeof document === "undefined") {
+    _staticDetailLastKey = null;
+    return null;
+  }
+  const cache = _staticDetailCache;
+  if (cache && sameStaticDetailKey(cache.key, key)) return cache;
+  const repeat = sameStaticDetailKey(_staticDetailLastKey, key);
+  _staticDetailLastKey = key;
+  if (!build && !repeat) return null;
+  let layer = cache;
+  if (!layer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return null;
+    layer = _staticDetailCache = { canvas, ctx: layerCtx, key: null, hits: [] };
+  }
+  layer.key = null;
+  if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+  if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  layer.ctx.setTransform(ctx.getTransform());
+  const hitsBefore = _mapLabelHitRegions.length;
+  drawOverviewDetail(layer.ctx);
+  layer.hits = _mapLabelHitRegions.slice(hitsBefore);
+  layer.key = key;
+  return layer;
+}
+// Blits a cached detail bitmap onto the map at `alpha`, handing back the label hit regions it painted.
+function blitStaticDetail(ctx, layer, alpha) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (alpha < 1) ctx.globalAlpha = alpha;
+  ctx.drawImage(layer.canvas, 0, 0);
+  ctx.restore();
+  for (const hit of layer.hits) _mapLabelHitRegions.push(hit);
+}
+function paintOverviewDetailCached(ctx) {
+  const layer = staticDetailLayer(ctx, false);
+  if (layer) blitStaticDetail(ctx, layer, 1);
+  else drawOverviewDetail(ctx);
+}
+
 let _overviewDetailLayer = null;
 function overviewDetailLayerFor(ctx) {
   if (typeof document === "undefined") return null;
@@ -637,13 +785,17 @@ function drawFrame() {
   // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
   const detail = overviewDetailMix();
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
+  if (detail === 0) warmOverviewDetail();
   if (detail >= 1) {
-    drawOverviewDetail(ctx);
+    paintOverviewDetailCached(ctx);
   } else if (detail > 0) {
     // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
     // own alpha) fades together rather than only the fills and strokes.
-    const layer = overviewDetailLayerFor(ctx);
-    if (layer) {
+    const cachedLayer = staticDetailLayer(ctx, true);
+    const layer = cachedLayer ? null : overviewDetailLayerFor(ctx);
+    if (cachedLayer) {
+      blitStaticDetail(ctx, cachedLayer, detail);
+    } else if (layer) {
       layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
       layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
       layer.ctx.setTransform(ctx.getTransform());
@@ -1893,7 +2045,7 @@ function drawEnvironment(ctx) {
 
   loadBuildingsIfNeeded();
   if (state.buildingFeatures.length) {
-    const BUILDINGS_FADE_MS = 1200;
+    const BUILDINGS_FADE_MS = BUILDINGS_REVEAL_MS;
     const fadeAlpha = state.buildingsRevealStartTime
       ? Math.min(1, (performance.now() - state.buildingsRevealStartTime) / BUILDINGS_FADE_MS)
       : 1;

@@ -149,3 +149,24 @@ test("script animations read the shared motion tokens, and fall back when the pa
   assert.equal(withTokens("--ease-out", "ease"), "cubic-bezier(0.2, 0.7, 0.2, 1)");
   assert.equal(load({})("--motion-slow", 280), 280);
 });
+
+// Level of detail follows the zoom level alone: the same rule on any screen (here a walk's stage, never the Places map).
+test("zoomed far out the map keeps to the forest silhouette on any screen, and the detail returns once close enough", () => {
+  const { context, state } = loadRenderer();
+  state.forestOutline = [{ flat: new Float64Array([0, 0, 1, 0, 1, 1]), count: 3 }];
+  state.townChoosing = false;
+  state.walkStage = { index: 2 }; // not the Places map
+  const scaleFor = (metresPerPixel) => (111320 * Math.cos((51.66 * Math.PI) / 180)) / metresPerPixel;
+  state.viewport.scale = scaleFor(60);
+  assert.equal(context.overviewDetailTarget(), 0, "far out: silhouette only");
+  state.viewport.scale = scaleFor(22);
+  assert.equal(context.overviewDetailTarget(), 0, "between the thresholds the silhouette holds");
+  state.viewport.scale = scaleFor(15);
+  assert.equal(context.overviewDetailTarget(), 1, "close in: detail");
+  state.viewport.scale = scaleFor(22);
+  assert.equal(context.overviewDetailTarget(), 1, "between the thresholds the detail holds (no flicker)");
+  state.viewport.scale = scaleFor(30);
+  assert.equal(context.overviewDetailTarget(), 0, "zoomed back out: silhouette again");
+  state.forestOutline = null;
+  assert.equal(context.overviewDetailTarget(), 1, "without the outline the full map always draws");
+});

@@ -107,10 +107,20 @@ const WALK_COLOURS = [
 ];
 /** { light, dark } for a walk: the palette entry at its index among the walks that have a route (stable file order). */
 function walkColourFor(walk, walks) {
-  const list = (walks || (typeof loadedWalks === "function" ? loadedWalks() : null) || []).filter((entry) => !isStartOnlyWalk(entry));
-  const index = Math.max(0, list.findIndex((entry) => entry.id === walk.id));
+  const source = walks || (typeof loadedWalks === "function" ? loadedWalks() : null) || [];
+  // One id -> palette index map per walks array (it is asked per walk, per card and per map frame).
+  let entry = _walkColourIndex.get(source);
+  if (!entry || entry.length !== source.length) {
+    const ids = new Map();
+    let index = 0;
+    for (const item of source) if (!isStartOnlyWalk(item) && !ids.has(item.id)) ids.set(item.id, index++);
+    entry = { length: source.length, ids };
+    _walkColourIndex.set(source, entry);
+  }
+  const index = entry.ids.get(walk.id) || 0;
   return WALK_COLOURS[index % WALK_COLOURS.length];
 }
+const _walkColourIndex = new WeakMap();
 
 /** The label a stop must carry wherever its text is shown: a tradition or approximate stop is never plain fact. */
 function walkStopLabel(stop) {
@@ -126,7 +136,18 @@ function walkRoutePoints(walk) {
  * lists the route indexes that start a new run), so nothing is drawn across it; a walk with no route at all has no run and shows
  * its stops only. Never a straight line between stops.
  */
+const _walkRoutePiecesMemo = new WeakMap();
 function walkRoutePieces(walk) {
+  if (!walk || typeof walk !== "object") return walkRoutePiecesUncached(walk);
+  const route = walk.route;
+  const gaps = walk.routeGaps;
+  const hit = _walkRoutePiecesMemo.get(walk);
+  if (hit && hit.route === route && hit.gaps === gaps && hit.routeLength === (route ? route.length : 0)) return hit.pieces;
+  const pieces = walkRoutePiecesUncached(walk);
+  _walkRoutePiecesMemo.set(walk, { route, gaps, routeLength: route ? route.length : 0, pieces });
+  return pieces;
+}
+function walkRoutePiecesUncached(walk) {
   const route = walk && Array.isArray(walk.route) ? walk.route : [];
   const gaps = walk && Array.isArray(walk.routeGaps) ? walk.routeGaps : [];
   const pieces = [];
