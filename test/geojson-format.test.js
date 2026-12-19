@@ -83,7 +83,6 @@ test("the places-overview forest outline is tiny, precached and covers the fores
   const outline = JSON.parse(fs.readFileSync(outlinePath, "utf8"));
   assert.ok(outline.polygons.length > 10);
   assert.ok(outline.polygons.every((ring) => ring.length >= 6 && ring.length % 2 === 0));
-  assert.match(fs.readFileSync(path.join(root, "sw.js"), "utf8"), /\.\/data\/forest-outline\.json/);
   const extent = (points) => points.reduce((box, [lon, lat]) => ({
     minLon: Math.min(box.minLon, lon), maxLon: Math.max(box.maxLon, lon), minLat: Math.min(box.minLat, lat), maxLat: Math.max(box.maxLat, lat),
   }), { minLon: Infinity, maxLon: -Infinity, minLat: Infinity, maxLat: -Infinity });

@@ -519,7 +519,7 @@ function overviewDetailMix() {
   const target = overviewDetailTarget();
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
-  const step = (now - _overviewDetail.at) / OVERVIEW_DETAIL_FADE_MS;
+  const step = Math.min(0.2, (now - _overviewDetail.at) / OVERVIEW_DETAIL_FADE_MS);
   _overviewDetail.at = now;
   if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
@@ -545,6 +545,28 @@ function drawForestOverviewFill(ctx, alpha) {
   }
   ctx.fill("nonzero");
   ctx.restore();
+}
+
+function drawOverviewDetail(ctx) {
+  for (const layer of state.layers) drawLayer(ctx, layer);
+  drawCowPastures(ctx);
+  drawEnvironment(ctx);
+  drawRoads(ctx);
+  drawPaths(ctx);
+}
+let _overviewDetailLayer = null;
+function overviewDetailLayerFor(ctx) {
+  if (typeof document === "undefined") return null;
+  if (!_overviewDetailLayer) {
+    const canvas = document.createElement("canvas");
+    const layerCtx = canvas.getContext && canvas.getContext("2d");
+    if (!layerCtx) return null;
+    _overviewDetailLayer = { canvas, ctx: layerCtx };
+  }
+  const { width, height } = ctx.canvas;
+  if (_overviewDetailLayer.canvas.width !== width) _overviewDetailLayer.canvas.width = width;
+  if (_overviewDetailLayer.canvas.height !== height) _overviewDetailLayer.canvas.height = height;
+  return _overviewDetailLayer;
 }
 
 function drawFrame() {
@@ -606,15 +628,25 @@ function drawFrame() {
   // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
   const detail = overviewDetailMix();
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
-  if (detail > 0) {
-    ctx.save();
-    if (detail < 1) ctx.globalAlpha = detail;
-    for (const layer of state.layers) drawLayer(ctx, layer);
-    drawCowPastures(ctx);
-    drawEnvironment(ctx);
-    drawRoads(ctx);
-    drawPaths(ctx);
-    ctx.restore();
+  if (detail >= 1) {
+    drawOverviewDetail(ctx);
+  } else if (detail > 0) {
+    // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
+    // own alpha) fades together rather than only the fills and strokes.
+    const layer = overviewDetailLayerFor(ctx);
+    if (layer) {
+      layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      layer.ctx.setTransform(ctx.getTransform());
+      drawOverviewDetail(layer.ctx);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = detail;
+      ctx.drawImage(layer.canvas, 0, 0);
+      ctx.restore();
+    } else {
+      drawOverviewDetail(ctx);
+    }
   }
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
