@@ -1798,6 +1798,7 @@ reader's own input during the static hold is applied at once, see below, so that
   trailing debounce (150 ms after the last arrival, at most 400 ms after the first, so a long burst still refreshes),
   not once per dataset; the release's own render cancels a refresh a dataset queued just before it, so the same list is
   not drawn twice; bounds and the map redraw are not delayed.
+  A group the reader has expanded (a cluster tap) is not collapsed by that refresh, even one queued before the tap.
   If a gesture or an open Filters/Search screen makes `selectOverview()` return early, the next call draws the list.
 - **Bound.** `NEARBY_SKELETON_MAX_MS` (8 s) from boot. If the first fix is still on its way the hold stays (boot's own
   location bound, `BOOT_LOCATION_TIMEOUT_MS`, ends it) and the skeleton becomes the "Requesting your location…" state, so no

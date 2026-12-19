@@ -441,7 +441,7 @@ async function loadMapData() {
     if (!state.dataLoaded) return;
     state.bounds = calculateBounds();
     refreshPanLimitAfterBoundsChange();
-    if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
+    if (!state.selected && !state.clusterExpanded && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
       else scheduleOverviewRefreshAfterData();
     }
@@ -465,7 +465,8 @@ async function loadMapData() {
     const wait = Math.max(0, Math.min(OVERVIEW_REFRESH_DEBOUNCE_MS, overviewRefreshFirstAt + OVERVIEW_REFRESH_MAX_WAIT_MS - now));
     overviewRefreshTimer = setTimeout(() => {
       overviewRefreshTimer = null;
-      if (state.selected || (state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+      // A group the reader expanded since the dataset arrived is theirs: a refresh would collapse it.
+      if (state.selected || state.clusterExpanded || (state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
       if (launchRouteStillToApply()) applySelectionFromHash(false);
       else selectOverview();
     }, wait);

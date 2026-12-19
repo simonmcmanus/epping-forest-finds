@@ -752,6 +752,9 @@ test.describe("Nearby category strip", () => {
   test("a return to the landing that is not the Nearby tab (the report form's Cancel, a finished community check) re-derives its card instead of closing it", async ({ page }) => {
     await setup(page, "/nearby/food/");
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    // Those returns come after boot: a return while boot still waits on data ends the launch landing for good (the
+    // reader leaving it), which is a different behaviour from the one under test.
+    await page.waitForFunction(() => !routerBooting);
     // The same call those returns make; the address still names the landing, so its card is what Nearby shows.
     await page.evaluate(() => goToInitialView());
     await expect(rail(page)).toBeVisible();
