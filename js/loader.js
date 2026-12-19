@@ -20,6 +20,51 @@ function refreshAfterLateData() {
   if (interactiveDataChangeNotifier) interactiveDataChangeNotifier();
 }
 
+// Every dataset that lands asks for the same follow-up: the map's bounds, the overview or open detail, and a redraw.
+// About eight datasets land within a few frames of each other on every boot (all of them from cache when offline), so
+// doing that work per dataset repeated the most expensive steps (bounds over everything, the overview scan, a full map
+// draw) many times over. Requests made in the same frame are served by one pass instead. A browser tab in the
+// background does not run animation frames, so a short timer runs the pass there.
+const DATA_CHANGE_FALLBACK_MS = 100;
+let dataChangePass = null;
+function scheduleInteractiveDataChange({ treesLanded = false } = {}) {
+  if (!dataChangePass) {
+    const pass = { applies: false, treesLanded: false, frame: 0, timer: 0 };
+    const run = () => {
+      if (dataChangePass !== pass) return;
+      dataChangePass = null;
+      if (pass.frame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(pass.frame);
+      clearTimeout(pass.timer);
+      try { flushInteractiveDataChange(pass); } catch (error) { console.error(error); }
+    };
+    if (typeof requestAnimationFrame === "function") pass.frame = requestAnimationFrame(run);
+    pass.timer = setTimeout(run, DATA_CHANGE_FALLBACK_MS);
+    dataChangePass = pass;
+  }
+  // A dataset that lands before boot has revealed the map is picked up by boot's own first reveal, as it always was.
+  if (state.dataLoaded) {
+    dataChangePass.applies = true;
+    if (treesLanded) dataChangePass.treesLanded = true;
+  }
+}
+
+function flushInteractiveDataChange(pass) {
+  refreshOpenSearchResults();
+  if (!pass.applies || !state.dataLoaded) return;
+  state.bounds = calculateBounds();
+  refreshPanLimitAfterBoundsChange();
+  if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
+    // A /find/ landing's place is resolvable once the data is in: select it rather than replacing the
+    // server-rendered panel with the Nearby list.
+    if (launchRouteStillToApply()) applySelectionFromHash(false);
+    else selectOverview();
+  } else if (pass.treesLanded) {
+    refreshSelectedDetailForNearbyData();
+  }
+  requestDraw();
+  refitCategorySurveyAfterData();
+}
+
 function refreshOpenSearchResults() {
   if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
 }
@@ -36,6 +81,11 @@ function refreshOpenCommunityLog() {
 function resumeWalkingRadiusGrowBackAfterTrees() {
   if (!state.userLocation || typeof ensureWalkingRadiusCoversNearest !== "function") return false;
   return ensureWalkingRadiusCoversNearest();
+}
+
+// Search and routing read the paths and roads (a trail or road name, a walking route), which arrive after the places.
+function pathsOrRoadsLoading() {
+  return loadStepStatus.get("paths") === "loading" || loadStepStatus.get("roads") === "loading";
 }
 
 function setLoadStep(key, status, count) {
@@ -407,38 +457,16 @@ async function loadMapData() {
     // The overview refresh below redraws the ring and list at the grown radius.
     resumeWalkingRadiusGrowBackAfterTrees();
 
-    if (state.dataLoaded) {
-      state.bounds = calculateBounds();
-      refreshPanLimitAfterBoundsChange();
-      // A /find/ landing's place is resolvable now that the data is in: select it rather than
-      // replacing the server-rendered panel with the Nearby list.
-      if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-        if (launchRouteStillToApply()) applySelectionFromHash(false);
-        else selectOverview();
-      } else {
-        refreshSelectedDetailForNearbyData();
-      }
-      requestDraw();
-      refitCategorySurveyAfterData();
-    }
+    // Bounds, the overview or open detail, and the redraw follow in the one pass every dataset that lands in this
+    // frame shares (flushInteractiveDataChange).
+    scheduleInteractiveDataChange({ treesLanded: true });
   });
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
   // large environment file or a slow road request held back a shop-only view even though the
   // food landmarks were already available. Fetch every source in parallel and let each response
   // update the already-visible map independently.
-  const notifyInteractiveDataChange = () => {
-    refreshOpenSearchResults();
-    if (!state.dataLoaded) return;
-    state.bounds = calculateBounds();
-    refreshPanLimitAfterBoundsChange();
-    if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-      if (launchRouteStillToApply()) applySelectionFromHash(false);
-      else selectOverview();
-    }
-    requestDraw();
-    refitCategorySurveyAfterData();
-  };
+  const notifyInteractiveDataChange = () => scheduleInteractiveDataChange();
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
   const businessById = new Map();
@@ -552,7 +580,35 @@ async function loadMapData() {
       return data;
     });
 
-  const pathsPromise = fetchMapData(PATHS_URL)
+  const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
+  const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
+  // The Places step finishes with the place sources alone, not with trees, paths or roads.
+  placesPromise.then(() => {
+    setLoadStep("places", "done", state.landmarks.length);
+    notifyInteractiveDataChange();
+  });
+
+  // Load order after the first paint. Places, the tree index and the tree chunks start straight away (the places files
+  // and the tree index were already started by app.html's preloads); the Nearby list and the map's first useful
+  // content come from them. Paths and roads follow once the places are in, and the heaviest detail (water and nature,
+  // buildings, the forest land layers) waits for the browser to be idle after that, so it never competes with the
+  // places for the connection or the main thread. Everything is still fetched on every visit, so all of it reaches the
+  // offline cache. A launch URL that names one of these datasets, or a category landing (whose list may be built from
+  // them), does not wait: its screen is the first thing the reader asked for.
+  const launchHash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const launchNeeds = (...keys) => keys.some((key) => launchHash.has(key));
+  const launchIsCategoryLanding = /^\/(nearby|places)\/[^/]/.test(window.location.pathname);
+  const idleThen = (timeoutMs) => new Promise((resolve) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: timeoutMs });
+    else setTimeout(resolve, Math.min(timeoutMs, 250));
+  });
+  // A stalled places file must not hold paths and roads back for its whole 60 s bound.
+  const placesSettledOrWaited = Promise.race([placesPromise.catch(() => null), delay(8000)]);
+  const pathsAndRoadsTurn = launchIsCategoryLanding || launchNeeds("path", "road")
+    ? Promise.resolve()
+    : placesSettledOrWaited.then(() => idleThen(500));
+
+  const pathsPromise = pathsAndRoadsTurn.then(() => fetchMapData(PATHS_URL))
     .then(async (r) => {
       if (!r.ok) throw new Error(`Paths data HTTP ${r.status}`);
       const data = await r.json();
@@ -585,7 +641,7 @@ async function loadMapData() {
     })
     .catch(() => {});
 
-  const roadsPromise = loadJson(ROADS_URL, 90000)
+  const roadsPromise = pathsAndRoadsTurn.then(() => loadJson(ROADS_URL, 90000))
     .catch(() => delay(2000).then(() => loadJson(ROADS_URL, 120000)))
     .then(async (data) => {
       const roadFeatures = data.features || [];
@@ -610,7 +666,12 @@ async function loadMapData() {
       return { features: [] };
     });
 
-  const environmentPromise = fetchMapData(ENVIRONMENT_URL)
+  // The heavy detail layers go once paths and roads are in (or have waited long enough), when the browser is idle.
+  const detailTurn = launchIsCategoryLanding || launchNeeds("water", "area", "railway")
+    ? Promise.resolve()
+    : Promise.race([Promise.all([pathsPromise, roadsPromise]), delay(20000)]).then(() => idleThen(1500));
+
+  const environmentPromise = detailTurn.then(() => fetchMapData(ENVIRONMENT_URL))
     .then(async (r) => {
       if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
       const data = await r.json();
@@ -618,8 +679,8 @@ async function loadMapData() {
       state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
-      // Buildings follow straight after the environment file rather than waiting for a draw.
-      loadBuildingsIfNeeded();
+      // Buildings follow the environment file rather than waiting for a draw, in idle time.
+      idleThen(3000).then(loadBuildingsIfNeeded);
       return data;
     })
     .catch(() => {
@@ -627,7 +688,7 @@ async function loadMapData() {
       return { features: [] };
     });
 
-  const layerPromises = FEATURE_LAYERS.map((layer) => fetchMapData(layer.url)
+  const layerPromises = FEATURE_LAYERS.map((layer) => detailTurn.then(() => fetchMapData(layer.url))
     .then(async (r) => {
       if (!r.ok) throw new Error(`${layer.label} HTTP ${r.status}`);
       return { ...layer, data: await r.json() };
@@ -646,13 +707,6 @@ async function loadMapData() {
       return resolved;
     }));
 
-  const allLandmarkAndAuxiliaryPromises = [...landmarkPromises, folklorePromise, eventsPromise];
-  const placesPromise = Promise.all([businessSlugsPromise, ...allLandmarkAndAuxiliaryPromises]);
-  // The Places step finishes with the place sources alone, not with trees, paths or roads.
-  placesPromise.then(() => {
-    setLoadStep("places", "done", state.landmarks.length);
-    notifyInteractiveDataChange();
-  });
   const backgroundPromise = Promise.all([
     placesPromise,
     treesAppliedPromise,
@@ -737,6 +791,11 @@ window.addEventListener("online", () => {
 // once building has started.
 function ensureRoutingGraph() {
   if (state.routingGraphReady || state.routingGraphBuilding) return;
+  // The graph is built once, from whatever roads and paths are in state. Built before they have arrived it would
+  // be empty for the rest of the session, so every route would stay a straight line. Until both are settled the
+  // caller keeps drawing its straight-line fallback (the graph is not ready), and the draw their arrival asks
+  // for calls this again.
+  if (pathsOrRoadsLoading()) return;
   state.routingGraphBuilding = true;
   buildRoutingGraphAsync(state.roads, state.paths, unprojectPoint, distanceMetres)
     .then((graph) => {

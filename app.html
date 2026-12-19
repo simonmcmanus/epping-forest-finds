@@ -50,6 +50,26 @@
        required for as="fetch" and makes the preload match the loader's same-origin fetch. Walks are a beta feature
        fetched only when switched on, so they are not preloaded. -->
   <link rel="preload" href="data/towns.json" as="fetch" crossorigin>
+  <!-- The first screen's map data (places and their metadata, the forest silhouette, the tree index and the named-tree
+       stories) is fetched on every boot and every route by loadMapData (js/loader.js), but only once all the scripts
+       below have downloaded and run (11.8 s on Slow 4G). Starting those downloads with the page lets each loader fetch
+       reuse its request: same URL string (these are the LANDMARK_URLS, FOLKLORE_URL, EVENTS_URL, BUSINESS_SLUGS_URL,
+       FOREST_OUTLINE_URL, TREE_CHUNK_INDEX_URL and NAMED_TREES_URL constants in js/app.js, which must stay in step) and the
+       default same-origin credentials that crossorigin selects. Paths, roads, environment, buildings, forest land and the
+       tree chunks are not preloaded: they wait their turn behind the places (js/loader.js loads them in idle time). -->
+  <link rel="preload" href="data/local-landmarks-food.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-transport.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-gates.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-facilities.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-historic.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-tourism.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-misc.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/business-slugs.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/epping_forest_folklore_locations.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/events.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/forest-outline.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/trees/index.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/named-trees.json" as="fetch" crossorigin>
   <link rel="preload" href="data/icons/pin.png" as="image">
   <link rel="preload" href="data/icons/trees/logo.png" as="image">
   <link rel="preload" href="assets/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>

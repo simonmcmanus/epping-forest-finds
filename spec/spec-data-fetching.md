@@ -121,6 +121,22 @@ Steps: `trees`, `places`, `paths`, `roads`, `environment`, `forest`, `cows`
 
 Each step transitions through states: `pending` → `loading` → `done` | `error`
 
+#### First-screen data preload
+
+`app.html` preloads (`<link rel="preload" as="fetch" crossorigin>`) the first screen's files: the seven landmark files, `business-slugs.json`, the folklore and events files, `forest-outline.json`, `trees/index.json` and `named-trees.json`. They start downloading with the page rather than once the scripts have run, and `loadMapData` reuses each request (same URL string as the `*_URL` constants in `js/app.js`, which must stay in step). Paths, roads, environment, buildings, forest land and tree chunks are not preloaded.
+
+#### Load order after first paint
+
+1. Places and the tree index and near chunks start immediately.
+2. Paths and roads start once the places are in (or after 8 s, whichever is first) and the browser is idle.
+3. Environment, forest land layers and buildings follow when paths and roads are in (or after 20 s) and the browser is idle (`requestIdleCallback` with a timeout, `setTimeout` where it is missing). Far tree chunks keep their existing order.
+
+A launch URL that names one of these datasets (`#path=`, `#road=`, `#water=`, `#area=`, `#railway=`) or a category landing (`/nearby/...`, `/places/...`) does not wait. Everything is still fetched on every visit so the offline cache is complete. Search and routing notes stay honest: `ensureRoutingGraph` waits until paths and roads have settled, so a route asked for early keeps its straight-line fallback and is rebuilt once they land.
+
+#### Coalesced data arrivals
+
+Datasets landing in the same animation frame share one pass (`scheduleInteractiveDataChange` in `js/loader.js`): one bounds calculation, one overview or detail refresh (and open Search/list refresh) and one redraw. `calculateBounds` caches each dataset's own extent by array/layer identity. The camera, deep-link application and open-list refresh behave as before.
+
 Loading steps show a transparent emerald-and-gold illustrated ring rotating
 once every 1.1 seconds. Completed steps show a full-size green tick without a
 surrounding filled disc. With reduced motion enabled, the loading ring stays

@@ -1819,28 +1819,53 @@ function applyCanvasBitmapSize() {
   }
 }
 
+// Each dataset's own extent, worked out once. A dataset is replaced as a whole when it changes (state.trees and
+// state.landmarks are new arrays on every change, a layer is a new object), never edited in place, so its identity is
+// the cache key. Every dataset landing used to re-project every coordinate of every layer again.
+// (var, created on first use: boot() calls calculateBounds before this line has run, which a let or const would reject.)
+var datasetBoundsCache;
+function emptyBounds() {
+  return { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+}
+function growBoundsToPoint(bounds, point) {
+  if (point.x < bounds.minX) bounds.minX = point.x;
+  if (point.y < bounds.minY) bounds.minY = point.y;
+  if (point.x > bounds.maxX) bounds.maxX = point.x;
+  if (point.y > bounds.maxY) bounds.maxY = point.y;
+}
+// `size` (an array's length) also has to match, so a point added to the same array still counts.
+function cachedDatasetBounds(key, compute, size = 0) {
+  if (!datasetBoundsCache) datasetBoundsCache = new WeakMap();
+  let bounds = datasetBoundsCache.get(key);
+  if (!bounds || bounds.size !== size) {
+    bounds = emptyBounds();
+    compute(bounds);
+    bounds.size = size;
+    datasetBoundsCache.set(key, bounds);
+  }
+  return bounds;
+}
+
 function calculateBounds() {
-  const points = [];
-  for (const tree of state.trees) points.push(tree.point);
-  for (const place of state.landmarks) points.push(place.point);
+  const total = emptyBounds();
+  const include = (bounds) => {
+    if (bounds.minX < total.minX) total.minX = bounds.minX;
+    if (bounds.minY < total.minY) total.minY = bounds.minY;
+    if (bounds.maxX > total.maxX) total.maxX = bounds.maxX;
+    if (bounds.maxY > total.maxY) total.maxY = bounds.maxY;
+  };
+  include(cachedDatasetBounds(state.trees, (bounds) => { for (const tree of state.trees) growBoundsToPoint(bounds, tree.point); }, state.trees.length));
+  include(cachedDatasetBounds(state.landmarks, (bounds) => { for (const place of state.landmarks) growBoundsToPoint(bounds, place.point); }, state.landmarks.length));
   for (const layer of state.layers) {
-    forEachGeojsonCoordinate(layer.data, ([longitude, latitude]) => {
-      points.push(projectLonLat(longitude, latitude));
-    });
+    include(cachedDatasetBounds(layer, (bounds) => {
+      forEachGeojsonCoordinate(layer.data, ([longitude, latitude]) => growBoundsToPoint(bounds, projectLonLat(longitude, latitude)));
+    }));
   }
-  if (!points.length) {
-    const fallback = [
-      projectLonLat(-0.03, 51.55),
-      projectLonLat(0.13, 51.73),
-    ];
-    points.push(...fallback);
+  if (total.minX === Infinity) {
+    growBoundsToPoint(total, projectLonLat(-0.03, 51.55));
+    growBoundsToPoint(total, projectLonLat(0.13, 51.73));
   }
-  return points.reduce((bounds, point) => ({
-    minX: Math.min(bounds.minX, point.x),
-    minY: Math.min(bounds.minY, point.y),
-    maxX: Math.max(bounds.maxX, point.x),
-    maxY: Math.max(bounds.maxY, point.y),
-  }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+  return total;
 }
 
 function fitToBounds(announce = true, options = {}) {
