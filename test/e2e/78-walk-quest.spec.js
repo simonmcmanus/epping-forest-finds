@@ -1050,7 +1050,7 @@ test.describe("walk screens at phone widths", () => {
     await page.goBack();
     await expect(page).toHaveURL(placeUrl);
     expect(await row.locator(".app-icon").evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(64);
-    expect(await row.locator(".app-icon").evaluate((el) => getComputedStyle(el).borderTopWidth), "the badge is not boxed inside the tile").toBe("0px");
+    expect(await row.locator(".app-icon").evaluate((el) => el.offsetHeight - el.clientHeight), "the badge is not boxed inside the tile (no border)").toBe(0);
   });
 });
 
