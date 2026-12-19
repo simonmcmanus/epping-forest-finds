@@ -225,19 +225,19 @@ test.describe("Check card header and position correction without location", () =
     const card = page.locator(CARD);
     const chip = card.locator(".community-quiet-toggle .community-points-chip");
     await expect(chip.locator("img.community-points-coin[aria-hidden='true']")).toHaveCount(1);
-    await expect(chip).toHaveAttribute("aria-label", /3 coins/);
+    await expect(chip).toHaveAttribute("aria-label", /earn (up to )?3 coins/);
     await card.locator(".community-quiet-toggle").click();
     const inline = card.locator(".community-verify-note .community-points-inline");
     await expect(inline).toHaveCount(1);
     await expect(inline.first().locator("img.community-points-coin[aria-hidden='true']")).toHaveCount(1);
-    await expect(inline.first()).toHaveText("two coins");
+    await expect(inline.first()).toHaveText("+2");
   });
 
   test("an unchecked tree's opened card explains how to verify it and what it earns", async ({ page }) => {
     await setup(page, TREE_HASH);
     const card = page.locator(CARD);
     await card.locator(".community-quiet-toggle").click();
-    await expect(card.locator(".community-verify-note")).toHaveText("Be the first to check this tree: earn two coins. One more once another person confirms.");
+    await expect(card.locator(".community-verify-note")).toHaveText("Be the first to check this tree: earn +2. One more once another person confirms.");
   });
 });
 
@@ -247,9 +247,9 @@ test.describe("Check card sentences by verification state", () => {
   const cases = [
     ["verified once, far", { s: "verified", n: 1, t: 1 }, 400, "Checked by one person. Earn two coins."],
     ["verified once, near", { s: "verified", n: 1, t: 1 }, 5, "Checked by one person. Earn two coins."],
-    ["unchecked, near", null, 5, "Be the first to check this tree: earn two coins. One more once another person confirms."],
-    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn two coins."],
-    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn two coins."],
+    ["unchecked, near", null, 5, "Be the first to check this tree: earn +2. One more once another person confirms."],
+    ["confirmed, far", { s: "confirmed", n: 2, t: 1 }, 400, "Already verified. You can still earn +2."],
+    ["confirmed, near", { s: "confirmed", n: 2, t: 1 }, 5, "Already verified. You can still earn +2."],
   ];
   for (const [name, entry, metres, sentence] of cases) {
     test(`the card says the right thing for a tree ${name}`, async ({ page, context }) => {
@@ -348,8 +348,8 @@ test.describe("Check card while walking up to a tree", () => {
       await expect(toggle).not.toContainText("Stand next to it");
       const chip = toggle.locator(".community-points-chip");
       await expect(chip).toBeVisible();
-      await expect(chip).toHaveText("up to +3 coins");
-      await expect(chip).toHaveAttribute("aria-label", "up to 3 coins if you verify it");
+      await expect(chip).toHaveText("+3");
+      await expect(chip).toHaveAttribute("aria-label", "earn up to 3 coins");
       const box = await chip.boundingBox();
       const cardBox = await card.boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(26);
@@ -395,7 +395,7 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-quiet-toggle")).toContainText(/\d+(\.\d)?(m|km) away/);
     // Nobody has checked this tree (the real overlay is empty), so the folded row shows the most it could earn
     // as a chip beside the distance reason.
-    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("up to +3 coins");
+    await expect(card.locator(".community-quiet-toggle .community-points-chip")).toHaveText("+3");
     await expect(card.locator(".community-quiet-toggle")).not.toContainText(/walk up to it/i);
 
     await walkTo(page, context, 120);

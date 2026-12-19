@@ -631,7 +631,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card).toHaveClass(/community-check-high-value/);
     // The walker is at the tree here, so the sentence drops the walking instruction.
-    await expect(card).toContainText("Be the first to check this tree: earn two coins. One more once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn +2. One more once another person confirms.");
     expect(await isGoldEdge(page, await card.evaluate((el) => getComputedStyle(el).borderTopColor)), "the card has the gold edge").toBe(true);
     // The sentence sits under Verify, near the top of the card, so it is on screen without scrolling.
     await expect(card.locator(".community-high-value-note")).toBeInViewport({ ratio: 1 });
@@ -650,7 +650,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await openTreePage(page, rows[0].key);
     const card = page.locator("#inspectorBody .community-check").first();
     await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
-    await expect(card.locator(".community-high-value-note")).toContainText("earn two coins");
+    await expect(card.locator(".community-high-value-note")).toContainText("earn +2");
     const pill = page.locator("#navPoints .nav-points-num");
     await expect(pill).toHaveText(/^\d+$/);
     const before = Number((await pill.textContent()).trim());
@@ -675,7 +675,7 @@ test.describe("High-value trees in the Nearby list", () => {
     overlay.available = true;
     await page.evaluate(() => communityLoadOverlay());
     await expect(card).toHaveClass(/community-check-high-value/);
-    await expect(card).toContainText("Be the first to check this tree: earn two coins. One more once another person confirms.");
+    await expect(card).toContainText("Be the first to check this tree: earn +2. One more once another person confirms.");
   });
 
   test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
@@ -689,7 +689,7 @@ test.describe("High-value trees in the Nearby list", () => {
   });
 
   for (const [name, entries, chip, label, words] of [
-    ["unchecked", {}, "up to +3 coins", "up to 3 coins if you verify it", "Be the first to check this tree: earn two coins. One more once another person confirms."],
+    ["unchecked", {}, "+3", "earn up to 3 coins", "Be the first to check this tree: earn +2. One more once another person confirms."],
     ["verified once", { "tree:17338": { s: "verified", n: 1, t: 1 } }, "+2", "2 coins if you verify it", "Checked by one person. Earn two coins."],
   ]) {
     test(`far away at 320 px the folded ${name} card shows only the most it could earn, and the sentence once opened`, async ({ page }) => {
@@ -732,7 +732,7 @@ test.describe("High-value trees in the Nearby list", () => {
     const toggle = page.locator("#inspectorBody .community-check").first().locator(".community-quiet-toggle");
     const chip = toggle.locator(".community-high-value-lead .community-points-chip");
     await chip.scrollIntoViewIfNeeded();
-    await expect(chip).toHaveAttribute("aria-label", "up to 3 coins if you verify it");
+    await expect(chip).toHaveAttribute("aria-label", "earn up to 3 coins");
     return toggle.evaluate((el) => {
       const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const titleNode = el.querySelector(".community-quiet-title");
@@ -1002,11 +1002,11 @@ test.describe("High-value trees in the Nearby list", () => {
     const rows = await openList(page);
     await openTreePage(page, rows[2].key);
     await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
-    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn two coins.");
+    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn +2.");
   });
 
   for (const [which, index, words, name] of [
-    ["not checked yet", 0, "Be the first to check this tree: earn two coins. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
+    ["not checked yet", 0, "Be the first to check this tree: earn +2. One more once another person confirms.", "tree-detail-high-value-unchecked.png"],
     ["needs a second check", 1, "Checked by one person. Earn two coins.", "tree-detail-high-value-second.png"],
   ]) {
     test(`snapshot: tree detail, high-value check card, near (${which})`, async ({ page }) => {
@@ -1095,7 +1095,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
     const lead = card.locator(".community-high-value-lead .community-points-chip");
     await lead.scrollIntoViewIfNeeded();
-    await expect(lead).toHaveText("up to +3 coins");
+    await expect(lead).toHaveText("+3");
     await expect(lead).toBeInViewport({ ratio: 1 });
     await expect(card.locator(".community-quiet-toggle [data-community-sub] .community-sub-line")).toHaveCount(2);
     await waitForUiToSettle(page);
@@ -1115,7 +1115,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(card).toHaveAttribute("data-tier", "far");
       await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "false");
       const lead = card.locator(".community-high-value-lead .community-points-chip");
-      await expect(lead).toHaveText("up to +3 coins");
+      await expect(lead).toHaveText("+3");
       await waitForUiToSettle(page);
       await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
       await expect(lead).toBeInViewport({ ratio: 1 });
@@ -1329,7 +1329,7 @@ test.describe("High-value trees in the Nearby list", () => {
   for (const [title, name, build] of [
     ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
     ["snapshot: tree detail, high-value check card, far opened (needs a second check)", "tree-detail-high-value-far-opened-second.png", { entries: { "tree:17338": { s: "verified", n: 1, t: 1 } } }],
-    ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn two coins." }],
+    ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn +2." }],
   ]) {
     test(title, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);

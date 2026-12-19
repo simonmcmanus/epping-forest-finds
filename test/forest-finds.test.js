@@ -19995,9 +19995,11 @@ test("each rank gets its own coin and the points chip shows what a check earns",
   assertShowsCoinImage(app.communityPointsChipFor("NOT_HERE", "near"), "the up-to chip shows the coin");
   assert.equal(app.communityPointsText("NOT_HERE", "near"), "You'll get up to 2 coins from this check");
   const later = app.communityFindPointsHtml({ total: 0, earned: [], later: [["Another walker agrees", 2, true]], unknown: [], maybe: [], none: "", final: false, atLeast: false }, "f", true);
-  assertShowsText(later, "up to +2 coins", "the find panel's later list names the coin like the chip");
+  assertShowsText(later, "+2", "the find panel's later list shows the earn amount like the chip");
+  assert.ok(later.includes('aria-label="earn up to 2 coins"') && !/up to \+2/.test(visibleTextOf(later)), "up to is only in the accessible name");
   assertShowsCoinImage(later, "the later list shows the coin");
-  assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "up to +2 coins");
+  assertShowsText(app.communityPointsChipFor("NOT_HERE", "near"), "+2");
+  assert.ok(app.communityPointsChipFor("NOT_HERE", "near").includes('aria-label="earn up to 2 coins"'));
   assertElementText(app.communityPointsChipFor("VERIFIED", "far"), ".is-zero", "+0");
   assertHasElement(app.communityPointsChipFor("VERIFIED", "none"), ".is-zero");
 });
@@ -20316,9 +20318,9 @@ test("a tree you are really close to is pointed at on the Nearby list's top row 
   assert.equal(shown, true);
   const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
   assert.equal(rows.length, 1);
-  assert.match(rows[0], /You(?:'|&#039;)re really close, earn \d+ coins? now/);
+  assert.match(rows[0], /You(?:'|&#039;)re really close, earn <span class="points-earn[^>]*aria-label="\d+ coins?"[^>]*>.*\+\d+<\/span> now/);
   const earns = app.communityVerifyPoints(app.communityPayoutKind(app.communityTreeTarget(top)));
-  assert.ok(rows[0].includes(`earn ${app.communityPointsPhrase(earns)} now`), "the figure is what a verify pays, not a fixed number");
+  assert.ok(rows[0].includes(`aria-label="${app.communityPointsPhrase(earns)}"`), "the figure is what a verify pays, not a fixed number");
   assert.equal(app.communityNudgeCueText(top).includes(`${earns} coin`), true);
 
   app.nearbyCueClear();
@@ -20419,7 +20421,7 @@ test("the adventure cue shows the tree's age and no tag, and drops the age witho
   const years = Number(app.estimateTreeAgeFromGirth(tree).match(/(\d+) years/)[1]);
   const html = app.communityAdventureCueHtml(tree);
   const plain = (markup) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-  assert.match(plain(html), new RegExp(`^A tree worth finding About ${years} years old Tap to find out more earn \\d+ coins$`));
+  assert.match(plain(html), new RegExp(`^A tree worth finding About ${years} years old Tap to find out more earn \\+\\d+$`));
   assert.doesNotMatch(plain(html), /tag|4321/i);
   assert.equal(app.communityAdventureCueText(tree), `A tree worth finding · about ${years} years old · tap to find out more · earn ${app.communityPointsPhrase(app.COMMUNITY_POINTS.adventure)}`);
   const bare = { ...tree, girthMetres: undefined };
@@ -20764,12 +20766,12 @@ test("a high-value tree's check card says plainly what a check earns, only while
     setCommunityOverlay(5, { "tree:930002": { s: "verified", n: 1, t: 1 }, "tree:930003": { s: "confirmed", n: 2, t: 1 } });
     const never = card("930001");
     assert.ok(never.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Be the first to check this tree: earn two coins. One more once another person confirms."));
+    assert.ok(visibleTextOf(never).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Be the first to check this tree: earn +2. One more once another person confirms."));
     const second = card("930002");
     assert.ok(second.includes("community-check-high-value"));
-    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two coins."));
+    assert.ok(visibleTextOf(second).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn +2."));
     assert.ok(!card("930003").includes("community-check-high-value"), "a confirmed tree is not high value");
-    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Already verified. You can still earn two coins."), "a confirmed tree says it is verified and what a further verify pays");
+    assert.ok(visibleTextOf(card("930003")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Already verified. You can still earn +2."), "a confirmed tree says it is verified and what a further verify pays");
     assert.equal(app.communityHighValueNote("confirmed", "near"), "Already verified. You can still earn two coins.");
     app.communityWriteLocal({ "tree:930001": { id: "mine", status: "NOT_HERE", ts: 1 } });
     assert.ok(!card("930001").includes("community-check-high-value"), "a tree this walker reported on is not");
@@ -20784,16 +20786,16 @@ test("a high-value tree's check card says plainly what a check earns, only while
     assert.equal(app.communityHighValueNote("second", "near"), "Checked by one person. Earn two coins.");
     assert.equal(app.communityHighValueNote("second", "far"), "Checked by one person. Earn two coins.");
     assert.equal(app.communityRangeNoteText("NOT_HERE", "near", false, "unchecked"), "You'll get up to 2 coins from this check");
-    assert.ok(never.includes('aria-label="up to 3 coins if you verify it"') && never.includes(">up to +3<"), "the folded row shows only the most a check could earn");
-    assert.ok(second.includes('aria-label="2 coins if you verify it"') && second.includes(">+2<"));
+    assert.ok(never.includes('aria-label="earn up to 3 coins"') && never.includes(">+3<") && !never.includes("up to +3"), "the folded row shows only the most a check could earn");
+    assert.ok(second.includes('aria-label="earn 2 coins"') && second.includes(">+2<"));
     assert.ok(!never.includes("Stand next to it and tap Verify"), "and no purpose line");
     assert.ok(!/<small[^>]*>[^<]*once another person confirms/.test(never), "no sentence in the folded row");
     // The sentence sits under the Verify action, before the folded disclosure; the coin marks every points figure.
     const at1 = (needle) => never.indexOf(needle);
     assert.ok(at1('class="community-verify') > -1 && at1("community-verify-note") > at1('class="community-verify'), "the sentence comes after the Verify button");
     assert.ok(at1("community-verify-note") < at1('class="community-choices"'), "and before the Something not right? choices");
-    assert.ok(/<span class="community-points-inline"><img[^>]*alt=""[^>]*aria-hidden="true"[^>]*>two coins<\/span>/.test(never), "the coin sits beside the points in the sentence");
-    assert.ok(/class="community-points-chip"[^>]*>(?:<span class="community-points-coin-shimmer">)?<img[^>]*alt=""[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
+    assert.ok(/<span class="points-earn[^"]*community-points-inline"[^>]*><img[^>]*alt=""[^>]*aria-hidden="true"[^>]*>\+2<\/span>/.test(never), "the coin sits beside the points in the sentence");
+    assert.ok(/class="points-earn points-earn--sm community-points-chip"[^>]*>(?:<span class="community-points-coin-shimmer">)?<img[^>]*alt=""[^>]*aria-hidden="true"/.test(never), "and inside the points chip");
     assert.ok(/community-points-coin-glint/.test(never) && /points-currency-level-glint/.test(never), "the folded row's chip glints its coin once to draw the eye");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "second"), "You'll get 2 coins from this check");
     assert.equal(app.communityPointsText("VERIFIED", "near", false, "unchecked"), "You'll get 2 coins from this check");
@@ -21056,14 +21058,14 @@ test("a tree others have verified, even twice, promises 2 coins on its check car
     });
     const note = (n) => visibleTextOf(app.communitySectionInnerHtml(`tree:${n}`, false, HV_HERE.latitude, HV_HERE.longitude, false, false));
     const card = (recordNumber) => app.communitySectionHtml({ recordNumber, ...HV_HERE });
-    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn two coins."), "verified once");
-    assert.ok(note(960021).includes("You'll get 2 coins from this check"), "a confirmed tree still pays the verify point and the confirmation point");
+    assert.ok(visibleTextOf(card("960020")).replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").includes("Checked by one person. Earn +2."), "verified once");
+    assert.ok(note(960021).includes("You'll get +2 from this check"), "a confirmed tree still pays the verify point and the confirmation point");
     assert.ok(!card("960021").includes("community-check-high-value"), "a confirmed tree is not scarce, so the card does not glow");
-    assert.ok(!note(960022).includes("You'll get 2 coins"), "an unchecked tree is not promised two");
+    assert.ok(!note(960022).includes("You'll get +2"), "an unchecked tree is not promised two");
     assert.ok(card("960022").includes("once another person confirms"), "its sentence says 1 coin plus 1 once confirmed");
     // Before the overlay arrives nothing is known, so the ordinary one coin stands.
     setCommunityOverlay(0, {});
-    assert.ok(note(960021).includes("You'll get 1 coin from this check"));
+    assert.ok(note(960021).includes("You'll get +1 from this check"));
   });
 });
 
@@ -26845,7 +26847,7 @@ test("the figure puts north up, scales both spots to fit and names itself for as
   assert.ok(visibleTextOf(html).includes("Listed spot") && visibleTextOf(html).includes("Reported spot"));
 });
 
-test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 coins to someone who has not reported", () => {
+test("a moved tree's block explains it, shows both spots and offers 'Verify the new location' with its +10 to someone who has not reported", () => {
   withMovedTree((tree) => {
     const html = app.communityMovedBlockHtml(MOVED_TARGET);
     const text = visibleTextOf(html).replace(/\s+/g, " ");
@@ -26856,7 +26858,8 @@ test("a moved tree's block explains it, shows both spots and offers 'Verify the 
     assert.ok(text.includes("The official record is unchanged."));
     assert.ok(text.includes("See the reported spot") && text.includes("Open in Maps"));
     assert.ok(text.includes("Verify the new location"));
-    assert.ok(text.includes("+10") && text.includes("coins"), "the gold chip uses the currency word");
+    assert.ok(text.includes("+10"), "the gold chip shows the amount as +N");
+    assert.match(html, /aria-label="earn 10 coins"/, "and says what it is to a screen reader");
     assert.match(html, /<svg class="community-moved-fig"/);
     assert.ok(!text.includes("confirmed it at the reported spot"), "no confirmations yet");
     app.communityOverlay.entries[MOVED_TARGET] = movedEntry({ mv: 3 });
