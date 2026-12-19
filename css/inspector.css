@@ -968,6 +968,12 @@ button.settings-toggle.has-update::after {
   transform-origin: center;
 }
 
+/* Six-digit totals and up step down a size so the centred pill still fits a 320px screen (js/points-hud.js sets data-long). */
+.nav-points[data-long] .nav-points-body {
+  padding: 0 var(--space-1);
+  font-size: min(0.8rem, 13px);
+}
+
 /* Rests muted at zero (the Community screen's zero look); turns gold with the first point. */
 .nav-points .nav-points-body.is-zero {
   color: var(--muted);
@@ -5498,7 +5504,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 2.55rem; letter-spacing: -.1em; }
 .walk-stop-badge .walk-stop-check { top: 7px; right: 5px; width: 22px; height: 22px; font-size: .88rem; }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.walk-stop-name { font-weight: 800; }
+.walk-stop-text .walk-stop-name { font-weight: 800; white-space: normal; overflow-wrap: anywhere; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
