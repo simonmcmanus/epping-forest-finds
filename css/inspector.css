@@ -5126,14 +5126,17 @@ body.nearby-missing-open { overflow: hidden; }
 /* Town category page (/places/<town>/<category>/): the breadcrumb back to the town page and the sub-filter chips.
    Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. The back pill is the
    panel header's top-right action, on the title's own row, so the header gains no height. */
-.town-crumb { display: flex; align-items: center; margin: 0; }
+.town-crumb { display: flex; align-items: center; justify-content: flex-end; margin: 0; }
+/* A quiet chip (the .walk-chip look: a pale forest tint, 5px corners), one step smaller and lighter than a button. The ::after
+   stretches its tap area to 44px without drawing anything. */
 .town-crumb-link {
-  display: inline-flex; align-items: center; min-height: 44px; max-width: 9rem; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); box-sizing: border-box;
-  font-size: 0.82rem; line-height: 1.1;
-  border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
-  color: var(--tile-name-ink); font-weight: 800; text-decoration: none;
+  position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: var(--space-1) var(--space-2); box-sizing: border-box;
+  font-size: 0.72rem; line-height: 1.3; font-weight: 500;
+  border: 1px solid color-mix(in srgb, var(--tile-name-ink) 22%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--tile-name-ink) 8%, transparent);
+  color: var(--tile-name-ink); text-decoration: none; white-space: nowrap;
 }
-/* The label is one line, sized to its text; only a name wider than the pill's max-width (9rem) ends in an ellipsis. The title column gives way, never the pill. */
+.town-crumb-link::after { content: ""; position: absolute; inset: -12px -8px; }
+/* The label is one line; only a name wider than the title column ends in an ellipsis. */
 .town-crumb-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Town sheet, walk cards, "Located in" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
@@ -5193,9 +5196,12 @@ body.nearby-missing-open { overflow: hidden; }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
-/* The category page's back pill is the header's top-right action, on the title's own row (no row of its own); the title column
-   shrinks to leave it room, so a long title wraps instead of running under it. */
-.panel-header > .town-crumb { flex: none; grid-column: 3; grid-row: 1; align-self: start; margin-left: var(--space-3); }
+/* The back chip is a thin row above the title, right-aligned over the title column; the badge spans both rows, so the header
+   is no taller than the badge plus padding. */
+.panel-header:has(> .town-crumb) { grid-template-rows: auto auto; row-gap: 0; }
+.panel-header > .town-crumb { grid-column: 2 / -1; grid-row: 1; align-self: end; margin: 0 0 var(--space-1); }
+.panel-header:has(> .town-crumb) > .inspector-title-emoji { grid-row: 1 / span 2; }
+.panel-header:has(> .town-crumb) > .inspector-title-copy { grid-column: 2 / -1; grid-row: 2; }
 /* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom-color: transparent; }
