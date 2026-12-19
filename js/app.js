@@ -2671,7 +2671,7 @@ function panAxisShift(view0, view1, ext0, ext1, allowance) {
   to = Math.max(to, centre);
   // The forest-wide screens (the places map, the all-walks page) fit the forest in the view, so the limit above would pin the
   // narrow axis to its middle and the map would feel stuck. Here the reader may slide the forest until a share of it is still in view.
-  if (panLooseFitActive()) {
+  if (panLooseFitActive() && limits.hi - limits.lo <= size) {
     from = Math.min(from, ext0 - size * (1 - PAN_LOOSE_KEEP_FRACTION));
     to = Math.max(to, ext1 - size * PAN_LOOSE_KEEP_FRACTION);
   }

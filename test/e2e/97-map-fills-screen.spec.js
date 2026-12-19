@@ -69,6 +69,7 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
     await waitForUiToSettle(page);
     await settleCamera(page);
     await page.evaluate(() => { state.compassHeading = 40; state.tiltBetaSmoothed = 75; requestDraw(); });
+    expect(await page.evaluate(() => tiltActive()), `${slug} stays flat the moment the phone is lifted`).toBe(false);
     await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed) < 5);
     await settleCamera(page);
     return page.evaluate(() => {
@@ -119,9 +120,9 @@ test.describe("the walks map can be dragged and zoomed", () => {
     const panned = await view();
     expect(panned.tx, "dragging sideways moves the map").toBeGreaterThan(start.tx);
     expect(panned.ty, "dragging down moves the map").toBeGreaterThan(start.ty);
-    await page.waitForTimeout(800);
+    await settleCamera(page);
     expect((await view()).tx, "the map is not pulled back").toBe(panned.tx);
-    await page.mouse.move(from.x, from.y + 40);
+    await page.mouse.move(from.x, from.y);
     await page.mouse.wheel(0, -400);
     await settleCamera(page);
     expect((await view()).scale, "the wheel zooms in").toBeGreaterThan(panned.scale);
