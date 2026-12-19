@@ -35,7 +35,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
-  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelHalo: "rgba(255, 252, 240, 0.95)", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
@@ -74,7 +74,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
-  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelHalo: "rgba(9, 12, 16, 0.92)", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
@@ -1762,11 +1762,20 @@ function townLabelSprite(box, spot, tier, dpr) {
     const textX = right ? pad + box.badgeWidth + tier.padL * dpr : pad + tier.padR * dpr;
     c.fillText(box.town.name, textX, pillY + pillH / 2 + 0.5 * dpr);
   }
+  const badgeOnlyHot = hot && !spot.named;
   if (image) {
-    c.shadowColor = MP.townLabelShadow;
-    c.shadowBlur = 4 * dpr;
-    c.shadowOffsetY = 1 * dpr;
+    // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
+    c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
+    c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
+    c.shadowOffsetY = badgeOnlyHot ? 0 : 1 * dpr;
+    if (badgeOnlyHot) c.drawImage(image, badgeX, pad, box.badgeWidth, h);
     c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+  } else if (badgeOnlyHot) {
+    c.beginPath();
+    c.roundRect(badgeX, pad, box.badgeWidth, h, box.badgeWidth / 2);
+    c.lineWidth = 2 * dpr;
+    c.strokeStyle = MP.townBorder;
+    c.stroke();
   }
   sprite = canvas;
   _townLabelSprites.set(key, sprite);
@@ -1789,22 +1798,24 @@ function townLabelPlan(ctx, labels, view, dpr) {
   const items = labels.map((town) => {
     const anchor = worldToScreen(townLabelAnchorWorld(town, townBorderWorld(town.border)));
     const ring = townBorderWorld(town.border);
-    return { town, x: anchor.x, y: anchor.y, size: (ring.maxX - ring.minX) * (ring.maxY - ring.minY), current: town.slug === state.townSlug, hover: town.slug === state.townHover };
+    return { town, x: Math.round(anchor.x), y: Math.round(anchor.y), size: Math.round((ring.maxX - ring.minX) * (ring.maxY - ring.minY)), current: town.slug === state.townSlug, hover: town.slug === state.townHover };
   }).filter((item) => townLabelAnchorInView(item, view));
   const userLayout = townUserLayout(ctx, dpr);
   const avoid = userLayout ? userLayout.rects : [];
   const tierNames = [...townLabelTierNames(state.viewport.scale, state.fitScale), "compact"];
   const key = [view.x, view.y, view.width, view.height, dpr, townLabelFontEpoch, tierNames.join(), avoid.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";"), ...items.map((i) => `${i.town.slug}:${i.x}:${i.y}:${i.size}:${i.current ? 1 : 0}${i.hover ? 1 : 0}`)].join("|");
   return townLabelDecision(key, () => {
-    let best = null;
-    for (const name of tierNames) {
+    // tierNames run largest first: the first tier that keeps every name wins, else the one keeping the most, a larger tier winning a tie.
+    const attempts = {};
+    const chosen = chooseTownLabelTier(tierNames, (name) => {
       const tier = TOWN_LABEL_TIERS[name];
       const boxes = townLabelBoxes(ctx, items, tier, dpr);
       const spots = placeTownBadgePills(boxes, view, { margin: 6 * dpr, gap: 3 * dpr, step: 4 * dpr, reach: tier.reach * dpr, avoid });
       const named = boxes.filter((box) => spots[box.slug].named).length;
-      if (!best || named > best.named) best = { tier, boxes, spots, named };
-      if (named === boxes.length) break;
-    }
+      attempts[name] = { tier, boxes, spots, named };
+      return { named, total: boxes.length };
+    });
+    const best = attempts[chosen.name];
     best.boxes.sort((a, b) => (a.current || a.hover ? 1 : 0) - (b.current || b.hover ? 1 : 0));
     return best;
   });
@@ -1814,7 +1825,7 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   const pad = TOWN_LABEL_PAD * dpr;
   for (const box of plan.boxes) {
     const spot = plan.spots[box.slug];
-    ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), spot.x - pad, spot.y - pad);
+    ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
   }
 }
 
