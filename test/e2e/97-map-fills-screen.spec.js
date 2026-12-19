@@ -94,3 +94,36 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
     });
   }
 });
+
+test.describe("the walks map can be dragged and zoomed", () => {
+  test("/walks pans in both directions and zooms, and stays where the reader leaves it", async ({ page }) => {
+    await open(page, "/walks");
+    const view = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
+    const start = await view();
+    // Press on bare map near the top, which no sheet or card covers.
+    const from = await page.evaluate(() => {
+      const box = els.canvas.getBoundingClientRect();
+      for (const fy of [0.15, 0.25, 0.35]) for (const fx of [0.4, 0.3, 0.5]) {
+        const x = box.x + box.width * fx;
+        const y = box.y + box.height * fy;
+        if (document.elementFromPoint(x, y) === els.canvas) return { x, y };
+      }
+      return null;
+    });
+    expect(from, "some bare map to drag").not.toBeNull();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 8 * i, from.y + 6 * i);
+    await page.mouse.up();
+    await settleCamera(page);
+    const panned = await view();
+    expect(panned.tx, "dragging sideways moves the map").toBeGreaterThan(start.tx);
+    expect(panned.ty, "dragging down moves the map").toBeGreaterThan(start.ty);
+    await page.waitForTimeout(800);
+    expect((await view()).tx, "the map is not pulled back").toBe(panned.tx);
+    await page.mouse.move(from.x, from.y + 40);
+    await page.mouse.wheel(0, -400);
+    await settleCamera(page);
+    expect((await view()).scale, "the wheel zooms in").toBeGreaterThan(panned.scale);
+  });
+});
