@@ -991,11 +991,20 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The Bald Faced Stag has been traced by name back to 1752, in the reign of George II. The present building dates from 1938.",
+        "fact": "The Bald Faced Stag has been traced by name back to 1752, in the reign of George II. It is reported to have been rebuilt in 1938.",
         "monarch": "George II",
         "icon": "monarch-george-ii",
         "figure": "1752",
-        "source": "https://www.british-history.ac.uk/vch/essex/vol4/pp23-24"
+        "sources": [
+          {
+            "label": "Victoria County History",
+            "url": "https://www.british-history.ac.uk/vch/essex/vol4/pp23-24"
+          },
+          {
+            "label": "Epping Forest District Council",
+            "url": "https://www.eppingforestdc.gov.uk/app/uploads/2025/05/st-johns-bh-conservation-area.pdf"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/239894549"
@@ -5142,11 +5151,20 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "A licensee was recorded at the Duke of Wellington in 1825, in the reign of George IV.",
+        "fact": "A licensee is recorded at the Duke of Wellington in 1825, in the reign of George IV.",
         "monarch": "George IV",
         "icon": "monarch-george-iv",
         "figure": "1825",
-        "source": "https://pubwiki.co.uk/EssexPubs/Epping/dofwell.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Epping/dofwell.shtml"
+          },
+          {
+            "label": "Brewery History Society",
+            "url": "https://breweryhistory.com/wiki/index.php?title=Duke_of_Wellington%2C_Epping"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/490745333"
@@ -6736,7 +6754,12 @@
         "fact": "The Gardeners Arms occupies a cottage built in the late 17th century.",
         "icon": "history",
         "figure": "late 17th century",
-        "source": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/york-hill-character-appraisal.pdf"
+        "sources": [
+          {
+            "label": "Epping Forest District Council",
+            "url": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/york-hill-character-appraisal.pdf"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/804578435"
@@ -6771,11 +6794,16 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "A licensee was recorded at the George and Dragon in 1769, in the reign of George III.",
+        "fact": "A licensee is recorded at the George and Dragon in 1769, in the reign of George III.",
         "monarch": "George III",
         "icon": "monarch-george-iii",
         "figure": "1769",
-        "source": "https://pubwiki.co.uk/EssexPubs/Epping/geodrag.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Epping/geodrag.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "node/533981744"
@@ -9594,11 +9622,16 @@
       "openingHours": "12:00-23:00",
       "summary": null,
       "royal": {
-        "fact": "The King William IV was rebuilt in 1891, in Queen Victoria's reign.",
+        "fact": "The King William IV is reported to have been rebuilt in 1891, in Queen Victoria's reign.",
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1891",
-        "source": "https://pubwiki.co.uk/EssexPubs/Leyton/williamiv.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Leyton/williamiv.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/142241624"
@@ -14949,7 +14982,12 @@
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1898",
-        "source": "https://www.mcmullens.co.uk/local-pub/queen-victoria/"
+        "sources": [
+          {
+            "label": "McMullen's",
+            "url": "https://www.mcmullens.co.uk/local-pub/queen-victoria/"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/885138744"
@@ -18680,11 +18718,16 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "A licensee was recorded at the Bell in 1776, in the reign of George III.",
+        "fact": "A licensee is recorded at the Bell in 1776, in the reign of George III.",
         "monarch": "George III",
         "icon": "monarch-george-iii",
         "figure": "1776",
-        "source": "https://pubwiki.co.uk/EssexPubs/Leytonstone/oldbell.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Leytonstone/oldbell.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/507095501"
@@ -18703,11 +18746,20 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The Black Lion took its name in 1755, in the reign of George II. It was the Black Boy before.",
+        "fact": "The Black Lion is recorded under that name from 1755, in the reign of George II. It was the Black Boy before.",
         "monarch": "George II",
         "icon": "monarch-george-ii",
         "figure": "1755",
-        "source": "https://pubwiki.co.uk/EssexPubs/Epping/blaclion.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Epping/blaclion.shtml"
+          },
+          {
+            "label": "Pubs and Beer",
+            "url": "https://pubsandbeer.co.uk/index.php?ID=P&pub=6891"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "node/533979239"
@@ -18746,7 +18798,12 @@
         "monarch": "The Commonwealth",
         "icon": "monarch-oliver-cromwell",
         "figure": "1656",
-        "source": "https://www.tbruralpres.org.uk/a-history-of-theydon-bois"
+        "sources": [
+          {
+            "label": "Theydon Bois Rural Preservation Society",
+            "url": "https://www.tbruralpres.org.uk/a-history-of-theydon-bois"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/885138737"
@@ -18829,11 +18886,16 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The Castle was built in 1858, in Queen Victoria's reign.",
+        "fact": "The Castle is reported to have been built in 1858, in Queen Victoria's reign.",
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1858",
-        "source": "https://pubwiki.co.uk/EssexPubs/Walthamstow/castle.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Walthamstow/castle.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/214590379"
@@ -19592,7 +19654,12 @@
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1898",
-        "source": "https://www.mcmullens.co.uk/local-pub/hollybush/"
+        "sources": [
+          {
+            "label": "McMullen's",
+            "url": "https://www.mcmullens.co.uk/local-pub/hollybush/"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "node/1216069730"
@@ -19615,7 +19682,12 @@
         "monarch": "George III",
         "icon": "monarch-george-iii",
         "figure": "1784",
-        "source": "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344"
+        "sources": [
+          {
+            "label": "Victoria County History",
+            "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/163409311"
@@ -19734,7 +19806,12 @@
         "monarch": "George II",
         "icon": "monarch-george-ii",
         "figure": "1732",
-        "source": "https://www.walthamforest.gov.uk/sites/default/files/2021-10/Chingford%20Green%20CA%20Appraisal%20&%20Management%20Plan%20-%20combined%20-%20Nov%202020%20FINAL.pdf"
+        "sources": [
+          {
+            "label": "Waltham Forest Council",
+            "url": "https://www.walthamforest.gov.uk/sites/default/files/2021-10/Chingford%20Green%20CA%20Appraisal%20&%20Management%20Plan%20-%20combined%20-%20Nov%202020%20FINAL.pdf"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/309899227"
@@ -19929,11 +20006,16 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The North Star was founded as a beer house in 1858, in Queen Victoria's reign.",
+        "fact": "The North Star is reported to have been founded as a beer house in 1858, in Queen Victoria's reign.",
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1858",
-        "source": "https://pubwiki.co.uk/EssexPubs/Leytonstone/northstar.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Leytonstone/northstar.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/511586538"
@@ -20000,11 +20082,20 @@
       "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
       "summary": null,
       "royal": {
-        "fact": "The Owl has been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub was rebuilt in 1975.",
+        "fact": "The Owl has been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is reported to have been rebuilt in 1975.",
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1898",
-        "source": "https://pubsandbeer.co.uk/index.php?ID=P&pub=7202"
+        "sources": [
+          {
+            "label": "Pubs and Beer",
+            "url": "https://pubsandbeer.co.uk/index.php?ID=P&pub=7202"
+          },
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/HighBeech/owl.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/431712124"
@@ -20071,11 +20162,16 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "A licensee was recorded at the Plume of Feathers in 1769, in the reign of George III.",
+        "fact": "A licensee is recorded at the Plume of Feathers in 1769, in the reign of George III.",
         "monarch": "George III",
         "icon": "monarch-george-iii",
         "figure": "1769",
-        "source": "https://pubwiki.co.uk/EssexPubs/Loughton/feathers.shtml"
+        "sources": [
+          {
+            "label": "Pubwiki",
+            "url": "https://pubwiki.co.uk/EssexPubs/Loughton/feathers.shtml"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/449901479"
@@ -20194,7 +20290,12 @@
         "monarch": "George III",
         "icon": "monarch-george-iii",
         "figure": "1766",
-        "source": "https://www.british-history.ac.uk/vch/essex/vol6/pp174-184"
+        "sources": [
+          {
+            "label": "Victoria County History",
+            "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp174-184"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/28836414"
@@ -20229,11 +20330,20 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The pub opened as the Forest Hotel around 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
+        "fact": "The pub is reported to have opened as the Forest Hotel around 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1882",
-        "source": "https://boakandbailey.com/2018/08/notable-pubs-the-royal-forest-hotel-chingford/"
+        "sources": [
+          {
+            "label": "Boak & Bailey",
+            "url": "https://boakandbailey.com/2018/08/notable-pubs-the-royal-forest-hotel-chingford/"
+          },
+          {
+            "label": "Pubology",
+            "url": "https://www.pubology.co.uk/pubs/1327.html"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "node/3077522360"
@@ -20268,11 +20378,16 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The present Royal Oak building dates from 1906, in the reign of Edward VII.",
+        "fact": "The present Royal Oak building is reported to date from 1906, in the reign of Edward VII.",
         "monarch": "Edward VII",
         "icon": "monarch-edward-vii",
         "figure": "1906",
-        "source": "https://www.whatpub.com/pubs/ESW/10559"
+        "sources": [
+          {
+            "label": "WhatPub",
+            "url": "https://www.whatpub.com/pubs/ESW/10559"
+          }
+        ]
       },
       "verifiedAt": "2026-12-12",
       "id": "way/240823308"
