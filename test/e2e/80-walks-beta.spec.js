@@ -317,6 +317,16 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .nearby-walks, #inspectorBody .walk-card")).toHaveCount(0);
   });
 
+  test("without the beta a /walks/<id> link does not show the walk: it ends on Nearby", async ({ page }) => {
+    const release = await holdFeatures(page, false);
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    release();
+    await expect(page).toHaveURL(/\/nearby$/, { timeout: 20000 });
+    await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walk-screen")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody")).not.toContainText(/save the forest/i);
+  });
+
   test("a visitor the server answers 'not in the beta' ends on the town page", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
