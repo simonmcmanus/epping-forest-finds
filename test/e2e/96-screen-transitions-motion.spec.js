@@ -370,6 +370,55 @@ test.describe("town About tab entrance", () => {
     expect(await shimmers(), "no replay after a redraw").toBe(1);
   });
 
+  test("re-rendering About while the monarch card is unseen keeps one watcher and one shimmer", async ({ page }) => {
+    await page.addInitScript(() => {
+      const Real = window.IntersectionObserver; window.__io = [];
+      window.IntersectionObserver = class extends Real {
+        constructor(...a) { super(...a); this.__targets = new Set(); window.__io.push(this); }
+        observe(t) { this.__targets.add(t); return super.observe(t); }
+        unobserve(t) { this.__targets.delete(t); return super.unobserve(t); }
+        disconnect() { this.__targets.clear(); return super.disconnect(); }
+      };
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "town-royal-shimmer") window.__shimmerStarts += 1; }, true); });
+    await page.evaluate(() => { const card = document.querySelector("#inspectorBody .town-royal"); const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer"; card.parentNode.insertBefore(spacer, card); });
+    for (let i = 0; i < 3; i++) {
+      await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+      await waitForUiToSettle(page);
+      await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+      await expect(page.locator("#inspectorBody .town-royal")).toBeAttached();
+      await page.evaluate(() => { const card = document.querySelector("#inspectorBody .town-royal"); if (!document.getElementById("ff-test-spacer")) { const sp = document.createElement("div"); sp.style.height = "2000px"; sp.id = "ff-test-spacer"; card.parentNode.insertBefore(sp, card); } });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    const live = () => page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal") && t.isConnected)).length);
+    expect(await live(), "one live watcher on the card in the page").toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal"))).length), "earlier watchers were disconnected").toBeLessThanOrEqual(1);
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.locator("#inspectorBody .town-royal.town-royal--shimmer").waitFor();
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.animationName === "town-royal-shimmer" && a.playState === "running"));
+    expect(await page.evaluate(() => window.__shimmerStarts)).toBe(1);
+  });
+
+  test("the monarch card shimmers on a short viewport where 60% of it can never show", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 360, height: 300 });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "town-royal-shimmer") window.__shimmerStarts += 1; }, true); });
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.locator("#inspectorBody .town-royal.town-royal--shimmer").waitFor({ timeout: 8000 });
+    await page.waitForFunction(() => window.__shimmerStarts === 1);
+  });
+
   test("under reduced motion the count tiles and monarch card show at once with no pop or shimmer", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/loughton/");

@@ -4450,22 +4450,38 @@ document.addEventListener("animationend", (event) => {
 // The monarch card shimmers once, the first time it is scrolled into view for a town (css "town-royal--shimmer"). The class is added to
 // the painted node after render, so the markup (and the keep-the-nodes comparison of it) never changes. A card still arriving with the
 // About entrance waits for that animation to end first. No IntersectionObserver, nothing happens.
+// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
+// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
+let townRoyalObserver = null;
 function armTownRoyalShimmer(slug) {
+  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
   if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
   requestAnimationFrame(() => {
+    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
     const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
     if (!card || card.classList.contains("town-royal--shimmer") || townEntered.royal.has(slug)) return;
     const play = () => {
       if (!card.isConnected || townEntered.royal.has(slug)) return;
       townEntered.royal.add(slug);
       card.classList.add("town-royal--shimmer");
+      // Once it has swept, the class goes: a node kept across a tab change (hidden, then shown) would otherwise restart the animation.
+      card.addEventListener("animationend", (event) => { if (event.animationName === "town-royal-shimmer") card.classList.remove("town-royal--shimmer"); });
+    };
+    const seen = (entry) => {
+      if (!entry.isIntersecting) return false;
+      if (entry.intersectionRatio >= 0.6) return true;
+      const root = entry.rootBounds || { height: innerHeight };
+      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
     };
     const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
+      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
+      if (!entries.some(seen)) return;
       observer.disconnect();
+      if (townRoyalObserver === observer) townRoyalObserver = null;
       const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
       if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
-    }, { threshold: 0.6 });
+    }, { threshold: [0, 0.6, 1] });
+    townRoyalObserver = observer;
     observer.observe(card);
   });
 }
