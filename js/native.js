@@ -361,6 +361,10 @@
   // browser and comes back as eppingforestfinds://auth?code=..&state=.. . The code is traded, with the
   // PKCE verifier that never leaves this file's memory, for a bearer token held in the Keychain / Keystore.
   const AUTH_SESSION_KEY = "ff-native-session-v1";
+  // Tokens signed out while the server could not be reached: [{token, expiresAt}], in the same secure store as the session,
+  // revoked on reconnect and at launch, then forgotten. Once a token has expired there is nothing left to revoke.
+  const AUTH_REVOKE_KEY = "ff-native-revoke-v1";
+  const AUTH_REVOKE_MAX = 5;
   const AUTH_LINK_HOST = "auth";
   const AUTH_LINK_PROTOCOL = "eppingforestfinds:";
   // The only requests that carry the token: the endpoints the server's CORS grant lets send an Authorization
@@ -452,6 +456,96 @@
       try { await SecureStorage.internalSetItem({ prefixedKey: AUTH_SESSION_KEY, data: JSON.stringify(session) }); } catch {}
     }
 
+    // The revoke queue (see AUTH_REVOKE_KEY). Every change goes through one chain so two never interleave.
+    let revokeChain = Promise.resolve();
+    const revokeLocked = (task) => { const run = revokeChain.then(task, task); revokeChain = run.catch(() => {}); return run; };
+    // null when the keystore cannot be read (an error, or no answer within the same 4 s bound as the stored session): callers then
+    // write nothing, so an unreadable queue is never replaced by a shorter one. A stored value that is not a list (corrupt) counts
+    // as an empty queue, so the next write replaces it instead of the queue staying disabled for good.
+    // Every keystore call on the queue (read, write, remove) gets the same bound, so one that hangs never stalls the chain.
+    const KEYSTORE_NO_ANSWER = Symbol("no answer");
+    async function revokeBounded(call) {
+      let timer;
+      // The call starts synchronously, so the bound's timer is always created after it.
+      let pending;
+      try { pending = Promise.resolve(call()); } catch (e) { pending = Promise.reject(e); }
+      pending.catch(() => {});
+      try {
+        return await Promise.race([pending, new Promise((resolve) => { timer = setTimeout(() => resolve(KEYSTORE_NO_ANSWER), AUTH_RESTORE_TIMEOUT_MS); })]);
+      } finally { clearTimeout(timer); }
+    }
+    async function revokeRead() {
+      let stored;
+      try { stored = await revokeBounded(() => SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY })); } catch { return null; }
+      if (stored === KEYSTORE_NO_ANSWER) return null;
+      let list = [];
+      try { list = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : []; } catch { list = []; }
+      return Array.isArray(list) ? list.filter((e) => e && typeof e.token === "string" && e.token && Number.isFinite(e.expiresAt) && e.expiresAt > Date.now()) : [];
+    }
+    // false when the write fails or gets no answer within the bound.
+    async function revokeWrite(list) {
+      try {
+        const done = await revokeBounded(() => (list.length
+          ? SecureStorage.internalSetItem({ prefixedKey: AUTH_REVOKE_KEY, data: JSON.stringify(list) })
+          : SecureStorage.internalRemoveItem({ prefixedKey: AUTH_REVOKE_KEY })));
+        return done !== KEYSTORE_NO_ANSWER;
+      } catch { return false; }
+    }
+    const revokeOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+    // True when the token needs no further attempt: revoked, or refused for good (already revoked, invalid or expired: 4xx other than
+    // 404/408/429). False on a network failure, a 5xx, 404 (more likely a bad deploy or routing than a refused token), 408 or 429.
+    async function revokeSend(token) {
+      try {
+        const response = await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
+        return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 408 && response.status !== 429);
+      } catch { return false; }
+    }
+    // The lock is held only for short read-modify-write steps on the queue, never across a network request, so a sign-out
+    // can always record its token at once. Tokens being sent right now are in `sending`, so none is ever sent twice at once.
+    const sending = new Set();
+    async function revokeSendOnce(token) {
+      if (sending.has(token)) return false;
+      sending.add(token);
+      try { return await revokeSend(token); } finally { sending.delete(token); }
+    }
+    // Takes the resolved tokens out of the queue as it is now (anything added meanwhile stays).
+    const revokeForget = (tokens) => revokeLocked(async () => {
+      const after = await revokeRead();
+      if (after && after.some((e) => tokens.includes(e.token))) await revokeWrite(after.filter((e) => !tokens.includes(e.token)));
+    });
+    // One request per queued token; the entry leaves the queue when revokeSend says it is done. Repeated calls (several
+    // `online` events) share the flush already running; one call made meanwhile asks for one more pass afterwards (so a token
+    // queued after the running pass read its list is still sent), however many calls arrive.
+    let flushing = null;
+    let flushAgain = false;
+    const revokeFlushPass = async () => {
+      if (revokeOffline()) return;
+      const list = await revokeLocked(revokeRead);
+      if (!list || !list.length) return;
+      const done = [];
+      for (const entry of list) if (!sending.has(entry.token) && (await revokeSendOnce(entry.token))) done.push(entry.token);
+      if (done.length) await revokeForget(done);
+    };
+    const revokeFlush = () => {
+      if (flushing) { flushAgain = true; return flushing; }
+      const run = (async () => {
+        do { flushAgain = false; await revokeFlushPass(); } while (flushAgain);
+      })();
+      flushing = run.finally(() => { flushing = null; });
+      return flushing;
+    };
+    // Signing out: the token is queued at once (kept across a kill or an unreachable server, even while a flush is sending
+    // other tokens), then its own revoke is tried from memory, even when the queue could not be written, unless the device
+    // knows it is offline. Other queued tokens wait for the next launch or `online` event rather than holding this sign-out up.
+    const revokeOwn = async (entry) => {
+      await revokeLocked(async () => {
+        const list = await revokeRead();
+        if (list) await revokeWrite([...list.filter((e) => e.token !== entry.token), entry].slice(-AUTH_REVOKE_MAX));
+      });
+      if (revokeOffline()) return;
+      if (await revokeSendOnce(entry.token)) await revokeForget([entry.token]);
+    };
+
     const restore = (async () => {
       try {
         const stored = await SecureStorage.internalGetItem({ prefixedKey: AUTH_SESSION_KEY });
@@ -461,12 +555,21 @@
           ended = true;
           // A late keystore answer must not clobber a sign-in the person has since started.
           if (!pending && !exchanging) set(idle());
-          await forget();
+          // A sign-in finished meanwhile has stored its own record: only a launch with no session clears the old one.
+          if (!session) await forget();
           return;
         }
         if (!session) await adopt(value);
       } catch {}
     })();
+    restore.then(() => revokeFlush());
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("online", () => {
+        // Back online: a "you're offline" note has done its job. Nothing is started for the person.
+        if (status === "failed" && failure === "offline") set(idle());
+        revokeFlush();
+      });
+    }
     // A slow keystore only costs this launch its sign-in until the read lands (it still adopts a late answer); nothing stored is discarded.
     const ready = Promise.race([restore, new Promise((resolve) => setTimeout(resolve, AUTH_RESTORE_TIMEOUT_MS))]);
 
@@ -585,9 +688,7 @@
         const old = session;
         if (!old) return;
         await discard();
-        try {
-          await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${old.token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
-        } catch {}
+        await revokeOwn({ token: old.token, expiresAt: old.expiresAt });
       },
     };
     return {

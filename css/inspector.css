@@ -4026,13 +4026,15 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    Buds & fruit rows follow below, each photo flying to its own thumbnail, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
 :root {
   /* How to identify tokens: dark retunes them (see the dark block at the end of this file); the light values are the long-standing look. */
-  --tree-guide-frame: #fff; /* the photo frame of the stack photos, which the thumbnails wear in flight */
+  --tree-guide-frame: var(--surface); /* the photo frame of the stack photos, which the thumbnails wear in flight */
   --tree-guide-photo-rule: var(--line); /* the border round the row thumbnails and the viewer photo (the same as --tree-rule in light) */
+  --tree-guide-card-shadow: 0 3px 12px rgba(27, 65, 43, 0.14);
+  --tree-guide-on-fill: #fff; /* text on --tree-guide-fill: white in both themes */
   --tree-guide-photo-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
   --tree-guide-lift-shadow: 0 14px 26px rgba(27, 65, 43, 0.3);
   --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
 }
-.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: 0 3px 12px rgba(27, 65, 43, 0.14); overflow: hidden; }
+.tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: var(--tree-guide-card-shadow); overflow: hidden; }
 /* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is three photos --tree-guide-photo-w
    wide, the front one offset from the back by --tree-guide-stack-dx across and --tree-guide-stack-dy down; a single remaining photo is drawn at
    the thumbnail's size and place (no offset). The stack's box, the glyph's place and the lead strip's height all follow from those, and the strip's
@@ -4111,7 +4113,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    move is run from js/tree-guide.js (Web Animations), so the title row is identical open and closed. */
 .tree-guide-toggle {
   display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
-  background: var(--tree-guide-fill); color: #fff; font-size: 0.82rem; font-weight: 700; line-height: 1;
+  background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
 /* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
 .tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
@@ -4204,7 +4206,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-close, .tree-guide-viewer-other {
   box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
 }
-.tree-guide-viewer-close { flex: none; border: 1px solid var(--tree-guide-fill); background: var(--tree-guide-fill); color: #fff; }
+.tree-guide-viewer-close { flex: none; border: 1px solid var(--tree-guide-fill); background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); }
 .tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: var(--surface); color: var(--forest-deep); }
 .tree-guide-viewer-other[hidden], .tree-guide-viewer-photo[hidden], .tree-guide-viewer-unavailable[hidden] { display: none; }
 .tree-guide-viewer-close:focus-visible, .tree-guide-viewer-other:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
@@ -5017,7 +5019,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-moved-fig-label.is-reported, :root[data-theme="dark"] .community-moved-fig-length { fill: var(--c-reward-ink); }
 :root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
 :root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
-:root[data-theme="dark"] .tree-guide { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
 /* How to identify in dark: the frame of the stack photos (and of the thumbnails in flight, which copy it) and the rules round the row thumbnails and
    the viewer photo are deliberately white, so the photos keep their white print frame on the dark card. The shadows are black, and the pill and
    the viewer's Close take a mid green that holds white text at 4.5:1 and the card at 3:1. Text and links use the light green (#8fd1a5, 9:1 on
@@ -5025,6 +5026,7 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] {
   --tree-guide-frame: #fff;
   --tree-guide-photo-rule: #fff;
+  --tree-guide-card-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
   --tree-guide-photo-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
   --tree-guide-lift-shadow: 0 14px 26px rgba(0, 0, 0, 0.6);
   --tree-guide-fill: #2f8558;
