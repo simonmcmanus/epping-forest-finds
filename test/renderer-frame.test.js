@@ -170,3 +170,16 @@ test("zoomed far out the map keeps to the forest silhouette on any screen, and t
   state.forestOutline = null;
   assert.equal(context.overviewDetailTarget(), 1, "without the outline the full map always draws");
 });
+
+test("crossing out past the detail threshold drops the detail on that very frame, with no camera animation (pinch or wheel)", () => {
+  const { context, state } = loadRenderer();
+  state.forestOutline = [{ flat: new Float64Array([0, 0, 1, 0, 1, 1]), count: 3 }];
+  state.townChoosing = false;
+  const scaleFor = (metresPerPixel) => (111320 * Math.cos((51.66 * Math.PI) / 180)) / metresPerPixel;
+  state.viewport.scale = scaleFor(10);
+  for (let i = 0; i < 80; i += 1) context.overviewDetailMix(null);
+  assert.equal(context.overviewDetailMix(null), 1, "close in the detail is fully shown");
+  state.viewport.scale = scaleFor(40); // a pinch out: the viewport changes, no animation target is set
+  assert.equal(state.viewportAnimationTo, undefined);
+  assert.equal(context.overviewDetailMix(null), 0, "the detail is gone on the first frame past the threshold");
+});

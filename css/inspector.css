@@ -5846,6 +5846,9 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 /* Badge art is 84px on a 38px well, so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
    Only the gap needs :has(); the badge lift has a fallback on the transform, so it still applies without :has() support. */
 .nearest-list:has(> li > .town-row) { gap: calc(var(--space-5) + var(--space-2)); }
+/* The first badge rises ~15px above its tile with nothing above it to share a gap with, so the list gets the same clearance the rows give
+   each other (5px of tabs/title edge plus --space-2 = 13px); padding, not margin, so no scroll container clips or collapses it. */
+.nearest-list:has(> li > .town-row) { padding-top: var(--space-2); }
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
