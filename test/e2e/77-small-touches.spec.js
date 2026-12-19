@@ -194,6 +194,11 @@ test.describe("Since you were last here", () => {
     });
     await page.route("**/api/auth/me", async (route) => { if (holdAuth) await holdAuth; return route.fulfill(json({ signedIn: false })); });
     await page.clock.setFixedTime(NOW);
+    // The app gives /api/auth/me six real seconds (AbortSignal.timeout) before it treats the check as failed and draws
+    // the screen anyway. A held answer is meant to stay held for as long as the test looks, however slow the runner is,
+    // so the timeout is made to never fire: what is asserted is the loading state, not that six-second limit. This goes
+    // after the page clock above, whose own script replaces AbortSignal.timeout.
+    if (holdAuth) await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
     await page.addInitScript(({ lastVisit, community, local, theme }) => {
       if (localStorage.getItem("seeded-since")) return;
       localStorage.setItem("seeded-since", "1");
