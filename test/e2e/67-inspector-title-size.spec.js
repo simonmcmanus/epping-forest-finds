@@ -20,7 +20,7 @@ test.describe("Inspector title size", () => {
     await expect(row).toBeVisible();
     const nearby = await titleStyle(page);
     expect(nearby.rem).toBe(1.45); // the shared panel heading size
-    expect(nearby.fontFamily).toContain("New Rocker");
+    expect(nearby.fontFamily).toContain("Roboto Slab");
 
     await row.click();
     await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");

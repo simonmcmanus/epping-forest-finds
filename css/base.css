@@ -1,3 +1,23 @@
+/* Roboto Slab (Apache-2.0 / OFL, Google Fonts), latin subset as one variable-weight file (about 34 KB), served from our own origin and
+   precached by the service worker so headings never wait on a third-party request. font-display: swap shows the fallback at once;
+   the fallback is a locally installed Times-metric serif scaled to Roboto Slab's width (measured on a sample of town names). */
+@font-face {
+  font-family: "Roboto Slab";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../assets/fonts/RobotoSlab-latin-var.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Roboto Slab Fallback";
+  font-weight: 400 800;
+  src: local("Times New Roman"), local("Liberation Serif"), local("Times");
+  size-adjust: 110%;
+  ascent-override: 98%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* The theme (js/theme.js) puts the resolved light/dark value on <html data-theme>; the dark tokens
      are the :root[data-theme="dark"] block below. Without JS the page stays light. */
@@ -15,8 +35,11 @@
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --icon-scale: 1;
-  /* Display face for shared inspector panel headings; the serif fallback keeps the layout readable if the web font is unavailable. */
-  --panel-heading-font: "New Rocker", Georgia, "Times New Roman", serif;
+  /* Display face for shared inspector panel headings and the town names in lists: Roboto Slab, self-hosted (see the @font-face rules
+     at the top of this file). The metric-matched fallback face keeps the first paint close to the final layout, and the system
+     serif covers a missing font file. */
+  --panel-heading-font: "Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif;
+  --panel-heading-weight: 700;
   /* The face for town names (places list); the map labels use the same stack (TOWN_NAME_FONT_STACK, js/renderer.js). */
   --town-name-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --ink: #1f2226;

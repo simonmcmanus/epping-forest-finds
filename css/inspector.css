@@ -5164,7 +5164,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* The title and subtitle block is centred against the artwork. This is intentionally independent
    of whether the artwork is a full sign, a small UI glyph, a walk badge or a profile picture. */
 .panel-header > .inspector-title-copy { display: block; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; }
-.panel-header #inspectorTitle { margin: 0; min-width: 0; font-family: var(--panel-heading-font); font-size: 1.45rem; font-weight: 400; line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
+.panel-header #inspectorTitle { margin: 0; min-width: 0; font-family: var(--panel-heading-font); font-size: 1.45rem; font-weight: var(--panel-heading-weight); line-height: 1.1; letter-spacing: 0; text-wrap: balance; }
 .panel-header .type {
   margin: var(--space-1) 0 0; min-width: 0; font-size: 0.88rem; line-height: 1.25; font-weight: 400; letter-spacing: 0; text-transform: none;
   max-height: 2.5em; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
@@ -5846,7 +5846,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .nearest-list > li:nth-child(6n + 4) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(3deg); }
 .nearest-list > li:nth-child(6n + 5) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(1deg); }
 .nearest-list > li:nth-child(6n + 6) .town-row .nearest-icon .app-icon { transform: translate(-24px, -10px) rotate(-2deg); }
-.town-row .nearest-name { font-family: var(--panel-heading-font); font-size: 1.05rem; font-weight: 400; }
+.town-row .nearest-name { font-family: var(--panel-heading-font); font-size: 1.05rem; font-weight: var(--panel-heading-weight); }
 .town-row .nearest-meta { color: var(--muted); }
 .town-row-chevron { align-self: center; justify-self: end; color: var(--muted); font-size: 1.25rem; line-height: 1; }
 @media (prefers-reduced-motion: no-preference) {

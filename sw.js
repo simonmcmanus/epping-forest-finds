@@ -39,6 +39,7 @@ const APP_SHELL = [
   "./css/map-ui.css",
   "./css/onboarding.css",
   "./css/tracking.css",
+  "./assets/fonts/RobotoSlab-latin-var.woff2",
   "./js/theme.js",
   "./js/native.js",
   "./js/shared.js",

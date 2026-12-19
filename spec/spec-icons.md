@@ -561,7 +561,7 @@ The registry (`js/categories.js` and the generated PNGs) holds illustrated artwo
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
-`js/map-search.js`; `app.html` contains markup only. General `.nav-icon` glyphs remain 22px. Screen heading artwork sits in the shared 84px panel slot; small UI glyphs are 42px within it and scale with `--icon-scale`. Title icons are drawn bare: the `.inspector-title-emoji` box has no border, tile or background behind the artwork. Panel heading text uses the shared `--panel-heading-font` New Rocker face, with a Georgia serif fallback if the web font is unavailable. Text emoji headings use the same 42px glyph treatment;
+`js/map-search.js`; `app.html` contains markup only. General `.nav-icon` glyphs remain 22px. Screen heading artwork sits in the shared 84px panel slot; small UI glyphs are 42px within it and scale with `--icon-scale`. Title icons are drawn bare: the `.inspector-title-emoji` box has no border, tile or background behind the artwork. Panel heading text uses the shared `--panel-heading-font` Roboto Slab 700 face (see spec-data-rendering.md), with a Times-metric fallback and Georgia behind it if the font file is unavailable. Text emoji headings use the same 42px glyph treatment;
 the main navigation and Back override their glyph sizes as described above.
 
 The Filters screen has its own two sizes, each reusing a size already

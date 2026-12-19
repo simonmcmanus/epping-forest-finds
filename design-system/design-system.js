@@ -195,7 +195,7 @@
       }
       if (!target) { row.querySelector(".ds-readout").textContent = label; return; }
       const cs = getComputedStyle(target);
-      row.querySelector(".ds-readout").innerHTML = `<strong>${esc(label)}</strong> ${code(caption)} · ${esc(cs.fontSize)} / ${esc(cs.lineHeight)} · weight ${esc(cs.fontWeight)} · ${esc(cs.letterSpacing === "normal" ? "tracking normal" : "tracking " + cs.letterSpacing)}`;
+      row.querySelector(".ds-readout").innerHTML = `<strong>${esc(label)}</strong> ${code(caption)} · ${esc(cs.fontFamily.split(",")[0].replace(/"/g, ""))} · ${esc(cs.fontSize)} / ${esc(cs.lineHeight)} · weight ${esc(cs.fontWeight)} · ${esc(cs.letterSpacing === "normal" ? "tracking normal" : "tracking " + cs.letterSpacing)}`;
       if (!sample.children.length) row.removeChild(sample);
     });
   }
