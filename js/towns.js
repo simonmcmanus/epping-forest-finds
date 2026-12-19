@@ -462,7 +462,10 @@ function townSheetLineMarkup(town, escape) {
   return sheetTaglineMarkup(townTagline(town), escape);
 }
 
-/** What people can do in the forest: the line under "Epping Forest" in the forest-wide headers (Places, Nearby, Walks). 34 characters so it fits one line beside the sign on a 360px phone. */
+/** The one heading Places, Nearby and Walks show across the whole forest (the product name), so switching between the tabs changes only the content. */
+const FOREST_TOP_LEVEL_TITLE = "Epping Forest Finds";
+
+/** What people can do in the forest: the line under the forest-wide title in the forest-wide headers (Places, Nearby, Walks). 34 characters so it fits one line beside the sign on a 360px phone. */
 const FOREST_TAGLINE = "Explore the forest and its history";
 
 /** The forest-wide header's line: the same markup as a town's tagline. */
@@ -638,6 +641,7 @@ if (typeof module !== "undefined" && module.exports) {
     sheetTaglineMarkup,
     forestSheetLineMarkup,
     FOREST_TAGLINE,
+    FOREST_TOP_LEVEL_TITLE,
     setLoadedTowns,
     loadedTowns,
     loadedTownBySlug,

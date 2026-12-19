@@ -137,7 +137,7 @@ test.describe("walks beta guard", () => {
     releaseCheckpoints();
     // The chip must appear when they land, with no other prompt.
     await expect(card.locator(".walk-card-coin-total")).toBeVisible();
-    await expect(card.locator(".walk-card-coin-total")).toContainText(/\d+ coins?/);
+    await expect(card.locator(".walk-card-coin-total")).toContainText(/\+\d+/);
   });
   test("the main search finds a walk by name, labelled as a walk, and opens it", async ({ page }) => {
     await open(page, "/places/loughton/", { beta: true });

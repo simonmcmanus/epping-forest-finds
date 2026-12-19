@@ -357,6 +357,33 @@
     });
   }
 
+  function walkRow(walks) {
+    if (!walks || !walks.length) { placeholder("walk-row", "Walk row", [".place-walk-row", ".place-walk-text"], "js/walks.js walkStopRowMarkup()", "data/walks.json could not be loaded, so the sample walk is not drawn."); return; }
+    const walk = walks[0];
+    demo("walk-row", {
+      title: "On a place that is a stop of a walk",
+      html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
+      classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
+      source: "js/walks.js walkStopRowMarkup()",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+    });
+  }
+
+  function coinsToEarn() {
+    const row = (label, html, aria) => `<div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2)"><span style="min-width:48px">${esc(label)}</span>${html}<code>aria-label="${esc(aria)}"</code></div>`;
+    const sizes = ["sm", "md", "lg"].map((size) => row(size, pointsCurrencyEarnHtml(3, { size }), pointsCurrencyEarnLabel(3))).join("");
+    const counts = [1, 3, 10].map((n) => row(`+${n}`, pointsCurrencyEarnHtml(n, { size: "md" }), pointsCurrencyEarnLabel(n))).join("");
+    const upTo = row("up to", pointsCurrencyEarnHtml(2, { size: "md", upTo: true }), pointsCurrencyEarnLabel(2, { upTo: true }));
+    const sentence = `<p style="margin:0">Verify to earn ${pointsCurrencyEarnHtml(2, { size: "sm", prefix: false, className: "community-points-inline" })} once you are within 10m.</p>`;
+    demo("coins-to-earn", {
+      title: "Sizes, counts, up to and in a sentence",
+      html: `${sizes}${counts}${upTo}${sentence}`,
+      classes: [".points-earn", ".points-earn--sm", ".points-earn--md", ".points-earn--lg", ".points-earn-coin"],
+      source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
+      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
+    });
+  }
+
   function stats(towns, walks) {
     const walk = walks && walks[0];
     const chips = [
@@ -364,7 +391,7 @@
       `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${icon("walking-large", "app-icon walk-icon")}</span>`,
       walk ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">Easy</span></span>` : "",
       walk ? walkStatTiles(walk, undefined, 80).map((tile) => `<span class="walk-chip walk-chip--ready walk-stat" data-walk-stat="${esc(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${esc(tile.value)}</strong> ${esc(tile.label.toLowerCase())}` : `<span class="sr-only">${esc(tile.label)}: </span><strong>${esc(tile.value)}</strong>`}</span></span>`).join("") : "",
-      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinIconMarkup(coinIcon())}<span class="walk-chip-values"><strong>${esc(walkCoinsPhrase(3))} to earn</strong></span></span>` : "",
+      walk ? `<span class="walk-chip walk-chip--ready walk-coins-badge"><span class="walk-chip-values"><strong>${walkEarnHtml(3, coinIcon())}</strong></span></span>` : "",
     ].join("");
     demo("stats", {
       title: "Chips",
@@ -426,10 +453,10 @@
     });
     demo("detail-fields", {
       title: "Value-only facts",
-      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("website-v1", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
+      html: frame(`<article class="place-detail place-detail--landmark"><dl>${valueRow("address-v1", "Forest Road, Loughton")}${valueRow("address-v1", "Hollow Ponds, Leytonstone")}${valueRow("website-v1", "eppingforest.gov.uk")}<div class="row row--value-only"><dd>Confidence: High</dd></div></dl></article>`, { cls: "" }),
       classes: [".row.row--value-only.row--with-icon", ".detail-field-icon"],
       source: "js/inspector.js detailsHtml(rows, { labels: false })",
-      note: "Value-only rows keep the same icon column and divider treatment when the field label is omitted.",
+      note: "Value-only rows keep the same icon column and divider treatment when the field label is omitted. Address and Location share the pin picture; a legend's certainty reads \"Confidence: High\" in the same row form.",
     });
   }
 
@@ -906,6 +933,8 @@
     nearbyTiles(towns);
     townLabels(towns);
     walkTiles(walks);
+    walkRow(walks);
+    coinsToEarn();
     stats(towns, walks);
     detailFields();
     filters();

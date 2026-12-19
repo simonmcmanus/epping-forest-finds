@@ -102,6 +102,7 @@ const DATA_SHELL = [
   "./data/local-landmarks-misc.geojson",
   "./data/epping_forest_folklore_locations.json",
   "./data/business-slugs.json",
+  "./data/plaque-slugs.json",
   "./data/named-trees.json",
   "./data/towns.json",
   "./data/events.json",
@@ -606,7 +607,8 @@ function isStableAppShellPath(pathname) {
 }
 
 // /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages), /find/<slug>/
-// (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/),
+// (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/), /plaques/<slug>/
+// (the same script -- one page per plaque, the same shell treatment as /find/<slug>/),
 // /places/<town>/ (scripts/generate-find-pages.js -- the app page itself, with the town as static markup) and
 // /places/<town>/<category>/ (the app page itself, pre-filtered to a town category)
 // are a different case: each one returns its OWN distinct HTML (a different <title>, JSON-LD and
@@ -617,7 +619,7 @@ function isStableAppShellPath(pathname) {
 // would then see that wrong page's title and JSON-LD. So these are never written to that cache
 // slot; they're read from it only as a last-resort offline fallback (see the navigate
 // branch below), keeping it exactly as generic as it already is for the five stable paths above.
-const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find)\/[a-z0-9-]+|places(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
+const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find|plaques)\/[a-z0-9-]+|places(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
 function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
 }
@@ -1100,7 +1102,7 @@ self.addEventListener("fetch", (event) => {
     // This worker's own release's shell only -- never a waiting release's page beside these scripts.
     const cachedShell = () => caches.open(APP_CACHE_NAME).then((cache) => cache.match("./app.html"));
 
-    // A /nearby/<slug>/ or /find/<slug>/ page's own HTML is never written into the shared
+    // A /nearby/<slug>/, /find/<slug>/ or /plaques/<slug>/ page's own HTML is never written into the shared
     // "./app.html" cache slot (see isGeneratedPageNavigation's comment above) -- it's fetched
     // network-first instead, so an online visitor always gets that page's real, specific content
     // rather than whatever happened to be cached, and only falls back to the generic shell if the

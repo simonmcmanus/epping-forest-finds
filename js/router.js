@@ -241,7 +241,8 @@ function urlPartsForRouteValue(value) {
   }
   if (name === "place") {
     const item = findPlaceByHashKey(new URLSearchParams(value).get("place"));
-    if (item && item.findSlug) return { pathname: `/find/${item.findSlug}/`, hash: "" };
+    const pagePath = item && placePagePath(item);
+    if (pagePath) return { pathname: pagePath, hash: "" };
   }
   // Nearby itself with a town on the sheet is the town sheet's own address; a selection (a place, a tree) stays on /nearby.
   return { pathname: value ? NEARBY_PATH : nearbyOverviewPath(), hash: value ? `#${value}` : "" };
@@ -305,10 +306,36 @@ function searchStringForPath(pathname) {
   return parts.length ? `?${parts.join("&")}` : "";
 }
 
-// The business a /find/<slug>/ landing names, or null for any other path ("events" is not a place).
+// A place's own crawlable page: /plaques/<slug>/ for a plaque (plaqueSlug), /find/<slug>/ for a food or
+// locations place (findSlug), or null when it has none. Attached at load time (js/loader.js).
+function placePagePath(place) {
+  if (place && place.plaqueSlug) return `/plaques/${place.plaqueSlug}/`;
+  if (place && place.findSlug) return `/find/${place.findSlug}/`;
+  return null;
+}
+
+// The place page a path names: { section: "find" | "plaques", slug }, or null ("events" is not a place).
+function placePageFromPath(pathname) {
+  const match = /^\/(find|plaques)\/([a-z0-9-]+)\/?$/.exec(pathname);
+  return match && !(match[1] === "find" && match[2] === "events") ? { section: match[1], slug: match[2] } : null;
+}
+
+// The place whose own page is /<section>/<slug>/.
+function findPlaceByPageSlug(section, slug) {
+  const probe = String(slug).trim().toLowerCase();
+  const field = section === "plaques" ? "plaqueSlug" : "findSlug";
+  return state.landmarks.find((place) => place[field] && place[field].toLowerCase() === probe) || null;
+}
+
+// The business whose own page is /find/<slug>/ (the reverse lookup the e2e specs and older callers use).
+function findPlaceByFindSlug(slug) {
+  return findPlaceByPageSlug("find", slug);
+}
+
+// The slug a /find/<slug>/ or /plaques/<slug>/ landing names, or null for any other path.
 function findLandingSlug() {
-  const match = /^\/find\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
-  return match && match[1] !== "events" ? match[1] : null;
+  const page = placePageFromPath(window.location.pathname);
+  return page ? page.slug : null;
 }
 
 // True while a /find/<slug>/ landing has not yet shown its place: the place is selected only once it
@@ -316,14 +343,15 @@ function findLandingSlug() {
 // that. Until then the Nearby list must not paint over the server-rendered panel. Once the data has
 // loaded without the place, the landing has nothing to wait for and falls back to the Nearby list.
 function findLandingAwaitingPlace() {
-  const slug = findLandingSlug();
-  // A /find/ landing is protected only while its initial route is pending. Once that detail view
+  const page = placePageFromPath(window.location.pathname);
+  const slug = page && page.slug;
+  // A /find/ or /plaques/ landing is protected only while its initial route is pending. Once that detail view
   // has been shown, a tap on Nearby is an explicit request to render the overview even though the
   // address bar may still be /find/<slug>/ until goToInitialView() writes the new route. Without
   // the lifecycle flag, the first tap refit the map but left old details in the inspector; the
   // second tap finally rendered Nearby.
   return Boolean(slug) && findLandingSelectionPending && !state.selected
-    && (!state.dataLoaded || Boolean(findPlaceByFindSlug(slug)));
+    && (!state.dataLoaded || Boolean(findPlaceByPageSlug(page.section, slug)));
 }
 
 // Whether data arriving now should still (re)apply the launch URL's screen. A /find/<slug>/ landing is
@@ -349,10 +377,10 @@ function routeValueFromLocation() {
   // never runs this, since boot() hasn't happened yet) re-selects the same place through the
   // ordinary "landmark" SELECTION_ROUTES entry, exactly as if #place=<hashKey> had named it.
   // "events" is the one /find/ path that isn't a place (scripts/generate-business-pages.js's own
-  // RESERVED_SLUGS) and never reaches findPlaceByFindSlug.
-  const findMatch = /^\/find\/([a-z0-9-]+)\/?$/.exec(pathname);
-  if (findMatch && findMatch[1] !== "events") {
-    const item = findPlaceByFindSlug(findMatch[1]);
+  // RESERVED_SLUGS) and never reaches findPlaceByPageSlug.
+  const placePage = placePageFromPath(pathname);
+  if (placePage) {
+    const item = findPlaceByPageSlug(placePage.section, placePage.slug);
     if (item) return routeParam("place", placeHashKey(item));
   }
   // /walks/<id> is a walk's own page (the old #walk=<id> hash form below still reads, see migrateLegacyWalkHash).
@@ -741,6 +769,9 @@ function applyRouteToScreen(raw, announceMissing) {
     const item = route.find(params.get(route.param));
     if (item) {
       showRoutedSelection(route, item);
+      // An old shared /nearby#place=<key> link to a plaque moves to the plaque's own page in place (no extra history
+      // entry), so the link in the address bar is the canonical one. Businesses keep their launch URL.
+      if (route.type === "landmark" && item.plaqueSlug && window.location.pathname === NEARBY_PATH) replaceHashInPlace(value);
       return true;
     }
     // A stored place the data no longer knows must not be tried again on every launch -- unless a place
@@ -1050,15 +1081,15 @@ function isNearbyCategoryLandingPath() {
 // own exact business -- picked for them; the first-run setup wizard (pick what to see, enable
 // location) doesn't fit that arrival and is saved for a first visit to the plain Nearby screen.
 // "events" is the one /find/ path that isn't a business of its own (same carve-out
-// routeValueFromLocation's own findMatch makes) and falls through to the ordinary first-run check.
+// routeValueFromLocation's own placePageFromPath makes) and falls through to the ordinary first-run check.
 function isLandingPageArrival() {
-  const findMatch = /^\/find\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
+  const placePage = placePageFromPath(window.location.pathname);
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const hasSelectionHash = SELECTION_ROUTES.some((route) => hashParams.has(route.param));
   return filterKeysFromFindPath(window.location.pathname).length > 0
     || filterKeysFromQuery(window.location.search).length > 0
     || hasSelectionHash
-    || (findMatch != null && findMatch[1] !== "events");
+    || placePage != null;
 }
 
 // Boot never blocks the page: every launch (browser tab, installed PWA, native wrapper, and every

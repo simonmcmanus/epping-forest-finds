@@ -608,9 +608,8 @@ function detailRevealReady(ctx) {
 // so no single frame carries the whole paint. A change of inputs restarts it.
 const STATIC_DETAIL_STAGES = [
   (c) => { for (const layer of state.layers) drawLayer(c, layer); drawCowPastures(c); },
-  (c) => drawEnvironment(c),
-  (c) => drawRoads(c),
-  (c) => drawPaths(c),
+  (c) => inLodPass("base", () => drawEnvironment(c)),
+  (c) => inLodPass("base", () => drawRoads(c)),
 ];
 let _staticDetailBuild = null;
 function buildStaticDetailStep(ctx, key) {
@@ -646,6 +645,7 @@ function buildStaticDetailStep(ctx, key) {
 const detailFadeCurve = (t) => 1 - Math.pow(1 - t, 3);
 function overviewDetailMix(ctx) {
   const target = overviewDetailTarget();
+  lodExtrasWanted(); // keeps the full-detail hysteresis current even while only the silhouette shows
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
   const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
@@ -684,12 +684,79 @@ function drawForestOverviewFill(ctx, alpha) {
   ctx.restore();
 }
 
+// Graded detail. Below DETAIL_HIDE_METRES_PER_PX the map is the silhouette alone; from there in to DETAIL_FULL_HIDE_METRES_PER_PX
+// it is the "base": the land, the big areas (water, nature, open ground) and the major roads (motorway to tertiary), which is
+// all a town-level view needs; closer than that the "extras" join it and fade in: minor roads, paths, rail, gardens and
+// buildings. Draw functions read _lodPass: "base" and "extra" each draw their own share, null draws everything. The road and
+// environment lists are split once into a base and an extra array, so no feature is walked twice.
+const DETAIL_FULL_SHOW_METRES_PER_PX = 7;
+const DETAIL_FULL_HIDE_METRES_PER_PX = 8.5;
+const DETAIL_EXTRAS_FADE_MS = 300;
+const LOD_MAJOR_ROADS = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
+let _lodPass = null;
+let _lodFull = null;
+let _lodExtraMix = 0;
+let _lodExtraAt = 0;
+function inLodPass(pass, draw) {
+  const before = _lodPass;
+  _lodPass = pass;
+  try { draw(); } finally { _lodPass = before; }
+}
+function lodExtrasWanted() {
+  const now = metresPerPixelAt(state.viewport.scale);
+  if (_lodFull === null) _lodFull = now <= DETAIL_FULL_SHOW_METRES_PER_PX;
+  else if (_lodFull && now >= DETAIL_FULL_HIDE_METRES_PER_PX) _lodFull = false;
+  else if (!_lodFull && now <= DETAIL_FULL_SHOW_METRES_PER_PX) _lodFull = true;
+  return _lodFull;
+}
+// The array a pass walks: the whole list when no pass is set, else its base or extra half (split once per list and length).
+const _lodSplits = new WeakMap();
+function lodItems(list, isExtra) {
+  if (!_lodPass) return list;
+  let split = _lodSplits.get(list);
+  if (!split || split.length !== list.length) {
+    split = { length: list.length, base: [], extra: [] };
+    for (const item of list) (isExtra(item) ? split.extra : split.base).push(item);
+    _lodSplits.set(list, split);
+  }
+  return _lodPass === "base" ? split.base : split.extra;
+}
+function lodRoadIsExtra(road) { return !LOD_MAJOR_ROADS.has(road.roadType); }
+function lodEnvironmentIsExtra(feature) {
+  const type = feature.properties && feature.properties.featureType;
+  return type === "garden" || type === "railway" || type === "hydrology_line";
+}
 function drawOverviewDetail(ctx) {
   for (const layer of state.layers) drawLayer(ctx, layer);
   drawCowPastures(ctx);
-  drawEnvironment(ctx);
-  drawRoads(ctx);
-  drawPaths(ctx);
+  inLodPass("base", () => { drawEnvironment(ctx); drawRoads(ctx); });
+}
+let _lodExtraLayer = null;
+function drawOverviewExtras(ctx) {
+  const wanted = lodExtrasWanted();
+  const now = performance.now();
+  const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (!wanted) _lodExtraMix = 0;
+  else if (reduced) _lodExtraMix = 1;
+  else _lodExtraMix = Math.min(1, _lodExtraMix + Math.min(0.35, (now - (_lodExtraAt || now)) / DETAIL_EXTRAS_FADE_MS) + 0.02);
+  _lodExtraAt = now;
+  if (_lodExtraMix <= 0) return;
+  const draw = (c) => inLodPass("extra", () => { drawEnvironment(c); drawRoads(c); drawPaths(c); });
+  if (_lodExtraMix >= 1) { draw(ctx); return; }
+  requestDraw();
+  const layer = typeof document !== "undefined" ? (_lodExtraLayer || (_lodExtraLayer = (() => { const canvas = document.createElement("canvas"); const c2 = canvas.getContext && canvas.getContext("2d"); return c2 ? { canvas, ctx: c2 } : null; })())) : null;
+  if (!layer || !ctx.canvas) { draw(ctx); return; }
+  if (layer.canvas.width !== ctx.canvas.width) layer.canvas.width = ctx.canvas.width;
+  if (layer.canvas.height !== ctx.canvas.height) layer.canvas.height = ctx.canvas.height;
+  layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+  layer.ctx.setTransform(ctx.getTransform());
+  draw(layer.ctx);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = _lodExtraMix;
+  ctx.drawImage(layer.canvas, 0, 0);
+  ctx.restore();
 }
 // The land, pastures, environment, roads and paths only change with the camera, the stage size, the theme and their data, yet every
 // repaint (a tab or nav switch asks for several while the camera is already at rest, and pins fading or a panel opening ask for
@@ -853,6 +920,7 @@ function drawFrame() {
   if (detail === 0) warmOverviewDetail();
   if (detail >= 1) {
     paintOverviewDetailCached(ctx);
+    drawOverviewExtras(ctx);
   } else if (detail > 0) {
     // Mid-fade the detail is painted on its own layer and composited once, so every part of it (labels and buildings set their
     // own alpha) fades together rather than only the fills and strokes.
@@ -1928,7 +1996,7 @@ function traceAllPath(ctx, worldPoints, minStep = 0) {
 }
 
 function drawPaths(ctx) {
-  if (!state.paths.length) return;
+  if (!state.paths.length || _lodPass === "base") return;
 
   const dpr = pixelRatio();
   const zoomLevel = Math.max(0, Math.log2(state.viewport.scale / state.fitScale));
@@ -2033,7 +2101,7 @@ function drawRoads(ctx) {
   ctx.lineJoin = "round";
 
   const view = motionDetailFloor({ minX: minWorldX - margin, maxX: maxWorldX + margin, minY: minWorldY - margin, maxY: maxWorldY + margin }, maxWorldX - minWorldX);
-  for (const road of itemsOverlappingView(state.roads, view)) {
+  for (const road of itemsOverlappingView(lodItems(state.roads, lodRoadIsExtra), view)) {
 
     let roadColor, roadWidth;
     switch (road.roadType) {
@@ -2110,7 +2178,7 @@ function drawEnvironment(ctx) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  for (const feature of environmentFeaturesInView(state.environmentFeatures, view)) {
+  for (const feature of environmentFeaturesInView(lodItems(state.environmentFeatures, lodEnvironmentIsExtra), view)) {
     const geometry = feature.geometry || {};
     const type = feature.properties && feature.properties.featureType;
 
@@ -2185,7 +2253,7 @@ function drawEnvironment(ctx) {
   if (namedWaterLabels.length) drawWaterFeatureLabels(ctx, namedWaterLabels, dpr, zoomLevel);
 
   loadBuildingsIfNeeded();
-  if (state.buildingFeatures.length) {
+  if (state.buildingFeatures.length && _lodPass !== "base") {
     const BUILDINGS_FADE_MS = BUILDINGS_REVEAL_MS;
     const fadeAlpha = state.buildingsRevealStartTime
       ? Math.min(1, (performance.now() - state.buildingsRevealStartTime) / BUILDINGS_FADE_MS)

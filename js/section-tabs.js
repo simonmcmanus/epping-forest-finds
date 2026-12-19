@@ -40,7 +40,7 @@ function isSectionTabSwitch(before, after, titles = null) {
   if (!(from && to)) return false;
   // Only within one place: the two strips must link to the same addresses. A town's About page and its category pages share the
   // town's strip but are separate screens (their titles differ), so the title must agree too; only the forest-wide strip (data-tab-scope="forest")
-  // is one place under differing headers (Places "Epping Forest", Nearby/Walks "Epping Forest Finds").
+  // is one place under one header (Places, Nearby and Walks all read "Epping Forest Finds").
   const hrefsOf = (root) => Array.from(root.querySelectorAll ? root.querySelectorAll(".town-tabs a") : []).map((a) => a.getAttribute("href") || "");
   const forestStrip = (root) => { const nav = root.querySelector && root.querySelector(".town-tabs"); return Boolean(nav && nav.getAttribute("data-tab-scope") === "forest"); };
   const fromHrefs = hrefsOf(before);

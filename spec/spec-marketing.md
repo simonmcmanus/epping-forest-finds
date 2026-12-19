@@ -828,12 +828,65 @@ branches.
 One crawlable page per individual place, for the two groups where a
 place's own name is itself worth searching: **Food** (pubs, restaurants,
 cafés, shops) and **Locations** (churches, education, medical sites,
-campsites). Never trees, transport, history or stories — scoped out
+campsites), plus **plaques**, the one place in the History group that gets
+a page (at `/plaques/<slug>/`, below). Never trees, transport, stories or the rest of history — scoped out
 deliberately: trees alone are 24,906 records with no individual page of
 their own (an order of magnitude bigger than this whole feature, and far
 thinner — a tag number and a species, nothing else), and a bus stop or a
 war memorial has no comparable "find this exact one" search intent the way
 a named pub does.
+
+**Plaque pages (`/plaques/<slug>/`).** Every plaque on the map (the blue
+plaques in the folklore data, and any other plaque that classifies into the
+Plaques filter) has its own page at `/plaques/<subject>/`, for example
+`/plaques/ken-campbell/`, never under `/find/`: each has text no other page
+has (its inscription, its subject, the scheme that put it up and its sources)
+and people search for the person by name. The slug is the subject alone (the
+"Blue Plaque:" prefix dropped), deduped like a business slug (outward
+postcode, then an id fragment). Plaques have their own committed index,
+`data/plaque-slugs.json`, written by `npm run regen:business-slugs` beside
+`data/business-slugs.json` (which holds no plaque, so nothing that links
+businesses to `/find/` can meet one); `test/business-slugs.test.js` fails when
+it goes stale. That file is slim because the app downloads it at boot: only
+`slug`, `id` and `name` per plaque. The page details (`blue`, `subject`,
+`scheme`, `inscription`, `town`, `sources`, `externalLinks`, address, coordinates,
+summary) are rebuilt at build time from the folklore data by
+`buildPlaqueIndex()` (`scripts/regenerate-business-slugs.js`), never shipped to
+the app. A plaque reviewed
+and linked to an OpenStreetMap node is one place on the map, so it has one
+page (from the folklore record), not one per record. The page is
+`plaques/<slug>/index.html`, written by `scripts/generate-business-pages.js`
+(gitignored build output) from the business page's template with plaque copy:
+the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
+town only when the address names one the app has a page for). The title drops
+", <Town>" and then " blue plaque" when it would pass 60 characters. The meta
+description starts with the inscription, then says "Blue plaque for <subject>"
+with the scheme and the address. It ends with "Find it on the free offline
+Epping Forest Finds map." The tail and then the scheme are left out when the
+whole would pass 160 characters. An inscription that is still too long is
+trimmed at a word boundary with "…" as a last resort. The canonical URL
+and `og:url` are `https://www.eppingforestfinds.uk/plaques/<slug>/`, the header
+is the subject with the type "Blue plaque" and the Plaques icon, and the JSON-LD
+is `LandmarksOrHistoricalBuildings` (name, description, address, geo; never a
+telephone or opening hours). The body mirrors the live plaque screen: the
+inscription note, the Address row, Places close by, Nearby, Related (Plaques
+and History) and one Sources section, then External links. Every internal link
+to a plaque (Places close by on any page, `/nearby/plaques/`, `/nearby/history/`,
+the town History pages, the sitemap) is its `/plaques/<slug>/` address.
+
+In the app, a selected plaque's address is `/plaques/<slug>/` (the loader
+attaches `plaqueSlug`; `urlPartsForRouteValue` writes it and
+`routeValueFromLocation` reads it back on Back), and a cold landing there
+selects the plaque with the same protection as a `/find/<slug>/` landing (one
+shared `findLandingSlug`). An old `/nearby#place=<plaque key>` link opens the
+plaque and the address bar is replaced in place (no history entry) with
+`/plaques/<slug>/`; a business's `#place=` link keeps its address. Hosting
+(`netlify.toml`, mirrored by `server.js`): the generated file is served, a
+plaque with no file falls back to the app shell, and bare `/plaques` and
+`/plaques/` answer 301 to `/nearby/plaques/`. The pages are public and
+indexable (no alpha gate, no `noindex`, listed in `sitemap.xml`), and the
+service worker treats them like `/find/<slug>/` (network first, this
+release's shell offline, never written into the shell cache).
 
 **Why a committed index, not build-time-only output.** Every other `/find/`
 or `/nearby/` artifact (the pages themselves, `sitemap.xml`) is build-time
@@ -898,7 +951,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   the live view shows the same thing.** Once JS boots and a place is
   selected (on `/find/<slug>/` itself, or anywhere else in the app),
   `showLandmarkDetails` (`js/inspector.js`) adds an "Opening hours" row
-  alongside Address/Type/Area/Confidence (gated on `place.openingHours`,
+  alongside Address/Type/Location (the folklore `area`, shown with the pin icon) and, for a legend only, "Confidence: High" (gated on `place.openingHours`,
   same as the static page — never shown when absent); `detailsHtml`'s
   generic row renderer wraps a `"Phone"` row's value in a `tel:` link
   rather than leaving it as inert text, matching the static page's own
@@ -907,7 +960,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   app's own ordinary deep-link path — no separate mechanism of its own.**
   `routeValueFromLocation()` (`js/router.js`) resolves the URL to the same
   `place=<hashKey>` value a `#place=<key>` hash already would (via
-  `findPlaceByFindSlug`, a reverse lookup over the loaded landmarks), so
+  `findPlaceByPageSlug(section, slug)`, a reverse lookup over the loaded landmarks; `findPlaceByFindSlug(slug)` is its `/find/` shorthand), so
   `applySelectionFromHash()` — the same boot step that opens a tree or place
   named by any other deep link — selects and shows it. (An earlier version
   of this page embedded its own coordinates for a dedicated
