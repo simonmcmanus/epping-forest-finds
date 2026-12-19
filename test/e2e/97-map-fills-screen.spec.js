@@ -51,7 +51,7 @@ test.describe("the places map ignores where the reader is and which way the phon
     // A new fix, a compass heading and the phone lifted upright: none of them moves the camera.
     await context.setGeolocation({ latitude: 51.6451, longitude: 0.0602, accuracy: 10 });
     await page.evaluate(() => { state.compassHeading = 120; state.tiltBetaSmoothed = 70; requestDraw(); });
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed) < 5);
     await settleCamera(page);
     const after = await frame();
     expect(after.scale).toBe(before.scale);
