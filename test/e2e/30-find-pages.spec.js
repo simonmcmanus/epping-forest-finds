@@ -234,7 +234,8 @@ test.describe("generated find/nearby pages", () => {
 
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
-      expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest<\/h[12]>/);
+      // Forest-wide top-level screens share one fixed header title, the same one the live app shows.
+      expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest Finds<\/h[12]>/);
       expect(staticHtml).toContain('<p class="source-note nearby-summary">Nearest selected filters around High Beach</p>');
       // The radius pill is live-only and sits in the Nearby body: the header's action slot ships empty.
       expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
@@ -315,7 +316,7 @@ test.describe("generated find/nearby pages", () => {
       expect(staticHtml).not.toContain("Showing things near High Beach");
       expect(staticHtml).toContain('<h2 id="inspectorTitle">Pubs &amp; bars</h2>');
       expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
-      expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
+      expect(staticHtml).toMatch(/<img class="app-icon title-icon title-sign" src="data\/icons\/epping-forest-sign\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
       expect(staticTypeMatch[1]).toBe("Nearest Pubs and bars around High Beach");
