@@ -854,7 +854,7 @@ test.describe("town page tabs", () => {
       await open(page, path);
       await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby(\?.*)?$/);
-      await expect(page.locator(TITLE)).toHaveText("Nearby");
+      await expect(page.locator(TITLE), "the forest-wide screens carry the forest title").toHaveText("Epping Forest Finds");
       // The forest-wide Nearby screen has the same Places | Nearby | Walks strip, with Nearby current and the forest-wide addresses.
       await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("Nearby");
       await expect(page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" })).toHaveAttribute("href", "/places/");
