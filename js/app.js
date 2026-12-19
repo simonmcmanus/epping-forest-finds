@@ -6487,7 +6487,7 @@ function overviewRadiusChipHtml() {
     ? `Showing within ${radius} walk — tap to show all`
     : `Showing all distances — tap to filter to ${radius} walk`;
   const chipLabel = radiusActive ? radius : "All";
-  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
+  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</button>`;
 }
 
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.

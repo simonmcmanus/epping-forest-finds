@@ -3011,7 +3011,7 @@ function walkInfoHtml(distance) {
 function nearestWalkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-small", "app-icon walk-icon")}</span>`;
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
