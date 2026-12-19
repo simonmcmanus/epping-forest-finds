@@ -11,16 +11,16 @@ const SECTION_TABS = [
 
 /**
  * { current: "places" | "nearby" | "walks", hrefs: { places, nearby, walks }, label (the nav's aria-label), walks (false leaves the
- * Walks tab out), escape (escapeHtml), extra (optional attributes for the Walks link) }.
+ * Walks tab out), scope ("forest" marks the forest-wide strip, whose three screens are one place under different headers), escape (escapeHtml), extra (optional attributes for the Walks link) }.
  */
-function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "", placesLabel = "" }) {
+function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "", placesLabel = "", scope = "" }) {
   const tabs = SECTION_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
     const on = tab.key === current;
     const attrs = tab.key === "walks" ? walksAttrs : tab.key === "nearby" ? nearbyAttrs : on ? "" : placesAttrs;
     const extra = attrs ? ` ${attrs}` : "";
     return `<a class="town-tab${on ? " is-on" : ""}" href="${escape(hrefs[tab.key])}"${extra} data-town-tab="${tab.key}"${on ? ' aria-current="page"' : ""}>${escape(tab.key === "places" && placesLabel ? placesLabel : tab.label)}</a>`;
   });
-  return `<nav class="town-tabs" aria-label="${escape(label)}">${tabs.join("")}</nav>`;
+  return `<nav class="town-tabs"${scope ? ` data-tab-scope="${escape(scope)}"` : ""} aria-label="${escape(label)}">${tabs.join("")}</nav>`;
 }
 
 /** The tab a rendered strip marks as current (its `data-town-tab`), or null when the root holds no strip. */
@@ -38,13 +38,16 @@ function isSectionTabSwitch(before, after, titles = null) {
   const from = sectionTabKeyIn(before);
   const to = sectionTabKeyIn(after);
   if (!(from && to)) return false;
-  // Only within one place: the two strips must link to the same addresses (a town's strip differs from the forest's, and the forest's
-  // header title differs between Places and Nearby/Walks, so titles cannot tell them apart). Without hrefs to compare, fall back to the titles.
+  // Only within one place: the two strips must link to the same addresses. A town's About page and its category pages share the
+  // town's strip but are separate screens (their titles differ), so the title must agree too; only the forest-wide strip (data-tab-scope="forest")
+  // is one place under differing headers (Places "Epping Forest", Nearby/Walks "Epping Forest Finds").
   const hrefsOf = (root) => Array.from(root.querySelectorAll ? root.querySelectorAll(".town-tabs a") : []).map((a) => a.getAttribute("href") || "");
+  const forestStrip = (root) => { const nav = root.querySelector && root.querySelector(".town-tabs"); return Boolean(nav && nav.getAttribute("data-tab-scope") === "forest"); };
   const fromHrefs = hrefsOf(before);
   const toHrefs = hrefsOf(after);
   if (fromHrefs.length && toHrefs.length && fromHrefs.every(Boolean) && toHrefs.every(Boolean)) {
-    return fromHrefs.length === toHrefs.length && fromHrefs.every((href, i) => href === toHrefs[i]);
+    if (!(fromHrefs.length === toHrefs.length && fromHrefs.every((href, i) => href === toHrefs[i]))) return false;
+    if (forestStrip(before) && forestStrip(after)) return true;
   }
   // Fallback: the header must name the same place (a town's Nearby back to the forest Places is a screen change).
   // The live header sits outside the screen (js/inspector.js captureScreenSnapshot keeps the outgoing title), so the app passes both titles.

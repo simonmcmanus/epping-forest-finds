@@ -4703,6 +4703,7 @@ function forestSectionTabsHtml(current) {
     current,
     hrefs: { places: "/places/", nearby: "/nearby", walks: WALKS_PAGE_PATH },
     label: "Epping Forest sections",
+    scope: "forest",
     walks: walksEnabled() || walksAnswerPending(),
     walksAttrs: "data-all-walks",
     nearbyAttrs: "data-forest-nearby",

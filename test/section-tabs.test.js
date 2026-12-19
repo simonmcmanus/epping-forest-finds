@@ -37,13 +37,14 @@ test("the homepage tabs carry the same labels and addresses as the shared strip"
 // A minimal DOM, enough for installSectionTabSlide: ordered children, ids, animate() recorded per node.
 function fakeDom() {
   class El {
-    constructor(tag, { cls = [], id = "", tab = "", current = false, text = "", href = "" } = {}) {
+    constructor(tag, { cls = [], id = "", tab = "", current = false, text = "", href = "", scope = "" } = {}) {
       this.textContent = text; this.tag = tag; this.nodeType = 1; this.children = []; this.parent = null; this.style = {};
       this.attrs = new Map(); this.animations = [];
       this.classList = { contains: (c) => cls.includes(c) };
       if (id) this.attrs.set("id", id);
       if (tab) this.attrs.set("data-town-tab", tab);
       if (href) this.attrs.set("href", href);
+      if (scope) this.attrs.set("data-tab-scope", scope);
       if (current) this.attrs.set("aria-current", "page");
     }
     get isConnected() { return Boolean(this.parent && (this.parent.isBody || this.parent.isConnected)); }
@@ -60,6 +61,7 @@ function fakeDom() {
       if (sel === "[aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current"));
       if (sel === ".inspector-title-section h2") return this.descendants().filter((n) => n.tag === "h2" && n.parent && n.parent.classList.contains("inspector-title-section"));
       if (sel === ".inspector-title-section") return this.descendants().filter((n) => n.classList.contains("inspector-title-section"));
+      if (sel === ".town-tabs") return this.descendants().filter((n) => n.classList.contains("town-tabs"));
       if (sel === "[id]") return this.descendants().filter((n) => n.attrs.has("id"));
       if (sel === ".town-tabs [aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current") && n.parent && n.parent.classList.contains("town-tabs"));
       if (sel === ".town-tabs a") return this.descendants().filter((n) => n.tag === "a" && n.parent && n.parent.classList.contains("town-tabs"));
@@ -164,19 +166,20 @@ test("a switch between two tabs of the strip is told apart from any other screen
 test("forest Places to Nearby is a tab switch even though the header title changes, and town to forest is not", () => {
   const { El } = fakeDom();
   const { isSectionTabSwitch } = require("../js/section-tabs.js");
-  const screen = (current, hrefs) => {
+  const screen = (current, hrefs, scope = "") => {
     const root = new El("div");
-    const strip = root.appendChild(new El("nav", { cls: ["town-tabs"] }));
+    const strip = root.appendChild(new El("nav", { cls: ["town-tabs"], scope }));
     hrefs.forEach((href, i) => strip.appendChild(new El("a", { tab: ["places", "nearby", "walks"][i], current: i === current, href })));
     return root;
   };
-  const forest = (current) => screen(current, ["/places/", "/nearby", "/walks"]);
+  const forest = (current) => screen(current, ["/places/", "/nearby", "/walks"], "forest");
   const town = (current) => screen(current, ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"]);
   const titles = { before: "Epping Forest", after: "Epping Forest Finds" };
   assert.equal(isSectionTabSwitch(forest(0), forest(1), titles), true, "same forest strip, different header title");
   assert.equal(isSectionTabSwitch(town(0), forest(0), { before: "Loughton", after: "Epping Forest" }), false, "town to forest is a screen change");
   assert.equal(isSectionTabSwitch(town(0), forest(0), { before: "Same", after: "Same" }), false, "different strips are different places even with equal titles");
   assert.equal(isSectionTabSwitch(town(0), town(1), { before: "Loughton", after: "Loughton" }), true);
+  assert.equal(isSectionTabSwitch(town(0), town(0), { before: "Loughton", after: "Pubs in Loughton" }), false, "a town's About page to its category page share the strip but are separate screens");
 });
 
 test("the selected-state bar slides from the old tab's box to the new tab's box, keeping its inset", () => {

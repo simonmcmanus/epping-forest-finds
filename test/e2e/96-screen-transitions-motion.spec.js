@@ -89,23 +89,23 @@ test.describe("screen transitions are seen to move", () => {
     expect(rec.animated.some((a) => a.screen), "the whole screen moves").toBe(true);
   });
 
-  test("opening a town's category and coming Back slide the content under the town's still header", async ({ page }) => {
-    // A town's About page and its category pages share the town's strip, so they count as one place: the content slides, not the screen.
+  test("opening a town's category and coming Back slide the whole screen, Back from the left", async ({ page }) => {
     await open(page, "/places/loughton/");
     await arm(page);
     await page.locator(".town-stat[href='/places/loughton/pubs/']").first().click();
     const forward = await collect(page);
-    expect(forward.ghosts, "no whole-screen ghost").toBe(0);
-    expect(forward.animated.filter((a) => a.header), "header never animates").toHaveLength(0);
-    expect(forward.animated.filter((a) => a.content).length, "the content moves").toBeGreaterThan(0);
+    expect(forward.ghosts, "one outgoing ghost screen").toBe(1);
+    await expectSlid(page, forward, "screen");
 
     await waitForUiToSettle(page);
     await page.waitForTimeout(400);
     await arm(page);
     await page.locator("#inspectorBack").click();
     const back = await collect(page);
-    expect(back.ghosts).toBe(0);
-    expect(back.animated.filter((a) => a.content).length, "the content moves on Back").toBeGreaterThan(0);
+    expect(back.ghosts, "Back adds one ghost").toBe(1);
+    await expectSlid(page, back, "screen");
+    const first = framesOf(back, "screen").find((s) => s.transform !== "none");
+    expect(first && first.x, "Back comes in from the left").toBeLessThan(0);
   });
 
   for (const [from, tabHref, label] of [["/places/", "/nearby", "Nearby"], ["/nearby", "/walks", "Walks"]]) {
