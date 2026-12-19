@@ -76,8 +76,10 @@ function communityCoinPointsHtml(escaped) {
 }
 
 // An earn amount inside a sentence: the shared [coin] +N component at the sentence's own size.
-function communityEarnInlineHtml(n, { upTo = false } = {}) {
-  return pointsCurrencyEarnHtml(n, { upTo, className: "community-points-inline", coinHtml: communityPointsCoinHtml() });
+// The sentence around it already carries the verb ("earn", "Worth", "You'll get"), so the accessible name is just the amount;
+// `prefix: true` is for an amount standing alone in a list row, where the name keeps "earn".
+function communityEarnInlineHtml(n, { upTo = false, prefix = false } = {}) {
+  return pointsCurrencyEarnHtml(n, { upTo, prefix, className: "community-points-inline", coinHtml: communityPointsCoinHtml() });
 }
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
@@ -4577,7 +4579,7 @@ function communityFindPointsHtml(points, id, open) {
     ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const later = points.later.length
-    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityEarnInlineHtml(n, { upTo })}</strong></li>`).join("")}</ul>`
+    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityEarnInlineHtml(n, { upTo, prefix: true })}</strong></li>`).join("")}</ul>`
     : "";
   return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-coin", 16)}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }

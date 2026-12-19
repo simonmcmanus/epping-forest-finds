@@ -20311,9 +20311,9 @@ test("a tree you are really close to is pointed at on the Nearby list's top row 
   assert.equal(shown, true);
   const rows = app.els.inspectorBody.innerHTML.match(/<button class="nearest-item[^"]*is-cue[^"]*"[\s\S]*?<\/button>/g) || [];
   assert.equal(rows.length, 1);
-  assert.match(rows[0], /You(?:'|&#039;)re really close, earn <span class="points-earn[^>]*aria-label="earn \d+ coins?"[^>]*>.*\+\d+<\/span> now/);
+  assert.match(rows[0], /You(?:'|&#039;)re really close, earn <span class="points-earn[^>]*aria-label="\d+ coins?"[^>]*>.*\+\d+<\/span> now/);
   const earns = app.communityVerifyPoints(app.communityPayoutKind(app.communityTreeTarget(top)));
-  assert.ok(rows[0].includes(`aria-label="earn ${app.communityPointsPhrase(earns)}"`), "the figure is what a verify pays, not a fixed number");
+  assert.ok(rows[0].includes(`aria-label="${app.communityPointsPhrase(earns)}"`), "the figure is what a verify pays, not a fixed number");
   assert.equal(app.communityNudgeCueText(top).includes(`${earns} coin`), true);
 
   app.nearbyCueClear();

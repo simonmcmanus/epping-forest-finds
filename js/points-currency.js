@@ -144,19 +144,22 @@ function pointsCurrencyEarnCount(n) {
   return Math.max(0, Math.floor(Number(n) || 0));
 }
 
-// "earn 3 coins", "earn 1 coin", "earn up to 2 coins": the plain-text twin of pointsCurrencyEarnHtml.
-function pointsCurrencyEarnLabel(n, { upTo = false } = {}) {
+// "earn 3 coins", "earn 1 coin", "earn up to 2 coins": the plain-text twin of pointsCurrencyEarnHtml. `prefix: false` drops the
+// leading "earn" for an amount inside a sentence that already carries the verb ("2 coins", "up to 2 coins"), so a screen reader
+// never hears "earn earn 2 coins".
+function pointsCurrencyEarnLabel(n, { upTo = false, prefix = true } = {}) {
   const count = pointsCurrencyEarnCount(n);
-  return `earn ${upTo ? "up to " : ""}${pointsCurrencyPhrase(count)}`;
+  return `${prefix ? "earn " : ""}${upTo ? "up to " : ""}${pointsCurrencyPhrase(count)}`;
 }
 
 // The earn amount as markup: a labelled image (role="img") holding the coin and "+N". `size` is sm, md or lg (the
 // coin's pixels); `upTo` only changes the accessible name; `className` adds classes to the span; `coinHtml` swaps the
-// coin for a caller's own (a shimmer, a differently sized coin).
-function pointsCurrencyEarnHtml(n, { size = "sm", upTo = false, className = "", coinHtml = "" } = {}) {
+// coin for a caller's own (a shimmer, a differently sized coin); `prefix: false` leaves "earn" out of the accessible name
+// for an amount in a sentence that already says it.
+function pointsCurrencyEarnHtml(n, { size = "sm", upTo = false, className = "", coinHtml = "", prefix = true } = {}) {
   const count = pointsCurrencyEarnCount(n);
   const key = POINTS_EARN_SIZES[size] ? size : "sm";
   const coin = coinHtml || pointsCurrencyIconHtml("points-earn-coin", POINTS_EARN_SIZES[key]);
-  const label = pointsCurrencyEarnLabel(count, { upTo }).replace(/"/g, "&quot;");
+  const label = pointsCurrencyEarnLabel(count, { upTo, prefix }).replace(/"/g, "&quot;");
   return `<span class="points-earn points-earn--${key}${className ? ` ${className}` : ""}" role="img" aria-label="${label}">${coin}+${count}</span>`;
 }

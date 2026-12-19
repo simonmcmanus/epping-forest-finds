@@ -52,12 +52,24 @@ test("sizes, extra classes and a caller's own coin are applied", () => {
   assert.match(c.pointsCurrencyEarnHtml(-4), /\+0/, "never negative");
 });
 
+test("an amount inside a sentence that already says earn is named without a second earn", () => {
+  const c = loadCurrency();
+  assert.equal(c.pointsCurrencyEarnLabel(2, { prefix: false }), "2 coins");
+  assert.equal(c.pointsCurrencyEarnLabel(1, { prefix: false }), "1 coin");
+  assert.equal(c.pointsCurrencyEarnLabel(2, { upTo: true, prefix: false }), "up to 2 coins");
+  assert.match(c.pointsCurrencyEarnHtml(2, { prefix: false }), /aria-label="2 coins"/);
+  assert.match(c.pointsCurrencyEarnHtml(2, { upTo: true, prefix: false }), /aria-label="up to 2 coins"/);
+  assert.doesNotMatch(c.pointsCurrencyEarnHtml(2, { prefix: false }), /aria-label="[^"]*earn/);
+  assert.equal(visibleText(c.pointsCurrencyEarnHtml(2, { prefix: false })), "[coin]+2", "the picture is unchanged");
+});
+
 // --- The ratchet: no new way to write an earn amount -------------------------------------------------------------------
-// Plain-text builders (the sentences in js/community.js, run through communityCoinPointsHtml wherever HTML is allowed) and
-// the helper itself are the only places that may spell an amount in words. Counts may only go down.
+// Plain-text builders (the sentences in js/community.js) and the helper itself are the only places that may spell an amount
+// in words. The count is an INVENTORY of those sentences, not a licence: each listed sentence must reach HTML only through
+// communityCoinPointsHtml / communityEarnInlineHtml (or stay in a text-only place). Counts may only go down.
 const ALLOWED = {
   "js/points-currency.js": Infinity,
-  "js/community.js": 10, // the plain-text sentence builders; HTML callers run them through communityCoinPointsHtml
+  "js/community.js": 14, // inventory of the plain-text sentence builders; HTML callers run them through communityCoinPointsHtml
   "design-system/design-system.js": 1, // the rule, written out
   "contribute/index.html": 2, // the marketing page's own static table (independent surface: coin picture then "+1", no app code)
 };
@@ -68,6 +80,8 @@ const PATTERNS = [
   /\+\d+ coins?\b/,
   /\$\{[^}]*walkCoinsPhrase\([^)]*\)\}\s*to earn/,
   /\bto earn \$?\{?\w*\}? ?coins?/,
+  /\bget (?:up to )?\$\{[^}]*Phrase/,
+  /\bWorth \$\{/,
 ];
 
 function sourceFiles() {

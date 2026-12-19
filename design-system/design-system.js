@@ -362,13 +362,13 @@
     const sizes = ["sm", "md", "lg"].map((size) => row(size, pointsCurrencyEarnHtml(3, { size }), pointsCurrencyEarnLabel(3))).join("");
     const counts = [1, 3, 10].map((n) => row(`+${n}`, pointsCurrencyEarnHtml(n, { size: "md" }), pointsCurrencyEarnLabel(n))).join("");
     const upTo = row("up to", pointsCurrencyEarnHtml(2, { size: "md", upTo: true }), pointsCurrencyEarnLabel(2, { upTo: true }));
-    const sentence = `<p style="margin:0">Verify to earn ${pointsCurrencyEarnHtml(2, { size: "sm", className: "community-points-inline" })} once you are within 10m.</p>`;
+    const sentence = `<p style="margin:0">Verify to earn ${pointsCurrencyEarnHtml(2, { size: "sm", prefix: false, className: "community-points-inline" })} once you are within 10m.</p>`;
     demo("coins-to-earn", {
       title: "Sizes, counts, up to and in a sentence",
       html: `${sizes}${counts}${upTo}${sentence}`,
       classes: [".points-earn", ".points-earn--sm", ".points-earn--md", ".points-earn--lg", ".points-earn-coin"],
       source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
-      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
+      note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
     });
   }
 
