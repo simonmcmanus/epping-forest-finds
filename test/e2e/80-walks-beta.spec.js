@@ -424,7 +424,8 @@ test.describe("trail walks in the app", () => {
 });
 
 test.describe("a walk's camera", () => {
-  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  // The reader stands inside the forest: a fix more than 1250 m from it sends Nearby to the nearest town page (openNearestTownWhenFar), which is not the screen this camera test opens a walk from.
+  test.use({ geolocation: { latitude: 51.65, longitude: 0.06, accuracy: 10 }, permissions: ["geolocation"] });
   for (const scheme of ["light", "dark"]) {
     test(`opening a walk on a tilted map flattens it and fits the whole route in the map the sheet leaves, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
@@ -814,12 +815,13 @@ test.describe("the /walks page", () => {
     expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
   });
 
+  // A town tile in the walk screen keeps its tagline on one line with an ellipsis (c6c5fdbcd), so it is clipped by design: every other line must fit.
   test("the walk screen keeps every line inside its box and offers a single Start the walk button", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page, "/walks/save-the-forest", { beta: true });
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Navigate to the start" })).toHaveCount(0);
-    const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
+    const overflow = await page.evaluate(() => Array.from(document.querySelectorAll("#inspectorBody .walk-detail *")).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest(".sr-only") && !el.closest(".town-row") && getComputedStyle(el).overflow !== "visible" ).map((el) => el.className));
     expect(overflow).toEqual([]);
     await page.locator("[data-walk-stop='1']").click();
     const box = await page.evaluate(() => { const fact = document.querySelector(".walk-fact"); return { fact: fact ? fact.scrollWidth <= fact.clientWidth + 1 : true }; });
