@@ -134,8 +134,9 @@ test("a moved correction made far from the listed spot with an accurate fix is p
   assert.equal(outbox.length, 1);
   const note = text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "MOVED"));
   assert.ok(!/0 coins|outside/.test(note), note);
-  assert.match(note, /up to 2 coins/);
-  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /Worth up to 2 coins when you.re within 10m/, "other answers still need the listed spot");
+  assert.match(note, /\+2/, "the chip shows the coins as +2");
+  assert.match(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "MOVED"), /aria-label="up to 2 coins"/, "screen readers hear the up-to wording");
+  assert.match(text(api.communityRangeNoteHtml(LISTED.latitude, LISTED.longitude, "NOT_HERE")), /Worth \+2 when you.re within 10m/, "other answers still need the listed spot");
 });
 
 test("a moved correction is far unless the accurate fix is within 30 m of the claimed spot", async () => {

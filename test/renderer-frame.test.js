@@ -183,3 +183,24 @@ test("crossing out past the detail threshold drops the detail on that very frame
   assert.equal(state.viewportAnimationTo, undefined);
   assert.equal(context.overviewDetailMix(null), 0, "the detail is gone on the first frame past the threshold");
 });
+
+test("graded detail: major roads only through town-level zoom, minor roads and paths only when closer, with hysteresis", () => {
+  const { context, state } = loadRenderer();
+  const scaleFor = (metresPerPixel) => (111320 * Math.cos((51.66 * Math.PI) / 180)) / metresPerPixel;
+  state.viewport.scale = scaleFor(15); // a phone's town frame
+  assert.equal(context.lodExtrasWanted(), false, "town level: base only");
+  state.viewport.scale = scaleFor(6);
+  assert.equal(context.lodExtrasWanted(), true, "closer: the extras join");
+  state.viewport.scale = scaleFor(8);
+  assert.equal(context.lodExtrasWanted(), true, "inside the hysteresis band the extras hold");
+  state.viewport.scale = scaleFor(10);
+  assert.equal(context.lodExtrasWanted(), false, "back out: the extras go");
+  const roads = [{ roadType: "primary" }, { roadType: "residential" }, { roadType: "tertiary" }, { roadType: "service" }];
+  let base, extra, all;
+  context.inLodPass("base", () => { base = context.lodItems(roads, context.lodRoadIsExtra).map((r) => r.roadType); });
+  context.inLodPass("extra", () => { extra = context.lodItems(roads, context.lodRoadIsExtra).map((r) => r.roadType); });
+  all = context.lodItems(roads, context.lodRoadIsExtra);
+  assert.deepEqual(JSON.parse(JSON.stringify(base)), ["primary", "tertiary"], "the base pass walks the major roads only");
+  assert.deepEqual(JSON.parse(JSON.stringify(extra)), ["residential", "service"], "the extra pass walks the rest, so no road is walked twice");
+  assert.equal(all, roads, "outside a pass every road is drawn");
+});

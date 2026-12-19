@@ -1120,7 +1120,7 @@ test.describe("Your Finds points", () => {
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("outside the 10m check zone");
-    await expect(panel).toContainText("+0 coins");
+    await expect(panel).toContainText("+0");
     await expect(panel).not.toContainText("earned so far");
   });
 

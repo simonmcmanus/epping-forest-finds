@@ -89,9 +89,9 @@ test("walk cards: a coin chip with the checkpoint coin count, nothing when the w
   assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
   assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
   const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: count, coinIconHtml: "<img>" });
-  assert.match(withCoins, /walk-card-coin-total[^]*?2 coins/, "the chip reads the coin total as text");
-  assert.doesNotMatch(withCoins, /aria-label/);
-  for (const none of [0, undefined]) assert.doesNotMatch(walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: none, coinIconHtml: "<img>" }), /coin-total|>0 coin/, "no chip, never a 0");
+  assert.match(withCoins, /walk-card-coin-total[^]*?<img>[^]*?\+2/, "the chip shows the coin picture then +2");
+  assert.match(withCoins, /role="img" aria-label="earn 2 coins"/, "screen readers hear what the walk earns");
+  for (const none of [0, undefined]) assert.doesNotMatch(walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: none, coinIconHtml: "<img>" }), /coin-total|>0 coin|earn/, "no chip, never a 0");
 });
 
 test("a place that is a stop of a walk is found by name and position; tradition stops carry their label", () => {
@@ -317,7 +317,7 @@ test("walk tile: the difficulty chip is the walk page's chip, and the coin total
   const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 3, coinIconHtml: coinHtml });
   const chips = card.match(/<span class="walk-chip[^"]*">.*?<\/span><\/span>/g) || [];
   assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a walk chip");
-  assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 coins/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
+  assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /\+3/.test(chip) && /aria-label="earn 3 coins"/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
   assert.equal((card.match(/<a\b[^>]*href="\/town/g) || []).length, 0, "a list tile has no link to a town page");
   assert.doesNotMatch(card, /walk-place-shield/, "a list tile has no place shield");
   const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 0, coinIconHtml: coinHtml });
