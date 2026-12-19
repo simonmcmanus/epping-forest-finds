@@ -21,7 +21,7 @@ const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const TITLE = "#inspectorTitle";
 const TOUCH_TARGET = 44;
 const HEADER_AND_TABS_MAX = 200; // spec: the strip's bottom edge is under 200px from the sheet top
-const HEADER_MAX = 100; // the 84px sign plus 8px above and below measures 100 (unchanged by the tagline, which sits beside the sign)
+const HEADER_MAX = 101; // the 84px sign plus 8px above and below plus the 1px bottom border (unchanged by the tagline, which sits beside the sign)
 const TAB_VISUAL_MIN = 36; // the strip is slim: a tab's drawn box is at least this, and its tap area reaches the touch target (hit slop)
 
 async function open(page, urlPath) {
