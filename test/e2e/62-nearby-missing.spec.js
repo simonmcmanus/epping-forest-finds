@@ -552,6 +552,8 @@ test.describe("Nearby missing snapshots", () => {
   test("snapshot: nearby list footer, something missing", async ({ page }) => {
     await captureReports(page);
     await openNearbyList(page);
+    // Let the list finish re-rendering (hydration, ordering) before scrolling: the toggle is rebuilt with it.
+    await settle(page);
     await toggle(page).scrollIntoViewIfNeeded();
     await expect(toggle(page)).toBeVisible();
     await settle(page);
