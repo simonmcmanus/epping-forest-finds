@@ -39,11 +39,14 @@ const UI_ONLY_ICONS = new Set([
 ]);
 
 /** The registry entries that are drawn inside the map pointer. */
+// A town's landmark picture (town-<slug>) is the About figure: trimmed, non-square page artwork, never a map pin.
+const TOWN_LANDMARK_PICTURE = /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|high-beach)$/;
+
 function mapIconEntries(iconPaths) {
   // town-*-badge and walk-badge-* are page/UI artwork, never map pins. monarch-* are the tree
   // history card's portraits: drawn in a badge in the inspector, never in a pin.
   return Object.entries(iconPaths).filter(([slug]) => !UI_ONLY_ICONS.has(slug) && !slug.startsWith("monarch-") &&
-    !/^town-[a-z-]+-badge$/.test(slug) && !/^walk-badge-[a-z0-9-]+$/.test(slug));
+    !/^town-[a-z-]+-badge$/.test(slug) && !TOWN_LANDMARK_PICTURE.test(slug) && !/^walk-badge-[a-z0-9-]+$/.test(slug));
 }
 
 /** Decode an 8-bit RGBA PNG far enough to read its alpha channel. */

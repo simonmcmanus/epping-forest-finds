@@ -2164,7 +2164,16 @@
       "file": "data/icons/src",
       "slugs": [],
       "sizes": [
+        "217x384",
         "256x256",
+        "260x384",
+        "377x384",
+        "384x134",
+        "384x261",
+        "384x266",
+        "384x353",
+        "384x357",
+        "384x374",
         "384x384",
         "536x1024",
         "604x1024",
@@ -2182,14 +2191,9 @@
         "664x1024",
         "712x1024",
         "768x768",
-        "778x1024",
-        "782x1024",
-        "838x1024",
         "913x1024",
-        "962x1024",
         "998x1024",
         "1024x1024",
-        "1069x1024",
         "1254x1254",
         "1312x1199",
         "1536x1536",
@@ -2197,7 +2201,7 @@
       ],
       "count": 152,
       "gallery": false,
-      "preview": "data/icons/src/blue-plaques.svg",
+      "preview": "data/icons/src/town-theydon-bois.png",
       "usedIn": []
     },
     {
@@ -2343,10 +2347,11 @@
       "slugs": [
         "town-buckhurst-hill"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 384,
+      "height": 374,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -2447,10 +2452,11 @@
       "slugs": [
         "town-chingford"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 384,
+      "height": 353,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -2567,10 +2573,11 @@
       "slugs": [
         "town-epping"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 377,
+      "height": 384,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -2671,10 +2678,11 @@
       "slugs": [
         "town-high-beach"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 384,
+      "height": 261,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -2775,10 +2783,11 @@
       "slugs": [
         "town-leytonstone"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 384,
+      "height": 134,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -2879,10 +2888,11 @@
       "slugs": [
         "town-loughton"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 384,
+      "height": 357,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -2983,10 +2993,11 @@
       "slugs": [
         "town-theydon-bois"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 217,
+      "height": 384,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -3087,10 +3098,11 @@
       "slugs": [
         "town-wanstead"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 384,
+      "height": 266,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
@@ -3191,10 +3203,11 @@
       "slugs": [
         "town-woodford"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 260,
+      "height": 384,
       "usedIn": [
-        "data/towns.json"
+        "data/towns.json",
+        "js/towns.js"
       ]
     },
     {
