@@ -873,6 +873,15 @@ function responseChanged(cached, fresh) {
   return true;
 }
 
+// A copy the cache took in the last few minutes (the page hands over what it just downloaded on a first visit, and the
+// worker caches what passes through it) was fetched from the network a moment ago: asking the server again whether it
+// changed is a second request for nothing. Only a forced sync (Refresh) revalidates such a copy.
+const DATA_SYNC_FRESH_MS = 5 * 60 * 1000;
+function cachedCopyIsFresh(cached) {
+  const stamp = Date.parse(cached && cached.headers.get("Date"));
+  return Number.isFinite(stamp) && Math.abs(Date.now() - stamp) < DATA_SYNC_FRESH_MS;
+}
+
 let dataSyncInFlight = null;
 
 // Background freshness pass. The production fetch handler below is cache-first, so on its own it
@@ -937,6 +946,7 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
         const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
+          if (!force && cachedCopyIsFresh(cached)) { clearTimeout(responseTimer); return "unchanged"; }
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
           const fresh = await fetch(requestUrl, {

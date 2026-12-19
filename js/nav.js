@@ -1015,6 +1015,9 @@ const APP_UPDATE_CHECK_MIN_INTERVAL_MS = 10 * 60 * 1000;
 let swRegistration = null;
 let lastAppUpdateCheckAt = 0;
 let serviceWorkerDisabled = false;
+// The pending registration of the worker, once setupPwa has asked for one. The loader waits on it before handing a first
+// visit's downloads to the data cache: until it settles the browser knows of no registration to hand them to.
+let serviceWorkerRegistering = null;
 
 function isLocalDevelopmentHost() {
   // Browser tests explicitly opt back in so their service-worker scenarios can run against the
@@ -1148,7 +1151,8 @@ function setupPwa() {
       });
     });
 
-    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    serviceWorkerRegistering = navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    serviceWorkerRegistering
       .then((reg) => {
         swRegistration = reg;
         if (reg.waiting && navigator.serviceWorker.controller) {

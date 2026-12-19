@@ -139,7 +139,10 @@ function shareWithDataCache(url, response) {
   if (typeof caches === "undefined" || typeof DATA_CACHE_VERSION === "undefined") return;
   if (!("serviceWorker" in navigator) || navigator.serviceWorker.controller) return;
   const copy = response.clone();
-  const handOver = navigator.serviceWorker.getRegistration()
+  // A file can arrive before the browser has finished registering the worker (it answers "no registration" until then).
+  const registering = typeof serviceWorkerRegistering !== "undefined" && serviceWorkerRegistering ? serviceWorkerRegistering.catch(() => null) : Promise.resolve();
+  const handOver = registering
+    .then(() => navigator.serviceWorker.getRegistration())
     .then(async (registration) => {
       if (!registration) return null;
       // The same name sw.js builds from the same marker (server.js flags both as local under the dev server).
