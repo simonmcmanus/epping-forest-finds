@@ -89,7 +89,7 @@ test.describe("screen transitions are seen to move", () => {
     expect(rec.animated.some((a) => a.screen), "the whole screen moves").toBe(true);
   });
 
-  test("opening a town's category and coming Back slide the content under the town's still header, Back from the left", async ({ page }) => {
+  test("opening a town's category and coming Back slide the content under the town's still header", async ({ page }) => {
     // A town's About page and its category pages share the town's strip, so they count as one place: the content slides, not the screen.
     await open(page, "/places/loughton/");
     await arm(page);
