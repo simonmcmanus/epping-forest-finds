@@ -1074,6 +1074,7 @@ function drawOverlay() {
   // marker rectangles recorded by the draw above.
   drawUser(ctx, toScreen, isTilted, "label");
   drawNearbyAnchorMarker(ctx, toScreen);
+  if (DEBUG_FRAME) drawDebugFrame(ctx);
   drawMovedReports(ctx, toScreen);
   drawSelectedOverlay(ctx, toScreen);
   if (!useOverlayForPins) {
@@ -1393,6 +1394,34 @@ function setWalkFocus(id) {
   if (next === walkFocusId) return;
   walkFocusId = next;
   if (typeof requestDraw === "function") requestDraw();
+}
+
+// ?debugframe=1: outlines the visible map the camera frames into (magenta, the rect a fit aims at) and the town box or the forest-wide
+// extent being framed (cyan), with their numbers, so a screenshot of a wrong-looking frame says what the camera thought.
+const DEBUG_FRAME = typeof location !== "undefined" && /[?&]debugframe=1\b/.test(location.search);
+function drawDebugFrame(ctx) {
+  const dpr = pixelRatio();
+  const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect({ assumeInspectorOpen: true }) : null;
+  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
+  ctx.save();
+  ctx.lineWidth = 2 * dpr;
+  ctx.font = `${11 * dpr}px monospace`;
+  if (rect) {
+    ctx.strokeStyle = "#d0198f";
+    ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+    ctx.fillStyle = "#d0198f";
+    ctx.fillText(`rect ${Math.round(rect.x)},${Math.round(rect.y)} ${Math.round(rect.width)}x${Math.round(rect.height)} dpr ${dpr} scale ${Math.round(state.viewport.scale)}`, rect.x + 4 * dpr, rect.y + 14 * dpr);
+  }
+  if (scope && scope.town && scope.town.bounds) {
+    const [west, south, east, north] = scope.town.bounds;
+    const a = worldToScreen(projectLonLat(west, north));
+    const b = worldToScreen(projectLonLat(east, south));
+    ctx.strokeStyle = "#0891b2";
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.fillStyle = "#0891b2";
+    ctx.fillText(`${scope.town.slug} ${Math.round(a.x)},${Math.round(a.y)} to ${Math.round(b.x)},${Math.round(b.y)}`, Math.max(4, a.x) + 4 * dpr, Math.max(28 * dpr, a.y + 14 * dpr));
+  }
+  ctx.restore();
 }
 
 function drawWalkStarts(ctx, toScreen) {

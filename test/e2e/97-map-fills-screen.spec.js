@@ -73,15 +73,20 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
     await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed) < 5);
     await settleCamera(page);
     return page.evaluate(() => {
-      const rect = bestVisibleCanvasRect();
+      const rect = townMapBadgeFocusRect(); // the map the town is framed in (the sheet, nav and, on a desktop, the crest left out)
       const [west, south, east, north] = townFrameScope().town.bounds;
       const centre = worldToScreen(projectLonLat((west + east) / 2, (south + north) / 2));
-      return { rotation: navigationMapRotationDegrees(), inside: centre.x >= rect.x && centre.x <= rect.x + rect.width && centre.y >= rect.y && centre.y <= rect.y + rect.height };
+      const corners = [[west, north], [east, north], [east, south], [west, south]].map(([lon, lat]) => worldToScreen(projectLonLat(lon, lat)));
+      const slack = Math.min(rect.width, rect.height) * 0.04;
+      const wholeTown = corners.every((c) => c.x >= rect.x - slack && c.x <= rect.x + rect.width + slack && c.y >= rect.y - slack && c.y <= rect.y + rect.height + slack);
+      const xs = corners.map((c) => c.x), ys = corners.map((c) => c.y);
+      const offCentre = Math.hypot((Math.min(...xs) + Math.max(...xs)) / 2 - (rect.x + rect.width / 2), (Math.min(...ys) + Math.max(...ys)) / 2 - (rect.y + rect.height / 2));
+      return { rotation: navigationMapRotationDegrees(), inside: wholeTown && offCentre <= slack };
     });
   }
 
   for (const size of [{ width: 360, height: 640 }, null]) {
-    test(`every town stays north-up with its centre in the visible map${size ? " at 360x640" : ""}`, async ({ page }) => {
+    test(`every town stays north-up with the whole town in the visible map${size ? " at 360x640" : ""}`, async ({ page }) => {
       test.setTimeout(240000);
       if (size) await page.setViewportSize(size);
       await open(page, "/places");
@@ -90,7 +95,7 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
       for (const slug of slugs) {
         const frame = await townFrame(page, slug);
         expect(frame.rotation, `${slug} is north-up`).toBe(0);
-        expect(frame.inside, `${slug}'s centre is on the visible map`).toBe(true);
+        expect(frame.inside, `${slug} is whole and centred on the visible map`).toBe(true);
       }
     });
   }
@@ -126,5 +131,30 @@ test.describe("the walks map can be dragged and zoomed", () => {
     await page.mouse.wheel(0, -400);
     await settleCamera(page);
     expect((await view()).scale, "the wheel zooms in").toBeGreaterThan(panned.scale);
+  });
+});
+
+test.describe("a town frame that has drifted is put right by the next fix", () => {
+  test.use({ geolocation: { latitude: 51.6417, longitude: 0.0575, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("/places/loughton/ refits the whole town after a camera drift and a new fix", async ({ page, context }) => {
+    await open(page, "/places/loughton/");
+    await page.waitForFunction(() => state.userLocation && townFrameScope());
+    await settleCamera(page);
+    const wholeTown = () => page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const [west, south, east, north] = townFrameScope().town.bounds;
+      const slack = Math.min(rect.width, rect.height) * 0.04;
+      return [[west, north], [east, north], [east, south], [west, south]].map(([lon, lat]) => worldToScreen(projectLonLat(lon, lat)))
+        .every((c) => c.x >= rect.x - slack && c.x <= rect.x + rect.width + slack && c.y >= rect.y - slack && c.y <= rect.y + rect.height + slack);
+    });
+    expect(await wholeTown()).toBe(true);
+    // The frame ends up off (a late layout change, say), and the reader has not touched the map.
+    await page.evaluate(() => { state.viewport.tx += state.canvasLogicalWidth * 0.6; requestDraw(); });
+    expect(await wholeTown()).toBe(false);
+    await context.setGeolocation({ latitude: 51.6421, longitude: 0.0579, accuracy: 10 });
+    await page.waitForFunction(() => { const rect = bestVisibleCanvasRect(); const [w, s, e2, n] = townFrameScope().town.bounds; const a = worldToScreen(projectLonLat(w, n)); const b = worldToScreen(projectLonLat(e2, s)); return a.x >= rect.x - 20 && b.x <= rect.x + rect.width + 20; });
+    await settleCamera(page);
+    expect(await wholeTown()).toBe(true);
   });
 });
