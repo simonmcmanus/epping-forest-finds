@@ -1219,7 +1219,7 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 #### Place Details
 
 - Name, category, address, contact, source
-- Every panel on a place's detail screen (action row, details table, community check, description, ledger note, nearby lists, report link and source blocks) is a direct child of `.place-detail`, a flex column with one `--place-panel-gap` (16px) between panels. Empty or closed status slots take no room; source blocks are always the final panels.
+- Every panel on a place's detail screen (action row, details table, community check, description, ledger note, nearby lists, report link and source blocks) is a direct child of `.place-detail`, a flex column with one `--place-panel-gap` (12px, `--space-3`) between panels. Empty or closed status slots take no room; source blocks are always the final panels.
 - A blue plaque's detail title is its subject without a leading `Blue Plaque:` prefix, while its type line remains `Blue plaque`; its description is the first content panel after the action row, before the address/details block.
 - Plaque confidence/provenance text is omitted from the client place model and from the detail screen.
 - Inspector title icon matches the map pin: a place resolves through `placeIconSlug` (via `landmarkEmoji`), other types through `filterKindEmoji`, with a glyph only where no artwork exists
