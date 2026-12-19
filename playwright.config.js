@@ -172,6 +172,7 @@ module.exports = defineConfig({
         "**/67-moved-tree-reported-spot.spec.js",
         "**/65-community-points-hud.spec.js",
         "**/75-nav-bar-motion.spec.js",
+        "**/96-screen-transitions-motion.spec.js",
         "**/75-badge-moment.spec.js",
         "**/76-collections.spec.js",
         "**/77-small-touches.spec.js",
