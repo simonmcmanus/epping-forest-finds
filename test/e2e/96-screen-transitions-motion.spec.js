@@ -24,7 +24,7 @@ async function open(page, urlPath) {
  * "content" is the tab content layer. Samples transform/opacity, the sheet top, and counts ghosts and
  * which elements were animated.
  */
-async function arm(page, ms = 900) {
+async function arm(page, ms = 1600) {
   await page.evaluate((duration) => {
     const rec = { samples: [], ghosts: 0, animated: [], done: false };
     window.__motion = rec;
