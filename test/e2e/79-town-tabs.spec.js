@@ -982,13 +982,16 @@ test.describe("town map badge", () => {
   test("a town page and a place inside it show no large town badge over the map", async ({ page }) => {
     await open(page, "/places/loughton/nearby/");
     await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
-    await expect(page.locator(".map-stage img[src*='town-loughton-badge']:visible")).toHaveCount(0);
+    const bigBadges = () => page.evaluate(() => [...document.querySelectorAll(".map-stage img[src*='-badge']")]
+      .map((img) => { const box = img.getBoundingClientRect(); return { src: img.getAttribute("src"), width: box.width, shown: box.width > 0 && getComputedStyle(img).visibility !== "hidden" }; })
+      .filter((img) => img.shown && img.width >= 120));
+    expect(await bigBadges(), "no large town badge over the map").toEqual([]);
     await page.evaluate(() => {
       const place = state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms");
       focusOverviewItem("landmark", placeHashKey(place));
     });
     await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator(".map-stage img[src*='town-loughton-badge']:visible")).toHaveCount(0);
+    expect(await bigBadges(), "no large town badge over the map beside an open place").toEqual([]);
   });
 });
 
