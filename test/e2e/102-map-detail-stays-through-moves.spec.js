@@ -23,8 +23,10 @@ test.describe("Map detail through camera moves", () => {
     await page.waitForFunction(() => _overviewDetail && _overviewDetail.value === 1 && metresPerPixelAt(state.viewport.scale) < DETAIL_HIDE_METRES_PER_PX, null, { timeout: 15_000 });
     await page.evaluate(() => {
       window.__minDetail = 1;
+      window.__minExtra = 1;
       const sample = () => {
         window.__minDetail = Math.min(window.__minDetail, _overviewDetail.value);
+        window.__minExtra = Math.min(window.__minExtra, _lodExtraMix);
         requestAnimationFrame(sample);
       };
       sample();
@@ -36,6 +38,7 @@ test.describe("Map detail through camera moves", () => {
     await page.waitForFunction(() => !state.selected);
     await waitForUiToSettle(page);
     expect(await page.evaluate(() => window.__minDetail), "detail never dipped while opening a place and Back").toBe(1);
+    expect(await page.evaluate(() => window.__minExtra), "minor roads, paths and buildings never faded while opening a place and Back").toBe(1);
 
     // Zooming out far still removes the detail.
     await page.evaluate(() => {

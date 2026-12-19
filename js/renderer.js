@@ -728,9 +728,6 @@ function lodExtrasWanted() {
   if (_lodFull === null) _lodFull = now <= DETAIL_FULL_SHOW_METRES_PER_PX;
   else if (_lodFull && now >= DETAIL_FULL_HIDE_METRES_PER_PX) _lodFull = false;
   else if (!_lodFull && now <= DETAIL_FULL_SHOW_METRES_PER_PX) _lodFull = true;
-  // Land, water and the major roads stay through a big move or panel slide; the extras (painting them every frame made those
-  // frames janky) wait for it to end, then fade back in.
-  if (_lodFull && (bigCameraMoveActive() || (typeof screenSlideRunning === "function" && screenSlideRunning()))) return false;
   return _lodFull;
 }
 // The array a pass walks: the whole list when no pass is set, else its base or extra half (split once per list and length).
