@@ -256,7 +256,10 @@ test.describe("town category pages", () => {
     await expect(chip).toContainText("Epping Forest");
     const [chipBox, titleBox, headerBox] = await Promise.all([chip.boundingBox(), page.locator("#inspectorTitle").boundingBox(), page.locator(".inspector-title-section").boundingBox()]);
     expect(chipBox.height).toBeLessThan(36); // one line: the label never wraps
-    expect(chipBox.y + chipBox.height).toBeLessThanOrEqual(titleBox.y + 1); // a row above the title
+    // A short name is centred against the badge (the title and its line under it as one block), with the chip in the corner beside it.
+    const [badge, copy] = await Promise.all([page.locator(".inspector-title-section .inspector-title-emoji").boundingBox(), page.locator(".inspector-title-copy").boundingBox()]);
+    expect(Math.abs(copy.y + copy.height / 2 - (badge.y + badge.height / 2))).toBeLessThan(6);
+    expect(titleBox.x + titleBox.width).toBeLessThan(chipBox.x);
     expect(headerBox.x + headerBox.width - (chipBox.x + chipBox.width)).toBeLessThan(24); // at the right edge
     // The tap area is 44px tall although the chip is smaller: a tap just above it still lands on the link.
     const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("aria-label"), { x: chipBox.x + chipBox.width / 2, y: chipBox.y - 8 });

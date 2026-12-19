@@ -1207,12 +1207,12 @@ test.describe("Check chip and near cue layout on phones", () => {
           }, km);
           await waitForUiToSettle(page);
           const withChip = await topRowOneLine(page);
-          // The same detail with the chip swapped for one more plain 36 px button: what the row does on base.
+          // The same detail with the chip swapped for one more plain 40 px button: what the row does on base.
           await page.evaluate(() => {
             const slot = document.querySelector("#inspectorBody .community-pointer-slot");
             slot.style.display = "none";
             const stand = document.createElement("button");
-            stand.id = "standIn"; stand.style.cssText = "width:36px;height:36px;padding:0;border:0";
+            stand.id = "standIn"; stand.style.cssText = "width:40px;height:40px;padding:0;border:0";
             slot.before(stand);
           });
           const base = await topRowOneLine(page);

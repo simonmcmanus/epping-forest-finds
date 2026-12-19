@@ -259,7 +259,7 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   // Veteran trees are not a place category with a page of their own: the tile opens the town's Nearby list with the Trees chip on (data-town-chip).
   const trees = Number(town.treeCount) || 0;
   if (trees > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees, label: trees === 1 ? "veteran tree" : "veteran trees", chip: "trees", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
-  if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-walking", "app-icon") : "" });
+  if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-waymarked", "app-icon") : "" });
   const entries = selectTownStatTiles(all);
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
@@ -561,23 +561,12 @@ function placeTownBadgePills(towns, view, { margin = 0, gap = 0, step = 4, reach
   return out;
 }
 
-// Picks the tier to draw. `tierNames` run largest first; `attempt(name)` places that tier and returns { named, total }. The first (largest)
-// tier that keeps every name wins; otherwise the tier keeping the most names, a larger tier winning a tie. Returns { name, result }.
-function chooseTownLabelTier(tierNames, attempt) {
-  let best = null;
-  for (const name of tierNames) {
-    const result = attempt(name);
-    if (!best || result.named > best.result.named) best = { name, result };
-    if (result.named === result.total) return { name, result };
-  }
-  return best;
-}
-
-// The plaque tier is offered only once the map is zoomed well past the towns overview (`overviewScale`, the scale that frames every town), so the
-// overview itself always shows compact chips (or pins) and never the large plaques, however much room a wide screen leaves.
-const TOWN_PLAQUE_ZOOM_FACTOR = 1.6;
-function townLabelTierNames(scale, overviewScale, factor = TOWN_PLAQUE_ZOOM_FACTOR) {
-  return overviewScale > 0 && scale >= overviewScale * factor ? ["plaque", "chip"] : ["chip"];
+// A town label's size is a property of the screen, never of the zoom, the pan or how crowded the map is: phones (the map no wider than the
+// app's bottom-sheet breakpoint, 760 css px, the same one the inspector's media query uses) always use the compact tier, wider screens always the
+// chip tier. Names that do not fit drop to badge-only per town (`placeTownBadgePills`); nothing else adapts.
+const TOWN_PHONE_MAX_WIDTH = 760;
+function townLabelTierFor(viewWidthCss) {
+  return viewWidthCss > 0 && viewWidthCss <= TOWN_PHONE_MAX_WIDTH ? "compact" : "chip";
 }
 
 // The whole label decision (tier and spots) from the last frame, reused while its key (view, dpr, each town's anchor, size and current flag) is
@@ -615,9 +604,8 @@ if (typeof module !== "undefined" && module.exports) {
     townLabelAnchorInView,
     townLabelDecision,
     placeTownBadgePills,
-    chooseTownLabelTier,
-    townLabelTierNames,
-    TOWN_PLAQUE_ZOOM_FACTOR,
+    townLabelTierFor,
+    TOWN_PHONE_MAX_WIDTH,
     townForPoint,
     townPlaceIndex,
     townIndexPlaces,

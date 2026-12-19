@@ -430,22 +430,22 @@ test.describe("walks as quests", () => {
   });
 
   for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
-  test(`the stop panel is never clipped: check-in, out of range, in range and reached all fit their sheet on a ${size.width} by ${size.height} phone`, async ({ page }, testInfo) => {
+  test(`the stop panel never resizes the sheet: check-in, out of range, in range and reached all scroll inside it on a ${size.width} by ${size.height} phone`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
     {
       await page.setViewportSize(size);
       await openForestWalk(page);
       await page.getByRole("button", { name: "Start the walk" }).click();
+      let rest = null;
       const fits = async (label) => {
-        await expect.poll(() => page.locator("#inspector").evaluate((el) => {
-          const scroll = el.querySelector(".inspector-scroll");
-          const panel = el.querySelector(".walk-stop-panel").getBoundingClientRect();
-          const frame = scroll.getBoundingClientRect();
-          return { clipped: scroll.scrollHeight - scroll.clientHeight, below: Math.round(panel.bottom - frame.bottom), sheet: Math.round(el.getBoundingClientRect().height) };
-        }), `${label} at ${size.width}x${size.height}`).toMatchObject({ clipped: 0 });
-        const sheet = await page.locator("#inspector").evaluate((el) => el.getBoundingClientRect().height);
-        expect(sheet, `${label}: a compact panel under the walk header, not the whole screen`).toBeLessThan(size.height * 0.78);
-        expect(await page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".inspector-scroll").getBoundingClientRect().bottom + 0.5), `${label}: panel bottom inside the frame`).toBe(true);
+        // The sheet is never resized for a stop: it rests at its normal height and the panel scrolls inside it.
+        const sheet = await page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+        rest = rest ?? sheet;
+        expect(sheet, `${label}: the sheet holds its resting height`).toBe(rest);
+        expect(sheet, `${label}: about half the screen, so the map stays visible`).toBeLessThan(size.height * 0.55);
+        // The whole panel is reachable by scrolling it: its last line can be brought fully inside the frame.
+        await page.locator(".walk-stop-panel").evaluate((el) => { el.closest(".inspector-scroll").scrollTop = 1e6; });
+        expect(await page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".inspector-scroll").getBoundingClientRect().bottom + 0.5), `${label}: panel bottom reachable`).toBe(true);
       };
       await fits("check in, no location");
       await standAtStop(page, { offsetMetres: 420 });
@@ -829,6 +829,23 @@ test.describe("walks as quests", () => {
     await expect(loughton).toHaveAttribute("href", /\/places\/loughton\/?$/);
     const last = await page.evaluate(() => document.querySelector(".walk-stop-body").lastElementChild.classList.contains("walk-places"));
     expect(last, "the row is the last thing in the panel").toBe(true);
+  });
+
+  test("a stop's town badge has its name centred beneath it with room between", async ({ page }) => {
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
+    await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
+    const item = page.locator(".walk-stop-panel .walk-places-row .walk-place-item").first();
+    await item.scrollIntoViewIfNeeded();
+    await expect(item.locator("img")).toBeVisible();
+    const m = await item.evaluate((a) => {
+      const i = a.querySelector("img").getBoundingClientRect();
+      const r = document.createRange();
+      r.selectNodeContents(a.querySelector(".walk-place-name"));
+      const t = r.getBoundingClientRect();
+      return { dx: Math.abs(i.left + i.width / 2 - (t.left + t.width / 2)), gap: t.top - i.bottom };
+    });
+    expect(m.dx, "badge and name share a centre line").toBeLessThanOrEqual(1);
+    expect(m.gap, "space between badge and name").toBeGreaterThanOrEqual(8);
   });
 
   test("snapshot: at a stop with the town shields pinned at the bottom", async ({ page }) => {

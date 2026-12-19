@@ -8962,7 +8962,7 @@ test("nearby summary uses the generated walking icon asset", () => {
 
   const html = app.overviewNearestHtml();
 
-  assertShowsImage(html, "data/icons/walking.png");
+  assertShowsImage(html, "data/icons/walking-large.png");
   assert.match(visibleTextOf(html), /\d+\s*m\s*·\s*(?:<\s*1|\d+)\s*min/, "the walking metadata reads distance, then walk time");
   assertShowsImage(app.appIconHtml("nearby", "app-icon title-icon"), "data/icons/nearby.png");
 });

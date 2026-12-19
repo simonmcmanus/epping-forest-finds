@@ -3,74 +3,10 @@
 // stop is served in, so the transport lookup drops them before they reach here.
 const HAS_DIRECTIONAL_WORDING_REGEX = /bound|towards|via/i;
 
-// The sheet rests at a percentage height but a walk stop is as tall as its content (`height: auto`), and height cannot
-// transition to or from auto. So the change glides here: pin the old rendered height, flip the class, pin the new natural
-// height once the new panel has settled so the sheet's own height transition runs, then hand the resting height back to the CSS rule.
-let _walkStopGlideCleanup = null;
-// Looks for the new resting height now; the screen slide calls it when it ends (the slide locks the scroller's height, so the
-// new panel's height cannot be read before then).
-let _walkStopGlideSettle = null;
-function endWalkStopGlide() {
-  if (_walkStopGlideCleanup) _walkStopGlideCleanup();
-}
+// The sheet is never resized by the walk. A stop or checkpoint keeps the sheet at its resting height (50% on a phone, or the
+// height the reader dragged it to): the class only marks the compact card, and never sets a height.
 function setWalkStopClass(on) {
-  const sheet = els.inspector;
-  const next = Boolean(on);
-  if (sheet.classList.contains("is-walk-stop") === next) return;
-  const bottomSheet = window.matchMedia("(max-width: 760px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
-  if (!bottomSheet || prefersReducedMotion() || sheet.classList.contains("minimized") || state.inspectorDragging) {
-    if (_walkStopGlideCleanup) _walkStopGlideCleanup();
-    sheet.classList.toggle("is-walk-stop", next);
-    return;
-  }
-  const from = sheet.getBoundingClientRect().height; // mid-glide this is the in-flight height, so a repeated toggle starts from there
-  if (_walkStopGlideCleanup) _walkStopGlideCleanup();
-  sheet.classList.toggle("is-walk-stop", next);
-  if (!(from > 0)) return;
-  // Hold the old height through this render (the screen's content is swapped after the class), then measure the new one.
-  sheet.style.transition = "none";
-  sheet.style.height = `${from}px`;
-  let frame = 0;
-  let timer = 0;
-  const done = () => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
-    sheet.removeEventListener("transitionend", onEnd);
-    sheet.style.removeProperty("transition");
-    sheet.style.removeProperty("height");
-    _walkStopGlideCleanup = null;
-    _walkStopGlideSettle = null;
-  };
-  const onEnd = (event) => {
-    if (event.target === sheet && event.propertyName === "height") done();
-  };
-  _walkStopGlideCleanup = done;
-  // The new panel settles over the next few hundred ms (its content is built after the class and the screen change
-  // itself animates), so look for the new resting height on a short, bounded poll; no change by the end means none is needed.
-  const started = performance.now();
-  const settle = () => {
-    clearTimeout(timer);
-    // The reader took the sheet over (minimised or dragging it): never hold an inline height over that.
-    if (sheet.classList.contains("minimized") || state.inspectorDragging) { done(); return; }
-    // A running slide locks the scroller at the old height: the slide's end calls this again.
-    if (screenSlideRunning()) { timer = setTimeout(settle, 100); return; }
-    sheet.style.removeProperty("height");
-    const to = sheet.getBoundingClientRect().height; // transitions are off, so this is the resting height
-    sheet.style.height = `${from}px`;
-    if (Math.abs(to - from) <= 1) {
-      if (performance.now() - started < 1200) timer = setTimeout(settle, 100);
-      else done();
-      return;
-    }
-    void sheet.offsetHeight;
-    sheet.style.removeProperty("transition");
-    sheet.style.height = `${to}px`;
-    _walkStopGlideSettle = null;
-    sheet.addEventListener("transitionend", onEnd);
-    timer = setTimeout(done, 700);
-  };
-  _walkStopGlideSettle = settle;
-  timer = setTimeout(settle, 100);
+  els.inspector.classList.toggle("is-walk-stop", Boolean(on));
 }
 
 // --- Hit detection & map click ---
@@ -1269,6 +1205,21 @@ function overviewScreenKey() {
   return `${context.town.slug}:${typeof townSheetContext === "function" && townSheetContext() ? "town" : "category"}`;
 }
 
+const OVERVIEW_SCROLL_REST_MS = 200;
+let _overviewRefreshTimer = null;
+function overviewListIsScrolling() {
+  return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
+}
+function deferOverviewRefreshUntilScrollRests() {
+  if (_overviewRefreshTimer != null) return;
+  const wait = () => {
+    _overviewRefreshTimer = null;
+    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (isOverviewScreenActive()) selectOverview();
+  };
+  _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
+}
+
 // `animate` is false (a refresh in place), true (a screen entry that reads as going back: the list returns) or "forward"
 // (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
@@ -1292,6 +1243,13 @@ function selectOverview(animate = false) {
   _overviewScreenLeft = false;
   if (routeNavDirection && routeApplyDepth > 0 && (animate || screenChanged)) animate = routeNavDirection;
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
+  // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
+  // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
+  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
+  if (preserveScroll && overviewListIsScrolling()) {
+    deferOverviewRefreshUntilScrollRests();
+    return;
+  }
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
@@ -1314,6 +1272,7 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    watchTownCrumbFit(); // the kept page's own back chip still gets its title measured
     // The kept list has no pill of its own: a town's Walks button still belongs in the header.
     if (typeof townCategoryContext === "function" && townCategoryContext()) {
       els.inspectorBack.disabled = false;
@@ -1450,9 +1409,42 @@ function overviewListKeyOf(listHtml) {
 // The town category's "‹ <Town>" breadcrumb is the first thing in the panel header (above the heading), not part of the
 // list body. `html` "" removes it, null leaves whatever is there, and the same markup again keeps the node (the
 // generated page's own crumb survives the handoff untouched).
+// A short title sits centred against the badge with the chip in the corner beside it ("inline"); a title long enough to run
+// under the chip drops below the chip's row ("stacked", the CSS default). Measured, not guessed: the title's real lines
+// against the chip's box, again whenever the title text, the width or the fonts change.
+let crumbFitWatching = false;
+function fitTownCrumb() {
+  const section = els.inspectorTitleSection;
+  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
+  const title = document.getElementById("inspectorTitle");
+  if (!crumb || !title) return;
+  section.dataset.crumb = "inline";
+  const chip = crumb.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const gap = 8;
+  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
+  if (collides) section.dataset.crumb = "stacked";
+}
+function watchTownCrumbFit() {
+  const section = els.inspectorTitleSection;
+  if (crumbFitWatching || !section || typeof MutationObserver !== "function") return;
+  crumbFitWatching = true;
+  let queued = false;
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; fitTownCrumb(); });
+  };
+  new MutationObserver(queue).observe(section, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("resize", queue);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+  queue();
+}
 function syncTownCrumb(html) {
   const section = els.inspectorTitleSection;
   if (html === null || !section || typeof section.querySelector !== "function") return;
+  watchTownCrumbFit();
   const current = section.querySelector(":scope > .town-crumb");
   if (!html) {
     if (current) current.remove();
@@ -2552,7 +2544,6 @@ function applyScreenTransition(direction, onDone) {
   inAnim.finished.then(() => {
     if (_transitionAnimation === inAnim) endScreenSlide();
     _cleanupTransition();
-    if (_walkStopGlideSettle) _walkStopGlideSettle();
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
   }).catch(() => { /* cancelled by next transition */ });
@@ -3011,7 +3002,7 @@ function walkInfoHtml(distance) {
 function nearestWalkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-small", "app-icon walk-icon")}</span>`;
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
