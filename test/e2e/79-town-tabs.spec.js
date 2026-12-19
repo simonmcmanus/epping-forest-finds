@@ -727,7 +727,7 @@ test.describe("the forest-wide towns map", () => {
       expect(await page.evaluate(() => mapMarkersToPaint(worldToScreen, false).length), "no place pins, thumbnails or clusters").toBe(0);
     });
   }
-  test("the sheet opens as the Epping Forest panel: about text, the towns with their signposts, the walks, and no places list; a tap on a town goes to it", async ({ page }) => {
+  test("the sheet opens as the Epping Forest panel: the towns with their badges, no walk cards and no places list; a tap on a town goes to it", async ({ page }) => {
     await open(page, "/places/");
     await expect.poll(() => page.evaluate(() => state.townChoosing)).toBe(true);
       await expect(page.locator(TITLE)).toHaveText("Epping Forest Finds");
@@ -735,13 +735,13 @@ test.describe("the forest-wide towns map", () => {
     await expect(sheet).not.toHaveClass(/minimized/);
     await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().height / window.innerHeight), "open at about half the screen").toBeGreaterThan(0.3);
     const panel = page.locator("#inspectorBody [data-forest-panel]");
-    await expect(panel).toContainText("Epping Forest");
+    await expect(panel, "the list is named for the forest, the header carries the forest title").toHaveAttribute("aria-label", "Places in Epping Forest");
     const towns = require("../../data/towns.json").towns;
-    await expect(panel.locator(".forest-town")).toHaveCount(towns.length);
+    await expect(panel.locator(".town-row"), "one row per town").toHaveCount(towns.length);
     for (const town of towns) {
       const row = panel.locator(`[data-forest-town="${town.slug}"]`);
       await expect(row).toContainText(town.name);
-      await expect(row.locator("img").first()).toHaveAttribute("src", new RegExp(`${town.signpost}`));
+      await expect(row.locator("img").first()).toHaveAttribute("src", new RegExp(`${town.signpost.replace(/-sign$/, "-badge")}`));
     }
     await expect.poll(() => page.evaluate(() => {
       const r = els.mapStage.getBoundingClientRect();
@@ -754,8 +754,8 @@ test.describe("the forest-wide towns map", () => {
         return p && p.x >= 0 && p.x <= r.width - (sheetRect.width < r.width * 0.9 ? sheetRect.width : 0) && p.y >= 0 && p.y <= Math.min(r.height, sheetTop);
       });
     }), "every town is on the visible map").toBe(true);
-    await expect(page.locator("#inspectorBody .nearest-item"), "no places list").toHaveCount(0);
-    await expect(page.locator("#inspectorBody .nearby-walks"), "the walks, with the beta on").toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item:not(.town-row)"), "no places list, only the town rows").toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-walks"), "no walk cards: the Walks tab holds the walks").toHaveCount(0);
     await panel.locator('[data-forest-town="epping"]').click();
     await expect(page).toHaveURL(/\/places\/epping\/$/);
     await expect(page.locator(TITLE)).toContainText("Epping");
