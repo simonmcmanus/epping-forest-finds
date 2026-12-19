@@ -32,6 +32,8 @@ test.describe("forest-wide screens fill the map", () => {
     test(`${urlPath} is not zoomed out past the forest filling the map`, async ({ page }) => {
       await open(page, urlPath);
       expect(await forestCoverage(page)).toBeGreaterThanOrEqual(0.8);
+      // ...and not zoomed in past it either (the drawn forest, plus the pan margin, stays within reach of the map).
+      expect(await forestCoverage(page)).toBeLessThanOrEqual(1.3);
     });
   }
 });

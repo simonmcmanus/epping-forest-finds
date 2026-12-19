@@ -2995,6 +2995,8 @@ function beginPanLimitGesture() {
 // the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
 function refreshPanLimitAfterBoundsChange() {
   if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+  // The extent the fill floor is measured against has changed: a forest-wide screen already framed may now sit below it.
+  refitFillScreenIfBelowFloor();
 }
 
 // The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
@@ -3003,6 +3005,17 @@ function refreshPanLimitAfterBoundsChange() {
 // cannot be judged.
 function panExtentFitScale() {
   return extentFillScale(panVisibleRect());
+}
+
+// The sheet settled at a different height than the one the forest-wide fit assumed (or the window was resized): if the places map
+// or the walks page now sits zoomed out past the fill scale, fit it again. Never acts at or above the floor, so a reader's own zoom
+// and pan are left alone, and it settles in one step (the refit lands on the floor).
+function refitFillScreenIfBelowFloor() {
+  if (!state.dataLoaded || !(state.townChoosing || walksPageSurvey())) return;
+  if (state.dragging || state.freePanPinch || state.zoomChase) return;
+  const floor = panExtentFitScale();
+  if (!(floor > 0) || state.viewport.scale >= floor * 0.999) return;
+  ensureOverviewTargetsVisible({ animate: false });
 }
 
 // The scale at which the drawn extent (state.bounds, less the pan margin) just fills `rect` on its shorter axis:
