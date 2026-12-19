@@ -59,3 +59,38 @@ test.describe("the places map ignores where the reader is and which way the phon
     expect(after.tilted, "the map stays flat").toBe(false);
   });
 });
+
+test.describe("a town frames the town alone, whatever the reader's heading", () => {
+  test.use({ geolocation: { latitude: 51.70, longitude: 0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function townFrame(page, slug) {
+    await page.goto(`/places/${slug}/`);
+    await page.waitForFunction((s) => { const scope = townFrameScope(); return state.dataLoaded && scope && scope.town.slug === s; }, slug);
+    await waitForUiToSettle(page);
+    await settleCamera(page);
+    await page.evaluate(() => { state.compassHeading = 40; state.tiltBetaSmoothed = 75; requestDraw(); });
+    await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed) < 5);
+    await settleCamera(page);
+    return page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const [west, south, east, north] = townFrameScope().town.bounds;
+      const centre = worldToScreen(projectLonLat((west + east) / 2, (south + north) / 2));
+      return { rotation: navigationMapRotationDegrees(), inside: centre.x >= rect.x && centre.x <= rect.x + rect.width && centre.y >= rect.y && centre.y <= rect.y + rect.height };
+    });
+  }
+
+  for (const size of [{ width: 360, height: 640 }, null]) {
+    test(`every town stays north-up with its centre in the visible map${size ? " at 360x640" : ""}`, async ({ page }) => {
+      test.setTimeout(240000);
+      if (size) await page.setViewportSize(size);
+      await open(page, "/places");
+      const slugs = await page.evaluate(() => loadedTowns().map((town) => town.slug));
+      expect(slugs.length).toBeGreaterThan(0);
+      for (const slug of slugs) {
+        const frame = await townFrame(page, slug);
+        expect(frame.rotation, `${slug} is north-up`).toBe(0);
+        expect(frame.inside, `${slug}'s centre is on the visible map`).toBe(true);
+      }
+    });
+  }
+});

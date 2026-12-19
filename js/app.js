@@ -7940,6 +7940,8 @@ function nearbyHeadingUpActive() {
     && !radiusOffSurvey()
     // The forest-wide places map is north-up and flat whatever the phone does: it shows every town, not the reader's heading.
     && !state.townChoosing
+    // A town frames the town alone, north-up: the reader's heading does not turn it (townFrameScope, as for the anchor below).
+    && !townFrameScope()
     && Number.isFinite(state.compassHeading)
   );
 }
