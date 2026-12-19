@@ -37,3 +37,25 @@ test.describe("forest-wide screens fill the map", () => {
     });
   }
 });
+
+test.describe("the places map ignores where the reader is and which way the phone points", () => {
+  test.use({ geolocation: { latitude: 51.6417, longitude: 0.0575, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("/places keeps the all-places frame, north-up and flat, when a fix and a heading arrive", async ({ page, context }) => {
+    await open(page, "/places");
+    await page.waitForFunction(() => state.userLocation);
+    await settleCamera(page);
+    const frame = () => page.evaluate(() => ({ scale: Math.round(state.viewport.scale), rotation: navigationMapRotationDegrees(), tilted: tiltActive(), choosing: state.townChoosing }));
+    const before = await frame();
+    expect(before.choosing).toBe(true);
+    // A new fix, a compass heading and the phone lifted upright: none of them moves the camera.
+    await context.setGeolocation({ latitude: 51.6451, longitude: 0.0602, accuracy: 10 });
+    await page.evaluate(() => { state.compassHeading = 120; state.tiltBetaSmoothed = 70; requestDraw(); });
+    await page.waitForTimeout(1500);
+    await settleCamera(page);
+    const after = await frame();
+    expect(after.scale).toBe(before.scale);
+    expect(after.rotation, "the map stays north-up").toBe(0);
+    expect(after.tilted, "the map stays flat").toBe(false);
+  });
+});

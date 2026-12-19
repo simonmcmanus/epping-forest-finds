@@ -7937,6 +7937,8 @@ function nearbyHeadingUpActive() {
     && !cameraHeldOffReader()
     && !selectedCompassTarget()
     && !radiusOffSurvey()
+    // The forest-wide places map is north-up and flat whatever the phone does: it shows every town, not the reader's heading.
+    && !state.townChoosing
     && Number.isFinite(state.compassHeading)
   );
 }
@@ -7973,7 +7975,7 @@ function nearbyNavigationAnchorActive() {
   if (cameraHeldOffReader()) return false;
   // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
   if (townFrameScope()) return false;
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey());
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing);
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
