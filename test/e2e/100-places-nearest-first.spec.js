@@ -41,6 +41,29 @@ test.describe("Places list nearest first", () => {
       expect(names[8]).toBe("Epping");
     });
 
+    test("keeps the order steady for small GPS drift and re-sorts after moving to another town", async ({ page }) => {
+      await openPlaces(page, "granted");
+      await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+      const first = page.locator("[data-forest-panel] .town-row").first();
+      await expect(first).toContainText("Chingford");
+      const metaBefore = await first.locator(".nearest-meta").textContent();
+      const namesBefore = await rowNames(page);
+
+      // About 100 m north: well inside the drift threshold, so nothing visible changes.
+      await page.context().setGeolocation({ latitude: CHINGFORD.latitude + 0.0009, longitude: CHINGFORD.longitude, accuracy: 10 });
+      await page.waitForFunction(
+        (lat) => state.userLocation.latitude > lat + 0.0003,
+        CHINGFORD.latitude,
+      );
+      await expect(first.locator(".nearest-meta")).toHaveText(metaBefore);
+      expect(await rowNames(page)).toEqual(namesBefore);
+
+      // Moving to Epping changes the nearest town, so the list re-sorts.
+      await page.context().setGeolocation(EPPING);
+      await expect.poll(async () => (await rowNames(page))[0], { timeout: 15_000 }).toBe("Epping");
+      await expect(page.locator("[data-forest-panel] .town-row").first()).toContainText("Epping");
+    });
+
     for (const project of ["mobile", "desktop"]) {
       test(`snapshot: places list nearest first (${project})`, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== project, `${project} run`);
