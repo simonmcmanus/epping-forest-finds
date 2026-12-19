@@ -68,7 +68,7 @@ test.describe("Nearby filter rail", () => {
       };
     });
     expect(m.icon).toBeGreaterThanOrEqual(44);
-    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(76); // up-to-48px disc + the icon's 8px padding each side + the strip's 8px air above and below + the two rules on a wide sheet
+    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(76); // up-to-48px disc + 8px icon padding each side + 8px strip air above and below + the two rules on a wide sheet
     // The shared panel header: the 84px icon box plus its 8px above and below (and a rule), the same on every panel.
     expect(m.title, "title section height").toBeLessThanOrEqual(104);
     expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(16); // --space-4, as the spec says
