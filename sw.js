@@ -1000,12 +1000,22 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
 
 // How much of what this device needs offline is in this worker's own caches (never what a page happened to
 // load): the app shell in the app cache, the data in the data cache. The page shows it in Settings.
+const absoluteUrls = new Map();
+function absoluteWorkerUrl(url) {
+  let absolute = absoluteUrls.get(url);
+  if (absolute === undefined) {
+    absolute = new URL(url, self.location.href).href;
+    absoluteUrls.set(url, absolute);
+  }
+  return absolute;
+}
+
 async function saveStatus(badgeSizes) {
   const [appCache, dataCache] = await Promise.all([caches.open(APP_CACHE_NAME), caches.open(DATA_CACHE_NAME)]);
   const sizes = normaliseBadgeSizes(badgeSizes) || (await readBadgeSizes(dataCache));
   const held = async (cache) => new Set((await cache.keys()).map((request) => request.url));
   const [inApp, inData] = await Promise.all([held(appCache), held(dataCache)]);
-  const abs = (url) => new URL(url, self.location.href).href;
+  const abs = absoluteWorkerUrl;
   const appUrls = [...new Set(APP_SHELL)];
   const dataUrls = neededDataUrls(sizes);
   const cached = appUrls.filter((url) => inApp.has(abs(url))).length + dataUrls.filter((url) => inData.has(abs(url))).length;
@@ -1069,7 +1079,7 @@ self.addEventListener("message", (event) => {
           }
           // Finished (or gave up): tell the asking page how much of the map is now saved.
           try {
-            if (event.source) event.source.postMessage(await saveStatus(event.data.badgeSizes));
+            if (event.source) event.source.postMessage({ ...(await saveStatus(event.data.badgeSizes)), syncFinished: true });
           } catch (error) {}
         })
         .catch(() => {

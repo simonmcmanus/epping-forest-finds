@@ -1146,5 +1146,6 @@ test.describe("saving for offline: progress", () => {
     const status = replies.find((m) => m.type === "SAVE_STATUS");
     assert.equal(status.complete, false);
     assert.ok(status.cached < status.total);
+    assert.equal(status.syncFinished, true, "the page is told the sync is over, so it can stop asking");
   });
 });

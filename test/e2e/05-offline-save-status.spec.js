@@ -83,11 +83,79 @@ test.describe("Saved for offline: Settings row", () => {
     await settledShot(page, "settings-saving-for-offline.png");
   });
 
+  test("snapshot: settings, not saved for offline yet", async ({ page, context }) => {
+    await openSettings(page);
+    await saveStatus(page, { cached: 40, total: 100, complete: false });
+    await context.setOffline(true);
+    await expect(page.locator("#offlineSaveStatus")).toHaveText("Not saved for offline yet: connect to finish");
+    await settledShot(page, "settings-not-saved-for-offline.png");
+  });
+
   test("snapshot: settings, saved for offline", async ({ page }) => {
     await openSettings(page);
     await saveStatus(page, { cached: 100, total: 100, complete: true });
     await expect(page.locator("#offlineSaveStatus")).toHaveText("Saved for offline");
     await settledShot(page, "settings-saved-for-offline.png");
+  });
+});
+
+test.describe("Saved for offline: following the save", () => {
+  // The worker is blocked in this suite, so a stand-in controller records the SAVE_STATUS questions the page asks.
+  async function fakeController(page) {
+    await page.evaluate(() => {
+      window.__saveStatusAsks = 0;
+      Object.defineProperty(navigator.serviceWorker, "controller", {
+        configurable: true,
+        get: () => ({ postMessage: (message) => { if (message.type === "SAVE_STATUS") window.__saveStatusAsks += 1; } }),
+      });
+    });
+  }
+  const asks = (page) => page.evaluate(() => window.__saveStatusAsks);
+
+  test("while Settings shows an unfinished save, the page keeps asking how far it has got", async ({ page }) => {
+    await openSettings(page);
+    await fakeController(page);
+    await saveStatus(page, { cached: 40, total: 100, complete: false });
+    await page.evaluate(() => startOfflineSavePolling());
+    await expect.poll(() => asks(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  });
+
+  test("once the worker says its sync finished with files it could not save, the page stops asking and keeps the last percentage", async ({ page }) => {
+    await openSettings(page);
+    await fakeController(page);
+    await page.evaluate(() => startOfflineSavePolling());
+    await expect.poll(() => asks(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+    await saveStatus(page, { cached: 40, total: 100, complete: false, syncFinished: true });
+    const asked = await asks(page);
+    await page.waitForTimeout(3500);
+    expect(await asks(page)).toBe(asked);
+    await expect(page.locator("#offlineSaveStatus")).toHaveText("Saving for offline… 40%");
+    // The next sync starts it again.
+    await page.evaluate(() => startOfflineSavePolling());
+    await expect.poll(() => asks(page), { timeout: 15_000 }).toBeGreaterThan(asked + 1);
+  });
+
+  test("with Settings closed the page does not keep asking", async ({ page }) => {
+    await setup(page);
+    await fakeController(page);
+    await page.evaluate(() => startOfflineSavePolling());
+    const asked = await asks(page);
+    await page.waitForTimeout(3500);
+    expect(await asks(page)).toBe(asked);
+  });
+
+  test("offline the page stops asking, and asks again when the connection returns", async ({ page, context }) => {
+    await openSettings(page);
+    await fakeController(page);
+    await saveStatus(page, { cached: 40, total: 100, complete: false });
+    await page.evaluate(() => startOfflineSavePolling());
+    await context.setOffline(true);
+    await expect(page.locator("#offlineSaveStatus")).toHaveText("Not saved for offline yet: connect to finish");
+    const asked = await asks(page);
+    await page.waitForTimeout(3500);
+    expect(await asks(page)).toBe(asked);
+    await context.setOffline(false);
+    await expect.poll(() => asks(page), { timeout: 15_000 }).toBeGreaterThan(asked);
   });
 });
 
@@ -140,7 +208,7 @@ test.describe("Saved for offline: first-time toast", () => {
 test.describe("Saved for offline: with the real service worker", () => {
   test.use({ serviceWorkers: "allow" });
 
-  test("a first visit ends with the whole map saved, one badge size only, and Settings saying so", async ({ page }) => {
+  test("a first visit ends with the whole map saved, only the badge sizes this screen uses, and Settings saying so", async ({ page }) => {
     test.setTimeout(240_000);
     await page.addInitScript(() => {
       localStorage.setItem("forest-finds-onboarding-v1", "done");

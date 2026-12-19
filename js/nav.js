@@ -923,6 +923,10 @@ function setOfflineSaveStatus(data) {
   if (state.offlineSave.complete) {
     stopOfflineSavePolling();
     showOfflineSavedToastOnce();
+  } else if (data.syncFinished === true) {
+    // The sync ended and something still cannot be saved: no point asking again until the next sync.
+    offlineSaveSyncGaveUp = true;
+    stopOfflineSavePolling();
   }
 }
 
@@ -933,20 +937,43 @@ function requestOfflineSaveStatus() {
   try { controller.postMessage({ type: "SAVE_STATUS", badgeSizes: deviceBadgeSizes() }); } catch {}
 }
 
-// Asks again every few seconds while the save is unfinished (and the page is on screen), so Settings can show
-// the percentage moving; stops as soon as the worker says it is complete.
-function startOfflineSavePolling() {
-  requestOfflineSaveStatus();
-  if (offlineSavePollTimer || (state.offlineSave && state.offlineSave.complete)) return;
+// Asks again every few seconds so Settings can show the percentage moving, but only while that is useful: the
+// Settings row is on screen, the page is visible and online, the save is unfinished, and the worker has not said
+// its sync finished with files it could not save (the last percentage then stays, and the next sync restarts this).
+let offlineSaveSyncGaveUp = false;
+
+function offlineSavePollingWanted() {
+  if (state.offlineSave && state.offlineSave.complete) return false;
+  if (offlineSaveSyncGaveUp || navigator.onLine === false) return false;
+  if (document.visibilityState === "hidden") return false;
+  const row = document.getElementById("offlineSaveStatus");
+  return Boolean(row && row.isConnected);
+}
+
+function scheduleOfflineSavePoll() {
+  if (offlineSavePollTimer || !offlineSavePollingWanted()) return;
   const tick = () => {
     offlineSavePollTimer = null;
-    if (state.offlineSave && state.offlineSave.complete) return;
-    if (document.visibilityState !== "hidden") requestOfflineSaveStatus();
-    offlineSavePollTimer = setTimeout(tick, OFFLINE_SAVE_POLL_MS);
-    if (offlineSavePollTimer && offlineSavePollTimer.unref) offlineSavePollTimer.unref();
+    if (!offlineSavePollingWanted()) return;
+    requestOfflineSaveStatus();
+    scheduleOfflineSavePoll();
   };
   offlineSavePollTimer = setTimeout(tick, OFFLINE_SAVE_POLL_MS);
   if (offlineSavePollTimer && offlineSavePollTimer.unref) offlineSavePollTimer.unref();
+}
+
+// A sync was just asked for: learn where the save stands, and follow it while Settings is showing it.
+function startOfflineSavePolling() {
+  offlineSaveSyncGaveUp = false;
+  requestOfflineSaveStatus();
+  scheduleOfflineSavePoll();
+}
+
+// Settings opened, the page came back to the foreground, or the network returned: follow the save again.
+function resumeOfflineSavePolling() {
+  if (!offlineSavePollingWanted()) return;
+  requestOfflineSaveStatus();
+  scheduleOfflineSavePoll();
 }
 
 function stopOfflineSavePolling() {

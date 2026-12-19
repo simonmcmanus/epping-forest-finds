@@ -503,7 +503,9 @@ function bindSettingsHandlers() {
   window.removeEventListener("offline", updateRefreshButtonsOnlineState);
   window.addEventListener("online", updateRefreshButtonsOnlineState);
   window.addEventListener("online", renderOfflineSaveStatus);
+  window.addEventListener("online", resumeOfflineSavePolling);
   window.addEventListener("offline", renderOfflineSaveStatus);
   window.addEventListener("offline", updateRefreshButtonsOnlineState);
   updateRefreshButtonsOnlineState();
+  resumeOfflineSavePolling();
 }
