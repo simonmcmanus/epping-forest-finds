@@ -126,15 +126,20 @@ test.describe("without requestIdleCallback", () => {
   test.use({ serviceWorkers: "block" });
 
   test("paths and roads are asked for a clear beat after the places are in", async ({ page }) => {
-    await page.addInitScript(() => { delete window.requestIdleCallback; });
-    let placesDoneAt = null;
+    await page.addInitScript(() => {
+      delete window.requestIdleCallback;
+      // Stamp the moment the places step finishes inside the page, so the measure carries no polling delay.
+      new MutationObserver(() => {
+        if (!window.__placesDoneAt && document.querySelector('[data-load-step="places"]')?.classList.contains("done")) window.__placesDoneAt = Date.now();
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    });
     let roadsAskedAt = null;
     page.on("request", (request) => { if (/\/data\/local-roads\.geojson/.test(request.url())) roadsAskedAt = Date.now(); });
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.goto("/nearby");
     await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
-    placesDoneAt = Date.now();
+    const placesDoneAt = await page.evaluate(() => window.__placesDoneAt);
     await expect.poll(() => roadsAskedAt, { timeout: 30_000 }).not.toBeNull();
     expect(roadsAskedAt - placesDoneAt).toBeGreaterThanOrEqual(400);
   });
