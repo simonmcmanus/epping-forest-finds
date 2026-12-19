@@ -3,7 +3,7 @@
 // its icon. Tapping an icon only opens the card; the card's chips save the filter set.
 // See spec-data-rendering.md "Nearby filter rail".
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox } = require("./helpers");
 
 // A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -352,6 +352,7 @@ test.describe("Nearby category strip", () => {
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
     await waitForUiToSettle(page);
+    await waitForStableBoundingBox(page.locator("#inspectorBody .rail-ico").first());
     /** Clicks 20px above and below the visual centre: both must land on the control (a 44px hit area). */
     const hitsAbove = async (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => {
       const r = el.getBoundingClientRect();
