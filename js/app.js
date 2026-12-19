@@ -3040,9 +3040,20 @@ function panExtentFitScale() {
 function refitFillScreenIfBelowFloor() {
   if (!state.dataLoaded || !(state.townChoosing || walksPageSurvey())) return;
   if (state.dragging || state.freePanPinch || state.zoomChase) return;
+  // A camera move in flight is on its way somewhere else; it is not cut short, and its end is judged on the next change.
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
   const floor = panExtentFitScale();
   if (!(floor > 0) || state.viewport.scale >= floor * 0.999) return;
-  ensureOverviewTargetsVisible({ animate: false });
+  // Fit directly (not through ensureOverviewTargetsVisible, which also opens a minimised sheet and needs a location).
+  const choosing = state.townChoosing;
+  fitToPoints(choosing ? allTownsFitPoints() : walksPageFitPoints(), false, {
+    focusVisibleArea: true,
+    assumeInspectorOpen: true,
+    animate: false,
+    customFocusRect: choosing ? undefined : surveyFocusRect(),
+    padding: choosing ? OVERVIEW_FIT_PADDING_PX : DEFAULT_FIT_PADDING_PX,
+    fillScreen: true,
+  });
 }
 
 // The scale at which the drawn extent (state.bounds, less the pan margin) just fills `rect` on its shorter axis:

@@ -504,14 +504,42 @@ function draw() {
   }
 }
 
-// Overview-only detail: 0 while the forest-wide places map is at its resting zoom (and the outline is loaded), 1 everywhere else.
+// Overview and big-move detail: 0 during a big camera move and while the forest-wide places map is at its resting zoom (and the outline is loaded), 1 everywhere else.
 // The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
 // (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
 const OVERVIEW_DETAIL_FADE_MS = 450;
 const OVERVIEW_DETAIL_FADE_OUT_MS = 160; // leaving full detail is quick: the detail is the cost, and the camera is already moving
 const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
 let _overviewDetail = null;
+// A camera move big enough that its in-between frames would paint detail nobody can read: a zoom of BIG_MOVE_ZOOM_LEVELS or
+// more, or a pan of more than BIG_MOVE_PAN_VIEWS screens at the closer zoom. Worked out once per move (the move's target object).
+const BIG_MOVE_ZOOM_LEVELS = 1.5;
+const BIG_MOVE_PAN_VIEWS = 2;
+let _bigMoveFor = null;
+let _bigMoveFrom = null;
+let _bigMove = false;
+function bigCameraMoveActive() {
+  const to = state.viewportAnimationTo;
+  const from = state.viewportAnimationFrom;
+  if (!to || !from) return false;
+  if (_bigMoveFor === to && _bigMoveFrom === from) return _bigMove;
+  if (!(from.scale > 0) || !(to.scale > 0) || !(state.canvasLogicalWidth > 0)) return false;
+  _bigMoveFor = to;
+  _bigMoveFrom = from;
+  _bigMove = false;
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) return false;
+  const zoom = Math.abs(Math.log2(to.scale / from.scale));
+  const w = state.canvasLogicalWidth, h = state.canvasLogicalHeight;
+  const dx = ((w / 2 - to.tx) / to.scale - (w / 2 - from.tx) / from.scale);
+  const dy = ((h / 2 - to.ty) / to.scale - (h / 2 - from.ty) / from.scale);
+  const viewWidth = w / Math.max(from.scale, to.scale);
+  _bigMove = zoom >= BIG_MOVE_ZOOM_LEVELS || Math.hypot(dx, dy) > BIG_MOVE_PAN_VIEWS * viewWidth;
+  return _bigMove;
+}
 function overviewDetailTarget() {
+  if (!state.forestOutline || !state.forestOutline.length) return 1;
+  // Any big camera move runs on the silhouette and the detail fades in once the camera has settled.
+  if (bigCameraMoveActive()) return 0;
   // The forest-wide views: the places map and the all-walks map (whose walk lines are drawn apart from this detail).
   const forestWide = state.townChoosing || (state.walksPage && !state.townSlug);
   if (!forestWide || !state.forestOutline || !state.forestOutline.length) return 1;
@@ -520,6 +548,28 @@ function overviewDetailTarget() {
   const scale = state.viewportAnimationTo && state.viewportAnimationTo.scale > 0 ? state.viewportAnimationTo.scale : state.viewport.scale;
   const zoomLevel = Math.log2(scale / state.fitScale);
   return zoomLevel >= OVERVIEW_DETAIL_ZOOM_LEVELS ? 1 : 0;
+}
+// While the overview shows only the silhouette, the detailed layers' projections (the costly first-use work of a frame that draws
+// them: ~130k vertices) are warmed in idle slices, so the first move into a town does not pay for them in one frame.
+let _detailWarm = null;
+function warmOverviewDetail() {
+  const features = [...state.environmentFeatures, ...state.layers.flatMap((layer) => (layer.data && layer.data.features) || [])];
+  if (!features.length) return;
+  if (_detailWarm && _detailWarm.count === features.length) return;
+  const job = { count: features.length, index: 0 };
+  _detailWarm = job;
+  const step = () => {
+    if (_detailWarm !== job) return;
+    const stop = performance.now() + 8;
+    while (job.index < features.length && performance.now() < stop) {
+      const geometry = features[job.index].geometry;
+      if (geometry) projectedEnvironmentGeometry(geometry);
+      job.index += 1;
+    }
+    if (job.index < features.length) setTimeout(step, 30);
+    else { try { environmentFeaturesInView(state.environmentFeatures, environmentViewWorldBounds()); } catch (error) { /* warm only */ } }
+  };
+  setTimeout(step, 400);
 }
 function overviewDetailMix() {
   const target = overviewDetailTarget();
@@ -722,6 +772,7 @@ function drawFrame() {
   // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
   const detail = overviewDetailMix();
   if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
+  if (detail === 0) warmOverviewDetail();
   if (detail >= 1) {
     paintOverviewDetailCached(ctx);
   } else if (detail > 0) {
