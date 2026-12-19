@@ -90,6 +90,7 @@ const APP_SHELL = [
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
   "./data/trees/index.json",
+  "./data/forest-outline.json",
   "./data/epping-forest-land.geojson",
   "./data/epping-buffer-land.geojson",
   "./data/local-landmarks-food.geojson",

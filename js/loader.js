@@ -566,6 +566,25 @@ async function loadMapData() {
       return { features: [] };
     });
 
+  // The tiny forest silhouette the places overview fills in place of the detailed layers (scripts/generate-forest-outline.js).
+  fetchMapData(FOREST_OUTLINE_URL)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data || !Array.isArray(data.polygons)) return;
+      state.forestOutline = data.polygons.map((flatLonLat) => {
+        const count = flatLonLat.length / 2;
+        const flat = new Float64Array(count * 2);
+        for (let i = 0; i < count; i += 1) {
+          const point = projectLonLat(flatLonLat[i * 2], flatLonLat[i * 2 + 1]);
+          flat[i * 2] = point.x;
+          flat[i * 2 + 1] = point.y;
+        }
+        return { flat, count };
+      });
+      requestDraw();
+    })
+    .catch(() => {});
+
   const roadsPromise = loadJson(ROADS_URL, 90000)
     .catch(() => delay(2000).then(() => loadJson(ROADS_URL, 120000)))
     .then(async (data) => {

@@ -17,6 +17,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
+  forestOverviewFill: "rgba(79, 139, 98, 0.42)",
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
@@ -55,6 +56,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
+  forestOverviewFill: "rgba(80, 150, 120, 0.36)",
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
@@ -502,6 +504,49 @@ function draw() {
   }
 }
 
+// Overview-only detail: 0 while the forest-wide places map is at its resting zoom (and the outline is loaded), 1 everywhere else.
+// The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
+// (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
+const OVERVIEW_DETAIL_FADE_MS = 450;
+const OVERVIEW_DETAIL_ZOOM_LEVELS = 1; // zoom past the overview's frame (log2) at which the detail returns
+let _overviewDetail = null;
+function overviewDetailTarget() {
+  if (!state.townChoosing || !state.forestOutline || !state.forestOutline.length) return 1;
+  const zoomLevel = Math.log2(state.viewport.scale / state.fitScale);
+  return zoomLevel >= OVERVIEW_DETAIL_ZOOM_LEVELS ? 1 : 0;
+}
+function overviewDetailMix() {
+  const target = overviewDetailTarget();
+  const now = performance.now();
+  if (!_overviewDetail) _overviewDetail = { value: target, at: now };
+  const step = (now - _overviewDetail.at) / OVERVIEW_DETAIL_FADE_MS;
+  _overviewDetail.at = now;
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
+  else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
+  else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
+  if (_overviewDetail.value !== target) requestDraw();
+  return _overviewDetail.value;
+}
+// The simplified forest (data/forest-outline.json, projected once by the loader) as one flat green fill, no outline.
+function drawForestOverviewFill(ctx, alpha) {
+  const outline = state.forestOutline;
+  if (!outline || !outline.length) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = MP.forestOverviewFill;
+  ctx.beginPath();
+  for (const ring of outline) {
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      if (index === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+  }
+  ctx.fill("nonzero");
+  ctx.restore();
+}
+
 function drawFrame() {
   // Cancel any *other* frame already queued, rather than only clearing the flag. requestDraw's
   // guard (index.html) assumes a queued draw stays queued until it runs, but a direct draw()
@@ -557,11 +602,20 @@ function drawFrame() {
     return;
   }
 
-  for (const layer of state.layers) drawLayer(ctx, layer);
-  drawCowPastures(ctx);
-  drawEnvironment(ctx);
-  drawRoads(ctx);
-  drawPaths(ctx);
+  // The forest-wide places overview shows the forest's shape alone (a tiny outline filled green); the land layer, pastures,
+  // environment, roads and paths cross-fade in as the camera leaves it for a town, and back out when it returns.
+  const detail = overviewDetailMix();
+  if (detail < 1) drawForestOverviewFill(ctx, 1 - detail);
+  if (detail > 0) {
+    ctx.save();
+    if (detail < 1) ctx.globalAlpha = detail;
+    for (const layer of state.layers) drawLayer(ctx, layer);
+    drawCowPastures(ctx);
+    drawEnvironment(ctx);
+    drawRoads(ctx);
+    drawPaths(ctx);
+    ctx.restore();
+  }
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);

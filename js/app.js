@@ -25,6 +25,7 @@ const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
+const FOREST_OUTLINE_URL = "data/forest-outline.json";
 const ENVIRONMENT_URL = "data/local-environment.geojson";
 const BUILDINGS_URL = "data/local-environment-buildings.geojson";
 const COW_PROXY_URL_BASE = "/api/cows?center=";
@@ -416,6 +417,7 @@ const state = {
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
   townChoosing: false,
+  forestOutline: null,
   townHover: null,
   townNotFound: false,
   compassHeading: null,
