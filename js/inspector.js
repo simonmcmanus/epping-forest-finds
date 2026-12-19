@@ -2673,13 +2673,14 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   walkChromeId = null;
-  _overviewScreenLeft = true;
+  // The Nearby list taking the panel again (selectOverview, the one caller with preserveHeaderAction) is not leaving it.
+  if (!preserveHeaderAction) _overviewScreenLeft = true;
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
   if (captureSnapshot) captureScreenSnapshot();
   else {
     if (_transitionAnimation) {
       _transitionAnimation.cancel();
-      _transitionAnimation = null;
+      endScreenSlide();
       _cleanupTransition();
     }
     _transitionSnapshot = null;
