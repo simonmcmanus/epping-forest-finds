@@ -499,7 +499,7 @@ function walkLabelMarkup(stop, escape) {
 /** What a walk can still earn, in the one earn format (the coin, then "+N": pointsCurrencyEarnHtml). `coinIconHtml` is the walk's own coin picture. */
 function walkEarnHtml(n, coinIconHtml = "", options = {}) {
   if (typeof pointsCurrencyEarnHtml === "function") return pointsCurrencyEarnHtml(n, { ...options, coinHtml: coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : "" });
-  return `<span class="points-earn" role="img" aria-label="earn ${n} ${Number(n) === 1 ? "coin" : "coins"}">+${n}</span>`;
+  return `<span class="points-earn" role="img" aria-label="earn ${n} ${Number(n) === 1 ? "coin" : "coins"}">${coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : ""}+${n}</span>`;
 }
 
 function walkCoinIconMarkup(coinIconHtml) {
