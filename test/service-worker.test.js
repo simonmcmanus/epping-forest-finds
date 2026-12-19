@@ -148,20 +148,8 @@ test.describe("installing", () => {
     for (const file of sw.constant("APP_SHELL")) {
       assert.ok(fetched.has(absolute(file)), `${file} should be downloaded`);
     }
-    const responsiveBadges = new Set(sw.constant("RESPONSIVE_BADGE_URLS").map(absolute));
-    assert.ok(
-      sw.requested.filter((r) => r.url.includes("/data/")).every((r) => responsiveBadges.has(r.url)),
-      "the first install may fetch only the dedicated badge images, not map data"
-    );
-  });
-
-  test("a first install waits for every walk badge size to be cached", async () => {
-    const sw = loadServiceWorker();
-    await sw.dispatchLifecycle("install");
-    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
-    for (const url of sw.constant("RESPONSIVE_BADGE_URLS")) {
-      assert.ok(await dataCache.match(url), `${url} is cached before install completes`);
-    }
+    assert.deepEqual(sw.requested.filter((r) => r.url.includes("/data/")).map((r) => r.url), [],
+      "no map file is downloaded a second time while the first page is downloading it");
   });
 
   test("a first install leaves the map data to the page even when the page's first files have already reached the cache", async () => {
@@ -170,11 +158,7 @@ test.describe("installing", () => {
     await (await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"))).put("./data/events.json", new Response("{}"));
     await sw.dispatchLifecycle("install");
     await sw.settle();
-    const responsiveBadges = new Set(sw.constant("RESPONSIVE_BADGE_URLS").map(absolute));
-    assert.ok(
-      sw.requested.filter((r) => r.url.includes("/data/")).every((r) => responsiveBadges.has(r.url)),
-      "a first install still leaves map data to the page while warming badges"
-    );
+    assert.deepEqual(sw.requested.filter((r) => r.url.includes("/data/")).map((r) => r.url), []);
   });
 
   test("after a first visit, the map files the page handed over are served offline and the next sync fills in the rest", async () => {
@@ -277,7 +261,7 @@ test.describe("installing", () => {
   test("install succeeds even when the optional tree chunks and icons cannot be downloaded", async () => {
     const sw = loadServiceWorker({
       update: true,
-      network: (url) => (/\/data\/(trees\/chunk-|icons\/(?!walk-badges\/|town-[a-z-]+-badge-))/.test(url) ? Promise.reject(new TypeError("offline")) : new Response("ok")),
+      network: (url) => (/\/data\/(trees\/chunk-|icons\/)/.test(url) ? Promise.reject(new TypeError("offline")) : new Response("ok")),
     });
     await sw.dispatchLifecycle("install");
     await sw.settle();

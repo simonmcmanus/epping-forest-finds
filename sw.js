@@ -769,12 +769,9 @@ self.addEventListener("install", (event) => {
     .open(DATA_CACHE_NAME)
     .then(async (cache) => {
       await adoptPreviousDataCache(cache);
-      // Walk badges are independent of the map data and are needed by the first Walks render.
-      // Cache all three responsive sizes as part of install, including a first install with no
-      // active worker. Unlike the optional map files below, this promise is inside waitUntil so
-      // the worker cannot be retired halfway through the image warm-up.
-      const missingBadges = await missingFromCache(cache, RESPONSIVE_BADGE_URLS);
-      if (missingBadges.length > 0) await cache.addAll(missingBadges);
+      // Walk and town badge derivatives (RESPONSIVE_BADGE_URLS) are beta-only, ~20 MB and optional: they are
+      // cached opportunistically below and by syncData (which prioritises them), never inside install, so a
+      // slow network or one missing image cannot fail or stall install for every visitor.
       // A visitor's very first install (no older worker in this registration) has nothing to adopt, and
       // the page that registered this worker is already downloading the same map files itself
       // (js/loader.js hands each one to this cache as it lands). Fetching them here as well downloaded

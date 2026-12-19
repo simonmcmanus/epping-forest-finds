@@ -167,6 +167,9 @@ function cappedDevicePixelRatio() {
 const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion loads from caches.keys() (see setupPwa in nav.js).
 // The town badge is updated by the first boot draw, before the function declaration below is reached.
 let townMapBadgeHideTimer = null;
+let townMapBadgeKey = null;
+let townMapBadgeSettlePending = false;
+let townMapBadgePhoneQuery = null;
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
@@ -5632,6 +5635,7 @@ function townFitPoints(context) {
 // behind the sheet.
 function townMapBadgeFocusRect() {
   const focus = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  if (townMapBadgeHiddenOnPhone()) return focus;
   const badge = document.getElementById("townMapBadge");
   const canvas = (els.canvas || els.mapStage);
   if (!badge || badge.hidden || !canvas) return focus;
@@ -5690,12 +5694,27 @@ function updateTownUserArrow() {
 // A large, square town crest sits in the map's quiet upper-left corner while a town page or a place inside that town is open.
 // The town camera fits the whole boundary with breathing room, so the corner remains clear of the town itself; individual walk
 // screens own that corner for their route artwork and do not show the town crest.
+function townMapBadgeHiddenOnPhone() {
+  if (townMapBadgePhoneQuery === null) {
+    townMapBadgePhoneQuery = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 760px)") : false;
+  }
+  return Boolean(townMapBadgePhoneQuery && townMapBadgePhoneQuery.matches);
+}
+
 function updateTownMapBadge() {
   const badge = document.getElementById("townMapBadge");
   const image = document.getElementById("townMapBadgeImage");
   if (!badge || !image) return;
+  // css/map-ui.css hides the crest on phones (same breakpoint), so the per-frame call from draw() does nothing there.
+  if (townMapBadgeHiddenOnPhone()) return;
   const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
   const show = Boolean(state.dataLoaded && scope && !state.townChoosing && !(typeof walkScreen === "function" && walkScreen()));
+  const moving = Boolean(state.canvasMotion && state.canvasMotion.capped) || state.viewportAnimationFrame != null;
+  // draw() calls this every frame: nothing below changes unless one of these inputs has.
+  const key = [show, show ? scope.town.id || scope.town.name : "", moving, Boolean(state.selectionTransition?.mapHeld),
+    badge.hidden, badge.classList.contains("is-settled"), townMapBadgeHideTimer != null, townMapBadgeSettlePending].join("|");
+  if (key === townMapBadgeKey) return;
+  townMapBadgeKey = key;
   if (!show) {
     if (townMapBadgeHideTimer != null) return;
     if (badge.hidden) return;
@@ -5721,7 +5740,6 @@ function updateTownMapBadge() {
   const label = `${town.name} town badge`;
   if (badge.getAttribute("aria-label") !== label) badge.setAttribute("aria-label", label);
   badge.hidden = false;
-  const moving = Boolean(state.canvasMotion && state.canvasMotion.capped) || state.viewportAnimationFrame != null;
   // Keep an already-visible town badge in place while a place-to-place camera tween runs. The map may
   // move within the same town without changing the badge's subject; hiding it here made every nearby
   // place transition flash the crest out and back in. A free map move still retreats the badge, and a
@@ -5730,10 +5748,15 @@ function updateTownMapBadge() {
     if (!state.selectionTransition?.mapHeld) badge.classList.remove("is-settled");
     return;
   }
-  if (!badge.classList.contains("is-settled")) {
-    window.requestAnimationFrame(() => {
+  if (!badge.classList.contains("is-settled") && !townMapBadgeSettlePending) {
+    townMapBadgeSettlePending = true;
+    const settle = () => {
+      townMapBadgeSettlePending = false;
+      townMapBadgeKey = null;
       if (!badge.hidden && townFrameScope() && !state.townChoosing) badge.classList.add("is-settled");
-    });
+    };
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(settle);
+    else setTimeout(settle, 16);
   }
 }
 

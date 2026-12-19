@@ -136,11 +136,14 @@ test.describe("Overview / Nearby screen", () => {
       await page.locator(`#${id}`).click();
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
-      // The shared title slot is 84px; the restrained glyph itself is half that size.
+      // The glyph is decorative (not tappable) and half the shared 84px title slot, so the 44px minimum
+      // applies to the slot the icon sits in; the glyph itself only has to stay clearly visible.
       // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
       // lands on a detached icon (null box) is retried against the one now on screen.
+      const slot = page.locator("#inspectorTitleEmoji");
+      await expect.poll(async () => (await slot.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await slot.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(42);
-      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(42);
     }
   });
 

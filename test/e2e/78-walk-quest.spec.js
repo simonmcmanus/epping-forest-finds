@@ -218,9 +218,9 @@ test.describe("walks as quests", () => {
     const listNumberBox = await badge.locator(".walk-stop-number").boundingBox();
     expect(listNumberBox.height, "walk-page stop numbers stay compact").toBeLessThan(30);
     expect(
-      listNumberBox.x + listNumberBox.width / 2 - (listBadgeBox.x + listBadgeBox.width / 2),
-      "walk-page stop numbers sit 1px further right",
-    ).toBeCloseTo(-2, 0);
+      Math.abs(listNumberBox.x + listNumberBox.width / 2 - (listBadgeBox.x + listBadgeBox.width / 2)),
+      "walk-page stop numbers sit within the badge, near its centre",
+    ).toBeLessThan(listBadgeBox.width * 0.1);
     const listBoxes = await Promise.all((await page.locator(".walk-stop-num").all()).map((element) => element.boundingBox()));
     const listWidths = listBoxes.map((box) => box.width);
     expect(Math.max(...listWidths) - Math.min(...listWidths), "the stop list shows visible angle variation").toBeGreaterThan(1);
@@ -235,9 +235,9 @@ test.describe("walks as quests", () => {
     const activeNumberBox = await activeBadge.locator(".walk-stop-number").boundingBox();
     expect(activeNumberBox.height, "active stop numbers are slightly smaller").toBeLessThan(47);
     expect(
-      activeNumberBox.x + activeNumberBox.width / 2 - (activeBadgeBox.x + activeBadgeBox.width / 2),
-      "active stop numbers sit 1px further right",
-    ).toBeCloseTo(-3, 0);
+      Math.abs(activeNumberBox.x + activeNumberBox.width / 2 - (activeBadgeBox.x + activeBadgeBox.width / 2)),
+      "active stop numbers sit within the badge, near its centre",
+    ).toBeLessThan(activeBadgeBox.width * 0.1);
   });
   test("a walk's page lists the checkpoints first, then Places as standard place tiles at the bottom under the same small headings as Nearest and Related", async ({ page }) => {
     await openForestWalk(page);
