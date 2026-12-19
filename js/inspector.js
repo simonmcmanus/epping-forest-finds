@@ -661,7 +661,7 @@ function showLandmarkDetails(place, distance) {
   const communityPlaceSection = isEvent ? "" : communityPlaceSectionHtml(place);
   const communityPlaceTopSlot = isEvent ? "" : communityPlaceTopSlotHtml(place);
   const descriptionHtml = description
-    ? `<p class="details-description details-description--note">${detailFieldIconHtml("Note")}<span class="details-description-copy">${escapeHtml(description)}</span></p>`
+    ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
   const ledgerHtml = ledgerMentionHtml(place);
   const folkloreSourcesHtml = isFolklorePlace(place) ? folkloreSourceSectionsHtml(place) : "";
@@ -3193,33 +3193,6 @@ async function shareCurrentLocation() {
     btn.textContent = "Copied!";
     setTimeout(() => { if (btn.isConnected) btn.textContent = original; }, 1600);
   }
-}
-
-const DETAIL_FIELD_ICON_NAMES = {
-  Address: "address-v1",
-  Website: "website-v1",
-  Phone: "phone-professional",
-  "Opening hours": "hours-v1",
-  "Record number": "record-v1",
-  "Match status": "register-match-v1",
-  "Register match": "register-match-v1",
-  Source: "source-v1",
-  Type: "type-v1",
-  "Road type": "type-v1",
-  Access: "access-v1",
-  Foot: "access-v1",
-  Surface: "surface-v1",
-  Railway: "railway-v1",
-  Distance: "distance-v1",
-  "Approx length": "distance-v1",
-  Note: "record-v1",
-};
-
-function detailFieldIconHtml(label) {
-  const name = DETAIL_FIELD_ICON_NAMES[label];
-  return name
-    ? `<img class="detail-field-icon" src="data/icons/detail/${name}.png" width="28" height="28" alt="" aria-hidden="true">`
-    : "";
 }
 
 // `labels: false` drops each field name, for a table whose values say what they are on their own
