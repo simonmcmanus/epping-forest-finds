@@ -258,6 +258,8 @@ test.describe("touch taps on the places map", () => {
       const fire = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: "touch" }));
       fire("pointerdown", x0, y0);
       fire("pointermove", x0 + moves.dx, y0 + moves.dy);
+      // The first move past the slop takes the drag over from the finger's position there; the next one pans.
+      if (moves.dx > 10) fire("pointermove", x0 + moves.dx + 5, y0 + moves.dy);
       // Read before release: opening a town moves the camera on its own, which is not the finger panning.
       const panned = state.viewport.tx !== before.tx || state.viewport.ty !== before.ty;
       fire("pointerup", x0 + moves.dx, y0 + moves.dy);
@@ -281,5 +283,27 @@ test.describe("touch taps on the places map", () => {
     expect(result.found, "an Epping label is drawn").toBe(true);
     expect(result.panned, "the map followed the finger").toBe(true);
     expect(await page.evaluate(() => state.townSlug || null)).toBeNull();
+  });
+
+  test("a touch tap on a town name just above the sheet's top edge opens the town", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "a finger is a phone input");
+    await openPlacesMap(page);
+    // Pan the map so the Epping label sits 8px above the sheet's top edge, inside the strip beside the sheet that drops taps.
+    const placed = await page.evaluate(() => {
+      const l = (townLabelHitRects || []).find((r) => r.slug === "epping");
+      const sheet = els.inspector.getBoundingClientRect();
+      if (!l || !sheet.height) return false;
+      const dpr = pixelRatio();
+      const canvasTop = els.canvas.getBoundingClientRect().top;
+      const wantY = (sheet.top - 8 - canvasTop) * dpr;
+      state.viewport.ty += wantY - (l.y + l.h / 2);
+      requestDraw();
+      return true;
+    });
+    expect(placed, "the sheet is open and an Epping label is drawn").toBe(true);
+    await settleMapIconsAndDraw(page);
+    const result = await touchPress(page, "epping", { dx: 0, dy: 0 });
+    expect(result.found, "an Epping label is still drawn").toBe(true);
+    await expect.poll(() => page.evaluate(() => state.townSlug)).toBe("epping");
   });
 });

@@ -193,6 +193,7 @@ test.describe("Map gesture continuity", () => {
     const before = await page.evaluate(() => state.viewport.tx);
     await fireCanvasPointers(page, [
       ["pointerdown", 3102, 0, 0],
+      ["pointermove", 3102, 40, 0],
       ["pointermove", 3102, 90, 0],
       ["pointerup", 3102, 90, 0],
     ]);
@@ -233,7 +234,7 @@ test.describe("Panning a selected location", () => {
       overrideActive: manualCameraOverrideActive(),
       autoReposition: shouldAutoRepositionSelection(),
     }));
-    expect(Math.abs(panned.tx - before.tx), "the drag moved the map").toBeGreaterThan(80);
+    expect(Math.abs(panned.tx - before.tx), "the drag moved the map from where the finger crossed the tap slop").toBeGreaterThan(50);
     expect(panned.selectedType, "and kept the selection").toBe("tree");
     expect(panned.overrideActive, "the user now owns the camera for this selection").toBe(true);
     expect(panned.autoReposition, "so the follow stands down").toBe(false);

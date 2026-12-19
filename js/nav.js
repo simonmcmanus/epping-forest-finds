@@ -3219,6 +3219,7 @@ const tapDebug = (() => {
     on = flagged || window.sessionStorage.getItem("ff-debugtap") === "1";
   } catch (e) { /* storage blocked: the URL flag alone */ }
   if (!on) return null;
+  // TEMPORARY diagnostic for taps on a real phone; to be removed once the tap issue is closed.
   let box = null;
   let from = null;
   const show = (lines) => {
@@ -3226,7 +3227,7 @@ const tapDebug = (() => {
       box = document.createElement("pre");
       box.id = "tapDebug";
       box.style.cssText = "position:fixed;top:var(--space-2);left:var(--space-2);z-index:9999;margin:0;padding:var(--space-2);pointer-events:none;"
-        + "font:11px/1.3 monospace;color:var(--surface);background:var(--ink);border-radius:var(--stat-chip-radius);white-space:pre-wrap;max-width:80vw";
+        + "font:inherit;font-size:smaller;line-height:1.3;color:var(--surface);background:var(--ink);border-radius:var(--stat-chip-radius);white-space:pre-wrap;max-width:80vw";
       document.body.appendChild(box);
     }
     box.textContent = lines.join("\n");
@@ -3752,6 +3753,14 @@ function setupMapCanvasHandlers() {
     // A press stays a tap (and the map stays put) until it wanders past the slop for its pointer type; a finger drifts
     // several pixels during an ordinary tap. Once past it the drag follows the finger from the press point, as before.
     if (!state.moved && pressIsTap(event.pointerType, dx, dy)) return;
+    // A finger's first drag frame would otherwise jump by the slop it already travelled: rebase the drag to the finger's
+    // current position and the viewport as it stands (nothing was panned while the press was still a tap).
+    const rebaseTouchDrag = !state.moved && event.pointerType !== "mouse";
+    if (rebaseTouchDrag) {
+      state.dragStart = { x: event.clientX, y: event.clientY, tx: state.viewport.tx, ty: state.viewport.ty };
+      dx = 0;
+      dy = 0;
+    }
     if (!state.moved || Math.abs(dx) + Math.abs(dy) > 4) {
       if (!state.moved && !state.anchoredDragHold && navigationAnchorActive()) {
         // The press has become a drag on the anchored map: from here the finger owns the camera
@@ -3762,13 +3771,15 @@ function setupMapCanvasHandlers() {
         state.anchoredDragHold = true;
         // The view the refit left is where this drag begins, so the limit is judged from there.
         beginPanLimitGesture();
-        const applied = state.dragApplied || { dx: 0, dy: 0 };
-        state.dragStart = {
-          x: state.dragStart.x,
-          y: state.dragStart.y,
-          tx: state.viewport.tx - applied.dx,
-          ty: state.viewport.ty - applied.dy,
-        };
+        if (!rebaseTouchDrag) {
+          const applied = state.dragApplied || { dx: 0, dy: 0 };
+          state.dragStart = {
+            x: state.dragStart.x,
+            y: state.dragStart.y,
+            tx: state.viewport.tx - applied.dx,
+            ty: state.viewport.ty - applied.dy,
+          };
+        }
       }
       state.moved = true;
       markWalkMapExplored();
