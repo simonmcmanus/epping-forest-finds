@@ -436,12 +436,14 @@ test("a town row ends in a decorative chevron, as button and as link", () => {
 
 
 
-test("the plaque tier is offered only once the map is zoomed well past the towns overview", () => {
-  const { townLabelTierNames } = require("../js/towns.js");
-  assert.deepEqual(townLabelTierNames(2, 2), ["chip"], "the overview uses chips");
-  assert.deepEqual(townLabelTierNames(3.1, 2), ["chip"], "a little zoom still uses chips");
-  assert.deepEqual(townLabelTierNames(3.2, 2), ["plaque", "chip"], "zoomed in 1.6x offers plaques");
-  assert.deepEqual(townLabelTierNames(5, 0), ["chip"], "without an overview scale the overview is assumed");
+test("a town label keeps one size per screen class, set by the map width alone", () => {
+  const { townLabelTierFor, TOWN_PHONE_MAX_WIDTH } = require("../js/towns.js");
+  assert.equal(TOWN_PHONE_MAX_WIDTH, 760, "the phone class is the app's bottom-sheet breakpoint");
+  assert.equal(townLabelTierFor(390), "compact");
+  assert.equal(townLabelTierFor(760), "compact");
+  assert.equal(townLabelTierFor(761), "chip");
+  assert.equal(townLabelTierFor(1440), "chip");
+  assert.equal(townLabelTierFor(0), "chip", "an unmeasured map falls back to the wide size");
 });
 
 test("every town in data/towns.json has a short tagline of at most six words", () => {
@@ -628,11 +630,3 @@ test("badges that crowd a tiny view are still nudged apart, not stacked", () => 
   for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) assert.equal(rectsClash(rects[i], rects[j]), false);
 });
 
-test("the label tier is the largest where every name fits, else the one keeping most names, larger winning ties", () => {
-  const { chooseTownLabelTier } = require("../js/towns.js");
-  const run = (table) => chooseTownLabelTier(["plaque", "chip", "compact"], (name) => table[name]).name;
-  assert.equal(run({ plaque: { named: 9, total: 9 }, chip: { named: 9, total: 9 }, compact: { named: 9, total: 9 } }), "plaque", "all fit in the largest");
-  assert.equal(run({ plaque: { named: 6, total: 9 }, chip: { named: 9, total: 9 }, compact: { named: 9, total: 9 } }), "chip", "the largest where every name fits");
-  assert.equal(run({ plaque: { named: 5, total: 9 }, chip: { named: 7, total: 9 }, compact: { named: 8, total: 9 } }), "compact", "otherwise the most names");
-  assert.equal(run({ plaque: { named: 7, total: 9 }, chip: { named: 7, total: 9 }, compact: { named: 6, total: 9 } }), "plaque", "a tie goes to the larger tier");
-});

@@ -1205,6 +1205,21 @@ function overviewScreenKey() {
   return `${context.town.slug}:${typeof townSheetContext === "function" && townSheetContext() ? "town" : "category"}`;
 }
 
+const OVERVIEW_SCROLL_REST_MS = 200;
+let _overviewRefreshTimer = null;
+function overviewListIsScrolling() {
+  return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
+}
+function deferOverviewRefreshUntilScrollRests() {
+  if (_overviewRefreshTimer != null) return;
+  const wait = () => {
+    _overviewRefreshTimer = null;
+    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (isOverviewScreenActive()) selectOverview();
+  };
+  _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
+}
+
 // `animate` is false (a refresh in place), true (a screen entry that reads as going back: the list returns) or "forward"
 // (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
@@ -1228,6 +1243,13 @@ function selectOverview(animate = false) {
   _overviewScreenLeft = false;
   if (routeNavDirection && routeApplyDepth > 0 && (animate || screenChanged)) animate = routeNavDirection;
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
+  // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
+  // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
+  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
+  if (preserveScroll && overviewListIsScrolling()) {
+    deferOverviewRefreshUntilScrollRests();
+    return;
+  }
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
@@ -2946,7 +2968,7 @@ function walkInfoHtml(distance) {
 function nearestWalkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-small", "app-icon walk-icon")}</span>`;
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
