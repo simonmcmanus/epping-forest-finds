@@ -153,6 +153,24 @@ test.describe("progressive enhancement handoff", () => {
     expect(new URL(page.url()).pathname).toBe("/walks/abridge-country-walk/");
   });
 
+  test("Retry after a failed walks.json, with walks now served, opens the walk screen", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    let serving = false;
+    await page.route(/data\/walks(-trails)?\.json/, (route) => (serving ? route.continue() : route.fulfill({ status: 500, body: "nope" })));
+    await page.goto("/walks/abridge-country-walk/");
+    await page.waitForFunction(() => routerBooting === false && walksRegistry.settled);
+    const retry = page.locator("#inspectorBody .walk-static-notice [data-walks-retry]");
+    await expect(retry).toBeVisible();
+    serving = true;
+    await retry.click();
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Abridge Country Walk");
+    await expect(page.locator("#inspectorBody .walk-static-notice [data-walks-retry]")).toHaveCount(0);
+  });
+
   // Phone: the card shortens the sheet (css/map-ui.css); the first reveal must not animate that as a jump.
   test("the sheet does not animate its height when boot first reveals the consent card", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the sheet only shrinks for the card on a phone");
