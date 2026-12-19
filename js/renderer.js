@@ -1321,7 +1321,71 @@ function drawWalkStarts(ctx, toScreen) {
     ctx.lineWidth = 2 * dpr;
     ctx.stroke();
   }
+  if (typeof walksPageSurvey === "function" && walksPageSurvey()) drawWalkExitCues(ctx, lines, toScreen, focused, dpr);
   ctx.restore();
+}
+
+// The all-walks page frames the forest, so a route that carries on past the map edge is left running off it; this marks each place
+// one does with a small arrowhead in the route's colour, set just inside the visible map and pointing the way the route goes. Only
+// where a drawn line really crosses out of the visible map (not for a route wholly inside), one per spot, a few at most.
+const WALK_EXIT_CUE_LIMIT = 20;
+function drawWalkExitCues(ctx, lines, toScreen, focused, dpr) {
+  const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
+  if (!rect || !(rect.width > 0 && rect.height > 0)) return;
+  const inset = 6 * dpr;
+  const x0 = rect.x + inset, y0 = rect.y + inset, x1 = rect.x + rect.width - inset, y1 = rect.y + rect.height - inset;
+  const inside = (p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+  const size = 5 * dpr;
+  const grid = 16 * dpr;
+  const taken = new Set();
+  let count = 0;
+  for (const { walk, pieces, colour } of lines) {
+    const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
+    for (const run of walkScreenRuns(pieces, toScreen)) {
+      for (let i = 1; i < run.length && count < WALK_EXIT_CUE_LIMIT; i += 1) {
+        const a = run[i - 1];
+        const b = run[i];
+        if (!inside(a) || inside(b)) continue;
+        // Where the segment leaves the inset rectangle (the smallest parameter that reaches an edge).
+        const dx = b.x - a.x, dy = b.y - a.y;
+        let t = 1;
+        if (dx > 0) t = Math.min(t, (x1 - a.x) / dx); else if (dx < 0) t = Math.min(t, (x0 - a.x) / dx);
+        if (dy > 0) t = Math.min(t, (y1 - a.y) / dy); else if (dy < 0) t = Math.min(t, (y0 - a.y) / dy);
+        const length = Math.hypot(dx, dy);
+        if (!(length > 0) || !(t >= 0)) continue;
+        const key = `${Math.round((a.x + dx * t) / grid)},${Math.round((a.y + dy * t) / grid)}`;
+        if (taken.has(key)) continue;
+        taken.add(key);
+        count += 1;
+        const px = a.x + dx * t, py = a.y + dy * t;
+        // The heading is the route's drift over its last stretch before the edge, so a jagged final segment does not point it askew.
+        let back = run[i - 1];
+        for (let j = i - 1; j >= 0; j -= 1) {
+          back = run[j];
+          if (Math.hypot(px - back.x, py - back.y) >= 30 * dpr) break;
+        }
+        const drift = Math.hypot(px - back.x, py - back.y);
+        const ux = drift > 0 ? (px - back.x) / drift : dx / length, uy = drift > 0 ? (py - back.y) / drift : dy / length;
+        // A small arrowhead on the line, its tip at the map edge.
+        const arrow = () => {
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - ux * size * 1.6 - uy * size, py - uy * size * 1.6 + ux * size);
+          ctx.lineTo(px - ux * size * 1.6 + uy * size, py - uy * size * 1.6 - ux * size);
+          ctx.closePath();
+        };
+        arrow();
+        ctx.strokeStyle = MP.walkLineCasing;
+        ctx.lineJoin = "round";
+        ctx.globalAlpha = 0.7 * fade;
+        ctx.lineWidth = 3 * dpr;
+        ctx.stroke();
+        ctx.fillStyle = colour;
+        ctx.globalAlpha = 0.95 * fade;
+        ctx.fill();
+      }
+    }
+  }
 }
 
 // The walk whose line is under a tap (canvas pixels), or null. Measured on the projection the line is drawn with (flat, rotated
