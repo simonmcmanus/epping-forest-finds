@@ -953,7 +953,7 @@ test("snapshot: place with community reports expanded to their GitHub link", asy
   await expect(page).toHaveScreenshot("place-community-reports-expanded.png", { fullPage: false });
 });
 
-// A pub's history card with the Sources block under it; the second has no monarch, so its card shows the generic history icon.
+// A pub's history card with its Sources section at the page bottom; the second has no monarch, so its card shows the generic history icon.
 for (const [name, pickPub, file] of [
   ["its monarch history card", (e) => e.royal.monarch, "place-pub-monarch-history.png"],
   ["its history card without a monarch portrait", (e) => !e.royal.monarch, "place-pub-history-no-portrait.png"],
@@ -964,9 +964,10 @@ for (const [name, pickPub, file] of [
     await setup(page, `/nearby#place=id:${pub.id}`);
     const royal = page.locator("#inspectorBody [data-town-royal]");
     await expect(royal).toContainText(pub.royal.fact);
-    const sources = page.locator("#inspectorBody .sources-block").filter({ hasText: "Sources for this fact" });
+    const sources = page.locator("#inspectorBody .sources-block");
+    await expect(page.locator("#inspectorBody .sources-heading")).toHaveText("Sources");
+    await sources.scrollIntoViewIfNeeded();
     await expect(sources).toBeVisible();
-    await royal.scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot(file, { fullPage: false });
   });

@@ -9,7 +9,7 @@ const businessIndex = require("../../data/business-slugs.json");
 
 // The same business 31-location-page-snapshots.spec.js snapshots with JavaScript on.
 const EXAMPLE_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.address && e.lat != null);
-// A pub whose history card carries its sources (the card and the Sources block under it are generated, not booted).
+// A pub whose history card carries its sources (the card and the Sources section at the page bottom are generated, not booted).
 const ROYAL_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.royal && e.royal.sources && e.royal.sources.length && e.lat != null);
 const SNAPSHOTS = [
   { name: "homepage", path: "/", ready: "main" },

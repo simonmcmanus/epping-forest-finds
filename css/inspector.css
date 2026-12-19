@@ -5116,14 +5116,17 @@ body.nearby-missing-open { overflow: hidden; }
 /* Town category page (/places/<town>/<category>/): the breadcrumb back to the town page and the sub-filter chips.
    Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. The back pill is the
    panel header's top-right action, on the title's own row, so the header gains no height. */
-.town-crumb { display: flex; align-items: center; margin: 0; }
+.town-crumb { display: flex; align-items: center; justify-content: flex-end; margin: 0; }
+/* A quiet chip (the .walk-chip look: a pale forest tint, 5px corners), one step smaller and lighter than a button. The ::after
+   stretches its tap area to 44px without drawing anything. */
 .town-crumb-link {
-  display: inline-flex; align-items: center; min-height: 44px; max-width: 9rem; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); box-sizing: border-box;
-  font-size: 0.82rem; line-height: 1.1;
-  border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft, #fff);
-  color: var(--tile-name-ink); font-weight: 800; text-decoration: none;
+  position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: var(--space-1) var(--space-2); box-sizing: border-box;
+  font-size: 0.72rem; line-height: 1.3; font-weight: 500;
+  border: 1px solid color-mix(in srgb, var(--tile-name-ink) 22%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--tile-name-ink) 8%, transparent);
+  color: var(--tile-name-ink); text-decoration: none; white-space: nowrap;
 }
-/* The label is one line, sized to its text; only a name wider than the pill's max-width (9rem) ends in an ellipsis. The title column gives way, never the pill. */
+.town-crumb-link::after { content: ""; position: absolute; inset: -12px -8px; }
+/* The label is one line; only a name wider than the title column ends in an ellipsis. */
 .town-crumb-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Town sheet, walk cards, "Located in" and "On the walk" rows, the town picker (spec-data-rendering.md "Town sheet and Walks"). */
@@ -5183,9 +5186,12 @@ body.nearby-missing-open { overflow: hidden; }
 /* Sign out's 44px box ends above the subtitle's first line, so the two never share a tap area. */
 .panel-header:not(:has(> .town-crumb)) > .community-signout:not([hidden]) { top: 0; }
 .panel-header:has(> .community-signout:not([hidden])) #inspectorTitle { padding-right: calc(var(--space-5) * 5 + var(--space-3)); }
-/* The category page's back pill is the header's top-right action, on the title's own row (no row of its own); the title column
-   shrinks to leave it room, so a long title wraps instead of running under it. */
-.panel-header > .town-crumb { flex: none; grid-column: 3; grid-row: 1; align-self: start; margin-left: var(--space-3); }
+/* The back chip is a thin row above the title, right-aligned over the title column; the badge spans both rows, so the header
+   is no taller than the badge plus padding. */
+.panel-header:has(> .town-crumb) { grid-template-rows: auto auto; row-gap: 0; }
+.panel-header > .town-crumb { grid-column: 2 / -1; grid-row: 1; align-self: end; margin: 0 0 var(--space-1); }
+.panel-header:has(> .town-crumb) > .inspector-title-emoji { grid-row: 1 / span 2; }
+.panel-header:has(> .town-crumb) > .inspector-title-copy { grid-column: 2 / -1; grid-row: 2; }
 /* The town sheet and the crumb page sit flush on the tab strip, whose upward shadow reaches the header: the header paints over it. */
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon, > .town-crumb) { position: relative; z-index: 4; overflow: visible; }
 .inspector.nearby-overview .panel-header:has(.town-sheet-icon) { border-bottom-color: transparent; }
@@ -5705,22 +5711,22 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 @media (prefers-reduced-motion: reduce) { .town-tab, .town-tab::before { transition: none; } .town-tab:active { transform: none; } .walk-card { transition: none; } .walk-card:active { transform: none; } }
 .town-about h2, .towns-index h2, .town-hub-story h2, .town-hub-transport h2, nav[aria-labelledby="otherTownsHeading"] h2 { margin: var(--space-1) 0 var(--space-2); font-size: 1.05rem; line-height: 1.2; }
 .town-about { padding-top: 0; }
-.town-about p { margin: 0 0 var(--space-5); line-height: 1.6; font-size: 1rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
+.town-about p { margin: 0 0 var(--space-4); line-height: 1.5; font-size: 0.95rem; font-weight: 400; color: var(--ink); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-optical-sizing: auto; font-kerning: normal; font-variant-ligatures: common-ligatures; text-wrap: pretty; hyphens: manual; max-width: 60ch; }
 .town-about p a { color: var(--nav); font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .town-about p.town-about-facts { margin-bottom: 0; }
 .town-about p.town-about-facts:has(+ .town-stats) { margin-bottom: 0; }
-.town-stats { margin: 0 0 var(--space-5); }
+.town-stats { margin: 0 0 var(--space-4); }
 .town-stats-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* Count tiles: two to a row, each a short strip with the count over its label, right-aligned against the category's own art on the right (no disc behind it). A short last row stretches across the full width, so no cell is left empty. */
 .town-stats-list > li { flex: 1 1 calc((100% - var(--space-2)) / 2); min-width: 0; }
-.town-stat { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count art" "label art"; align-content: center; align-items: center; column-gap: var(--space-2); min-height: 80px; height: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
+.town-stat { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count art" "label art"; align-content: center; align-items: center; column-gap: var(--space-2); min-height: 64px; height: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .town-stat:hover { transform: translateY(-1px); border-color: var(--border-accent); } }
 @media (prefers-reduced-motion: no-preference) { .town-stat:active { transform: scale(var(--tile-press-scale)); } }
 .town-stat:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
-.town-stat-icon { grid-area: art; display: block; width: 56px; height: 56px; }
+.town-stat-icon { grid-area: art; display: block; width: 44px; height: 44px; }
 .town-stat-icon .app-icon, .town-stat-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.town-stat-count { grid-area: count; text-align: right; font-size: 1.5rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
-.town-stat-label { grid-area: label; text-align: right; font-size: 0.8rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
+.town-stat-count { grid-area: count; text-align: right; font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.town-stat-label { grid-area: label; text-align: right; font-size: 0.75rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
 /* The right-hand column mirrors the left: the art at the left of the tile, the count and label to its right, left-aligned. */
 .town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }
 .town-stats-list > li:nth-child(2n) .town-stat-count, .town-stats-list > li:nth-child(2n) .town-stat-label { text-align: left; }
@@ -5728,15 +5734,15 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
 /* The landmark picture is an unframed illustration set into the story at its top left, the words wrapping on its right. The story's own padding keeps the text inset. */
-.town-about-figure { float: left; clear: left; box-sizing: border-box; width: 112px; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.town-about-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
+.town-about-figure { float: left; clear: left; box-sizing: border-box; max-width: 50%; margin: 0 var(--space-3) var(--space-2) 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.town-about-figure img { display: block; max-width: 100%; height: auto; max-height: none; object-fit: contain; filter: drop-shadow(0 2px 3px var(--edge-neutral)); }
 /* A very narrow screen has no room beside it: the picture stands on its own above the words. */
-@media (max-width: 339px) { .town-about-figure { float: none; display: block; width: min(60%, 150px); margin: 0 auto var(--space-3); } }
+@media (max-width: 339px) { .town-about-figure { float: none; display: block; width: auto; max-width: none; margin: 0 auto var(--space-3); } .town-about-figure img { margin-inline: auto; } }
 /* The monarch's card is one sentence with the monarch's badge at its bottom right and the text wrapping beside it. The sentence is a grid item, so
    its stretched height is definite: the zero-width spacer takes all of it but the badge's height, which pushes the floated badge to the bottom
    (where a percentage cannot resolve it stays auto and the badge simply floats top left). The year is a small chip inside the sentence. */
-.town-royal { clear: both; margin: var(--space-3) 0 var(--space-5); --royal-pic: var(--monarch-pic); }
-.town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-4); }
+.town-royal { clear: both; margin: var(--space-3) 0 var(--space-4); --royal-pic: 64px; }
+.town-royal .tree-measurement-story { display: grid; margin: 0; padding: var(--space-3); }
 .town-royal .town-royal-fact { display: flow-root; margin: 0; max-width: none; min-width: 0; font-size: 0.95rem; font-weight: 450; line-height: 1.5; color: var(--ink); text-wrap: wrap; overflow-wrap: break-word; hyphens: manual; }
 .town-royal-spacer { float: right; width: 0; height: calc(100% - var(--royal-pic)); }
 .town-royal-aside { float: right; clear: right; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 0 0 var(--space-2); }
@@ -5841,10 +5847,10 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-3); }
 /* The well is the ordinary row icon height (so the card matches other tiles) while the 84px artwork deliberately bursts through its top and left
-   edges. The art is shifted up and left so it bleeds about 7-9px above the tile's top and 9-11px below its bottom, and off its left edge,
-   without touching the tile above (the gap of --space-5 plus --space-2 clears it; z-index 1 keeps it over its own tile). */
+   edges. The art is shifted up and left so it bleeds about 12-15px above the tile's top and 4-6px below its bottom, and off its left edge,
+   without touching the tile above (the gap of --space-5 plus --space-2 leaves at least 12px clear; z-index 1 keeps it over its own tile). */
 .inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; width: var(--town-badge-w); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
-.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-28px, var(--town-badge-y, -22px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 50% 50%; will-change: transform; transition: transform var(--motion-slow) var(--ease-in-out); }
+.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-28px, var(--town-badge-y, -27px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 50% 50%; will-change: transform; transition: transform var(--motion-slow) var(--ease-in-out); }
 /* A stable sequence gives stacked badges the requested hand-placed variation without making them jump on every render. */
 .nearest-list > li:nth-child(6n + 1) .town-row { --town-badge-tilt: -4.5deg; }
 .nearest-list > li:nth-child(6n + 2) .town-row { --town-badge-tilt: -1.5deg; }

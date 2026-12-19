@@ -545,7 +545,8 @@ const DETAIL_HIDE_METRES_PER_PX = 23;
 const METRES_PER_WORLD_UNIT = 111320 * Math.cos((51.66 * Math.PI) / 180); // the world x axis is degrees of longitude
 let _detailWanted = null;
 function metresPerPixelAt(scale) {
-  return scale > 0 ? METRES_PER_WORLD_UNIT / scale : Infinity;
+  // The world-to-bitmap scale is in device pixels; the threshold is in CSS pixels so a 3x phone and a 1x desktop agree.
+  return scale > 0 ? (METRES_PER_WORLD_UNIT / scale) * pixelRatio() : Infinity;
 }
 function overviewDetailTarget() {
   if (!state.forestOutline || !state.forestOutline.length) return 1;
@@ -1282,8 +1283,11 @@ function walkScreenRuns(pieces, toScreen) {
 
 // Traces a route as one path made of its drawable runs (see walkScreenRuns), so it breaks where the projection cannot place a point.
 function traceScreenRoute(ctx, pieces, toScreen) {
+  traceRuns(ctx, walkScreenRuns(pieces, toScreen));
+}
+function traceRuns(ctx, runs) {
   ctx.beginPath();
-  for (const points of walkScreenRuns(pieces, toScreen)) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
+  for (const points of runs) points.forEach((point, index) => { if (index) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x, point.y); });
 }
 
 // The walk the pointer is on (mouse hover) or the finger is long-pressing on the walks map, or null: the other walks fade so it stands out.
@@ -1306,10 +1310,13 @@ function drawWalkStarts(ctx, toScreen) {
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+  const projected = new Map();
   for (const { walk, pieces, colour } of lines) {
-    if (!walkScreenRuns(pieces, toScreen).length) continue;
+    const runs = walkScreenRuns(pieces, toScreen);
+    if (!runs.length) continue;
+    projected.set(walk.id, runs);
     const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
-    const trace = () => traceScreenRoute(ctx, pieces, toScreen);
+    const trace = () => traceRuns(ctx, runs);
     trace();
     ctx.strokeStyle = MP.walkLineCasing;
     ctx.globalAlpha = 0.7 * fade;
@@ -1321,7 +1328,7 @@ function drawWalkStarts(ctx, toScreen) {
     ctx.lineWidth = 2 * dpr;
     ctx.stroke();
   }
-  if (typeof walksPageSurvey === "function" && walksPageSurvey()) drawWalkExitCues(ctx, lines, toScreen, focused, dpr);
+  if (typeof walksPageSurvey === "function" && walksPageSurvey()) drawWalkExitCues(ctx, lines, projected, focused, dpr);
   ctx.restore();
 }
 
@@ -1329,7 +1336,7 @@ function drawWalkStarts(ctx, toScreen) {
 // one does with a small arrowhead in the route's colour, set just inside the visible map and pointing the way the route goes. Only
 // where a drawn line really crosses out of the visible map (not for a route wholly inside), one per spot, a few at most.
 const WALK_EXIT_CUE_LIMIT = 20;
-function drawWalkExitCues(ctx, lines, toScreen, focused, dpr) {
+function drawWalkExitCues(ctx, lines, projected, focused, dpr) {
   const rect = typeof bestVisibleCanvasRect === "function" ? bestVisibleCanvasRect() : null;
   if (!rect || !(rect.width > 0 && rect.height > 0)) return;
   const inset = 6 * dpr;
@@ -1339,9 +1346,12 @@ function drawWalkExitCues(ctx, lines, toScreen, focused, dpr) {
   const grid = 16 * dpr;
   const taken = new Set();
   let count = 0;
-  for (const { walk, pieces, colour } of lines) {
+  // The focused walk is drawn last in `lines`; its cues are placed first so the limit never leaves it without one.
+  const ordered = focused ? lines.filter(({ walk }) => walk.id === focused).concat(lines.filter(({ walk }) => walk.id !== focused)) : lines;
+  for (const { walk, colour } of ordered) {
+    if (count >= WALK_EXIT_CUE_LIMIT) return;
     const fade = focused && walk.id !== focused ? WALK_FADED_ALPHA : 1;
-    for (const run of walkScreenRuns(pieces, toScreen)) {
+    for (const run of projected.get(walk.id) || []) {
       for (let i = 1; i < run.length && count < WALK_EXIT_CUE_LIMIT; i += 1) {
         const a = run[i - 1];
         const b = run[i];
@@ -1670,10 +1680,10 @@ function drawTownChoiceAreas(ctx) {
     ctx.fill();
     ctx.setLineDash(town.borderQuality === "approximate" ? [8 * dpr, 6 * dpr] : []);
     ctx.strokeStyle = MP.townBorderCasing;
-    ctx.lineWidth = 6 * dpr;
+    ctx.lineWidth = 3.5 * dpr;
     ctx.stroke();
     ctx.strokeStyle = MP.townBorder;
-    ctx.lineWidth = (town.slug === state.townSlug || hovered ? 4 : 2.5) * dpr;
+    ctx.lineWidth = (town.slug === state.townSlug || hovered ? 2.5 : 1.5) * dpr;
     ctx.stroke();
     ctx.setLineDash([]);
     labels.push(town);
@@ -1685,8 +1695,8 @@ function drawTownChoiceAreas(ctx) {
 // Town names on the places map. The plaque (big signpost + name) is used only when every town's plaque fits beside its own town;
 // otherwise the compact chip; otherwise small signpost pins with the names that fit, so a label never sits far from its town.
 const TOWN_LABEL_TIERS = {
-  plaque: { icon: 52, font: 17, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
-  chip: { icon: 26, font: 15, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
+  plaque: { icon: 52, font: 19, padX: 14, padIconX: 6, padY: 3, gap: 4, radius: 12, tolerance: 18 },
+  chip: { icon: 26, font: 17, padX: 10, padIconX: 4, padY: 3, gap: 5, radius: 16, tolerance: 14 },
 };
 function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -1775,7 +1785,7 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   drawTownPins(ctx, plan.pins, dpr);
 }
 // The smallest form: each town's signpost stands on the middle of its area, with its name under it when there is room.
-const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 14, halo: 3.5 };
+const TOWN_PIN = { icon: 30, ring: 2, stroke: 1, font: 16, halo: 3.5 };
 function townPinPlan(ctx, items, view, dpr, avoid = []) {
   const font = TOWN_PIN.font * dpr;
   ctx.font = `700 ${font}px ${TOWN_NAME_FONT_STACK}`;
