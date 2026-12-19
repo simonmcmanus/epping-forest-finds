@@ -956,6 +956,9 @@ test.describe("How to identify card", () => {
     await openTree(page, BEECH);
     await waitForGuidePhotos(guide);
     await settled(page);
+    // the card sits at the foot of the sheet's scroll, under the tab bar until it is scrolled to, as it is for a visitor reaching it
+    await guide.locator("summary").scrollIntoViewIfNeeded();
+    await settled(page);
     if (direction === "close") { await expandGuide(guide); await noAnimations(guide); }
     return guide.evaluate((card, { slices, direction }) => {
       const angle = (el) => { const m = getComputedStyle(el).transform; if (m === "none") return 0; const v = m.match(/matrix\((.*)\)/)[1].split(",").map(Number); return Math.atan2(v[1], v[0]) * 180 / Math.PI; };
@@ -2848,21 +2851,21 @@ test.describe("How to identify card", () => {
   test("dark: the photo borders (closed stack, row thumbnails, viewer photo) are white,", async ({ page }) => {
     const borderOf = (loc) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
     const guide = await openBeechInDark(page);
-    const surfaceColour = await guide.evaluate(() => {
+    const whiteBorder = await guide.evaluate(() => {
       const probe = document.createElement("span");
-      probe.style.borderTopColor = "var(--surface)";
+      probe.style.borderTopColor = "white";
       document.body.appendChild(probe);
       const colour = getComputedStyle(probe).borderTopColor;
       probe.remove();
       return colour;
     });
-    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(surfaceColour);
+    expect(await borderOf(stackPhoto(guide, "fruit"))).toBe(whiteBorder);
     await expandGuide(guide);
     await waitForGuidePhotos(guide.locator(".tree-guide-body"));
-    expect(await borderOf(rowButton(guide, "bark"))).toBe(surfaceColour);
+    expect(await borderOf(rowButton(guide, "bark"))).toBe(whiteBorder);
     await openViewerOnPhoto(guide, "bark");
     await viewerShows(page, "Common Beech bark", BARK_TEXT);
-    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(surfaceColour);
+    expect(await borderOf(viewerOf(page).locator(".tree-guide-viewer-photo").first())).toBe(whiteBorder);
   });
 
   test("light: the row thumbnail border is not white", async ({ page }) => {
