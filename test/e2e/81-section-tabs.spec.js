@@ -62,7 +62,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
       });
       const original = Element.prototype.animate;
       // The selected bar slides along the strip as the tab's ::before; that is the strip's own marker, not the strip or its content moving.
-      Element.prototype.animate = function (...args) { if (!(args[1] && args[1].pseudoElement)) rec.targets.push(describe(this)); return original.apply(this, args); };
+      Element.prototype.animate = function (...args) { if (!(args[1] && args[1].pseudoElement && this.classList.contains("town-tab"))) rec.targets.push(describe(this)); return original.apply(this, args); };
       new MutationObserver((records) => {
         for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains("inspector-screen-ghost") || n.querySelector(".inspector-screen-ghost"))) rec.ghosts += 1;
       }).observe(document.querySelector(".inspector-scroll") || document.body, { childList: true, subtree: true });
