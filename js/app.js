@@ -4856,7 +4856,8 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsData = data;
     walkCheckpointsFailures = 0;
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
-    else if (data) refreshAfterLateData();
+    // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
+    else if (data && document.querySelector(".walk-card")) refreshAfterLateData();
   }).catch(() => {
     walkCheckpointsRequested = false;
     walkCheckpointsFailures += 1;
