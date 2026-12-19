@@ -588,22 +588,27 @@ function warmOverviewDetail() {
 // The detail arrives in three steps so the fade is never starved by the heavy paint: wait until the camera holds still (the
 // detail's inputs match the previous frame), paint the detail bitmap off-screen on one frame nobody can see the result of, then
 // fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait. The wait
-// is bounded (DETAIL_REVEAL_MAX_WAIT_MS): a live compass, data arriving or a continuous camera change never repeats a key, and
+// for a still camera is bounded (DETAIL_REVEAL_MAX_WAIT_MS): a live compass, data arriving or a continuous camera change never repeats a key, and
 // would otherwise leave the silhouette up indefinitely, so after that long the detail is painted and faded in anyway.
 const DETAIL_REVEAL_MAX_WAIT_MS = 700;
 let _detailRevealKey = null;
 let _detailRevealWaitStart = null;
+let _detailRevealLastCall = null;
 function detailRevealReady(ctx) {
   const key = ctx ? staticDetailKey(ctx) : null;
   if (!key) { _detailRevealWaitStart = null; return true; }
   const now = performance.now();
-  if (_detailRevealWaitStart == null) _detailRevealWaitStart = now;
+  // A long gap with no draws (a hidden tab) is not time spent waiting: restart the clock.
+  if (_detailRevealWaitStart == null || (_detailRevealLastCall != null && now - _detailRevealLastCall > 1000)) _detailRevealWaitStart = now;
+  _detailRevealLastCall = now;
   if (now - _detailRevealWaitStart >= DETAIL_REVEAL_MAX_WAIT_MS) { _detailRevealWaitStart = null; return true; }
   if (!sameStaticDetailKey(_detailRevealKey, key)) {
     _detailRevealKey = key;
     requestDraw();
     return false;
   }
+  // The camera has held still: the cap only bounds the wait for that, so a bitmap build in flight is never cut short.
+  _detailRevealWaitStart = now;
   if (!_staticDetailCache || !sameStaticDetailKey(_staticDetailCache.key, key)) {
     buildStaticDetailStep(ctx, key);
     requestDraw();
