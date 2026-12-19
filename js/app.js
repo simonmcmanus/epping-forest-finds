@@ -2669,9 +2669,21 @@ function panAxisShift(view0, view1, ext0, ext1, allowance) {
   if (low > high) from = to = (low + high) / 2;
   from = Math.min(from, centre);
   to = Math.max(to, centre);
+  // The forest-wide screens (the places map, the all-walks page) fit the forest in the view, so the limit above would pin the
+  // narrow axis to its middle and the map would feel stuck. Here the reader may slide the forest until a share of it is still in view.
+  if (panLooseFitActive() && limits.hi - limits.lo <= size) {
+    from = Math.min(from, ext0 - size * (1 - PAN_LOOSE_KEEP_FRACTION));
+    to = Math.max(to, ext1 - size * PAN_LOOSE_KEEP_FRACTION);
+  }
   if (view0 < from) return from - view0;
   if (view0 > to) return to - view0;
   return 0;
+}
+
+// How much of the view the forest keeps when it is slid across it on the forest-wide screens (see panAxisShift).
+const PAN_LOOSE_KEEP_FRACTION = 0.4;
+function panLooseFitActive() {
+  return Boolean(state.townChoosing || walksPageSurvey());
 }
 
 // A { minX, minY, maxX, maxY } box grown by `by` world units on every side.
