@@ -4287,7 +4287,7 @@ function townCategoryChipEntries(context) {
 
 // The breadcrumb, then (after the rail) the sub-filter chips: the two pieces of town chrome around the rail.
 function townCrumbHtml(context) {
-  return townCrumbMarkup(context.town, context.town.signpost ? appIconHtml(townButtonIconName(context.town.signpost), "app-icon", { eager: true }) : "", escapeHtml);
+  return townCrumbMarkup(context.town, escapeHtml);
 }
 
 // The town page's open tab ("about", "nearby" or "walks"), or null when no town page is open. A category page (/places/<town>/pubs/)

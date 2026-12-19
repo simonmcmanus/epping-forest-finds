@@ -44,12 +44,12 @@
   }
 
   /** The panel header, as app.html writes it. The app's CSS keys the title on #inspectorTitle, so each demo repeats that id. */
-  function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "", typeHtml = "", typeClass = "", signOut = false }) {
+  function header({ emojiHtml = "", title, sub = "", titleHtml = "", action = "", typeHtml = "", typeClass = "", signOut = false, crumb = "" }) {
     return `<div class="inspector-title-section panel-header">` +
       `<span class="inspector-title-emoji" aria-hidden="true"${emojiHtml ? "" : " hidden"}>${emojiHtml}</span>` +
       `<div class="inspector-title-copy"><h2 id="inspectorTitle">${titleHtml || esc(title)}</h2><p id="inspectorType" class="type${typeClass ? ` ${typeClass}` : ""}">${typeHtml || esc(sub)}</p></div>` +
       `<span class="inspector-header-action"${action ? "" : " hidden"}>${action}</span>` +
-      (signOut ? `<a class="community-signout" href="#panel-header">Sign out</a>` : "") + `</div>`;
+      (signOut ? `<a class="community-signout" href="#panel-header">Sign out</a>` : "") + crumb + `</div>`;
   }
 
   // ---- Theme toggle (the app's own mechanism: js/theme.js, localStorage "ff-theme") ----------------------------------
@@ -252,6 +252,7 @@
     const variants = [
       { title: "No action", html: header(base), note: "The icon, title and subtitle are vertically centred. The header is the 84px icon plus --space-2 above and below, so it is just taller than the picture. The top-right slot is empty and hidden." },
       { title: "With a button", html: header({ ...base, signOut: true }), note: "A button in the top-right slot: Sign out on Community when signed in (44px tap target)." },
+      { title: "Back pill", html: header({ ...base, title: "Pubs in Epping", sub: "10 pubs in the parish", crumb: townCrumbMarkup({ slug: "epping", name: "Epping" }, esc) }), note: "Back to a town (category pages): a text-only pill in the top-right slot (44px tap target, aria-label \"Back to Epping\"), on the title's own row, so it adds no height and a long title wraps beside it. No badge: it is too small to read." },
       { title: "Small icon", html: header({ ...base, emojiHtml: headerUiIconHtml("search"), title: "Search", sub: "Search, Community and Settings" }), note: "A restrained monochrome line glyph, centred in the same icon box; the title-copy block is centred against it. The title column and header height do not change." },
     ];
     demo("panel-header", {

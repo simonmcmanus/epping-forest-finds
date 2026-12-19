@@ -232,7 +232,7 @@ test("one category order everywhere, no 'Place page' caption, ", () => {
   assert.deepEqual(townsLib.TOWN_CATEGORY_DEFS.map((def) => def.label), ["Pubs", "Cafés", "Restaurants", "Shops", "History and plaques"]);
   const plain = { slug: "x", name: "X" };
   for (const town of [plain, { ...plain, story: { text: "A story." } }]) {
-    const crumb = townsLib.townCrumbMarkup(town, "", esc);
+    const crumb = townsLib.townCrumbMarkup(town, esc);
     assert.doesNotMatch(crumb, /Place page|town-crumb-note|data-full-nav/);
     assert.match(crumb, /href="\/places\/x\/"/);
   }
