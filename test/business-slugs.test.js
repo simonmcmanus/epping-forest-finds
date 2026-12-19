@@ -110,7 +110,8 @@ test("curated pub history facts carry their figure, public source and portrait m
       assert.ok(typeof source.label === "string" && source.label.trim(), `${entry.name} source needs a label`);
       assert.match(source.url, /^https:\/\/\S+$/, `${entry.name} needs a public https source url`);
     }
-    if (String(entry.royal.icon).startsWith("monarch-")) assert.ok(entry.royal.monarch, `${entry.name} has a portrait so names a monarch`);
+    if (entry.royal.icon === "monarch-oliver-cromwell") assert.equal(entry.royal.monarch, undefined, `${entry.name} is in the Commonwealth so names no monarch`);
+    else if (String(entry.royal.icon).startsWith("monarch-")) assert.ok(entry.royal.monarch, `${entry.name} has a portrait so names a monarch`);
     else {
       assert.equal(entry.royal.icon, "history", entry.name);
       assert.equal(entry.royal.monarch, undefined, `${entry.name} has no reign so names no monarch`);

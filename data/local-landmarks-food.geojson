@@ -467,7 +467,7 @@
         "distanceToForestBoundaryMetres": 454.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "A licensee is recorded at the George and Dragon in 1769, in the reign of George III.",
+          "fact": "A licensee is recorded at the George (now the George and Dragon) in 1769, in the reign of George III.",
           "monarch": "George III",
           "icon": "monarch-george-iii",
           "figure": "1769",
@@ -3133,7 +3133,7 @@
         "distanceToForestBoundaryMetres": 74.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The pub is reported to have opened as the Forest Hotel around 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
+          "fact": "The pub is reported to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1882",
@@ -11255,7 +11255,7 @@
         "distanceToForestBoundaryMetres": 99.9,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Kings Head is first mentioned in a will of 1732, in the reign of George II.",
+          "fact": "The Kings Head is recorded in a will of 1732, in the reign of George II.",
           "monarch": "George II",
           "icon": "monarch-george-ii",
           "figure": "1732",
@@ -12228,7 +12228,7 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
         "royal": {
-          "fact": "The Owl has been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is reported to have been rebuilt in 1975.",
+          "fact": "The Owl is reported to have been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is reported to have been rebuilt in 1975.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1898",
@@ -14679,10 +14679,6 @@
             {
               "label": "Pubwiki",
               "url": "https://pubwiki.co.uk/EssexPubs/Epping/dofwell.shtml"
-            },
-            {
-              "label": "Brewery History Society",
-              "url": "https://breweryhistory.com/wiki/index.php?title=Duke_of_Wellington%2C_Epping"
             }
           ]
         }
@@ -18317,7 +18313,7 @@
         "distanceToForestBoundaryMetres": 149.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Gardeners Arms occupies a cottage built in the late 17th century.",
+          "fact": "The Gardeners Arms was originally a cottage dating from the late 17th century.",
           "icon": "history",
           "figure": "late 17th century",
           "sources": [
@@ -18824,8 +18820,7 @@
         "distanceToForestBoundaryMetres": 327.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "Parish records trace the Bull to 1656, during the Commonwealth, when Thomas Hanwell held the forest licence.",
-          "monarch": "The Commonwealth",
+          "fact": "The inn that became the Bull is traced to 1656, during the Commonwealth, when Thomas Hanwell held the forest licence.",
           "icon": "monarch-oliver-cromwell",
           "figure": "1656",
           "sources": [
