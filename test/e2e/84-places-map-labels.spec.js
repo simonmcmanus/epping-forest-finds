@@ -1,5 +1,5 @@
 /**
- * Town labels on the /places/ map are badge pills (the painted badge breaking out of a name chip) that scale with the room (plaque, chip, compact): a phone shows compact pills, badge-only where a name does not fit, a desktop window the larger chips.
+ * Town labels on the /places/ map are badge pills (the painted badge breaking out of a name chip) whose size is fixed by the screen (compact on a phone, chip wider): a phone shows compact pills, badge-only where a name does not fit, a desktop window the larger chips.
  * spec/spec-data-rendering.md, the towns map labels paragraph.
  */
 
