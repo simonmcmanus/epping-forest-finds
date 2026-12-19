@@ -7,7 +7,9 @@ const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers")
 // worker side (what is counted, and when it says complete); everything above it is the real Settings and toast code.
 const saveStatus = (page, status) => page.evaluate((s) => setOfflineSaveStatus({ type: "SAVE_STATUS", ...s }), status);
 
+// The poll runs every 2.5 s: the clock is installed before load (time still flows) so a test can move past several intervals at once.
 async function openSettings(page) {
+  await page.clock.install();
   await page.route("**/api/features**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: true }) }));
   await page.route("**/api/auth/me", (route) =>
@@ -127,7 +129,7 @@ test.describe("Saved for offline: following the save", () => {
     await expect.poll(() => asks(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
     await saveStatus(page, { cached: 40, total: 100, complete: false, syncFinished: true });
     const asked = await asks(page);
-    await page.waitForTimeout(3500);
+    await page.clock.runFor(6000);
     expect(await asks(page)).toBe(asked);
     await expect(page.locator("#offlineSaveStatus")).toHaveText("Saving for offline… 40%");
     // The next sync starts it again.
@@ -136,11 +138,12 @@ test.describe("Saved for offline: following the save", () => {
   });
 
   test("with Settings closed the page does not keep asking", async ({ page }) => {
+    await page.clock.install();
     await setup(page);
     await fakeController(page);
     await page.evaluate(() => startOfflineSavePolling());
     const asked = await asks(page);
-    await page.waitForTimeout(3500);
+    await page.clock.runFor(6000);
     expect(await asks(page)).toBe(asked);
   });
 
@@ -152,7 +155,7 @@ test.describe("Saved for offline: following the save", () => {
     await context.setOffline(true);
     await expect(page.locator("#offlineSaveStatus")).toHaveText("Not saved for offline yet: connect to finish");
     const asked = await asks(page);
-    await page.waitForTimeout(3500);
+    await page.clock.runFor(6000);
     expect(await asks(page)).toBe(asked);
     await context.setOffline(false);
     await expect.poll(() => asks(page), { timeout: 15_000 }).toBeGreaterThan(asked);

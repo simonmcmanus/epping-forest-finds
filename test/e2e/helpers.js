@@ -14,10 +14,6 @@ const FIXTURE_TREE = {
   legacyHashKey: "11383",
 };
 
-/**
- * Set localStorage before the app boots so onboarding is skipped.
- * Must be called before page.goto().
- */
 // The places load from data/boot-places.json, a build of the landmark, folklore and business-slugs files
 // (spec/spec-data-fetching.md "First-screen places file"). A spec that serves its own fixture for one of those source
 // files expects the app to read it, so it calls this: the boot file answers 404 and the loader takes the source-files
@@ -26,6 +22,10 @@ async function useSourcePlaces(page) {
   await page.route("**/data/boot-places.json", (route) => route.fulfill({ status: 404, body: "" }));
 }
 
+/**
+ * Set localStorage before the app boots so onboarding is skipped.
+ * Must be called before page.goto().
+ */
 async function skipOnboarding(page) {
   // The page's `load` waits for every subresource, and the Google tag is a third-party request no test controls:
   // a CI connection that stalls there holds `load` (and so page.goto) until the test times out. Answer it

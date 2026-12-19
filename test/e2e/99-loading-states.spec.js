@@ -31,6 +31,8 @@ async function settle(page) {
 }
 
 async function prepare(page) {
+  // Snapshots never depend on the time of day (opening hours, greetings): Date is fixed, timers still run.
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
@@ -51,10 +53,24 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     const release = await nearbyWhileTreesLoad(page);
     const note = page.locator("#inspectorBody .nearby-loading-note");
     await expect(note).toHaveText("Loading veteran trees\u2026");
-    await expect(note).toHaveAttribute("role", "status");
+    // Announced through the one persistent live region: a line inserted into a list that is rewritten wholesale is not reliably read out.
+    await expect(page.locator("#inspectorStatus")).toHaveText("Loading veteran trees\u2026");
     release();
     await expect(note).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorStatus")).not.toHaveText("Loading veteran trees\u2026");
+  });
+
+  test("the first row does not move when the trees land and the line goes", async ({ page }) => {
+    const release = await nearbyWhileTreesLoad(page);
+    await expect(page.locator("#inspectorBody .nearby-loading-note")).toBeVisible();
+    const top = () => page.locator("#inspectorBody .nearest-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await settle(page);
+    const before = await top();
+    release();
+    await expect(page.locator("#inspectorBody .nearby-loading-note")).toHaveCount(0);
+    await settle(page);
+    expect(await top()).toBe(before);
   });
 
   test("snapshot: nearby list while the veteran trees are still loading", async ({ page }) => {
@@ -74,8 +90,10 @@ test("the Nearby loading skeleton is announced as \"Loading places\" and hides i
     await page.goto("/app.html");
     const skeleton = page.locator("#inspectorBody .nearby-skeleton");
     await expect(skeleton).toBeVisible();
-    await expect(skeleton).toHaveAttribute("role", "status");
     await expect(skeleton).toContainText("Loading places");
+    // Announced through the persistent #inspectorStatus; the skeleton itself is replaced wholesale, so it is no live region.
+    await expect(page.locator("#inspectorStatus")).toHaveText("Loading places\u2026");
+    await expect(skeleton).not.toHaveAttribute("role", "status");
     await expect(skeleton.locator(".nearby-skel-rail")).toHaveAttribute("aria-hidden", "true");
     await expect(skeleton.locator(".nearby-skel-list")).toHaveAttribute("aria-hidden", "true");
   } finally { release(); }

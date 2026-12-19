@@ -6601,9 +6601,15 @@ function forestTopLevelHeader() {
 }
 // The veteran trees land seconds after the places, and the nearest list reorders when they do. Until then say so under the
 // summary, so a pub first and a tree later reads as the list finishing, not as the list changing its mind.
+const TREES_LOADING_TEXT = "Loading veteran trees\u2026";
 function nearbyTreesLoadingHtml() {
-  if (!state.dataLoaded || !treesLoading() || !getActivePointFilterKeys().includes("trees")) return "";
-  return `<p class="source-note nearby-loading-note" role="status">Loading veteran trees\u2026</p>`;
+  if (!state.dataLoaded || !treesLoading() || !getActivePointFilterKeys().includes("trees")) {
+    // Once the trees have landed the spoken line is cleared, so a later wait is announced afresh.
+    clearLoadingStatus(TREES_LOADING_TEXT);
+    return "";
+  }
+  announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
+  return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
 function overviewSummaryHtml() {
   if (!forestTopLevelHeader()) return "";
@@ -6708,7 +6714,7 @@ function overviewPlacesListHtml() {
     : "";
   lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
   // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
-  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}${nearbyTreesLoadingHtml()}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>${nearbyTreesLoadingHtml()}`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

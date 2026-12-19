@@ -1779,8 +1779,11 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
 
 - **Nearby, trees still loading.** Once the list draws (after the bounded wait for the trees), while the trees step is still loading and the
   Trees filter is on, `nearbyTreesLoadingHtml()` (`js/app.js`) puts one `.source-note.nearby-loading-note` status line, "Loading veteran trees…"
-  (`role="status"`), above the list rows. When no row matches yet it replaces "No nearby ... found", which would be untrue. The line is
-  part of the list's identity key, so it goes (and the list reorders with the existing animation) when the trees land.
+  below the list rows, so its going never moves a row (the rows only reorder when the trees land). When no row matches yet it replaces
+  "No nearby ... found", which would be untrue. The line is part of the list's identity key, so it goes (and the list reorders with the existing
+  animation) when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`, `js/inspector.js`, which
+  lands just after the heading announcer and only while the line is on screen) and has no `role` of its own, because the list is rewritten
+  wholesale and a live region inserted with it is not reliably announced. The spoken line is cleared when the trees land.
 - **Walking route not yet possible.** A selected place, tree, street or railway with a routable point and a real on-map fix, asked for before
   the paths and roads have arrived and the routing graph is built (`state.routingGraphReady`), shows the walk chip as "Working out the
   walking route…" (`walkRoutePendingHtml()`, `.walk-chip--pending.walk-chip--route-pending`, a spinner and text, `role="status"`) instead of a
@@ -1788,12 +1791,15 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   "No walking route"). Off the map, with no real fix, or with the arrival line showing ("Here") the chip is unchanged.
 - **Search.** The "Still loading ..., results may be incomplete" note shows while trees or places load ("Still loading trees") and while paths or
   roads load ("Still loading paths and roads"), so a road or trail name that misses now is not reported as "Nothing on the map matches".
-- **Skeleton.** `nearbySkeletonHtml()` is announced as "Loading places…" (one `role="status"` line; the shapes stay `aria-hidden`). A failed
+- **Skeleton.** `nearbySkeletonHtml()` is announced as "Loading places…" through `#inspectorStatus` (the skeleton is not itself a live region; its `.sr-only` line is for browse mode and the shapes stay `aria-hidden`). A failed
   boot or the 8 s bound ends the hold, so it never lingers (see below).
 - **Generated pages that are not a Nearby list.** The same rule holds for `/places/` (its towns list, `#inspectorBody .towns-index`) and for a
   beta visitor's `/walks/<id>/` (`.walk-static`). `/places/` paints no skeleton and no Nearby list; the list stays until the towns map opens the
   forest places panel (`_serverRenderedTownsIndex`, `serverRenderedNearbyListStillValid`). A walk page stays until walks.json has answered
-  (`serverRenderedWalkAwaiting`, `selectOverview`), then the walk screen takes the panel. Without the walks beta a walk address still shows Nearby.
+  (`serverRenderedWalkAwaiting`, `selectOverview`), then the walk screen takes the panel. If walks.json fails, the page stays: its facts and
+  stops remain, with the "Walks couldn't be loaded." notice and Retry (or the offline wording) added inside `.walk-static` as
+  `.walk-static-notice` (`syncServerRenderedWalkNotice`, `js/inspector.js`); the address is kept and the walks list is not opened. A
+  successful Retry opens the walk screen. Without the walks beta a walk address still shows Nearby.
 - Tests: `test/e2e/99-loading-states.spec.js` (behaviour plus the `snapshot:` states), `test/e2e/90-progressive-enhancement-handoff.spec.js`
   (the server list, the towns list and the walk page are never replaced by a skeleton or Nearby), `test/e2e/67-nearby-skeleton.spec.js`.
 

@@ -1102,6 +1102,24 @@ let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 let _landingBlurbSnapshot = null;
 
+// Says a loading line through the persistent #inspectorStatus. The heading announcer (announceInspectorStatus, js/nav.js) rewrites it
+// 250 ms after each screen change, so this lands just after that and only while the loading line it names is still on screen
+// (`stillShown` is a selector). The list is rewritten wholesale, so a live region inside it is not reliably read out.
+let _loadingStatusTimer = null;
+const LOADING_STATUS_DELAY_MS = 400;
+function announceLoadingStatus(text, stillShown) {
+  const el = document.getElementById("inspectorStatus");
+  if (!el) return;
+  clearTimeout(_loadingStatusTimer);
+  _loadingStatusTimer = setTimeout(() => {
+    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown) && el.textContent !== text) el.textContent = text;
+  }, LOADING_STATUS_DELAY_MS);
+}
+function clearLoadingStatus(text) {
+  const el = document.getElementById("inspectorStatus");
+  clearTimeout(_loadingStatusTimer);
+  if (el && el.textContent === text) el.textContent = "";
+}
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
   // folded the rail, the slim bar alone (a summary line and the chevron) in that same row.
@@ -1112,7 +1130,8 @@ function nearbySkeletonHtml() {
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
   // The shapes are decoration; the one status line is what a screen reader gets.
-  return `<div class="nearby-skeleton" role="status" aria-live="polite"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul></div>`;
+  announceLoadingStatus("Loading places\u2026", ".nearby-skeleton");
+  return `<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
