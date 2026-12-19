@@ -542,17 +542,18 @@ function trailWalkMarkup(walk, escape) {
   const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
   const status = walk.geometryStatus || (walk.routeKind === "start-only" ? "Route approximate / see source" : "");
   const assets = Array.isArray(walk.sourceAssets) ? walk.sourceAssets.filter((asset) => asset && /^https:\/\//.test(asset.url) && asset.label) : [];
-  const assetsMarkup = assets.length
-    ? `<ul class="walk-trail-assets">${assets.map((asset) => `<li><a href="${escape(asset.url)}" target="_blank" rel="noopener noreferrer">${escape(asset.label)} <span aria-hidden="true">\u2197</span></a></li>`).join("")}</ul><p class="walk-trail-asset-note">Link only; owned by the publisher</p>`
-    : "";
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+  const rows = links.map((href, index) => ({ url: href, title: index ? "More about the route" : "Route source" })).concat(assets.map((asset) => ({ url: asset.url, title: asset.label })));
+  const sourcesMarkup = build(rows, { heading: "Sources", kind: "sources", level: 3 });
+  const assetNote = assets.length ? `<p class="source-note">Link only; owned by the publisher</p>` : "";
   const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
   return `<div class="walk-trail">` +
     `<p class="walk-trail-start"><strong>Starts at</strong> ${escape(stop.name)}${label}</p>` +
     `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
     `${status ? `<p class="walk-trail-status">${escape(status)}</p>` : ""}` +
     `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}` +
-    `<div class="walk-trail-source">${walk.attribution && walk.attribution.text ? `<p>${escape(walk.attribution.text)}</p>` : ""}` +
-    `${links.length ? `<p>${links.map((href, index) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${index ? "More about the route" : "See the route source"} <span aria-hidden="true">\u2197</span></a>`).join("")}</p>` : ""}${assetsMarkup}</div></div>`;
+    `${walk.attribution && walk.attribution.text ? `<p class="source-note">${escape(walk.attribution.text)}</p>` : ""}` +
+    `${sourcesMarkup}${assetNote}</div>`;
 }
 
 /** The registry icon for a walk figure (stops, distance or time), a PNG from data/icons. */

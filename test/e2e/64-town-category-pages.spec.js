@@ -250,16 +250,18 @@ test.describe("town category pages", () => {
     await expect(page.getByRole("button", { name: "Back to Epping Forest" })).toHaveCount(0);
   });
 
-  test("a town page has a top-right pill back to Epping Forest, on the title's row", async ({ page }) => {
+  test("a town page has a right-aligned back chip above the title that goes to the Places overview", async ({ page }) => {
     await openLive(page, "/places/loughton/");
-    const pill = page.getByRole("link", { name: "Back to Epping Forest" });
-    await expect(pill).toContainText("Epping Forest");
-    const [pillBox, titleBox] = await Promise.all([pill.boundingBox(), page.locator("#inspectorTitle").boundingBox()]);
-    expect(pillBox.height).toBeGreaterThanOrEqual(44);
-    expect(pillBox.height).toBeLessThan(48); // one line: the label never wraps
-    expect(pillBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
-    expect(pillBox.y).toBeLessThan(titleBox.y + titleBox.height);
-    await pill.click();
+    const chip = page.getByRole("link", { name: "Back to Epping Forest" });
+    await expect(chip).toContainText("Epping Forest");
+    const [chipBox, titleBox, headerBox] = await Promise.all([chip.boundingBox(), page.locator("#inspectorTitle").boundingBox(), page.locator(".inspector-title-section").boundingBox()]);
+    expect(chipBox.height).toBeLessThan(36); // one line: the label never wraps
+    expect(chipBox.y + chipBox.height).toBeLessThanOrEqual(titleBox.y + 1); // a row above the title
+    expect(headerBox.x + headerBox.width - (chipBox.x + chipBox.width)).toBeLessThan(24); // at the right edge
+    // The tap area is 44px tall although the chip is smaller: a tap just above it still lands on the link.
+    const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("aria-label"), { x: chipBox.x + chipBox.width / 2, y: chipBox.y - 8 });
+    expect(hit).toBe("Back to Epping Forest");
+    await chip.click();
     await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/places");
   });
 
