@@ -503,7 +503,7 @@ function draw() {
   }
 }
 
-// Zoom-level detail: 0 during a big camera move and while the map is zoomed out past the detail threshold (outline loaded), else 1.
+// Zoom-level detail: 0 during a big camera move that leaves the detailed range and while the map is zoomed out past the detail threshold (outline loaded), else 1.
 // The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
 // (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
 const OVERVIEW_DETAIL_FADE_MS = 450;
@@ -547,12 +547,21 @@ function metresPerPixelAt(scale) {
   // The world-to-bitmap scale is in device pixels; the threshold is in CSS pixels so a 3x phone and a 1x desktop agree.
   return scale > 0 ? (METRES_PER_WORLD_UNIT / scale) * pixelRatio() : Infinity;
 }
+function moveStaysDetailed() {
+  const from = state.viewportAnimationFrom;
+  const to = state.viewportAnimationTo;
+  const closeEnough = (scale) => metresPerPixelAt(scale) < DETAIL_HIDE_METRES_PER_PX;
+  if (!closeEnough(state.viewport.scale)) return false;
+  if (from && from.scale > 0 && !closeEnough(from.scale)) return false;
+  if (to && to.scale > 0 && !closeEnough(to.scale)) return false;
+  return true;
+}
 function overviewDetailTarget() {
   if (!state.forestOutline || !state.forestOutline.length) return 1;
-  // A big camera move (town to town, a long jump) runs on the silhouette and the detail fades in once it has settled.
-  if (bigCameraMoveActive()) return 0;
-  // A panel screen slide (js/inspector.js) runs on the silhouette too: its first frame must not wait on the detail.
-  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return 0;
+  // A big camera move (town to town, a long jump) or a panel screen slide (js/inspector.js) keeps the detail drawn while it starts
+  // and ends inside the detailed range; it runs on the silhouette only when it crosses out of that range.
+  const moving = bigCameraMoveActive() || (typeof screenSlideRunning === "function" && screenSlideRunning());
+  if (moving && !moveStaysDetailed()) return 0;
   const now = metresPerPixelAt(state.viewport.scale);
   if (_detailWanted === null) _detailWanted = now <= DETAIL_SHOW_METRES_PER_PX;
   else if (_detailWanted && now >= DETAIL_HIDE_METRES_PER_PX) _detailWanted = false;
@@ -719,6 +728,9 @@ function lodExtrasWanted() {
   if (_lodFull === null) _lodFull = now <= DETAIL_FULL_SHOW_METRES_PER_PX;
   else if (_lodFull && now >= DETAIL_FULL_HIDE_METRES_PER_PX) _lodFull = false;
   else if (!_lodFull && now <= DETAIL_FULL_SHOW_METRES_PER_PX) _lodFull = true;
+  // Land, water and the major roads stay through a big move or panel slide; the extras (painting them every frame made those
+  // frames janky) wait for it to end, then fade back in.
+  if (_lodFull && (bigCameraMoveActive() || (typeof screenSlideRunning === "function" && screenSlideRunning()))) return false;
   return _lodFull;
 }
 // The array a pass walks: the whole list when no pass is set, else its base or extra half (split once per list and length).

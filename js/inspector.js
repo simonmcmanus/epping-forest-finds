@@ -2476,7 +2476,7 @@ let _transitionAnimation = null;
 // Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
 let _screenSlideSeq = 0;
 
-// True while the whole-screen slide runs: the map keeps its cheap silhouette meanwhile (js/renderer.js overviewDetailTarget).
+// True while the whole-screen slide runs: the map keeps its detail while it stays zoomed in (js/renderer.js overviewDetailTarget).
 function screenSlideRunning() {
   return Boolean(_transitionAnimation);
 }
