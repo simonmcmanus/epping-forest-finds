@@ -1884,6 +1884,11 @@ function applyBoundsToViewport(bounds, options = {}) {
   if (options.minScale > 0) {
     state.fitScale = Math.max(state.fitScale, options.minScale);
   }
+  // The forest-wide screens (the places map, the walks page) never zoom out past the point where the drawn
+  // extent fills the visible map: the same floor a pinch or wheel zoom-out stops at (panExtentFitScale).
+  if (options.fillScreen) {
+    state.fitScale = Math.max(state.fitScale, extentFillScale(focusRect), panExtentFitScale());
+  }
   // Same ceiling the manual pinch-to-zoom gesture already enforces (state.fitScale * 220 there),
   // so a fit never asks for more zoom than a user could reach by hand -- unless the caller
   // passes its own `maxScale` (see MIN_SELECTION_VIEW_METRES), which says explicitly what the
@@ -2992,6 +2997,8 @@ function beginPanLimitGesture() {
 // the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
 function refreshPanLimitAfterBoundsChange() {
   if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+  // The extent the fill floor is measured against has changed: a forest-wide screen already framed may now sit below it.
+  refitFillScreenIfBelowFloor();
 }
 
 // The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
@@ -2999,9 +3006,25 @@ function refreshPanLimitAfterBoundsChange() {
 // the extent and the screen differ in shape, and a floor that filled both would hide part of the forest.) 0 when it
 // cannot be judged.
 function panExtentFitScale() {
+  return extentFillScale(panVisibleRect());
+}
+
+// The sheet settled at a different height than the one the forest-wide fit assumed (or the window was resized): if the places map
+// or the walks page now sits zoomed out past the fill scale, fit it again. Never acts at or above the floor, so a reader's own zoom
+// and pan are left alone, and it settles in one step (the refit lands on the floor).
+function refitFillScreenIfBelowFloor() {
+  if (!state.dataLoaded || !(state.townChoosing || walksPageSurvey())) return;
+  if (state.dragging || state.freePanPinch || state.zoomChase) return;
+  const floor = panExtentFitScale();
+  if (!(floor > 0) || state.viewport.scale >= floor * 0.999) return;
+  ensureOverviewTargetsVisible({ animate: false });
+}
+
+// The scale at which the drawn extent (state.bounds, less the pan margin) just fills `rect` on its shorter axis:
+// zooming out past it only shows blank canvas. 0 when it cannot be judged.
+function extentFillScale(rect) {
   const extent = state.bounds;
-  if (!extent || !Number.isFinite(extent.minX)) return 0;
-  const rect = panVisibleRect();
+  if (!extent || !Number.isFinite(extent.minX) || !rect) return 0;
   const width = extent.maxX - extent.minX;
   const height = extent.maxY - extent.minY;
   if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return 0;
@@ -10657,6 +10680,7 @@ function ensureOverviewTargetsVisible(options = {}) {
     fitToPoints(allTownsFitPoints(), false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,
+      fillScreen: true,
       animate: Boolean(options.animate),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
@@ -10707,6 +10731,8 @@ function ensureOverviewTargetsVisible(options = {}) {
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
       customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
+      fillScreen: walksPageSurvey() || undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
       minScale: radiusOffSurvey() || townFrameScope() ? undefined
         : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
