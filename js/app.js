@@ -5838,18 +5838,48 @@ function allEntriesForFilterKey(filterKey) {
 // no cluster expanded and no explicit ?radius=; a filter the reader changed or any other screen gets the ordinary
 // radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
 let _surveyMemo = null;
+// The page address, read once and kept: reading window.location is slow and a heading-up redraw asks for it thousands of times.
+// The address changes only through history.pushState/replaceState or Back/forward, which drop the copy; a caller that changes
+// it any other way (a test writing window.location) calls refreshAddress().
+let _addressCopy = null;
+let _addressEpoch = 0;
+function refreshAddress() {
+  _addressCopy = null;
+  _addressEpoch += 1;
+}
+function currentAddress() {
+  if (!_addressCopy) _addressCopy = { pathname: window.location.pathname, search: window.location.search, epoch: _addressEpoch };
+  return _addressCopy;
+}
+if (typeof history !== "undefined" && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  for (const method of ["pushState", "replaceState"]) {
+    const original = history[method];
+    if (typeof original === "function") {
+      history[method] = function (...args) {
+        const result = original.apply(this, args);
+        refreshAddress();
+        return result;
+      };
+    }
+  }
+  window.addEventListener("popstate", refreshAddress);
+  window.addEventListener("hashchange", refreshAddress);
+}
 function categoryLandingSurvey() {
   // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
   const filters = state.overviewFilters;
+  // The cases computeCategoryLandingSurvey answers "no" to before it reads the address.
+  if (state.clusterExpanded || !state.overviewFiltersEphemeral || !filters.length) return false;
+  const address = currentAddress();
   const memo = _surveyMemo;
   if (memo && memo.filters === filters && memo.length === filters.length
     && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
     && memo.anchored === Boolean(state.nearbyAnchor)
-    && memo.pathname === window.location.pathname && memo.search === window.location.search) return memo.result;
+    && memo.address === address) return memo.result;
   const result = computeCategoryLandingSurvey();
   _surveyMemo = {
     filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
-    expanded: state.clusterExpanded, anchored: Boolean(state.nearbyAnchor), pathname: window.location.pathname, search: window.location.search, result,
+    expanded: state.clusterExpanded, anchored: Boolean(state.nearbyAnchor), address, result,
   };
   return result;
 }
@@ -5859,8 +5889,9 @@ function computeCategoryLandingSurvey() {
   // A landing browsing a tapped spot (#near=) is "places around there": the ring around that spot, not the survey.
   if (state.nearbyAnchor) return false;
   // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
-  if (new URLSearchParams(window.location.search).has("radius")) return false;
-  const landing = filterKeysFromFindPath(window.location.pathname);
+  const address = currentAddress();
+  if (new URLSearchParams(address.search).has("radius")) return false;
+  const landing = filterKeysFromFindPath(address.pathname);
   return landing.length > 0
     && landing.length === state.overviewFilters.length
     && landing.every((key) => state.overviewFilters.includes(key));

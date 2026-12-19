@@ -520,6 +520,7 @@ globalThis.__forestFindsTest = {
   walkingRadiusOff,
   radiusOffSurvey,
   categoryLandingSurvey,
+  refreshAddress,
   filterRailHtml,
   railSelection,
   railNextFilters,
@@ -5894,6 +5895,7 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.state.overviewFilters = ["plaques"];
   app.state.overviewFiltersEphemeral = true;
   app.location.pathname = "/nearby/plaques/";
+  app.refreshAddress(); // the address changed outside history
   app.state.userLocation = makePoint(app, 0.12, 0);
   app.state.userLocation.isDefault = true;
   assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
@@ -5901,10 +5903,12 @@ test("a category landing applies no walking radius and offers no radius pill, wi
 
   // Any other category landing is a survey too, single subfilter or whole group.
   app.location.pathname = "/nearby/pubs/";
+  app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs"];
   assert.equal(app.walkingRadiusOff(), true, "pubs landing");
   assert.equal(app.overviewRadiusChipHtml(), "");
   app.location.pathname = "/nearby/food/";
+  app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
   assert.equal(app.walkingRadiusOff(), true, "group landing");
 
@@ -5917,19 +5921,24 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.state.overviewFiltersEphemeral = true;
 
   app.location.pathname = "/nearby/pubs/";
+  app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs"];
   app.state.userLocation.isDefault = false;
   assert.equal(app.overviewRadiusChipHtml(), "", "a real fix keeps the survey: still no pill");
   assert.equal(app.walkingRadiusOff(), true, "a real fix keeps the survey: still no radius");
   assert.equal(app.nearbyNavigationAnchorActive(), false, "a real fix does not anchor the camera on the reader");
   app.location.search = "?radius=10";
+  app.refreshAddress(); // the address changed outside history
   assert.equal(app.walkingRadiusOff(), false, "an explicit ?radius= opts out of the survey");
   app.location.search = "";
+  app.refreshAddress(); // the address changed outside history
 
   app.state.userLocation.isDefault = true;
   app.location.pathname = "/nearby/";
+  app.refreshAddress(); // the address changed outside history
   assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the plain Nearby screen keeps its radius pill");
   app.location.pathname = "/";
+  app.refreshAddress(); // the address changed outside history
   app.state.overviewFiltersEphemeral = false;
   app.state.userLocation = null;
 });
