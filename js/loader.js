@@ -625,18 +625,24 @@ async function loadMapData() {
       notifyInteractiveDataChange();
     };
 
+    // A landmark file that failed or came back empty makes a rebuilt list partial: the swap then keeps the boot list.
+    let landmarkFileMissing = false;
     const landmarkPromises = LANDMARK_URLS.map((url) => fetchMapData(url)
       .then((r) => {
         if (r.ok) return r.json();
         placeDataIncomplete = true;
+        landmarkFileMissing = true;
         return { features: [] };
       })
       .catch(() => {
         placeDataIncomplete = true;
+        landmarkFileMissing = true;
         return { features: [] };
       })
       .then((data) => {
-        appendLandmarks(normalizeOsmLandmarks(data, businessFor));
+        const places = normalizeOsmLandmarks(data, businessFor);
+        if (!places.length) landmarkFileMissing = true;
+        appendLandmarks(places);
         return data;
       }));
 
@@ -660,7 +666,7 @@ async function loadMapData() {
     });
 
     return Promise.all([businessSlugsPromise, ...landmarkPromises, folklorePromise, eventsPromise]).then((results) => {
-      if (swapOnce && landmarkSources.length) {
+      if (swapOnce && landmarkSources.length && !landmarkFileMissing) {
         state.landmarks = reconcileLinkedLandmarks(landmarkSources);
         pruneBeyondMapReach({ trees: false, cows: false });
         attachBusinessMetadata();

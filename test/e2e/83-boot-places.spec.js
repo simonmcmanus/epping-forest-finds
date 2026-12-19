@@ -113,9 +113,15 @@ test("a stale boot file never shrinks the places list while the source files reb
     canonicalSources: { ...real.canonicalSources, "data/business-slugs.json": "0".repeat(64) },
   };
   await page.route("**/data/boot-places.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(stale) }));
-  // One source file is slow, so the others land first: a progressive rebuild would show only those meanwhile.
+  // The rebuild's request for one source file is held until the others have landed: a progressive rebuild would show only those meanwhile.
   let foodRequests = 0;
-  await page.route(/\/data\/local-landmarks-food\.geojson/, async (route) => { foodRequests += 1; await new Promise((resolve) => setTimeout(resolve, 2500)); await route.continue(); });
+  let releaseFood = () => {};
+  const foodHeld = new Promise((resolve) => { releaseFood = resolve; });
+  await page.route(/\/data\/local-landmarks-food\.geojson/, async (route) => {
+    foodRequests += 1;
+    if (foodRequests > 1) await foodHeld;
+    await route.continue();
+  });
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.addInitScript((bootCount) => {
@@ -127,15 +133,43 @@ test("a stale boot file never shrinks the places list while the source files reb
   }, real.count);
   await page.goto("/nearby");
   await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
-  // The verification download, then the rebuild's: the list is watched until both have landed.
+  await page.evaluate(() => { window.__bootPlace = state.landmarks.find((place) => !place.findSlug && !place.aliasIds); });
+  // The verification download, then the rebuild's (held): the rebuild's other files land while the list is watched.
   await expect.poll(() => foodRequests, { timeout: 20000 }).toBe(2);
+  const before = await page.evaluate(() => window.__placeCounts.length);
+  await expect.poll(() => page.evaluate(() => window.__placeCounts.length), { timeout: 5000 }).toBeGreaterThan(before + 20);
+  releaseFood();
+  // The rebuilt list has replaced the boot places (new objects) once the swap has happened.
+  await page.waitForFunction(() => !state.landmarks.includes(window.__bootPlace), null, { timeout: 30000 });
   await page.evaluate(() => mapDataHandOverSettled());
-  await page.waitForTimeout(500);
   const counts = await page.evaluate(() => window.__placeCounts);
   expect(counts.length).toBeGreaterThan(50);
   // A few places beyond the map's reach are cut once the forest outline lands, rebuild or not; a progressive rebuild drops by thousands.
   expect(Math.min(...counts)).toBeGreaterThanOrEqual(real.count - 50);
   expect(counts[counts.length - 1]).toBeGreaterThan(real.count - 50);
+});
+
+test("a landmark file that fails during the rebuild leaves the boot places as they are", async ({ page }) => {
+  const real = await (await page.request.get("/data/boot-places.json")).json();
+  const stale = {
+    ...real,
+    sources: { ...real.sources, "data/business-slugs.json": "0".repeat(64) },
+    canonicalSources: { ...real.canonicalSources, "data/business-slugs.json": "0".repeat(64) },
+  };
+  await page.route("**/data/boot-places.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(stale) }));
+  let foodRequests = 0;
+  await page.route(/\/data\/local-landmarks-food\.geojson/, (route) => { foodRequests += 1; return route.fulfill({ status: 500, body: "" }); });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.goto("/nearby");
+  await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
+  await page.evaluate(() => { window.__bootPlace = state.landmarks.find((place) => !place.findSlug && !place.aliasIds); });
+  // The verification download, then the rebuild's; both failed.
+  await expect.poll(() => foodRequests, { timeout: 20000 }).toBe(2);
+  await page.evaluate(() => mapDataHandOverSettled());
+  // A partial rebuild (everything but the food file) would have swapped in thousands fewer places.
+  expect(await page.evaluate(() => state.landmarks.includes(window.__bootPlace))).toBe(true);
+  expect(await page.evaluate(() => state.landmarks.length)).toBeGreaterThan(real.count - 50);
 });
 
 test("when roads fail, Search stops saying paths and roads are still loading", async ({ page }) => {
