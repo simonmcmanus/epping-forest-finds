@@ -1,0 +1,67 @@
+/**
+ * The Nearby list does not keep rebuilding after it first shows: place datasets that arrive one after another
+ * (slow network) are held behind the loading skeleton and a burst of arrivals lands as one rebuild, so rows do not
+ * appear, vanish and reorder. js/app.js (skeleton release), js/loader.js notifyInteractiveDataChange.
+ */
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
+
+test.use({ viewport: { width: 390, height: 844 }, geolocation: { latitude: 51.6405, longitude: 0.0485, accuracy: 10 }, permissions: ["geolocation"] });
+
+test.describe("Nearby list settles once", () => {
+  test("rows do not keep changing after the list first shows while places arrive slowly", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    const delays = [[/local-landmarks-.*\.geojson/, 1500], [/folklore/, 2600], [/events/, 3400]];
+    const arrived = new Set();
+    await page.route(/\.(geojson|json)(\?.*)?$/, async (route) => {
+      const url = route.request().url();
+      const hit = delays.find(([re]) => re.test(url));
+      if (hit) await new Promise((resolve) => setTimeout(resolve, hit[1]));
+      await route.continue().catch(() => {});
+      if (hit) arrived.add(hit[0].source);
+    });
+    await page.addInitScript(() => {
+      window.__keySets = [];
+      window.__renders = [];
+      // Row identity is the row's data-overview-key only (the text carries distances, which may change legitimately).
+      const sample = () => {
+        const rows = [...document.querySelectorAll(".nearest-list > li")];
+        if (!rows.length || document.querySelector(".nearby-skeleton")) return;
+        const key = rows.map((li) => li.getAttribute("data-overview-key") || "").join("|");
+        if (key !== window.__keySets[window.__keySets.length - 1]) window.__keySets.push(key);
+      };
+      new MutationObserver(sample).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+      // Wrap the list renderer as soon as boot defines it, to see whether one render repeats another.
+      const wrap = () => {
+        if (typeof window.overviewNearestListHtml !== "function") return requestAnimationFrame(wrap);
+        const original = window.overviewNearestListHtml;
+        window.overviewNearestListHtml = function () {
+          const html = original.apply(this, arguments);
+          window.__renders.push({ html: String(html), at: Math.round(performance.now()), showing: window.__keySets.length > 0 });
+          return html;
+        };
+      };
+      wrap();
+    });
+    await gotoAndWaitForMap(page, "/nearby");
+    await expect.poll(() => arrived.size, { timeout: 20000 }).toBe(delays.length);
+    await page.waitForFunction(() => !document.querySelector(".nearby-skeleton") && document.querySelectorAll(".nearest-list > li").length > 0, null, { timeout: 15000 });
+    const frames = (count) => page.evaluate((total) => new Promise((resolve) => {
+      let seen = 0;
+      const tick = () => (++seen >= total ? resolve() : requestAnimationFrame(tick));
+      requestAnimationFrame(tick);
+    }), count);
+    // Let the last arrival's debounced refresh land (animation frames, not a wall-clock sleep), then watch a quiet window.
+    await frames(90);
+    const before = await page.evaluate(() => ({ sets: window.__keySets.length, renders: window.__renders.length }));
+    await frames(120);
+    const after = await page.evaluate(() => ({ sets: window.__keySets.length, renders: window.__renders.length }));
+    expect(after.sets - before.sets, "no row-set change once every dataset has arrived").toBe(0);
+    expect(after.renders - before.renders, "no render once every dataset has arrived").toBe(0);
+    // The static list may give way to the real one once; places arriving one by one must not add more changes, and the
+    // release draws the list once (a late arrival may add one more render, not one per dataset).
+    expect(after.sets, "list changed " + (after.sets - 1) + " times after first showing").toBeLessThanOrEqual(2);
+    expect(after.renders, "renders after the list first showed").toBeLessThanOrEqual(2);
+  });
+});

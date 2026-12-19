@@ -1199,7 +1199,11 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
   else _landingBlurbSnapshot = null;
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
-  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  if (state.dataLoaded && isOverviewScreenActive()) {
+    selectOverview();
+    // A dataset arrival queued its own refresh of this same data: the release has just drawn it.
+    if (typeof cancelOverviewRefreshAfterData === "function") cancelOverviewRefreshAfterData();
+  }
   // The one render has had its chance to draw a cue asked for during the hold: reveal its row in the same
   // frame, or drop it (the row was not there any more) so it cannot appear later.
   if (nearbyCue && nearbyCue.shown) nearbyCueRevealRow();
