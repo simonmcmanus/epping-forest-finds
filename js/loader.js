@@ -16,6 +16,8 @@ function treesLoading() {
 // Set by loadMapData: the one redraw every data source that lands late goes through (search results, the open list, the map).
 // Data that is not part of the map load (the walk checkpoints) calls it through refreshAfterLateData.
 let interactiveDataChangeNotifier = null;
+// Drops a Nearby refresh a dataset arrival has queued (set by the loader); the skeleton release has just drawn the list.
+let cancelOverviewRefreshAfterData = () => {};
 function refreshAfterLateData() {
   if (interactiveDataChangeNotifier) interactiveDataChangeNotifier();
 }
@@ -439,14 +441,27 @@ async function loadMapData() {
     requestDraw();
     refitCategorySurveyAfterData();
   };
-  // A burst of dataset arrivals rebuilds the Nearby list once, after the burst, not once per dataset.
+  // A burst of dataset arrivals rebuilds the Nearby list once, after the burst, not once per dataset: a trailing debounce
+  // (each arrival re-arms it) with a maximum wait so a long burst still refreshes.
+  const OVERVIEW_REFRESH_DEBOUNCE_MS = 150;
+  const OVERVIEW_REFRESH_MAX_WAIT_MS = 400;
   let overviewRefreshTimer = null;
+  let overviewRefreshFirstAt = 0;
+  cancelOverviewRefreshAfterData = () => {
+    clearTimeout(overviewRefreshTimer);
+    overviewRefreshTimer = null;
+  };
   const scheduleOverviewRefreshAfterData = () => {
-    if (overviewRefreshTimer) return;
+    const now = Date.now();
+    if (!overviewRefreshTimer) overviewRefreshFirstAt = now;
+    clearTimeout(overviewRefreshTimer);
+    const wait = Math.max(0, Math.min(OVERVIEW_REFRESH_DEBOUNCE_MS, overviewRefreshFirstAt + OVERVIEW_REFRESH_MAX_WAIT_MS - now));
     overviewRefreshTimer = setTimeout(() => {
       overviewRefreshTimer = null;
-      if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) selectOverview();
-    }, 150);
+      if (state.selected || (state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+      if (launchRouteStillToApply()) applySelectionFromHash(false);
+      else selectOverview();
+    }, wait);
   };
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 

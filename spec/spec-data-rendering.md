@@ -1794,7 +1794,9 @@ reader's own input during the static hold is applied at once, see below, so that
   or at most `NEARBY_SKELETON_TREE_WAIT_MS` (2 s) more, the hold ends and the list renders once. The hold
   lasts that whole span, not only until a fix and data are in, so tree arrival cannot reorder a list already drawn.
   Afterwards a burst of dataset arrivals (`notifyInteractiveDataChange`, `js/loader.js`) refreshes the list once, on a
-  150 ms trailing timer, not once per dataset; bounds and the map redraw are not delayed.
+  trailing debounce (150 ms after the last arrival, at most 400 ms after the first, so a long burst still refreshes),
+  not once per dataset; the release's own render cancels a refresh a dataset queued just before it, so the same list is
+  not drawn twice; bounds and the map redraw are not delayed.
   If a gesture or an open Filters/Search screen makes `selectOverview()` return early, the next call draws the list.
 - **Bound.** `NEARBY_SKELETON_MAX_MS` (8 s) from boot. If the first fix is still on its way the hold stays (boot's own
   location bound, `BOOT_LOCATION_TIMEOUT_MS`, ends it) and the skeleton becomes the "Requesting your location…" state, so no
