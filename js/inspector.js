@@ -1219,6 +1219,19 @@ function swapStaticChipsForRail() {
   railAfterInsert();
 }
 
+// The kept static list prints the "Nearest ... around X" sentence (`.nearby-summary`); the live list puts the
+// walking-radius pill row there instead. Once JS runs, adopt the pill in place of the sentence (idempotent).
+function adoptStaticRadiusPill() {
+  const body = els.inspectorBody;
+  const summary = body && body.querySelector(".nearby-summary");
+  if (!summary || typeof overviewRadiusChipHtml !== "function") return;
+  const chip = overviewRadiusChipHtml();
+  if (!chip) return;
+  summary.outerHTML = `<div class="nearby-radius-row">${chip}</div>`;
+  lastOverviewRadiusChipHtml = chip;
+  if (els.inspectorType) els.inspectorType.textContent = "";
+}
+
 // A failed boot with nothing server-rendered to keep writes its error into the panel. Later arrivals
 // (walker data, a location fix) ask Nearby to render, but the routed screen never opened, so they must not
 // replace the error. It stays until the reader navigates (goToInitialView, a Nearby re-tap) or another
@@ -1301,6 +1314,7 @@ function selectOverview(animate = false) {
     if (_serverRenderedNearbyList) {
       paintNearbyHold();
       swapStaticChipsForRail();
+      adoptStaticRadiusPill();
       // A rail tap that changed nothing leaves nothing to patch; do not let the flag leak to a later render.
       railPatchPending = false;
       return;
@@ -1313,6 +1327,7 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    adoptStaticRadiusPill();
     watchTownCrumbFit(); // the kept page's own back chip still gets its title measured
     // The kept list has no pill of its own: a town's Walks button still belongs in the header.
     if (typeof townCategoryContext === "function" && townCategoryContext()) {
@@ -2480,7 +2495,7 @@ let _transitionAnimation = null;
 // Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
 let _screenSlideSeq = 0;
 
-// True while the whole-screen slide runs: the map keeps its cheap silhouette meanwhile (js/renderer.js overviewDetailTarget).
+// True while the whole-screen slide runs: the map keeps its detail while it stays zoomed in (js/renderer.js overviewDetailTarget).
 function screenSlideRunning() {
   return Boolean(_transitionAnimation);
 }

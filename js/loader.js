@@ -321,9 +321,16 @@ async function loadMapData() {
     .catch(() => null);
   const fetchWalks = (timeoutMs) => Promise.all([fetchJson(WALKS_URL, timeoutMs), fetchJson(WALK_TRAILS_URL, timeoutMs)])
     .then(([main, trails]) => (main ? { ...main, walks: [...(main.walks || []), ...((trails && trails.walks) || [])] } : null));
+  // Walks arriving (or the beta answer) change only walks surfaces: Nearby and its rows are patched in place, never rebuilt
+  // (a rebuild flickers the row under a finger), unless a walks surface or a walk link is waiting on them.
+  const notifyWalksChange = () => {
+    if (state.walksPage || state.townTab === "walks" || state.overviewFilters.includes(WALKS_FILTER_KEY) || launchRouteStillToApply() ||
+      (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
+    else { refreshOpenSearchResults(); requestDraw(); }
+  };
   const applyWalks = (doc) => {
     setLoadedWalks(doc);
-    notifyInteractiveDataChange();
+    notifyWalksChange();
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
@@ -373,7 +380,7 @@ async function loadMapData() {
   // redrawn when the gate closes or opens (applyFeatureGates, js/app.js).
   walksFeatureChanged = () => {
     startWalks();
-    notifyInteractiveDataChange();
+    notifyWalksChange();
   };
   startWalks();
 

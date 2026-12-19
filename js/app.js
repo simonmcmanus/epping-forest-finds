@@ -4434,7 +4434,7 @@ function townTabsHtml() {
 // The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -4449,6 +4449,48 @@ document.addEventListener("animationend", (event) => {
   if (mark.startsWith("about:") && event.target !== el) return;
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
+
+// The monarch's portrait (.tree-history-badge) replays its existing load animation once, the first time the card is scrolled into view for a
+// town (it already played on load, often off-screen). Replay = css ".town-royal--replay" switches the animations off for one reflow, then
+// comes off again so they restart; the class is added to the painted node after render, so the markup (and the keep-the-nodes comparison of
+// it) never changes. A card still arriving with the About entrance waits for that animation to end first. No IntersectionObserver or reduced
+// motion, nothing happens.
+// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
+// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
+let townRoyalObserver = null;
+function armTownRoyalShimmer(slug) {
+  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+  if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
+  requestAnimationFrame(() => {
+    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+    const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
+    if (!card || townEntered.royal.has(slug)) return;
+    const play = () => {
+      if (!card.isConnected || townEntered.royal.has(slug)) return;
+      townEntered.royal.add(slug);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      card.classList.add("town-royal--replay");
+      void card.offsetWidth; // commit the animation-less style so removing the class restarts the animations
+      card.classList.remove("town-royal--replay");
+    };
+    const seen = (entry) => {
+      if (!entry.isIntersecting) return false;
+      if (entry.intersectionRatio >= 0.6) return true;
+      const root = entry.rootBounds || { height: innerHeight };
+      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
+      if (!entries.some(seen)) return;
+      observer.disconnect();
+      if (townRoyalObserver === observer) townRoyalObserver = null;
+      const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
+      if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
+    }, { threshold: [0, 0.6, 1] });
+    townRoyalObserver = observer;
+    observer.observe(card);
+  });
+}
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
@@ -4484,6 +4526,7 @@ function townAboutHtml() {
   const stats = townStatEntries(town, townCategoryChipEntries(context));
   const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
   const enter = townEntranceAttrs("about", town.slug);
+  armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
 
@@ -5638,7 +5681,10 @@ document.addEventListener("click", (event) => {
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
   const forestTown = event.target.closest && event.target.closest("[data-forest-town]");
   if (forestTown && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) { event.preventDefault(); chooseTown(forestTown.dataset.forestTown); return; }
-  if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openTownPicker(explore); return; }
+  if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openTownPicker(explore); return; }
+  // Towns not loaded yet (slow or failed): still an in-app navigation, never the browser following the href and reloading the
+  // document. The router draws /places/ in its loading or retry state, as a deep link to it does.
+  if (explore && explore.tagName === "A" && explore.target !== "_blank" && explore.getAttribute("href") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigateInApp(explore.getAttribute("href")); return; }
   const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
   if (opener) openTownPicker(opener);
 });

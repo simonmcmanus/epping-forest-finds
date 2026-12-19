@@ -210,6 +210,7 @@ module.exports = defineConfig({
         "**/97-top-row-touch-targets.spec.js",
         "**/101-map-detail-live-compass.spec.js",
         "**/99-nearby-settle-once.spec.js",
+        "**/102-map-detail-stays-through-moves.spec.js",
       ],
     },
   ],
