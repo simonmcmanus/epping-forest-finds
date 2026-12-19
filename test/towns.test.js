@@ -421,7 +421,7 @@ test("the About count tiles end with a walks tile only when walks start in the t
   const town = { slug: "loughton", name: "Loughton" };
   assert.doesNotMatch(townAboutMarkup(town, [], 0, escape, icon, { stats }), /walks/);
   const html = townAboutMarkup(town, [], 3, escape, icon, { stats });
-  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-walking"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
+  assert.match(html, /<a class="town-stat" href="\/places\/loughton\/walks\/"><span class="town-stat-icon" aria-hidden="true"><img data-icon="walks-waymarked"><\/span><strong class="town-stat-count">3<\/strong> <span class="town-stat-label">walks<\/span><\/a>/);
   assert.match(townAboutMarkup(town, [], 1, escape, icon, { stats }), />walk<\/span>/);
 });
 
