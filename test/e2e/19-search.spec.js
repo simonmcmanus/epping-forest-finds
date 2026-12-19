@@ -83,7 +83,7 @@ test.describe("Searching the map", () => {
 
   test.describe("with a location", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-  test("a searched walk's difficulty chip is the place page's stat chip: same height, corners and type size", async ({ page }) => {
+  test("a searched walk's difficulty chip is the place page's stat chip: the shared stat-chip height, same corners and type size", async ({ page }) => {
     await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
     const measure = (locator) => locator.evaluate((el) => {
       const box = el.getBoundingClientRect();
@@ -100,7 +100,10 @@ test.describe("Searching the map", () => {
     const place = page.locator(".place-detail .walk-chip--ready").first();
     await expect(place).toBeVisible();
     const stat = await measure(place);
-    expect(Math.abs(found.h - stat.h), `search chip height ${found.h} vs the place page's ${stat.h}`).toBeLessThanOrEqual(1);
+    // The place page's chip grows with its larger walker icon, so only the walk surfaces share the token's height.
+    const token = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.cssText = "position:absolute;height:var(--stat-chip-h)"; document.body.appendChild(probe); const h = probe.getBoundingClientRect().height; probe.remove(); return h; });
+    expect(Math.abs(found.h - token), `search chip height ${found.h} vs the shared stat chip ${token}`).toBeLessThanOrEqual(1);
+    expect(stat.h, "the place page's chip is at least the shared height").toBeGreaterThanOrEqual(token - 1);
     expect(found.radius, "corner radius").toBe(stat.radius);
     expect(Math.abs(found.font - stat.font), "type size").toBeLessThanOrEqual(0.5);
   });

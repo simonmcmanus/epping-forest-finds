@@ -6,7 +6,7 @@ const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
 test.describe("in-app back through towns and walks", () => {
-  test("the back arrow goes walk -> walks list -> town -> Nearby", async ({ page }) => {
+  test("the back arrow goes walk -> walks list -> town -> Places", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
@@ -27,8 +27,10 @@ test.describe("in-app back through towns and walks", () => {
     await back.click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    // Landed on the town directly, so Back falls back to the forest's Places page (not Nearby).
     await back.click();
-    await expect(page).toHaveURL(/\/nearby\/?$/);
+    await expect(page).toHaveURL(/\/places\/$/);
+    await expect(page.locator("[data-forest-town='loughton']").first()).toBeVisible();
   });
 
   test("Back from the places map returns to the page the reader came from, not Nearby", async ({ page }) => {
