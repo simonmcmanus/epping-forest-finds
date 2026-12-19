@@ -831,6 +831,12 @@ qualified value such as "high for X, low for Y" shows nothing rather than mislea
 place entries and plaques show none. A low, low-medium or medium-low legend reads "Low confidence" and a note
 under the details explains it in plain words (the story is told about the area, but we are not sure it belongs
 to this exact spot, so the location is approximate); it never calls the story false.
+A History record that is a contested claim or a told tradition shows a single word in that same slot so it does
+not read as settled fact: "Disputed" when its type calls it a contested/disputed claim (the Loughton Camp /
+Julius Caesar marching camp claim), "Tradition" when its name calls it a tradition (the Fairmead Oak Tradition,
+the Harry Roberts manhunt hideout tradition). The dataset has no explicit field, so the rule reads the record
+(`historyClaimLabel`, `js/inspector.js`); any other History record shows none. Searching "folklore" also finds
+History records (the search index adds that word for them, `searchLandmarkFields`, `js/map-search.js`).
 
 ## Legend / Key
 
