@@ -685,7 +685,7 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 
 **Walks pages stay 2D and still.** `/walks` and a town's Walks tab hold the map flat whatever the phone's pitch (`tiltFlatScreenActive` includes `walksPageShowing()`), and the 3D view returns on leaving. A new location fix never rebuilds the list: the walk cards (and their badge pictures) are kept as the same nodes unless the list itself changes, as on the other town tabs (`selectOverview`'s same-markup check also covers `.nearby-walks`). A card's badge is its own stacking context (`.walk-card`); the filter bar scrolls away with the list.
 
-**Town pages stay 2D.** A town's page (`/places/<town>/`) holds the map flat on every tab (Places, Nearby and Walks), and while a place inside that town is open, whatever the phone's pitch (`tiltFlatScreenActive` includes `townFrameScope()`), like the forest-wide places map (`/places/`) and the walks pages; the 3D view returns on leaving the town.
+**Town pages stay 2D.** A town's page (`/places/<town>/`) holds the map flat on every tab (Places, Nearby and Walks), whatever the phone's pitch (`tiltFlatScreenActive` includes `townFrameScope()`), like the forest-wide places map (`/places/`) and the walks pages; a place opened inside the town (a pub, a tree or any other place; not a walk, which stays flat) follows the phone's pitch like any other location, and the 3D view returns on leaving the town.
 
 **A walk's own address.** `/walks/<id>/` is a real, server-rendered page for every walk with a title, a start name and a stop (`generateWalkPages`): a refresh or a direct visit shows the walk's facts and stops before the app boots, and the booted app takes over for the beta. Public and indexable; see spec-marketing.md "Walk pages".
 
@@ -828,7 +828,9 @@ for a plaque; there is no "Folklore ·" prefix. The dataset `area` is a "Locatio
 (value only, like Address). A "Confidence: High" row shows only for a legend, where how sure the story is
 matters, and only when the value is a plain level (low, medium, high or a pair like "Medium-high"); a
 qualified value such as "high for X, low for Y" shows nothing rather than mislead; history, film/TV, plain
-place entries and plaques show none.
+place entries and plaques show none. A low, low-medium or medium-low legend reads "Low confidence" and a note
+under the details explains it in plain words (the story is told about the area, but we are not sure it belongs
+to this exact spot, so the location is approximate); it never calls the story false.
 
 ## Legend / Key
 

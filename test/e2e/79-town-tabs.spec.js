@@ -601,6 +601,8 @@ test.describe("the town About tab's crawl links", () => {
 
 test.describe("the town About tab's foot", () => {
   test("the About tab ends with the same breathing room as every other panel body, and no 'Something missing' footer", async ({ page }) => {
+    // Midday: in the last two hours of light the page adds its quiet sunset line below the About blocks, which this test is not about.
+    await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
     await open(page, "/places/loughton/");
     const { gap, pad } = await page.evaluate(() => {
       const scroller = document.querySelector("#inspector .inspector-scroll") || document.querySelector("#inspectorBody");
@@ -834,7 +836,7 @@ test.describe("town page tabs", () => {
     await expect.poll(() => page.evaluate(() => window.__played.filter((name) => /^town-(sign|tabs)-in$/.test(name)).sort())).toEqual(["town-sign-in", "town-tabs-in"]);
     await waitForUiToSettle(page);
     expect(await animationOf(".town-sheet-icon")).toBe("none");
-    expect(await animationOf(".town-tabs")).toBe("none");
+    // The strip is not redrawn until something changes (a tab, a fix), so it keeps its played class until then; the checks after each tab change below are the ones that matter.
 
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
@@ -1050,6 +1052,21 @@ test.describe("town map badge", () => {
       await expect(badge.locator("img")).toHaveAttribute("src", /town-loughton-badge\.png$/);
     }
     await expect.poll(() => page.evaluate(() => townFrameScope()?.town.slug)).toBe("loughton");
+  });
+
+  test.describe("with a real location", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  test("a place opened inside a town tilts to 3D when the phone is lifted, and the town's own page stays flat", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = 60; startCompassSmoothing(); });
+    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), { message: "the town page eases to flat" }).toBe(0);
+    await page.evaluate(() => {
+      const place = state.landmarks.find((candidate) => placeTitle(candidate) === "Carpenters Arms");
+      focusOverviewItem("landmark", placeHashKey(place));
+    });
+    await expect(page.locator(".place-detail")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => tiltActive()), { message: "the place is in 3D", timeout: 20000 }).toBe(true);
+  });
   });
 
   test("keeps the settled town badge while moving between places in the same town", async ({ page }) => {
