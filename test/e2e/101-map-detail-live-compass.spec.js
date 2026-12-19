@@ -33,7 +33,8 @@ test.describe("Map detail with a live compass", () => {
         startCompassSmoothing();
       }, 16);
     });
-    await page.waitForFunction(() => nearbyHeadingUpActive() && _overviewDetail && _overviewDetail.value === 1, null, { timeout: 15_000 });
+    await page.waitForFunction(() => nearbyHeadingUpActive() && _overviewDetail && _overviewDetail.value === 1 && flatProjectionFrame().rotating, null, { timeout: 15_000 });
+    // The map eases from north-up (rotation 0) into the heading, so it only reads as turning once that ease has begun.
     expect(await page.evaluate(() => flatProjectionFrame().rotating), "the map is turning with the compass").toBe(true);
     await page.evaluate(() => { _overviewDetail.value = 0; requestDraw(); });
     await page.waitForFunction(() => _overviewDetail.value === 1, null, { timeout: 5_000 });
