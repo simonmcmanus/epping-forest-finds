@@ -259,7 +259,7 @@ test.describe("town category pages", () => {
     expect(pillBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
     expect(pillBox.y).toBeLessThan(titleBox.y + titleBox.height);
     await pill.click();
-    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/nearby");
+    await expect.poll(() => page.evaluate(() => location.pathname)).toBe("/places");
   });
 
   test("after the town's own tabs the back button says plain 'Back' and steps back inside the town", async ({ page }) => {
