@@ -164,6 +164,19 @@ test.describe("walks as quests", () => {
     await expect(tiles.nth(1)).toContainText(/\d+(\.\d)? km/);
     await expect(tiles.nth(2)).toContainText(/\d+ (min|hr)/);
     await expect(page.locator(".walk-detail-summary")).toHaveCount(0);
+    const lineCounts = await tiles.evaluateAll((els) => els.map((el) => {
+      const text = el.querySelector(".walk-stat-text") || el;
+      const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+      const centres = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) if (r.width > 0) centres.push(r.top + r.height / 2);
+      }
+      return centres.filter((c) => Math.abs(c - centres[0]) > 4).length ? 2 : 1;
+    }));
+    expect(lineCounts, "each stat's value and unit sit on one line, never broken mid-word").toEqual([1, 1, 1]);
     const start = page.getByRole("button", { name: "Start the walk" });
     await expect(start).toBeVisible();
     const box = await start.boundingBox();
