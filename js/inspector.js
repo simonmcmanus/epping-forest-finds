@@ -619,6 +619,16 @@ function hasBluePlaqueTitle(place) {
   return /^blue plaque:\s*/i.test(String(place && place.name || ""));
 }
 
+// How sure the dataset is of a specific story. Only a legend is a claim whose certainty matters; history,
+// film/TV and plain place entries and plaques say nothing. Long qualified values ("high for X, low for Y")
+// keep just their leading word.
+function legendConfidenceText(place) {
+  if (!place || place.folkloreCategory !== "legend" || !place.confidence) return null;
+  const word = String(place.confidence).split(" for ")[0].trim();
+  if (!word) return null;
+  return `Confidence: ${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+}
+
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
@@ -638,8 +648,8 @@ function showLandmarkDetails(place, distance) {
     : [
         ["Address", place.address],
         ["Type", place.type],
-        ["Area", place.area],
-        ["Confidence", isPlaqueCategory(place) ? null : place.confidence],
+        ["Location", place.area],
+        ["Confidence", legendConfidenceText(place)],
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],

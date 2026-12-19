@@ -290,7 +290,7 @@ Each item is normalized to:
   linkedOsmId: item.osm_id || null,
   folkloreCategory,
   folkloreTopics: classifyFolkloreTopics(item),
-  categoryLabel: "Folklore · {Category}",
+  categoryLabel: "Folklore" | "History" | "Plaque",   // legend / history / plaque; no "Folklore ·" prefix on history
   type, area, confidence, address,
   latitude, longitude,
   point: projectLonLat(longitude, latitude),

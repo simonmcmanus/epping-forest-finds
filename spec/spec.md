@@ -821,6 +821,14 @@ Show the event name, a "Happening now"/"Upcoming" status in place of a category 
 formatted date/time range ("When"), a "More info" link to `sourceUrl` when present, and the
 description. Shares the place detail layout (`showLandmarkDetails`) rather than a separate view.
 
+### Folklore place details
+
+The type line reads "Folklore" for a legend, "History" for a history record and "Plaque" (or "Blue plaque")
+for a plaque; there is no "Folklore ·" prefix. The dataset `area` is a "Location" row with the pin icon
+(value only, like Address). A "Confidence: High" row shows only for a legend, where how sure the story is
+matters (a qualified value such as "high for X, low for Y" shows its leading word); history, film/TV, plain
+place entries and plaques show none.
+
 ## Legend / Key
 
 Legend reflects active marker semantics:

@@ -28299,6 +28299,49 @@ test("a town's button and list-row icon is its sign without the post, falling ba
   assert.equal(townButtonIconName(null), null);
 });
 
+function folkloreDetailsText(record) {
+  resetData(app);
+  const [place] = app.normalizeFolkloreLocations({ locations: [{
+    id: "folklore-detail-test", coordinates: { latitude: 51.65171, longitude: 0.05642 }, story: "A story.", ...record,
+  }] });
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.landmarks.push(place);
+  app.focusOverviewItem("landmark", app.placeHashKey(place));
+  const html = app.els.inspectorBody.innerHTML;
+  return { html, text: visibleTextOf(html), type: app.els.inspectorType.textContent };
+}
+
+test("a history record from the folklore dataset is labelled History, not Folklore", () => {
+  const { type, text } = folkloreDetailsText({
+    name: "Hollow Pond and Leytonstone to Highams Park Forest Edge", category: ["forest walk", "pond", "Leytonstone", "Highams Park"],
+    area: "Hollow Ponds, Leytonstone", confidence: "high",
+  });
+  assert.equal(type, "History");
+  assert.doesNotMatch(text, /Folklore ·/);
+});
+
+test("a genuine legend from the folklore dataset is still labelled Folklore", () => {
+  const { type } = folkloreDetailsText({ name: "Dick Turpin's Cave", type: "legend / highwayman", confidence: "medium" });
+  assert.equal(type, "Folklore");
+});
+
+test("a folklore place's area shows as a Location row with the pin icon", () => {
+  const { html, text } = folkloreDetailsText({ name: "Hollow Pond walk", category: ["pond"], area: "Hollow Ponds, Leytonstone" });
+  assert.match(text, /Hollow Ponds, Leytonstone/);
+  const row = html.split('<div class="row').find((chunk) => chunk.includes("Hollow Ponds, Leytonstone")) || "";
+  assert.match(row, /data\/icons\/detail\/address-v1\.png/, "the Location row carries the pin icon");
+});
+
+test("confidence shows only for a legend, as Confidence: Medium, never a bare level", () => {
+  const history = folkloreDetailsText({ name: "Hollow Pond walk", category: ["pond"], area: "Leytonstone", confidence: "high" });
+  assert.doesNotMatch(history.text, /Confidence|\bHigh\b/);
+  const legend = folkloreDetailsText({ name: "Dick Turpin's Cave", type: "legend", area: "High Beach", confidence: "medium" });
+  assert.match(legend.text, /Confidence: Medium/);
+  const qualified = folkloreDetailsText({ name: "Ghost of the Warren", type: "ghost legend", confidence: "medium for story, low for pin" });
+  assert.match(qualified.text, /Confidence: Medium/);
+  assert.doesNotMatch(qualified.text, /low for pin/);
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 runRegisteredTests().catch((error) => {
   console.error(error);

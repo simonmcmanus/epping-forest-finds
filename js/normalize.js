@@ -433,7 +433,7 @@ function normalizeFolkloreLocations(data) {
         categoryTags: buildFolkloreCategoryTags(item),
         folkloreCategory,
         folkloreTopics,
-        categoryLabel: `Folklore · ${folkloreCategory.charAt(0).toUpperCase()}${folkloreCategory.slice(1)}`,
+        categoryLabel: folkloreCategory === "legend" ? "Folklore" : folkloreCategory === "plaque" ? "Plaque" : "History",
         type: item.type || null,
         area: item.area || item.location_description || null,
         ...(folkloreCategory === "plaque" ? {} : { confidence: item.confidence || null }),

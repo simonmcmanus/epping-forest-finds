@@ -126,6 +126,7 @@ function nearestTileHtml({ tag = "button", href = "", attrs = "", classes = "", 
 
 const DETAIL_FIELD_ICON_NAMES = {
   Address: "address-v1",
+  Location: "address-v1",
   Website: "website-v1",
   Phone: "phone-professional",
   "Opening hours": "hours-v1",

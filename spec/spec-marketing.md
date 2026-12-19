@@ -898,7 +898,7 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   the live view shows the same thing.** Once JS boots and a place is
   selected (on `/find/<slug>/` itself, or anywhere else in the app),
   `showLandmarkDetails` (`js/inspector.js`) adds an "Opening hours" row
-  alongside Address/Type/Area/Confidence (gated on `place.openingHours`,
+  alongside Address/Type/Location (the folklore `area`, shown with the pin icon) and, for a legend only, "Confidence: High" (gated on `place.openingHours`,
   same as the static page — never shown when absent); `detailsHtml`'s
   generic row renderer wraps a `"Phone"` row's value in a `tel:` link
   rather than leaving it as inert text, matching the static page's own
