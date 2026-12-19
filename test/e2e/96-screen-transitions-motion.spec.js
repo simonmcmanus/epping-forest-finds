@@ -32,10 +32,12 @@ async function arm(page, ms = 900) {
       header: !!el.closest(".inspector-title-section"),
       strip: !!el.closest(".town-tabs") || el.classList.contains("town-tabs"),
       screen: el.classList.contains("inspector-screen"),
-      content: !!el.closest("[data-tab-slide-layer]") || !!(el.closest("#inspectorBody") && document.querySelector("#inspectorBody .town-tabs") && (document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      layer: el.hasAttribute("data-tab-slide-layer"),
+      // The panel under the strip: the moved old content (the layer) or the incoming nodes after the strip, never the strip itself.
+      content: !el.closest(".town-tabs") && !el.closest(".inspector-title-section") && (el.hasAttribute("data-tab-slide-layer") || !!el.closest("[data-tab-slide-layer]") || (!!el.closest("#inspectorBody") && !!document.querySelector("#inspectorBody .town-tabs") && !!(document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))),
     });
     const original = Element.prototype.animate;
-    Element.prototype.animate = function (...args) { rec.animated.push(describe(this)); return original.apply(this, args); };
+    Element.prototype.animate = function (...args) { if (!(args[1] && args[1].pseudoElement)) rec.animated.push(describe(this)); return original.apply(this, args); };
     new MutationObserver((records) => {
       for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains("inspector-screen-ghost") || n.querySelector(".inspector-screen-ghost"))) rec.ghosts += 1;
     }).observe(document.querySelector(".inspector-scroll") || document.body, { childList: true, subtree: true });
@@ -61,6 +63,12 @@ async function arm(page, ms = 900) {
 async function collect(page) {
   await page.waitForFunction(() => window.__motion && window.__motion.done, null, { timeout: 15000 });
   return page.evaluate(() => window.__motion);
+}
+
+// Observable end of a slide: no ghost screen left and nothing animating inside the panel.
+async function waitForSlidesDone(page) {
+  await page.waitForFunction(() => !document.querySelector(".inspector-screen-ghost") && !document.querySelector("#inspector").getAnimations({ subtree: true }).some((a) => a.playState === "running"));
+  await waitForUiToSettle(page);
 }
 
 const moved = (s) => s && (s.transform !== "none" || (s.opacity > 0 && s.opacity < 1));
@@ -98,7 +106,7 @@ test.describe("screen transitions are seen to move", () => {
     await expectSlid(page, forward, "screen");
 
     await waitForUiToSettle(page);
-    await page.waitForTimeout(400);
+    await waitForSlidesDone(page);
     await arm(page);
     await page.locator("#inspectorBack").click();
     const back = await collect(page);
@@ -117,7 +125,9 @@ test.describe("screen transitions are seen to move", () => {
       expect(rec.ghosts, "no ghost screen").toBe(0);
       expect(rec.animated.filter((a) => a.header), "header never animates").toHaveLength(0);
       expect(rec.animated.filter((a) => a.screen), "the screen itself never slides").toHaveLength(0);
-      expect(rec.animated.filter((a) => a.content).length, "the content under the strip moves").toBeGreaterThan(0);
+      expect(rec.animated.filter((a) => a.layer).length, "the outgoing content layer slides").toBeGreaterThan(0);
+      expect(rec.animated.filter((a) => a.content && !a.layer).length, "the incoming content slides").toBeGreaterThan(0);
+      expect(framesOf(rec, "layer").some(moved), "the content layer is seen mid-move").toBe(true);
       await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText(label);
     });
   }
@@ -126,7 +136,7 @@ test.describe("screen transitions are seen to move", () => {
     await open(page, "/walks");
     await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
     await waitForUiToSettle(page);
-    await page.waitForTimeout(400);
+    await waitForSlidesDone(page);
     await arm(page);
     await page.locator("#inspectorBack").click();
     const rec = await collect(page);
@@ -134,6 +144,24 @@ test.describe("screen transitions are seen to move", () => {
     await expectSlid(page, rec, "screen");
     const first = framesOf(rec, "screen").find((s) => s.transform !== "none");
     expect(first && first.x, "Back comes in from the left").toBeLessThan(0);
+  });
+
+  test("pressing Back while a place is still sliding in returns to the Nearby list, not the place", async ({ page }) => {
+    await open(page, "/nearby");
+    const item = page.locator("#inspectorBody a.nearest-item").first();
+    await expect(item).toBeVisible();
+    const seen = await page.evaluate(() => new Promise((resolve) => {
+      document.querySelector("#inspectorBody a.nearest-item").click();
+      // The forward slide is running when Back is pressed.
+      setTimeout(() => { resolve(Boolean(document.querySelector(".inspector-screen-ghost"))); history.back(); }, 60);
+    }));
+    expect(seen, "the forward slide was still running when Back was pressed").toBe(true);
+    await expect(page).toHaveURL(/\/nearby$/);
+    await waitForSlidesDone(page);
+    await expect(page.locator("#inspectorBody .nearest-list").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-list a.nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .inspector-screen")).toHaveCount(1);
+    await expect(page.locator("#inspectorBody")).not.toContainText("Tag number");
   });
 
   test("on a phone the sheet glides to the walk's height and back, rather than jumping", async ({ page }) => {
@@ -146,7 +174,7 @@ test.describe("screen transitions are seen to move", () => {
     expect(tops(down).length, "sheet top passes through several heights going to the stop").toBeGreaterThanOrEqual(3);
 
     await waitForUiToSettle(page);
-    await page.waitForTimeout(400);
+    await waitForSlidesDone(page);
     await arm(page, 1600);
     await page.locator("#inspectorBack").click();
     const up = await collect(page);

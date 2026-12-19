@@ -533,6 +533,9 @@ function applyRouteFromUrl(direction = null) {
   try { return applyRouteFromUrlNow(); } finally { routeNavDirection = outer; }
 }
 
+// The slide count when this route pass began: a slide already running from an earlier move is not this pass's own.
+let routePassSlideSeq = null;
+
 function applyRouteFromUrlNow() {
   // A ?show= on whichever path was just navigated to (back/forward, or a hand-typed URL) is
   // applied before the route itself, the same way boot() applies it once up front -- so e.g.
@@ -543,6 +546,7 @@ function applyRouteFromUrlNow() {
   routeApplyDepth += 1;
   let raw;
   filterRefitDeferred = false;
+  routePassSlideSeq = typeof screenSlideSeq === "function" ? screenSlideSeq() : null;
   try {
     // A real route change should derive the rail level from its new path. A rail tap uses
     // replaceState only, so it never comes through here and can retain its displayed level.
@@ -568,7 +572,11 @@ function applyRouteFromUrlNow() {
     routeApplyDepth -= 1;
   }
   filterRefitDeferred = false;
-  return applyRoute(raw, false);
+  try {
+    return applyRoute(raw, false);
+  } finally {
+    routePassSlideSeq = null;
+  }
 }
 
 // A click on a plain <a href="/..."> generated into the inspector (nearbySectionsHtml's
@@ -662,7 +670,8 @@ function applyRouteToScreen(raw, announceMissing) {
     // The filter pass above already drew the list and started its slide for this Back: drawing it again would cancel that slide
     // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
     const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
-    const slideStarted = (!state.overviewFiltersEphemeral || walksList) && typeof screenSlideRunning === "function" && screenSlideRunning();
+    const slideStarted = (!state.overviewFiltersEphemeral || walksList) && typeof screenSlideRunning === "function" && screenSlideRunning()
+      && (routePassSlideSeq === null || screenSlideSeq() !== routePassSlideSeq);
     goToInitialView(false, { render: !slideStarted });
     if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
     return true;

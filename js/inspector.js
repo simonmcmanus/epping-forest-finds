@@ -2441,10 +2441,16 @@ let _lastPlaceDrawnKey = null;
 // The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
 let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
+// Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
+let _screenSlideSeq = 0;
 
 // True while the whole-screen slide runs: the map keeps its cheap silhouette meanwhile (js/renderer.js overviewDetailTarget).
 function screenSlideRunning() {
   return Boolean(_transitionAnimation);
+}
+
+function screenSlideSeq() {
+  return _screenSlideSeq;
 }
 
 // The slide ended or was cancelled: redraw so the map's detail fades back in (nothing else would ask for a frame).
@@ -2527,6 +2533,7 @@ function applyScreenTransition(direction, onDone) {
   ], { duration: dur, easing: ease, fill: "backwards" });
 
   _transitionAnimation = inAnim;
+  _screenSlideSeq += 1;
 
   // The progress bar stays put; the highlighted section slides along it from the old stop to the new one.
   if (slideTarget) {
