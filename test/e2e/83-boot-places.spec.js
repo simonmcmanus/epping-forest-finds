@@ -6,7 +6,16 @@
  */
 
 const { test, expect } = require("@playwright/test");
+const fs = require("fs");
+const path = require("path");
 const { skipOnboarding, mockCowApi } = require("./helpers");
+
+// One source of truth: the files the boot file verifies are the files the app must fetch after first paint.
+const BOOT_SOURCES = Object.keys(JSON.parse(fs.readFileSync(path.join(__dirname, "../../data/boot-places.json"), "utf8")).sources);
+const SOURCE_COUNT = BOOT_SOURCES.length;
+const sourceAlternatives = BOOT_SOURCES.map((file) => file.replace(/^data\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+const SOURCE_FILE_PATTERN = new RegExp(`/data/(${sourceAlternatives})(\\?|$)`);
+const HELD_SOURCE_PATTERN = new RegExp(`/data/(${sourceAlternatives})$`);
 
 async function loadPlaces(page, { withBootFile }) {
   if (!withBootFile) await page.route("**/data/boot-places.json", (route) => route.fulfill({ status: 404, body: "" }));
@@ -69,7 +78,7 @@ test("the places list still loads from the landmark files when the boot file is 
 test("the places list is ready without the landmark, folklore or business files, which are fetched afterwards", async ({ page }) => {
   const held = [];
   const heldUrls = [];
-  await page.route(/\/data\/(local-landmarks-[a-z]+\.geojson|epping_forest_folklore_locations\.json|business-slugs\.json)$/, (route) => { heldUrls.push(route.request().url()); held.push(route); });
+  await page.route(HELD_SOURCE_PATTERN, (route) => { heldUrls.push(route.request().url()); held.push(route); });
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.goto("/nearby");
@@ -78,11 +87,10 @@ test("the places list is ready without the landmark, folklore or business files,
   expect(await page.evaluate(() => document.querySelectorAll("#inspector .nearest-icon").length)).toBeGreaterThan(0);
 
   // They are still downloaded (for the offline cache) once the browser is idle.
-  await expect.poll(() => heldUrls.length, { timeout: 15000 }).toBe(9);
+  await expect.poll(() => heldUrls.length, { timeout: 15000 }).toBe(SOURCE_COUNT);
   for (const route of held) await route.continue();
 });
 
-const SOURCE_FILE_PATTERN = /\/data\/(local-landmarks-[a-z]+\.geojson|epping_forest_folklore_locations\.json|business-slugs\.json)(\?|$)/;
 const bootRequestsFor = (page, urls) => page.on("request", (request) => { if (SOURCE_FILE_PATTERN.test(request.url())) urls.push(request.url()); });
 
 test("a re-serialised copy of the data (the native app's bundle) does not rebuild the places", async ({ page }) => {
@@ -101,7 +109,7 @@ test("a re-serialised copy of the data (the native app's bundle) does not rebuil
   // A place with no business metadata is the same object for as long as the boot places stay; a rebuild makes new ones.
   await page.evaluate(() => { window.__bootPlace = state.landmarks.find((place) => !place.findSlug && !place.aliasIds); });
   await page.evaluate(() => mapDataHandOverSettled());
-  expect(urls).toHaveLength(9);
+  expect(urls).toHaveLength(SOURCE_COUNT);
   expect(await page.evaluate(() => state.landmarks.includes(window.__bootPlace))).toBe(true);
 });
 
@@ -217,7 +225,7 @@ test.describe("first visit with a service worker", () => {
     // since that is where a second download would show.
     await expect.poll(() => page.evaluate(() => Boolean(state.offlineSave && state.offlineSave.complete)), { timeout: 60000 }).toBe(true);
     expect([...urls].sort()).toEqual([...new Set(urls)].sort());
-    expect(urls).toHaveLength(9);
+    expect(urls).toHaveLength(SOURCE_COUNT);
     // A pass-through is the worker's answer to a page request, so it is counted once that request has finished.
     await expect.poll(() => pageRequestsAnswered === urls.length && workerUrls.length >= passedThrough.length).toBe(true);
     const ownDownloads = [...workerUrls];
