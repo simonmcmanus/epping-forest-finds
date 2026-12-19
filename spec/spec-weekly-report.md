@@ -52,8 +52,9 @@ enough to act on: a restaurant that closed in 2024 and a pub that closed in
 2023 were both still drawn on the map two years later. The detection now has
 memory and an outcome.
 
-**One open ledger PR at a time.** Auto-merge is
-disabled, so a previous run's `weekly-data-report/*` PR can still be open
+**One open ledger PR at a time.** The ledger job never merges; `ledger-merge.yml`
+merges a `weekly-data-report/*` PR only once CI is green on its exact head
+(`scripts/ready-gate.js`), so a previous run's `weekly-data-report/*` PR can still be open
 when the next run starts. Branching fresh from `main` every run would let
 two open PRs edit the same data files independently, so whichever merged
 second would conflict with the first. Instead, the HOUSEKEEPING step in the
