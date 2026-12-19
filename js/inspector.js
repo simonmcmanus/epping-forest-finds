@@ -1225,7 +1225,7 @@ function adoptStaticRadiusPill() {
   if (!chip) return;
   summary.outerHTML = `<div class="nearby-radius-row">${chip}</div>`;
   lastOverviewRadiusChipHtml = chip;
-  if (els.inspectorType) els.inspectorType.textContent = "";
+  if (els.inspectorType && !els.inspectorType.classList.contains("forest-sheet-line") && !els.inspectorType.classList.contains("town-sheet-line")) els.inspectorType.textContent = "";
 }
 
 // A failed boot with nothing server-rendered to keep writes its error into the panel. Later arrivals
