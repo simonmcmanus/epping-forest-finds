@@ -4706,9 +4706,13 @@ function forestSectionTabsHtml(current) {
 function forestTabsHtml() {
   return forestSectionTabsHtml("places");
 }
+// The fix the Places list is sorted for (js/towns.js nextTownAnchor): rows re-sort and re-measure only when the reader has moved on.
+let forestOrderAnchor = null;
 function forestPanelHtml() {
   const towns = loadedTowns() || [];
-  const items = towns.map((town) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
+  const fix = hasRealLocation() ? { latitude: state.userLocation.latitude, longitude: state.userLocation.longitude } : null;
+  forestOrderAnchor = nextTownAnchor(forestOrderAnchor, fix, distanceMetres);
+  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town, metres }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), distance: metres === null ? "" : formatDistance(metres), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards">${items}</ul></section>`;
 }
 
