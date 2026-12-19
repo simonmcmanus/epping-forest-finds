@@ -795,6 +795,10 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
           }
         }, beta);
         await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
+        // The app builds the routing graph in ~60 batches with a zero-delay timer between them. On a loaded runner each of
+        // those timers waits behind a full 3D frame, so the build can take longer than any fixed wait. The same build run in
+        // one go ends in the same graph: this test is about the camera, not about how the build is paced.
+        await page.evaluate(() => { window.buildRoutingGraphAsync = async (...args) => buildRoutingGraph(...args.slice(0, 4)); });
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
         // The route's own refit lands when the routing graph is ready: let it, so it is not counted as part of the flip.

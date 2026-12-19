@@ -27485,14 +27485,14 @@ test("on the shipped data, every tree and mapped place lies inside the reach, an
 
 // Data regression guard: names today's far-off records so a change to the reach (or to the data) that brings them back
 // is noticed. Update the lists when the data legitimately changes; the invariant test above does not need to change.
-test("data regression guard: the two far grazing paddocks and the five far folklore places (High Laver and Ongar) are left off the map", () => {
+test("data regression guard: the far grazing paddocks and the five far folklore places (High Laver and Ongar) are left off the map", () => {
   const savedLayers = app.state.layers;
   try {
     const { readJson } = realDataReach();
     const dropped = readJson("cow-grazing-history.json").pastures
       .filter((pasture) => !app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }))
       .map((pasture) => String(pasture.id)).sort();
-    assert.deepEqual(dropped, ["257523", "58147"]); // 263085 and 53372 left the grazing data in the 2026-12-19 weekly update
+    assert.deepEqual(dropped, ["257523", "58147"]);
     const folklore = readJson("epping_forest_folklore_locations.json").locations
       .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude)
         && !app.withinMapReach(app.projectLonLat(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude)))
