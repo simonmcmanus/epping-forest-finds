@@ -889,23 +889,29 @@ test.describe("town page tabs", () => {
       return "asking";
     }, "the first-visit cards are answered").toBe("answered");
     await settleMapIconsAndDraw(page);
-    // A point on the line that the reader can actually tap: on bare map, not under the sheet or a first-visit card,
-    // nearest the line's middle first.
+    // A point on the line that the reader can actually tap: on bare map, not under the sheet or a first-visit card, and clear of
+    // every other walk's line (the nearest line wins a tap, so a spot shared with another walk would open that one), the one
+    // furthest from the other lines first.
     const visibleLinePoint = () => page.evaluate(() => {
       const walk = loadedWalks().find((candidate) => candidate.id === "loughton-pub-crawl");
       const box = els.canvas.getBoundingClientRect();
       const factor = box.width / state.canvasLogicalWidth;
-      const middle = Math.floor(walk.route.length / 2);
-      const order = walk.route.map((_, index) => index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
-      for (const index of order) {
-        const point = worldToScreen(projectLonLat(walk.route[index][0], walk.route[index][1]));
-        const x = box.left + point.x * factor;
-        const y = box.top + point.y * factor;
+      const toPage = (lon, lat) => {
+        const point = worldToScreen(projectLonLat(lon, lat));
+        return { x: box.left + point.x * factor, y: box.top + point.y * factor };
+      };
+      const others = walkMapLines().filter((line) => line.walk.id !== walk.id).flatMap((line) => line.walk.route.map(([lon, lat]) => toPage(lon, lat)));
+      const clearance = (p) => others.reduce((least, o) => Math.min(least, Math.hypot(o.x - p.x, o.y - p.y)), Infinity);
+      let best = null;
+      for (const [lon, lat] of walk.route) {
+        const { x, y } = toPage(lon, lat);
         if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue;
         const top = document.elementFromPoint(x, y);
-        if (top === els.canvas || top === els.overlayCanvas) return { x, y };
+        if (top !== els.canvas && top !== els.overlayCanvas) continue;
+        const room = clearance({ x, y });
+        if (!best || room > best.room) best = { x, y, room };
       }
-      return null;
+      return best;
     });
     // The line is drawn on the map's canvas; no play-icon pin is.
     expect(await page.evaluate(() => typeof walkMapLines === "function" && walkMapLines().length > 0)).toBe(true);
