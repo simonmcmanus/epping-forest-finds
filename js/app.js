@@ -4988,6 +4988,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   scheduleWalkTrustCheck();
   // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
   if (!sameWalkStage) springInspectorBack();
+  else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
   // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it.
   if (!inPlace) focusWalkScreen();
 }
