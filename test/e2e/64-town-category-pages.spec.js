@@ -432,26 +432,26 @@ test.describe("town category pages", () => {
     });
   });
 
-  test("snapshot: town category loading, High Beach shops while towns.json is on its way", async ({ page }) => {
+  test("snapshot: town category loading, Loughton shops while towns.json is on its way", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.route("**/data/towns.json", () => new Promise(() => {}));
-    await openEarly(page, "/places/high-beach/shops/");
+    await openEarly(page, "/places/loughton/shops/");
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
     await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
-    await expect(page).toHaveScreenshot("town-category-loading-high-beach-shops.png");
+    await expect(page).toHaveScreenshot("town-category-loading-loughton-shops.png");
   });
 
-  test("snapshot: town category places pending, High Beach shops while a place file is on its way", async ({ page }) => {
+  test("snapshot: town category places pending, Loughton shops while a place file is on its way", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route("**/data/local-landmarks-food.geojson", async (route) => { await gate; await route.continue(); });
-    await openEarly(page, "/places/high-beach/shops/");
-    await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in High Beach");
+    await openEarly(page, "/places/loughton/shops/");
+    await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in Loughton");
     await expect(page.locator("#inspectorBody")).not.toContainText("No shops found");
-    await expect(page).toHaveScreenshot("town-category-places-pending-high-beach-shops.png");
+    await expect(page).toHaveScreenshot("town-category-places-pending-loughton-shops.png");
     release();
-    await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 
   test("snapshot: town Nearby page, Loughton, as a visitor with no script reads it", async ({ browser, baseURL, page }) => {
@@ -488,12 +488,12 @@ test.describe("town category pages", () => {
     await expect(page).toHaveScreenshot("town-category-loughton-pubs.png");
   });
 
-  test("snapshot: town category empty, High Beach shops", async ({ page }) => {
+  test("snapshot: town category, High Beach shops within the ward", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
-    await expect(page.locator("#inspectorBody .empty")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("town-category-empty-high-beach-shops.png");
+    await expect(page).toHaveScreenshot("town-category-high-beach-shops.png");
   });
 });
