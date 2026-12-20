@@ -75,6 +75,7 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 | `name` | Display name |
 | `centre` | `{lat, lon}` of the town centre (not the polygon centroid); distances on the page are measured from it |
 | `bounds` | `[west, south, east, north]`; contains the centre and every border vertex |
+| `cameraBounds` | optional `[west, south, east, north]` containing the centre; the map camera frames the all-towns view and a single town with this instead of `bounds`, so a tighter ward-union area does not shift the Community map zoom baseline |
 | `border` | Closed ring of `[lon, lat]`, at least 8 vertices |
 | `borderQuality` | `osm_polygon` (a real OpenStreetMap administrative boundary, ODbL), `ons_ward_union` (the union of ONS ward boundaries, Open Government Licence, one outer ring; drawn solid like a real polygon, `parish` is false so wording says "in the area") or `approximate` (a hand-built shape with no source attribution; only High Beach's circle remains) |
 | `borderSource` | Where the border came from, for attribution; must name `ODbL` for an `osm_polygon`, must name `ONS` and `Open Government Licence` for an `ons_ward_union`, and an approximate shape claims no source it does not have |

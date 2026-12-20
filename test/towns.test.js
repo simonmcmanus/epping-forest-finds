@@ -77,6 +77,8 @@ test("towns validation rejects each kind of bad input", () => {
       t.centre = { lat: t.bounds[1] + 0.0001, lon: t.bounds[0] + 0.0001 };
     }, /centre is outside the border/],
     "bounds the wrong way round": [(t) => { t.bounds = [t.bounds[2], t.bounds[1], t.bounds[0], t.bounds[3]]; }, /west < east/],
+    "camera bounds the wrong way round": [(t) => { t.cameraBounds = [t.bounds[2], t.bounds[1], t.bounds[0], t.bounds[3]]; }, /cameraBounds must have west < east/],
+    "camera bounds that leave the centre out": [(t) => { t.cameraBounds = [t.centre.lon + 0.001, t.bounds[1], t.bounds[2] + 0.01, t.bounds[3]]; }, /centre is outside cameraBounds/],
     "a border vertex outside the bounds": [(t) => { t.bounds = [t.bounds[0] + 0.005, ...t.bounds.slice(1)]; }, /outside bounds/],
     "a real polygon with no ODbL attribution": [(t) => { t.borderQuality = "osm_polygon"; t.borderSource = "somewhere"; }, /borderSource must name ODbL/],
     "a real polygon with no source at all": [(t) => { t.borderQuality = "osm_polygon"; delete t.borderSource; }, /borderSource must name ODbL/],
@@ -686,4 +688,27 @@ test("town label hit: a point on a drawn label picks it, the grown 44px margin c
   assert.equal(townLabelAt(near, 130, 117, 44).slug, "b");
   assert.equal(townLabelAt(near, 5000, 5000, 44), null);
   assert.equal(townLabelAt(null, 1, 1, 44), null);
+});
+
+test("the map camera frames the same area as before the ward-union borders", () => {
+  // The extent of every town's camera frame as shipped before the Chingford, Woodford, Wanstead and Leytonstone ward unions.
+  // Tighter drawn areas must not move it, or the Community map zoom baseline shifts.
+  const frames = loadTowns().map((town) => town.cameraBounds || town.bounds);
+  const extent = [
+    Math.min(...frames.map((f) => f[0])),
+    Math.min(...frames.map((f) => f[1])),
+    Math.max(...frames.map((f) => f[2])),
+    Math.max(...frames.map((f) => f[3])),
+  ];
+  const before = {
+    chingford: [-0.030625, 51.612125, 0.030625, 51.650375],
+    woodford: [-0.011778, 51.584375, 0.065625, 51.623375],
+    wanstead: [0.005731, 51.558875, 0.055528, 51.584375],
+    leytonstone: [-0.013125, 51.553625, 0.032644, 51.583625],
+  };
+  for (const [slug, frame] of Object.entries(before)) {
+    const town = loadTowns().find((t) => t.slug === slug);
+    assert.deepEqual(town.cameraBounds || town.bounds, frame, `${slug} camera frame is unchanged`);
+  }
+  assert.ok(extent.every(Number.isFinite));
 });

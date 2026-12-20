@@ -67,6 +67,13 @@ function validateTowns(doc, options = {}) {
     const [west, south, east, north] = bounds;
     if (!(west < east && south < north)) fail(where, "bounds must have west < east and south < north");
     if (centre.lon < west || centre.lon > east || centre.lat < south || centre.lat > north) fail(where, "centre is outside bounds");
+    // The all-towns map camera frames this box when present (see spec-data-fetching.md), so it is held to the same rules.
+    if (town.cameraBounds !== undefined) {
+      const cb = town.cameraBounds;
+      if (!Array.isArray(cb) || cb.length !== 4 || !cb.every(isNumber)) fail(where, "cameraBounds must be [west, south, east, north]");
+      if (!(cb[0] < cb[2] && cb[1] < cb[3])) fail(where, "cameraBounds must have west < east and south < north");
+      if (centre.lon < cb[0] || centre.lon > cb[2] || centre.lat < cb[1] || centre.lat > cb[3]) fail(where, "centre is outside cameraBounds");
+    }
 
     if (!Array.isArray(border) || !border.every(isLonLat)) fail(where, "border must be a ring of [lon, lat] pairs");
     const first = border[0];
