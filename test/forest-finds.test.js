@@ -7261,6 +7261,28 @@ test("the categories that used to draw as a bare emoji now have artwork of their
   }
 });
 
+test("the History chip lists places with a historic or heritage type, and not a pub or a horse sanctuary", () => {
+  const { matchesPlaceFilter } = app;
+  const listedHouse = { name: "Manor House", category: "building", historic: "building", heritage: "2", categoryTags: ["building"] };
+  const gatePier = { name: "Gate pier", category: "gate_pier", historic: "gate_pier", categoryTags: ["gate_pier"] };
+  const pub = { name: "The Bell", category: "pub", amenity: "pub", categoryTags: ["pub"] };
+  const sanctuary = { name: "Horse sanctuary", category: "attraction", tourism: "attraction", historic: null, heritage: null, categoryTags: ["attraction"] };
+
+  assert.equal(matchesPlaceFilter(listedHouse, "historic"), true, "a listed building shows under Historic sites");
+  assert.equal(matchesPlaceFilter(gatePier, "history_general"), true, "a gate pier shows under general History");
+  assert.equal(matchesPlaceFilter(pub, "historic"), false, "a pub does not join the History chip");
+  assert.equal(matchesPlaceFilter(sanctuary, "historic"), false, "an attraction with no historic tag does not join it");
+});
+
+test("the History chip lists a place flagged historyChip, and not an unflagged pub", () => {
+  const { matchesPlaceFilter } = app;
+  const flagged = { name: "Earthworks sculpture", category: "attraction", tourism: "artwork", historyChip: true, categoryTags: ["attraction"] };
+  const pub = { name: "The Bell", category: "pub", amenity: "pub", categoryTags: ["pub"] };
+
+  assert.equal(matchesPlaceFilter(flagged, "historic"), true, "a flagged place shows under Historic sites");
+  assert.equal(matchesPlaceFilter(pub, "historic"), false, "an unflagged pub does not");
+});
+
 test("Underground filter shows only Underground stations, not shops or memorials", () => {
   // The name test used to run before the train-station check, so any name
   // containing "underground" or "tube" matched -- a shop and a memorial did,
