@@ -3,7 +3,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi } = require("./helpers");
+const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
 
 async function openNearbyWithTowns(page, townsRoute, path = "/nearby") {
   await skipOnboarding(page);
@@ -11,6 +11,10 @@ async function openNearbyWithTowns(page, townsRoute, path = "/nearby") {
   await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
   await page.route("**/data/towns.json*", townsRoute);
   await page.goto(path);
+  // The towns failing (at once, or after the bounded first attempt) re-renders the list once; let that land before interacting.
+  await page.waitForFunction(() => townsRegistry.failed === true);
+  await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
 }
 
 for (const [label, townsRoute] of [
@@ -47,6 +51,9 @@ test("a modified click on the Places tab is left to the browser while the towns 
 test("the Walks list Explore other places link opens the places page without reloading the document while the towns cannot be read", async ({ page }) => {
   await openNearbyWithTowns(page, (route) => route.abort(), "/walks");
   await expect(page).toHaveURL(/\/walks$/);
+  // The list re-renders once the walks data and the towns failure land; wait for the walk cards, then for the UI to settle.
+  await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+  await waitForUiToSettle(page);
   const cta = page.locator("a[data-explore-forest]").last();
   await cta.scrollIntoViewIfNeeded();
   await expect(cta).toBeVisible();
