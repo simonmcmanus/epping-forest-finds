@@ -188,7 +188,8 @@ Guard rails, because this runs unattended:
   being re-added by a source that has not caught up.
 
 The apply script also refuses additions whose record ID appears in the merge
-provenance (`# was <id> at ...`) in `netlify.toml`, even if the source changes
+provenance (`# was <id> at ...`) in `netlify.toml`, or whose OSM ID is a key of
+`mergedDuplicates` in `data/landmark-corrections.json`, even if the source changes
 the name or the watchlist dismissal is absent. It logs a skip for human review;
 IDs present before the changeset remain eligible for changed-hands replacements;
 a generated manual ID is matched only within 100 metres of the old position,
