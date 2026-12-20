@@ -2252,6 +2252,171 @@
         "distanceToForestBoundaryMetres": 460.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/purlieu-bank",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0974,
+          51.6826
+        ]
+      },
+      "properties": {
+        "id": "manual/purlieu-bank",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Purlieu Bank",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1427620",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 4.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roman-villa-south-of-hill-farm",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1278,
+          51.6583
+        ]
+      },
+      "properties": {
+        "id": "manual/roman-villa-south-of-hill-farm",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roman villa south of Hill Farm",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008893",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2336.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roman-villa-300m-south-of-long-shaw",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.094,
+          51.6561
+        ]
+      },
+      "properties": {
+        "id": "manual/roman-villa-300m-south-of-long-shaw",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roman villa 300m south of Long Shaw",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008896",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1013.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/theydon-hall",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1135,
+          51.661
+        ]
+      },
+      "properties": {
+        "id": "manual/theydon-hall",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Theydon Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1367.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/coopersale-hall",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.118,
+          51.6831
+        ]
+      },
+      "properties": {
+        "id": "manual/coopersale-hall",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coopersale Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 981.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }
