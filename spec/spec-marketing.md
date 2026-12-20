@@ -752,8 +752,8 @@ branches.
   nearest trees within the 30-minute walk of High Beach, the no-fix origin,
   using the same list and cap as the live screen, under the heading
   "Nearby" and the type line "Nearest selected filters around High Beach".
-  The walking-radius pill is live-only: no generated page ships one (its header slot
-  stays empty and hidden), and it appears once the live list is built for an origin. The page also carries the location and cookie banner
+  The walking-radius chip no longer exists in the app: no page ships one (the header slot
+  stays empty and hidden). The page also carries the location and cookie banner
   (`#consentBanner`), hidden in the static
   markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
   visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees
@@ -1310,11 +1310,20 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--tree-deep` | `#1d4a2f` | Hero panel |
 | `--bark` | `#9c6b34` | Offline-step accent |
 
-Theme colour stays `#24382f`. `Fraunces` is used for display headings and
-`Public Sans` for body copy, loaded with `display=swap`; this deliberately
-matches the Ledger while preserving an immediate system-font fallback. The
-public `/contribute` and `/terms.html` pages load the same two faces and use the
-same body stack, so every public page reads as one site.
+Theme colour stays `#24382f`. Headings, the eyebrow, step numbers and the
+ledger headings use `Roboto Slab` (the app's panel-heading face, `--panel-heading-font`:
+Roboto Slab, then the Times-metric `Roboto Slab Fallback`, then Georgia) and body
+copy uses `Public Sans`. Both are self-hosted variable latin woff2 files in
+`assets/home/fonts/` (Roboto Slab, Public Sans), declared with `@font-face` and
+`font-display: swap` in `assets/home/home.css` (and inline in `terms.html` and
+`beta.html`) and preloaded from each page, so no marketing page makes a request to
+`fonts.googleapis.com` or `fonts.gstatic.com` and the text shows in the fallback at
+once. Their SIL Open Font Licences sit beside the files (`OFL-RobotoSlab.txt`,
+`OFL-PublicSans.txt`). The public `/contribute`, `/terms.html` and `/beta` pages use
+the same two faces and body stack, so every public page reads as one site. Marketing
+still never imports app CSS or JS; the Roboto Slab file is a separate copy of the
+app's. The weekly Ledger reports and their `/reports` index still load Fraunces from
+Google Fonts and are tracked separately.
 
 No new colours. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette

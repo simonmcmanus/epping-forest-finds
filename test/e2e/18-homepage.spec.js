@@ -24,6 +24,23 @@ const { buildInventory } = require("../../scripts/report/map-inventory.js");
 const { formatCount, readCounts } = require("../../scripts/count-datasets.js");
 
 test.describe("the marketing homepage", () => {
+  test("marketing pages use self-hosted Roboto Slab headings and never call Google Fonts", async ({ page }) => {
+    const external = [];
+    page.on("request", (request) => {
+      const host = new URL(request.url()).hostname;
+      if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(host)) external.push(request.url());
+    });
+    for (const path of ["/", "/terms.html", "/contribute", "/beta.html"]) {
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      const heading = page.locator("h1").first();
+      const family = await heading.evaluate((el) => getComputedStyle(el).fontFamily);
+      expect(family, path).toMatch(/^"?Roboto Slab"?,/);
+      expect(await page.evaluate(() => document.fonts.check('700 1em "Roboto Slab"')), path).toBe(true);
+    }
+    expect(external).toEqual([]);
+  });
+
   test("links directly to every FAQ answer without requiring JavaScript", async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
