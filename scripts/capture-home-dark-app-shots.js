@@ -63,10 +63,7 @@ async function settle(page) {
   try {
     let page = await open(browser, NEAR_OAKS, "/nearby/search");
     await page.fill("#mapSearchInput", "440");
-    await page.waitForSelector("#mapSearchResults >> text=Common Beech", { timeout: 60000 }).catch(async (e) => {
-      await page.screenshot({ path: "/tmp/capture-debug.png" });
-      throw e;
-    });
+    await page.waitForSelector("#mapSearchResults >> text=Common Beech", { timeout: 60000 });
     await settle(page);
     await page.screenshot({ path: out("app-search-dark.jpg"), type: "jpeg", quality: 82 });
     await page.context().close();

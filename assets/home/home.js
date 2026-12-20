@@ -158,7 +158,6 @@
     el.classList.add("reveal");
     observer.observe(el);
   });
-
 })();
 
 (function () {

@@ -325,6 +325,7 @@ test.describe("the marketing homepage", () => {
   });
 
   test("explains finding a specific tree by its tag and treating its age as an estimate", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
     const trees = page.locator("#find-trees");
     await expect(trees.getByRole("heading", { name: "What’s with the tree tags?" })).toBeVisible();
@@ -339,7 +340,7 @@ test.describe("the marketing homepage", () => {
       "2. Find your way there. Get a route that aims to favour forest paths and alleyways. Check the tag when you arrive.",
       "3. See its estimated age. An estimate from recorded girth and species, where available — not an exact birthday."
     ]);
-    // Light is the default scheme; each phone shows exactly one of its two images.
+    // Pinned to light above; each phone shows exactly one of its two images.
     const visibleShots = trees.locator(".app-shot img:visible");
     await expect(visibleShots).toHaveCount(3);
     const shots = await visibleShots.evaluateAll(images => images.map(img => img.getAttribute("src")));
