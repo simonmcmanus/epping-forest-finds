@@ -433,3 +433,19 @@ test("generated single-category pages headline the radius-free \"Nearest <Title>
   assert.match(html, /<p id="inspectorType" class="type">Nearest [^<]+ around High Beach<\/p>/);
   assert.doesNotMatch(html, /<p id="inspectorType" class="type">\d+ /);
 });
+
+test("the plaques hub links every plaque page, not only the nearest ten, so each is reachable from a crawlable page", () => {
+  const { loadPlaqueIndex } = require("../scripts/generate-business-pages.js");
+  const plaques = loadPlaqueIndex();
+  assert.ok(plaques.length > 10, "more plaques than the nearest list shows");
+  const page = { key: "plaques", slug: "plaques", label: "Plaques", title: "plaques", count: plaques.length, groupLabel: "History", groupSlug: "history", siblings: [] };
+  const html = renderPage(page, APP_HTML);
+  const hrefs = new Set([...html.matchAll(/href="(\/plaques\/[^"/]+\/)"/g)].map((m) => m[1]));
+  for (const plaque of plaques) assert.ok(hrefs.has(`/plaques/${plaque.slug}/`), `${plaque.slug} is linked from /nearby/plaques/`);
+  assert.match(html, /<h3[^>]*>All plaques<\/h3>/);
+});
+
+test("only the plaques hub carries the all-plaques list", () => {
+  const pubs = { key: "pubs", slug: "pubs", label: "Pubs & bars", title: "pubs and bars", count: 3, groupLabel: "Food", groupSlug: "food", siblings: [] };
+  assert.doesNotMatch(renderPage(pubs, APP_HTML), /All plaques/);
+});

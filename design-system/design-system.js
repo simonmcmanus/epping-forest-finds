@@ -413,7 +413,7 @@
       html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span></div>`, { cls: "" }),
       classes: [".walk-icon", "--walker-size"],
       source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); css/map-ui.css .walk-icon; css/base.css --walker-size",
-      note: "One walker everywhere (place pill, result rows, radius chip, static pages): the <code>walking-large</code> artwork in <code>.walk-icon</code>, sized by <code>--walker-size</code> (24px, the figure reads about 20px, level with the 24px Check, Maps and Share glyphs). Never size a walker per screen.",
+      note: "One walker everywhere (place pill, result rows, static pages): the <code>walking-large</code> artwork in <code>.walk-icon</code>, sized by <code>--walker-size</code> (24px, the figure reads about 20px, level with the 24px Check, Maps and Share glyphs). Never size a walker per screen.",
     });
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
@@ -473,11 +473,6 @@
       classes: [".filter-rail", ".rail-ico", ".rail-ico.is-on", ".rail-ico.is-open", ".rail-ico-n", ".rail-peek", ".rail-chip", ".rail-chip.is-on", ".rail-chip-check"],
       source: "js/app.js filterRailHtml(), railChipHtml(); js/categories.js RAIL_CHIP_CHECK",
       note: "Markup written here with the real classes (the function reads live filter state). Chips and group discs are tappable: the pressed look is the real CSS.",
-    });
-    demo("filters", {
-      title: "Radius pill",
-      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
-      classes: [".nearby-radius-row", ".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/app.js overviewRadiusChipHtml(), patched by js/inspector.js patchBodyRadiusPill()",
     });
   }
 

@@ -1527,66 +1527,6 @@ textarea.report-textarea {
   background: rgba(var(--forest-rgb), 0.15);
 }
 
-/* The radius pill: on is the app's pale forest-green chip (the .walk-chip base), off ("All") a neutral outline. The width
-   fits every label ("All" up to "75 min") so the header does not shift when it toggles. */
-.walk-chip-toggle {
-  cursor: pointer;
-  justify-content: center;
-  min-width: 6.8em;
-  box-sizing: border-box;
-  gap: 4px;
-  transition: background 120ms, border-color 120ms, color 120ms;
-}
-
-/* Nearby's pill row: the pill under the filter rail, above the list. The pill is a little over 20px tall; ::after stretches its tap
-   area to 44px without changing how it looks. */
-.nearby-radius-row {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-}
-
-/* The generated page's sentence stands where the pill row will be adopted (adoptStaticRadiusPill), so boot does not move the list. */
-[data-server-rendered-nearby] .nearby-summary {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 var(--space-4);
-}
-
-.nearby-radius-row .walk-chip {
-  position: relative;
-}
-
-.nearby-radius-row .walk-chip::after {
-  content: "";
-  position: absolute;
-  top: -9px;
-  bottom: -9px;
-  left: -4px;
-  right: -4px;
-}
-
-.walk-chip-toggle--off {
-  background: transparent;
-  border-color: rgba(0, 0, 0, 0.22);
-  color: #4d5963;
-}
-
-/* Hover only where a pointer can really hover: on a phone the sticky :hover after a tap left the pill looking pressed. */
-@media (hover: hover) {
-  .walk-chip-toggle:hover {
-    background: rgba(var(--forest-rgb), 0.16);
-  }
-
-  .walk-chip-toggle--off:hover {
-    background: rgba(0, 0, 0, 0.05);
-  }
-}
-
 .detail-map-link {
   display: inline-flex;
   align-items: center;
@@ -4985,10 +4925,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .settings-update[data-status="ready"] .settings-btn { background: #3d5469; border-color: #3d5469; }
 :root[data-theme="dark"] .walk-chip { color: #9fd3b3; }
 :root[data-theme="dark"] .walk-chip-spinner { border-top-color: #9fd3b3; }
-:root[data-theme="dark"] .walk-chip-toggle--off { background: transparent; border-color: rgba(255, 255, 255, 0.25); color: var(--muted); }
-@media (hover: hover) {
-  :root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
-}
 :root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }

@@ -15,10 +15,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy &amp; Terms — Epping Forest Finds</title>
   <link rel="icon" href="data/icons/favicon.png" type="image/png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="/assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <style>
+    @font-face { font-family: "Roboto Slab"; font-style: normal; font-weight: 400 800; font-display: swap; src: url("/assets/home/fonts/RobotoSlab-latin-var.woff2") format("woff2"); }
+    @font-face { font-family: "Public Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/assets/home/fonts/PublicSans-latin-var.woff2") format("woff2"); }
+    @font-face { font-family: "Roboto Slab Fallback"; font-weight: 400 800; src: local("Times New Roman"), local("Liberation Serif"), local("Times"); size-adjust: 110%; ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; }
     :root {
       --ink: #17221e;
       --muted: #5d6a62;
@@ -65,9 +67,10 @@
       cursor: pointer;
     }
     .cookie-pref-btn:hover { text-decoration: underline; }
+    h1, h2, h3 { font-family: "Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif; }
     h1 {
       font-size: 1.75rem;
-      font-weight: 900;
+      font-weight: 700;
       margin: 0 0 6px;
       color: var(--ink);
       line-height: 1.2;
