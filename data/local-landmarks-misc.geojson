@@ -7201,7 +7201,7 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/attractions/waltham-abbey-church",
-        "description": "Parish church of Waltham Abbey, rebuilt by Harold Godwinson around 1060 and later an Augustinian abbey, where visitors can see the Norman nave and a volunteer-run visitor centre in the crypt.",
+        "description": "Parish church of Waltham Abbey, rebuilt by Harold Godwinson around 1060 and later an Augustinian abbey, where visitors can see the nave and a volunteer-run visitor centre in the crypt.",
         "phone": null,
         "address": "Highbridge Street, Waltham Abbey, Essex, EN9 1DG",
         "openingHours": null,
@@ -7273,7 +7273,8 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081029",
         "description": "Grade II* cruciform church on High Elms, Woodford Green, built in 1904 to designs by Charles Harrison Townsend in red brick with yellow terracotta dressings.",
         "phone": null,
-        "address": "High Elms, Woodford Green",
+        "address": null,
+        "area": "Woodford Green, London",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 14.2,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7413,7 +7414,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1169440",
         "description": "Grade I listed parish church at Theydon Garnon with 13th- to 16th-century origins, a red brick west tower of about 1520, a timber nave arcade of oak columns and altar tombs.",
         "phone": null,
-        "address": "Church of All Saints, Church Lane, Theydon Garnon, Essex",
+        "address": "Church Lane, Theydon Garnon, Essex",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 1854.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7448,7 +7449,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190948",
         "description": "Small Grade I listed village church with 12th-century origins, extended in 1724 with a south porch and the Lethieullier chapel, which holds a monument to that family.",
         "phone": null,
-        "address": "Church of St Mary the Virgin, Church Road, Manor Park, Little Ilford, London E12",
+        "address": "Church Road, Manor Park, Little Ilford, London E12",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 845.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7483,7 +7484,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1226605",
         "description": "Grade II* listed church built 1890-92 to designs by G. F. Bodley for the Eton College mission, in red brick with an eight-bay nave and a Bodley screen.",
         "phone": null,
-        "address": "Church of St Mary of Eton with St Augustine, Eastway, London E9",
+        "address": "Eastway, London E9",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 2932.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7518,7 +7519,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1293623",
         "description": "Grade II* listed parish church, mainly rebuilt in the 19th century, with a tower dating from 1658 and monuments including works by John Flaxman.",
         "phone": null,
-        "address": "Parish Church of St Mary the Virgin, Church Road, Leyton, London E10",
+        "address": "Church Road, Leyton, London E10",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 1165.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7553,7 +7554,8 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1300587",
         "description": "Grade II* listed hospital chapel, founded around 1145 by the Abbess of Barking as a hospice for elderly and infirm men, with a mainly 14th-century building and Burne-Jones windows.",
         "phone": null,
-        "address": "Chapel, Ilford Hospital of St Mary and St Thomas of Canterbury, High Road, Ilford (London Borough of Redbridge)",
+        "address": null,
+        "area": "High Road, Ilford, London Borough of Redbridge",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 1240.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7588,7 +7590,8 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1337453",
         "description": "Grade II* listed late 12th- or early 13th-century stone-vaulted passageway at Waltham Abbey that once led into the cloister of the Abbey of the Holy Cross.",
         "phone": null,
-        "address": "Midnight Chapel, parish of Waltham Abbey, Epping Forest, Essex",
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 1218.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -7623,7 +7626,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357600",
         "description": "Grade II* listed parish church at Walthamstow, mainly early 16th century with a c.1535 western tower and monuments including one to Sir Thomas and Lady Merry (1633).",
         "phone": null,
-        "address": "Parish Church of St Mary's, Church End, London E17",
+        "address": "Church End, London E17",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 754.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
