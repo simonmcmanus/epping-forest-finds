@@ -624,7 +624,7 @@ test.describe("Admin login", () => {
       expect(b.left, `${b.id} left`).toBeGreaterThanOrEqual(0);
       expect(b.right, `${b.id} right`).toBeLessThanOrEqual(390);
     }
-    expect(await boxesOf(page, ".admin-nav-link")).toHaveLength(7);
+    expect(await boxesOf(page, ".admin-nav-link")).toHaveLength(8);
     await expect(page.locator(".admin-brand-title")).toHaveText("Epping Forest Finds");
     expect((await boxesOf(page, ".admin-brand-text"))[0].w).toBeLessThanOrEqual(1);
   });
