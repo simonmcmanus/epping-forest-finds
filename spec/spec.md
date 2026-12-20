@@ -851,7 +851,7 @@ Legend reflects active marker semantics:
 - Shops (convenience, supermarkets, bakeries, etc.)
 - Train stations (Underground & National Rail)
 - Bus stops
-- Historic sites & landmarks (the History chip lists any place whose `historic` or `heritage` property is set and not `no`, plus places flagged `historyChip: true`)
+- Historic sites & landmarks
 - Plaques & memorials
 - Generic locations
 - Events
@@ -919,7 +919,7 @@ This splits the landmarks into smaller category-based files to avoid GitHub's fi
 - Transport
 - Gates & barriers
 - Facilities (parking, benches, toilets)
-- Historic sites (the History chip lists any place whose `historic` or `heritage` property is set and not `no`, plus places flagged `historyChip: true`)
+- Historic sites
 - Tourism info
 - Miscellaneous
 
