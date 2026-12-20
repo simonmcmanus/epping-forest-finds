@@ -5770,7 +5770,8 @@ function chooseTown(slug) {
 function allTownsFitPoints() {
   const points = [];
   for (const town of loadedTowns() || []) {
-    const [west, south, east, north] = town.bounds;
+    // cameraBounds keeps the all-towns frame (and so the zoom baseline) steady when a town's drawn area is tighter than its frame.
+    const [west, south, east, north] = town.cameraBounds || town.bounds;
     for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) points.push(projectLonLat(lon, lat));
   }
   return points;
@@ -5825,9 +5826,9 @@ function setupTownHoverRows() {
   });
 }
 
-// The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
+// The points that frame a town: its cameraBounds (else its bounds), so the camera shows the whole town whoever is where.
 function townFitPoints(context) {
-  const [west, south, east, north] = context.town.bounds;
+  const [west, south, east, north] = context.town.cameraBounds || context.town.bounds;
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
