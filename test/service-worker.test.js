@@ -199,7 +199,7 @@ test.describe("installing", () => {
     await sw.message({ type: "SYNC_DATA", devicePixelRatio: 2 });
     const urls = sw.constant("allDataUrls()");
     assert.ok(urls.some((u) => /walk-badges\/.*-96\.png$/.test(u)), "walk badges at 96");
-    assert.ok(urls.some((u) => /town.*-96\.png$/.test(u) || /badges\/.*-96\.png$/.test(u)), "town badges at 96");
+    assert.ok(urls.some((u) => /data\/icons\/town-[a-z-]+-badge-96\.png$/.test(u)), "town badges at 96");
     assert.ok(!urls.some((u) => /walk-badges\/.*-384\.png$/.test(u)), "384 is not wanted at 2x");
   });
 

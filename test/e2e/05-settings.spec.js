@@ -539,7 +539,8 @@ test.describe("Settings screen", () => {
         return window.__statusRequests - start;
       });
       expect(requests).toBeGreaterThan(0);
-      expect(requests).toBeLessThanOrEqual(13);
+      // nav.js stops after 12 polls with no change in the count (stalledPolls >= 12), so 40 ticks send at most 12 requests.
+      expect(requests).toBeLessThanOrEqual(12);
       await expect(page.locator("#offlineSavedStatus")).toHaveText("Saving for offline: 40%");
     });
   });
