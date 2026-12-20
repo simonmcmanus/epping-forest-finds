@@ -596,6 +596,8 @@ globalThis.__forestFindsTest = {
   filterKeysFromQuery,
   isLandingPageArrival,
   allEntriesForFilterKey,
+  nearestOverviewEntryForFilter,
+  nearestOverviewEntriesForFilter,
   allEntriesForActiveFilters,
   activeFiltersShowFullListWithoutLocation,
   renderNearestItemsHtml,
@@ -5725,6 +5727,35 @@ test("a town category keeps its nearest-first order whichever way the reader fac
     app.windowStub.location.pathname = "/nearby/pubs/";
     assert.deepEqual(Array.from(app.headsUpSortedEntries(entries).map((entry) => entry.item.name)), ["Ahead Pub", "Behind Pub"], "sanity: an ordinary list does turn to face the reader");
   }, { places });
+});
+
+test("the Trees filter lists town trees alongside veteran trees, nearest first, each counted once", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 51.5, 0.5);
+  app.state.overviewFilters = ["trees"];
+  app.state.landmarks.push(
+    townFixturePlace("town_tree", "Town Plane", 51.5005, 0.5, { id: "town-plane", ...makePoint(app, 51.5005, 0.5) }),
+    townFixturePlace("pub", "A Pub", 51.5002, 0.5, { ...makePoint(app, 51.5002, 0.5) }),
+  );
+  app.state.trees.push({ id: "vet", recordNumber: 1, commonName: "Oak", ...makePoint(app, 51.501, 0.5) });
+  const entries = app.overviewItemsForActiveFilter();
+  assert.deepEqual(Array.from(entries.map((entry) => entry.item.name || entry.item.commonName)), ["Town Plane", "Oak"], "town tree and veteran tree, nearest first, no pub");
+  assert.equal(entries.filter((entry) => entry.type === "tree").length, 1, "the veteran tree is counted once");
+  assert.equal(app.allEntriesForFilterKey("trees").length, 2, "the no-location list has both");
+  assert.equal(app.nearestOverviewEntryForFilter("trees", 51.5, 0.5).item.name, "Town Plane");
+  assert.equal(app.nearestOverviewEntriesForFilter("trees", 51.5, 0.5, 5).length, 2);
+});
+
+test("a town page Trees list shows the town's town trees", () => {
+  const places = [townFixturePlace("town_tree", "Loughton Lime", 51.51, 0.5, { ...makePoint(app, 51.51, 0.5) })];
+  withTownCategory(app, () => {
+    app.state.userLocation = null;
+    const saved = app.state.trees;
+    app.state.trees = [];
+    try {
+      assert.deepEqual(Array.from(app.overviewItemsForActiveFilter().map((entry) => entry.item.name)), ["Loughton Lime"]);
+    } finally { app.state.trees = saved; }
+  }, { places, filters: ["trees"] });
 });
 
 test("a town category row shows no street address", () => {

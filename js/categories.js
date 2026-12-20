@@ -1126,8 +1126,15 @@ function computePlaceFilterMatch(place, filterKey) {
   return placeFilterMatchBody(place, filterKey);
 }
 
+// A town tree is a map place (category "town_tree", js/normalize.js normalizeTownTrees), not a Veteran Tree Register entry.
+function isTownTreePlace(place) {
+  return hasPlaceTag(place, "town_tree");
+}
+
 function placeFilterMatchBody(place, filterKey) {
   switch (filterKey) {
+    // The Trees chip also lists the town trees; veteran trees are not places and are read from state.trees.
+    case "trees": return isTownTreePlace(place);
     case "events": return isEventCategory(place);
     case "pubs": return isPubCategory(place);
     case "restaurants": return isRestaurantCategory(place);

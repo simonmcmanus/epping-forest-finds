@@ -1150,4 +1150,18 @@ test.describe("Town tree place panel snapshots", () => {
     await openTownTree(page, TOWN_TREES.protected);
     await expect(page).toHaveScreenshot(TOWN_TREES.protected.file, { fullPage: false });
   });
+
+  test("snapshot: Nearby Trees filter lists town trees", async ({ page }) => {
+    const fixture = TOWN_TREES.osm;
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [] } }));
+    await page.route("**/data/town-trees/index.json", (route) => route.fulfill({ json: { dataset: "Town Trees", chunks: [{ key: "snapshot", url: "data/town-trees/chunk-snapshot.json", count: 1 }] } }));
+    await page.route("**/data/town-trees/chunk-snapshot.json", (route) => route.fulfill({ json: { dataset: "Town Trees", chunkKey: "snapshot", count: 1, trees: [fixture.tree] } }));
+    await setup(page, "/nearby?filters=trees");
+    await page.waitForFunction((id) => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === id), fixture.tree.id);
+    await expect(page.locator("#inspectorBody .nearest-item", { hasText: fixture.name }).first()).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-trees-with-town-trees.png", { fullPage: false });
+  });
 });

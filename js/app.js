@@ -3756,7 +3756,9 @@ function uniqueSortedOverviewEntries(entries) {
 
 function nearestOverviewEntriesForFilter(filterKey, latitude, longitude, limit) {
   if (filterKey === "trees") {
-    return nearestTreesTo(latitude, longitude, limit).map(({ tree, metres }) => ({ kind: "tree", type: "tree", item: tree, metres }));
+    const veteran = nearestTreesTo(latitude, longitude, limit).map(({ tree, metres }) => ({ kind: "tree", type: "tree", item: tree, metres }));
+    const town = nearestPlacesByFilter(latitude, longitude, isTownTreePlace, limit).map(({ place, metres }) => ({ kind: "trees", type: "landmark", item: place, metres }));
+    return veteran.concat(town).sort((a, b) => a.metres - b.metres).slice(0, limit);
   }
   if (filterKey === "cows") {
     return nearestCowsTo(latitude, longitude, limit).map(({ cow, metres }) => ({ kind: "cow", type: "cow", item: cow, metres }));
@@ -3775,6 +3777,8 @@ function nearestOverviewEntriesForFilter(filterKey, latitude, longitude, limit) 
 function nearestOverviewEntryForFilter(filterKey, latitude, longitude) {
   if (filterKey === "trees") {
     const nearest = nearestTreeTo(latitude, longitude);
+    const nearestTown = nearestPlaceByFilter(latitude, longitude, isTownTreePlace);
+    if (nearestTown && (!nearest || nearestTown.metres < nearest.metres)) return { kind: "trees", type: "landmark", item: nearestTown.place, metres: nearestTown.metres };
     return nearest ? { kind: "tree", type: "tree", item: nearest.tree, metres: nearest.metres } : null;
   }
   if (filterKey === "cows") {
@@ -3993,7 +3997,12 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
           type: "tree",
           item: tree,
           metres,
-        }));
+        })).concat(nearbyPlacesByFilterWithinDistance(latitude, longitude, isTownTreePlace, maxMetres).map(({ place, metres }) => ({
+          kind: "trees",
+          type: "landmark",
+          item: place,
+          metres,
+        }))).sort((a, b) => a.metres - b.metres);
       } else if (filterKey === "cows") {
         entriesForFilter = nearbyCowsWithinDistance(latitude, longitude, maxMetres).map(({ cow, metres }) => ({
           kind: "cow",
@@ -4459,7 +4468,8 @@ function townScopeEntries(context, latitude, longitude) {
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
       .filter((entry) => entryInTown(entry, context.town))
     : [];
-  return places.concat(others).sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
+  const listed = new Set(places.map((entry) => entry.item));
+  return places.concat(others.filter((entry) => !listed.has(entry.item))).sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
 }
 
 // Whether a list entry of any kind lies inside a town's border (a trail counts when any vertex does).
@@ -5977,7 +5987,8 @@ function updateTownUserArrow() {
 // Nearby list always has an origin and goes through overviewItemsForActiveFilter() instead.
 function allEntriesForFilterKey(filterKey) {
   if (filterKey === "trees") {
-    return state.trees.map((tree) => ({ kind: "tree", type: "tree", item: tree }));
+    return state.trees.map((tree) => ({ kind: "tree", type: "tree", item: tree }))
+      .concat(state.landmarks.filter(isTownTreePlace).map((place) => ({ kind: "trees", type: "landmark", item: place })));
   }
   if (filterKey === "ponds_streams") {
     return state.waterFeatures.map((water) => ({ kind: "ponds_streams", type: "water", item: water }));
@@ -6078,7 +6089,7 @@ function categorySurveyFitPoints() {
   const key = filters.join(",");
   const wantsTrees = filters.includes("trees");
   const wantsWater = filters.includes("ponds_streams");
-  const wantsPlaces = filters.some((filterKey) => filterKey !== "trees" && filterKey !== "ponds_streams");
+  const wantsPlaces = filters.some((filterKey) => filterKey !== "ponds_streams");
   const trees = wantsTrees ? state.trees : null;
   const water = wantsWater ? state.waterFeatures : null;
   const places = wantsPlaces ? state.landmarks : null;
@@ -6091,7 +6102,7 @@ function categorySurveyFitPoints() {
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) points.push(projectLonLat(longitude, latitude));
   };
   for (const filterKey of filters) {
-    if (filterKey === "trees") state.trees.forEach(add);
+    if (filterKey === "trees") { state.trees.forEach(add); for (const place of state.landmarks) if (isTownTreePlace(place)) add(place); }
     else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
     else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
   }
