@@ -12,6 +12,7 @@
     "regen:paths:js": "node scripts/regenerate-local-paths.js",
     "regen:environment": "python3 scripts/regenerate_local_environment.py",
     "split:trees": "node scripts/split-veteran-trees.js",
+    "build:town-trees": "node scripts/build-town-trees.js",
     "audit:icons": "node scripts/icon-audit.js",
     "sync:counts": "node scripts/sync-homepage-counts.js",
     "sync:tree-counts": "node scripts/sync-town-tree-counts.js",

@@ -82,3 +82,13 @@ OpenStreetMap attribution:
 ```text
 Contains OpenStreetMap data © OpenStreetMap contributors, available under the Open Database License.
 ```
+
+## Town trees (`data/town-trees/`)
+
+Built by `npm run build:town-trees` from the CSVs in `data/town-trees/source/`. Kept separate from the Veteran Tree Register in `data/trees/`.
+
+- OpenStreetMap `natural=tree` points inside Wanstead, Leytonstone, Woodford, Theydon Bois and Epping: 1,857 trees (Leytonstone 800, Woodford 500, Wanstead 391, Theydon Bois 144, Epping 22). Licence: ODbL. Attribution: Contains OpenStreetMap data © OpenStreetMap contributors, available under the Open Database License.
+- Waltham Forest tree preservation order points inside Leytonstone: 385 records, 344 current (no end date). Licence: Open Government Licence v3.0. Contains public sector information licensed under the Open Government Licence v3.0.
+- Woodland Trust and Redbridge data are NOT used.
+
+Seven OSM trees on the Wanstead/Leytonstone border appear in both towns' source rows, so `osm:<id>` is unique per town rather than globally.
