@@ -64,7 +64,7 @@ test.describe("Tapping a huge cluster", () => {
     // earlier, wider view of the same ring (scale 73013, before a late refit) shows three (979, 175, 2). The count the owner
     // wants there (a handful) is a product decision about the cell width (CLUSTER_CELL_FACES), not something this test can
     // assert honestly: it asserts the patch is more than one cluster, from a fixed view.
-    expect(first.clusters, "the real forest's dense patch is more than one cluster at the default phone view").toBeGreaterThanOrEqual(2);
+    expect(first.clusters, "the real forest's dense patch shows how places are spread, not one or two clusters, at the default phone view").toBeGreaterThanOrEqual(3);
     let previous = first;
     const trail = [first.largest];
     const tapped = [];

@@ -3422,6 +3422,9 @@ const MARKER_SPLIT_MARGIN_CSS_PX = 6;
 // painted faces wide on screen: neighbouring faces then fit side by side with room to spare.
 const CLUSTER_CELL_FACES = 4;
 // Fewer clusters than this on one map is read as "too coarse": the grid is retried at half the cell width (see groupMapMarkers).
+// Whether a face over a place of another cluster of its kind takes that cluster in. Off: a dense patch may be several
+// clusters whose faces sit over each other's places (the footprints are cut around the faces), so the map shows its spread.
+const CLUSTER_FACE_OVER_PLACE_MERGES = false;
 const CLUSTER_MIN_CLUSTERS = 6;
 const CLUSTER_MAX_REFINEMENTS = 2;
 // Clusters are per kind: inside a cell each kind of place gets its own cluster (badge, count and coverage of only its own
@@ -4250,7 +4253,7 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     // A cluster whose face would cover a place that belongs to another cluster takes it in: that place's footprint
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
-    {
+    if (CLUSTER_FACE_OVER_PLACE_MERGES) {
       const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
       for (const group of fresh) {
         if (group.members.length < 2) continue;
