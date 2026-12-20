@@ -12011,6 +12011,15 @@ function formatWalkTime(metres) {
   return mins > 0 ? `~${hours} hr ${mins} mins walk` : `~${hours} hr walk`;
 }
 
+// Rewrites the walking figure only when its markup changes. A live refresh that changes nothing used to
+// replace the chip node anyway, detaching it under the reader's tap, a measure or a running animation.
+function setLiveWalkFigure(pill, html) {
+  if (pill._liveFigure === html) return false;
+  pill._liveFigure = html;
+  pill.innerHTML = html;
+  return true;
+}
+
 function updateSelectedDetailFields() {
   if (!state.selected || !state.userLocation) return;
   const item = selectedCompassTarget();
@@ -12027,17 +12036,17 @@ function updateSelectedDetailFields() {
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
-  if (distancePill && !hasRealLocation()) distancePill.innerHTML = "";
+  if (distancePill && !hasRealLocation()) setLiveWalkFigure(distancePill, "");
   // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
   if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
-    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+    setLiveWalkFigure(distancePill, walkInfoExpandableHtml(metres));
   }
   // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
-    if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
+    const changed = setLiveWalkFigure(distancePill, arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres));
+    if (changed && isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
 }
