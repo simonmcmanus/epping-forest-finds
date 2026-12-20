@@ -1,11 +1,11 @@
-// The shared Places | Nearby | Walks tab strip: one markup function for every surface that shows it (the forest /places/ page,
+// The shared Nearby | Places | Walks tab strip: one markup function for every surface that shows it (the forest /places/ page,
 // a town page and its Nearby and Walks tabs, the forest-wide /nearby screen and /walks). Each tab is a link (a tab is an address).
 // The homepage (index.html) is a separate marketing surface and mirrors this strip by hand in assets/home/home.css; a unit test keeps
 // its labels and addresses equal to this function's. The markup function is pure (no DOM, no network, no app state); installSectionTabSlide below is the one browser-side motion.
 
 const SECTION_TABS = [
-  { key: "places", label: "Places" },
   { key: "nearby", label: "Nearby" },
+  { key: "places", label: "Places" },
   { key: "walks", label: "Walks" },
 ];
 

@@ -1,5 +1,5 @@
 /**
- * The town page's tabs (Places | Nearby | Walks), leaving a town, and the towns page.
+ * The town page's tabs (Nearby | Places | Walks), leaving a town, and the towns page.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -286,7 +286,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
         await waitForUiToSettle(page);
         await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
         const links = tabs(page).getByRole("link");
-        await expect(links).toHaveText(["About", "Nearby", "Walks"]);
+        await expect(links).toHaveText(["Nearby", "About", "Walks"]);
         const check = async (label) => {
           const report = await page.evaluate(() => {
             const sheet = document.getElementById("inspector").getBoundingClientRect();
@@ -804,7 +804,7 @@ test.describe("town page tabs", () => {
   test("a town opens on About; the tabs About, Nearby and Walks each change the page and the address", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expect(page.locator(TITLE)).toContainText("Loughton");
-    await expect(tabs(page).getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+    await expect(tabs(page).getByRole("link")).toHaveText(["Nearby", "About", "Walks"]);
     await expect(tabs(page).locator("[aria-current='page']")).toHaveText("About");
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
@@ -1553,7 +1553,7 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
-    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Nearby", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Nearby", "Places", "Walks"]);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     expect(await page.locator("[data-forest-town]").count()).toBeGreaterThan(3);
