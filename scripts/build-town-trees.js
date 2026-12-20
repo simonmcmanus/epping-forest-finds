@@ -81,7 +81,7 @@ function wfTree(row) {
   const tree = {
     id: `tpo:${row.reference}`,
     source: "waltham-forest",
-    town: "leytonstone",
+    town: row.town,
     lat: Number(row.lat),
     lon: Number(row.lon),
     reference: row.reference,
