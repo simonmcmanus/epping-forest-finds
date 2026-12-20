@@ -998,6 +998,7 @@ function drawFrame() {
       drawOverviewDetail(ctx);
     }
   }
+  drawTownEdgeDimming(ctx);
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);
@@ -2998,9 +2999,8 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
-function walkingRingRadiusOpacity(now = performance.now()) {
-  const target = walkingRadiusOff() || townFrameScope() ? 0 : 1;
-  const fade = _ringAllFade;
+// One fade per wash: eases its opacity towards the target it is given, over RING_FADE_MS (or at once under reduced motion).
+function easedRingOpacity(fade, target, now) {
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;
   if (fade.to !== target) {
@@ -3014,8 +3014,58 @@ function walkingRingRadiusOpacity(now = performance.now()) {
   return current;
 }
 
+function easedRingFadeInProgress(fade, now) {
+  return fade.duration > 0 && now - fade.startedAt < fade.duration;
+}
+
+function walkingRingRadiusOpacity(now = performance.now()) {
+  return easedRingOpacity(_ringAllFade, walkingRadiusOff() || townFrameScope() ? 0 : 1, now);
+}
+
 function walkingRingRadiusFadeInProgress(now = performance.now()) {
-  return _ringAllFade.duration > 0 && now - _ringAllFade.startedAt < _ringAllFade.duration;
+  return easedRingFadeInProgress(_ringAllFade, now);
+}
+
+// The town's edge gets the same wash the Nearby radius puts round the walkable circle: everything outside the town's
+// border is dimmed, the inside stays clear, so the reader's focus stays on the town. It is drawn with the town border
+// (drawTownBorder) and uses the walking wash's own colour, so light and dark follow the map palette. It fades in when a
+// town view opens and fades out with the same free-pan fade as the Nearby ring, so panning away and recentring
+// remove and restore it exactly as they do on Nearby.
+const _townEdgeFade = { from: 0, to: 0, startedAt: 0, duration: 0 };
+
+function townEdgeDimWanted() {
+  if (!townFrameScope() || state.townChoosing) return false;
+  if (typeof communityScreenOpen === "function" && communityScreenOpen()) return false;
+  return !hasRealSelection();
+}
+
+function townEdgeOpacity(now = performance.now()) {
+  return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() ? 1 : 0, now);
+}
+
+function drawTownEdgeDimming(ctx) {
+  const now = performance.now();
+  const opacity = townEdgeOpacity(now) * walkingRingOpacity(now);
+  if (easedRingFadeInProgress(_townEdgeFade, now) || walkingRingFadeInProgress(now)) requestDraw();
+  if (!(opacity > 0.004)) return;
+  const scope = townFrameScope();
+  if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 3) return;
+  const ring = townBorderWorld(scope.town.border);
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * Math.min(1, opacity);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+  for (let index = 0; index < ring.count; index += 1) {
+    const point = environmentVertexToScreen(ring.flat, index);
+    if (index === 0) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = MP.walkingDim;
+  ctx.fill("evenodd");
+  ctx.restore();
+  ctx.globalAlpha = alpha;
 }
 
 function drawWalkingRadius(ctx) {

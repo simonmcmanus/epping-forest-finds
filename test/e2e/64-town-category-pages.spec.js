@@ -367,6 +367,53 @@ test.describe("town category pages", () => {
     expect(without.painted / Math.max(1, without.inView)).toBeLessThan(0.1);
   });
 
+  test("the town's edge is dimmed outside its border while the town shows, and a free pan removes the dim until the recentre button brings it back", async ({ page }) => {
+    await openLive(page, PUBS);
+    await settleMapIconsAndDraw(page);
+    // Mean brightness of the map just outside the town's border and just inside it, read from the canvas where the sheet does not cover it.
+    const brightness = () => page.evaluate(() => {
+      const town = loadedTownBySlug("loughton");
+      const canvas = els.canvas;
+      const ctx = canvas.getContext("2d");
+      const scale = state.canvasMotion.scale;
+      const rect = els.inspector.getBoundingClientRect();
+      const sample = (lon, lat) => {
+        const p = worldToScreen(projectLonLat(lon, lat));
+        const x = Math.round(p.x * scale);
+        const y = Math.round(p.y * scale);
+        if (x < 3 || y < 3 || x > canvas.width - 3 || y > canvas.height - 3) return null;
+        if (p.y >= rect.top - 4 && p.x >= rect.left && p.x <= rect.right) return null;
+        const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+        return (r + g + b) / 3;
+      };
+      const [minLon, minLat, maxLon, maxLat] = town.bounds;
+      const outside = [];
+      const inside = [];
+      for (let i = 1; i <= 9; i += 1) {
+        // Points ring the town's bounds, a step beyond them: outside the border whatever its shape.
+        const f = i / 10;
+        for (const [lon, lat] of [[minLon - 0.02 * f, minLat + (maxLat - minLat) * f], [maxLon + 0.02 * f, minLat + (maxLat - minLat) * f]]) {
+          const v = sample(lon, lat);
+          if (v != null) outside.push(v);
+        }
+        const v = sample(town.centre.lon + 0.0004 * (i - 5), town.centre.lat + 0.0003 * (i - 5));
+        if (v != null) inside.push(v);
+      }
+      const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+      return { outside: mean(outside), inside: mean(inside), outsideCount: outside.length, insideCount: inside.length };
+    });
+    const dimmed = await brightness();
+    expect(dimmed.outsideCount).toBeGreaterThan(4);
+    expect(dimmed.insideCount).toBeGreaterThan(4);
+    // The dim darkens everything outside the border, so the outside reads darker than the town itself.
+    expect(dimmed.outside).toBeLessThan(dimmed.inside * 0.9);
+    // Panning the map away fades the edge away with the Nearby ring, and the recentre button brings it back.
+    await page.evaluate(() => { state.freePan = true; fadeWalkingRingTo(0); draw(); });
+    await expect.poll(async () => (await brightness()).outside).toBeGreaterThan(dimmed.outside * 1.05);
+    await page.evaluate(() => { state.freePan = false; fadeWalkingRingTo(1); draw(); });
+    await expect.poll(async () => (await brightness()).outside).toBeLessThan(dimmed.outside * 1.02);
+  });
+
   test.describe("while towns.json is on its way or cannot be read", () => {
     test("a town category with no generated page shows a loading line, not 'No nearby shops found.', then the town's empty state", async ({ page }) => {
       let release;
