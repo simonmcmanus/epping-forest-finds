@@ -877,6 +877,8 @@ globalThis.__forestFindsTest = {
   PLACE_FILTER_TOPIC_PRIORITY,
   DEFAULT_FILTERS,
   normalizeEventLocations,
+  normalizeTownTrees,
+  TOWN_TREE_CREDITS,
   eventTimeWindow,
   isEventLive,
   isEventPast,
@@ -28456,6 +28458,31 @@ test("a veteran-tree checkpoint panel shows the tree page's tag number, age, mon
   assert.match(plain(html), new RegExp(`Record number\\s*${record.recordNumber}`));
   assert.doesNotMatch(html, /walk-fact/, "the girth is in the tree facts, so the fact box would repeat it");
   assert.match(html, /data-walk-checkpoint-back/, "the panel keeps its back button and progress bars");
+});
+
+test("town trees: an OpenStreetMap tree reads as a Town tree and a Waltham Forest one as a Protected tree, drawn with the tree icon", () => {
+  const trees = app.normalizeTownTrees({ trees: [
+    { id: "osm:1", source: "osm", town: "wanstead", lat: 51.575, lon: 0.028, leafType: "broadleaved", species: "Quercus robur" },
+    { id: "tpo:WF/12", source: "waltham-forest", town: "leytonstone", lat: 51.568, lon: 0.008, reference: "WF/12", tpoReference: "TPO 12", current: true },
+    { id: "tpo:WF/13", source: "waltham-forest", town: "leytonstone", lat: 51.569, lon: 0.009, tpoReference: "TPO 13", current: false },
+    { id: "osm:bad", source: "osm", town: "wanstead", lat: "x", lon: 0 },
+  ] });
+  assert.equal(trees.length, 3);
+  const [osm, tpo, ended] = trees;
+  assert.equal(osm.categoryLabel, "Town tree");
+  assert.equal(tpo.categoryLabel, "Protected tree (Waltham Forest)");
+  assert.match(osm.description, /Broadleaved/);
+  assert.match(osm.description, /Quercus robur/);
+  assert.match(tpo.description, /TPO 12/);
+  assert.match(tpo.description, /current/i);
+  assert.match(ended.description, /ended/i);
+  assert.match(osm.sourceCredit, /OpenStreetMap contributors/);
+  assert.match(tpo.sourceCredit, /Open Government Licence v3\.0/);
+  for (const tree of trees) {
+    assert.equal(app.placeIconSlug(tree), "tree");
+    assert.ok(Number.isFinite(tree.point.x));
+    assert.notEqual(tree.dataSource, "veteran");
+  }
 });
 
 runRegisteredTests().catch((error) => {

@@ -691,6 +691,7 @@ function showLandmarkDetails(place, distance) {
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],
+        ["Source", place.sourceCredit],
       ];
   // The walking pill starts in its loading form and resolves into the ready chip once its figure is
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the

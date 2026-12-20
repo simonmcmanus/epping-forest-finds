@@ -33,6 +33,7 @@ Data fetching is **not** responsible for:
 |---------|--------|--------|
 | Trees (chunk index) | `data/trees/index.json` | Custom JSON |
 | Trees (chunks) | `data/trees/chunk-*.json` | Custom JSON |
+| Town trees (index and chunks) | `data/town-trees/index.json`, `chunk-*.json` | Custom JSON |
 | Trees (full fallback) | `Veteran_Tree_Register.json` | Custom JSON |
 | Trees (legacy enriched fallback) | `Veteran_Tree_Register.enriched.with_named_trees.json` | Custom JSON |
 | Landmarks – food | `data/local-landmarks-food.geojson` | GeoJSON |
@@ -129,6 +130,7 @@ still; labels, counts and the progress bar continue to communicate progress.
 ### Fallback Strategy
 
 - **Trees:** Try `data/trees/index.json` first, then load all listed chunk files with a concurrency limit of 6 and one retry per failed chunk. If chunk loading fails, fall back to the full register. On mobile/touch devices and constrained connections, full-file fallback tries the smaller base URL before the legacy enriched URL; other devices try the legacy enriched URL after the base retry.
+- **Town trees:** Street and park trees in the thin towns (OpenStreetMap, and Waltham Forest protected trees for Leytonstone), loaded after the places are in flight from `data/town-trees/index.json` and its chunks. They are mapped as ordinary places (`normalizeTownTrees`, `js/normalize.js`) labelled "Town tree" or "Protected tree (Waltham Forest)", drawn with the tree icon, and carry their licence credit ("© OpenStreetMap contributors"; "Contains public sector information licensed under the Open Government Licence v3.0") as a Source row in the place panel. They are never part of `state.trees`, the Veteran Tree Register counts, `treeCount` in `data/towns.json` or walk checkpoint logic. A missing index or chunk just means no town trees.
 - **Static files:** Each JSON/GeoJSON read checks the HTTP status and has an abort timeout, so a stalled connection cannot leave boot or lazy buildings waiting indefinitely. Failed optional files return their existing empty-data fallback.
 - **Landmarks:** Each category file fetches independently; failed files return empty features.
 - **Roads:** Use a longer 90-second first timeout for the large file, then retry once after two seconds with a 120-second timeout; a failed retry returns an empty road layer.

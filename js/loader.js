@@ -592,6 +592,17 @@ async function loadMapData() {
       return data;
     });
 
+  // Town trees (data/town-trees/) are an optional extra: loaded once the places and veteran trees are in flight,
+  // never part of placesPromise, and a missing index or chunk just means fewer (or no) town trees.
+  const townTreesPromise = (async () => {
+    const index = await fetchJson(TOWN_TREE_INDEX_URL, 20000);
+    const chunks = Array.isArray(index && index.chunks) ? index.chunks : [];
+    await Promise.all(chunks.map(async (chunk) => {
+      const data = await fetchJson(chunk.url, 30000);
+      appendLandmarks(normalizeTownTrees(data));
+    }));
+  })().catch(() => {});
+
   const pathsPromise = fetchMapData(PATHS_URL)
     .then(async (r) => {
       if (!r.ok) throw new Error(`Paths data HTTP ${r.status}`);

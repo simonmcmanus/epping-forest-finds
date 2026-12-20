@@ -24,6 +24,7 @@ const WALK_TRAILS_URL = "data/walks-trails.json";
 const WALK_CHECKPOINTS_URL = "data/walk-checkpoints.json";
 const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
+const TOWN_TREE_INDEX_URL = "data/town-trees/index.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
 const FOREST_OUTLINE_URL = "data/forest-outline.json";

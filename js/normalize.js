@@ -556,6 +556,48 @@ function isEventLive(event, nowMs = Date.now()) {
   return Boolean(window) && window.starts <= nowMs && nowMs <= window.ends;
 }
 
+// Town trees (data/town-trees/): street and park trees in the thin towns, mapped as ordinary places so they cluster,
+// search and open like any other. They are NOT the Veteran Tree Register: they never join state.trees, the veteran
+// counts or a walk's tree checkpoints. The credits their licences ask for are carried on each place (sourceCredit).
+const TOWN_TREE_CREDITS = {
+  osm: "\u00a9 OpenStreetMap contributors",
+  "waltham-forest": "Contains public sector information licensed under the Open Government Licence v3.0",
+};
+function normalizeTownTrees(data) {
+  const input = Array.isArray(data && data.trees) ? data.trees : [];
+  return input
+    .map((item) => {
+      const latitude = finiteCoordinate(item && item.lat);
+      const longitude = finiteCoordinate(item && item.lon);
+      if (latitude == null || longitude == null || !item.id) return null;
+      const protectedTree = item.source === "waltham-forest";
+      const facts = [];
+      if (protectedTree) {
+        const reference = item.tpoReference || item.reference;
+        if (reference) facts.push(`Tree preservation order ${reference}`);
+        if (typeof item.current === "boolean") facts.push(item.current ? "The order is current" : "The order has ended");
+      } else {
+        if (item.leafType) facts.push(`${item.leafType.charAt(0).toUpperCase()}${item.leafType.slice(1)} tree`);
+        if (item.species) facts.push(`Species: ${item.species}`);
+      }
+      return {
+        id: item.id,
+        name: protectedTree ? "Protected tree" : "Town tree",
+        description: facts.length ? `${facts.join(". ")}.` : null,
+        category: "town_tree",
+        categoryTags: ["town_tree"],
+        categoryLabel: protectedTree ? "Protected tree (Waltham Forest)" : "Town tree",
+        town: item.town || null,
+        sourceCredit: TOWN_TREE_CREDITS[protectedTree ? "waltham-forest" : "osm"],
+        latitude,
+        longitude,
+        point: projectLonLat(longitude, latitude),
+        dataSource: "town-tree",
+      };
+    })
+    .filter(Boolean);
+}
+
 function normalizeEventLocations(data, nowMs = Date.now()) {
   const input = Array.isArray(data && data.events) ? data.events : [];
   return input
