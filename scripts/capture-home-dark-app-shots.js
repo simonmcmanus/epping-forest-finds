@@ -22,7 +22,7 @@ async function open(browser, geolocation, url) {
     geolocation, permissions: ["geolocation"], reducedMotion: "reduce", colorScheme: theme,
   });
   await context.route("**/www.googletagmanager.com/**", (r) => r.fulfill({ contentType: "text/javascript", body: "" }));
-  await context.addInitScript(() => {
+  await context.addInitScript((t) => {
     localStorage.setItem("ff-theme", t);
     localStorage.setItem("forest-finds-onboarding-v1", "done");
     localStorage.setItem("ff-native-signin-card-v1", "1");
