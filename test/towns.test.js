@@ -247,6 +247,23 @@ test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS wa
   }
 });
 
+test("Leytonstone covers the whole of Leytonstone: the Leytonstone, Cann Hall, Grove Green and Cathall wards, as one outline", () => {
+  const towns = loadTowns(ROOT);
+  const leytonstone = towns.find((t) => t.slug === "leytonstone");
+  // One point well inside each ward, away from the shared edges.
+  const wards = { "Leytonstone": [0.009, 51.5683], "Cann Hall": [0.011, 51.5574], "Grove Green": [-0.004, 51.5643], "Cathall": [-0.0015, 51.5586] };
+  for (const [ward, [lon, lat]] of Object.entries(wards)) {
+    assert.equal(townForPoint(towns, lon, lat).slug, "leytonstone", `${ward} ward is in Leytonstone`);
+  }
+  // Neighbouring towns' wards stay theirs: Wanstead Village, Leyton (Lea Bridge Road) and Forest (Whipps Cross Road, Walthamstow side).
+  assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
+  assert.equal(townForPoint(towns, -0.0200, 51.5650), null, "Leyton is not Leytonstone");
+  assert.equal(townForPoint(towns, 0.0, 51.5790), null, "the Forest ward (Walthamstow side) is not Leytonstone");
+  assert.equal(leytonstone.border.length - 1, 51, "one outline of the four wards, shared edges dissolved");
+  assert.deepEqual(leytonstone.bounds, [-0.011188, 51.549923, 0.021523, 51.575302]);
+  assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
+});
+
 test("the Loughton station is in Loughton and an Epping High Street point is not", () => {
   const towns = loadTowns(ROOT);
   assert.equal(townForPoint(towns, 0.0553234, 51.6412266).slug, "loughton");
