@@ -1684,4 +1684,56 @@ test.describe("A location request that nothing answers", () => {
     await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
+  test("a fix that arrives after the request was given up on still draws the Nearby list", async ({ page }) => {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await page.clock.fastForward(60 * 1000);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
+  });
+
+  test("an older request giving up does not clear a newer request's loading state", async ({ page }) => {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      navigator.geolocation.getCurrentPosition = () => {};
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await page.clock.fastForward(15 * 1000);
+    await page.evaluate(() => locateUser({ initial: false }));
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    // The first request's own limit passes; the second has only been waiting 6 s.
+    await page.clock.fastForward(6 * 1000);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await page.clock.fastForward(20 * 1000);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+  });
+
+  test("a refusal that arrives after the request was given up on is still remembered", async ({ page }) => {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
+      locateUser({ initial: false });
+    });
+    await page.clock.fastForward(60 * 1000);
+    await page.evaluate(() => window.__answers[0].fail({ code: 1, message: "denied" }));
+    expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).toBe("declined");
+  });
 });

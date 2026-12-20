@@ -1501,7 +1501,8 @@ function locateUser({ initial, preserveSelection = false }) {
   let settled = false;
   let abandonTimer = null;
   const abandon = () => {
-    if (settled) return;
+    // A newer request has replaced this one: its placeholder, pending flag and status are not ours to clear.
+    if (settled || abandonPendingLocationRequest !== abandon) return;
     settled = true;
     clearTimeout(abandonTimer);
     if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
@@ -1513,6 +1514,8 @@ function locateUser({ initial, preserveSelection = false }) {
     syncSettingsLocationRow();
     setStatus(initial ? "Location was not available yet." : "Location access was not available.");
   };
+  if (abandonPendingLocationRequest) abandonPendingLocationRequest.cancelTimer();
+  abandon.cancelTimer = () => clearTimeout(abandonTimer);
   abandonPendingLocationRequest = abandon;
   abandonTimer = setTimeout(abandon, LOCATION_REQUEST_ABANDON_MS);
   Native.geolocation.getCurrentPosition(
@@ -1571,7 +1574,11 @@ function locateUser({ initial, preserveSelection = false }) {
       requestDraw();
     },
     (error) => {
-      if (settled) return;
+      if (settled) {
+        // Given up on already, but a real refusal arriving late is still the reader's answer: remember it, say nothing.
+        if (error && error.code === 1) rememberLocationChoice("declined");
+        return;
+      }
       settled = true;
       clearTimeout(abandonTimer);
       if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
