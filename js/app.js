@@ -5797,6 +5797,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
   // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
+  // Only the first open of a page load can reveal: any other open (a link, or Back/Forward onto /places/) is an ordinary arrival.
+  if (restoreToken !== "towns-page") townsPageRevealPlayed = true;
   if (restoreToken === "towns-page" && !townsPageRevealPlayed && state.dataLoaded && !prefersReducedMotion()) townsPageLoadReveal();
   else ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();
