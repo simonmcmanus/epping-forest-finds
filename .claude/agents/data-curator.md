@@ -24,7 +24,10 @@ Then:
 
 1. Correct the record. Keep the existing field names and types, and the category used by
    `js/categories.js`. Do not add fields the app does not read.
-2. If the change alters the counts shown on the homepage, run `npm run sync:counts`.
+2. If the change alters the counts shown on the homepage, run `npm run sync:counts`. After any change to
+   place data (landmark GeoJSON, folklore, business slugs), run `npm run regen:business-slugs` and then
+   `npm run regen:boot-places` (the first already chains it; the second is the one to run for a folklore-only
+   edit) and commit `data/business-slugs.json` and `data/boot-places.json`. `npm test` fails on a stale boot file.
 3. Check stable IDs/slugs, duplicates, schema and generated-source provenance; a real-world
    correction must not silently break existing links. Report removed IDs/URLs and their disposition.
 4. Commit locally, then run `npm run test:unit` and relevant data invariants, such as

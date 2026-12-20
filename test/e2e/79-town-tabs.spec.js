@@ -4,7 +4,10 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, transparent } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 /** Resolves once the sheet's height has held still for 20 frames (it eases over 420 ms after a resize or a tab change). Frames, not a timer, like waitForCameraStill. */
 async function waitForSheetStill(page) {

@@ -25247,7 +25247,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/cafe-royale",
+      "id": "manual/cafe-royale-chingford",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -25256,7 +25256,7 @@
         ]
       },
       "properties": {
-        "id": "manual/cafe-royale",
+        "id": "manual/cafe-royale-chingford",
         "osmType": "manual",
         "osmId": null,
         "name": "Cafe Royale",
@@ -26641,7 +26641,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/domino-s-pizza",
+      "id": "manual/domino-s-pizza-wanstead",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -26650,7 +26650,7 @@
         ]
       },
       "properties": {
-        "id": "manual/domino-s-pizza",
+        "id": "manual/domino-s-pizza-wanstead",
         "osmType": "manual",
         "osmId": null,
         "name": "Domino's Pizza",
@@ -28171,7 +28171,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/gail-s-bakery",
+      "id": "manual/gail-s-bakery-epping",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -28180,7 +28180,7 @@
         ]
       },
       "properties": {
-        "id": "manual/gail-s-bakery",
+        "id": "manual/gail-s-bakery-epping",
         "osmType": "manual",
         "osmId": null,
         "name": "Gail's Bakery",
@@ -28749,7 +28749,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/greggs",
+      "id": "manual/greggs-epping",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -28758,7 +28758,7 @@
         ]
       },
       "properties": {
-        "id": "manual/greggs",
+        "id": "manual/greggs-epping",
         "osmType": "manual",
         "osmId": null,
         "name": "Greggs",
@@ -30177,7 +30177,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/kfc",
+      "id": "manual/kfc-leytonstone",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -30186,7 +30186,7 @@
         ]
       },
       "properties": {
-        "id": "manual/kfc",
+        "id": "manual/kfc-leytonstone",
         "osmType": "manual",
         "osmId": null,
         "name": "KFC",
@@ -31333,7 +31333,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/londis",
+      "id": "manual/londis-walthamstow",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -31342,7 +31342,7 @@
         ]
       },
       "properties": {
-        "id": "manual/londis",
+        "id": "manual/londis-walthamstow",
         "osmType": "manual",
         "osmId": null,
         "name": "Londis",
@@ -31741,7 +31741,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/marks-spencer",
+      "id": "manual/marks-spencer-leytonstone",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -31750,7 +31750,7 @@
         ]
       },
       "properties": {
-        "id": "manual/marks-spencer",
+        "id": "manual/marks-spencer-leytonstone",
         "osmType": "manual",
         "osmId": null,
         "name": "Marks & Spencer",
@@ -33883,7 +33883,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/oriental-chef",
+      "id": "manual/oriental-chef-south-woodford",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -33892,7 +33892,7 @@
         ]
       },
       "properties": {
-        "id": "manual/oriental-chef",
+        "id": "manual/oriental-chef-south-woodford",
         "osmType": "manual",
         "osmId": null,
         "name": "Oriental Chef",
@@ -36161,7 +36161,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/shazans-at-tesco",
+      "id": "manual/shazans-at-tesco-leyton",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -36170,7 +36170,7 @@
         ]
       },
       "properties": {
-        "id": "manual/shazans-at-tesco",
+        "id": "manual/shazans-at-tesco-leyton",
         "osmType": "manual",
         "osmId": null,
         "name": "Shazans at Tesco",
@@ -36739,7 +36739,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/starbucks",
+      "id": "manual/starbucks-epping",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -36748,7 +36748,7 @@
         ]
       },
       "properties": {
-        "id": "manual/starbucks",
+        "id": "manual/starbucks-epping",
         "osmType": "manual",
         "osmId": null,
         "name": "Starbucks",
@@ -36943,7 +36943,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/subway",
+      "id": "manual/subway-lea-bridge-road",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -36952,7 +36952,7 @@
         ]
       },
       "properties": {
-        "id": "manual/subway",
+        "id": "manual/subway-lea-bridge-road",
         "osmType": "manual",
         "osmId": null,
         "name": "Subway",
@@ -36977,7 +36977,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/subway",
+      "id": "manual/subway-church-lane",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -36986,7 +36986,7 @@
         ]
       },
       "properties": {
-        "id": "manual/subway",
+        "id": "manual/subway-church-lane",
         "osmType": "manual",
         "osmId": null,
         "name": "Subway",
@@ -37011,7 +37011,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/subway",
+      "id": "manual/subway-hatch-lane",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -37020,7 +37020,7 @@
         ]
       },
       "properties": {
-        "id": "manual/subway",
+        "id": "manual/subway-hatch-lane",
         "osmType": "manual",
         "osmId": null,
         "name": "Subway",
@@ -37045,7 +37045,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/subway",
+      "id": "manual/subway-epping",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -37054,7 +37054,7 @@
         ]
       },
       "properties": {
-        "id": "manual/subway",
+        "id": "manual/subway-epping",
         "osmType": "manual",
         "osmId": null,
         "name": "Subway",
@@ -37079,7 +37079,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/subway",
+      "id": "manual/subway-larkshall-road",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -37088,7 +37088,7 @@
         ]
       },
       "properties": {
-        "id": "manual/subway",
+        "id": "manual/subway-larkshall-road",
         "osmType": "manual",
         "osmId": null,
         "name": "Subway",
@@ -37113,7 +37113,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/subway",
+      "id": "manual/subway-high-road-leyton",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -37122,7 +37122,7 @@
         ]
       },
       "properties": {
-        "id": "manual/subway",
+        "id": "manual/subway-high-road-leyton",
         "osmType": "manual",
         "osmId": null,
         "name": "Subway",
@@ -37283,7 +37283,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/superdrug-stores",
+      "id": "manual/superdrug-stores-epping",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -37292,7 +37292,7 @@
         ]
       },
       "properties": {
-        "id": "manual/superdrug-stores",
+        "id": "manual/superdrug-stores-epping",
         "osmType": "manual",
         "osmId": null,
         "name": "Superdrug Stores",
@@ -38099,7 +38099,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/the-coriander",
+      "id": "manual/the-coriander-epping",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -38108,7 +38108,7 @@
         ]
       },
       "properties": {
-        "id": "manual/the-coriander",
+        "id": "manual/the-coriander-epping",
         "osmType": "manual",
         "osmId": null,
         "name": "The Coriander",
@@ -38125,7 +38125,7 @@
         "heritage": null,
         "website": null,
         "phone": null,
-        "address": "The Coriander (Epping), Cottis Lane, Epping, Essex, CM16 4BL",
+        "address": "The Coriander Epping, 199 High Street, Epping, Essex, CM16 4BL",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 297.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -39119,7 +39119,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/tz-peri-peri",
+      "id": "manual/tz-peri-peri-loughton",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -39128,7 +39128,7 @@
         ]
       },
       "properties": {
-        "id": "manual/tz-peri-peri",
+        "id": "manual/tz-peri-peri-loughton",
         "osmType": "manual",
         "osmId": null,
         "name": "Tz peri peri",
@@ -39726,40 +39726,6 @@
         "address": "241-245 High Road, South Woodford, E18 2PB",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 425.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/village-indiya",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0530804,
-          51.6450973
-        ]
-      },
-      "properties": {
-        "id": "manual/village-indiya",
-        "osmType": "node",
-        "osmId": 2018958211,
-        "name": "Village Indiya",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 22.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -41669,7 +41635,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/boots",
+      "id": "manual/boots-south-woodford",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -41678,7 +41644,7 @@
         ]
       },
       "properties": {
-        "id": "manual/boots",
+        "id": "manual/boots-south-woodford",
         "osmType": "manual",
         "osmId": null,
         "name": "Boots",
@@ -41737,7 +41703,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/boots",
+      "id": "manual/boots-wanstead",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -41746,7 +41712,7 @@
         ]
       },
       "properties": {
-        "id": "manual/boots",
+        "id": "manual/boots-wanstead",
         "osmType": "manual",
         "osmId": null,
         "name": "Boots",
@@ -41941,7 +41907,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/superdrug",
+      "id": "manual/superdrug-leytonstone",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -41950,7 +41916,7 @@
         ]
       },
       "properties": {
-        "id": "manual/superdrug",
+        "id": "manual/superdrug-leytonstone",
         "osmType": "manual",
         "osmId": null,
         "name": "Superdrug",
@@ -42043,7 +42009,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/boots",
+      "id": "manual/boots-chingford",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -42052,7 +42018,7 @@
         ]
       },
       "properties": {
-        "id": "manual/boots",
+        "id": "manual/boots-chingford",
         "osmType": "manual",
         "osmId": null,
         "name": "Boots",
@@ -42417,7 +42383,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/well-pharmacy",
+      "id": "manual/well-pharmacy-the-avenue",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -42426,7 +42392,7 @@
         ]
       },
       "properties": {
-        "id": "manual/well-pharmacy",
+        "id": "manual/well-pharmacy-the-avenue",
         "osmType": "manual",
         "osmId": null,
         "name": "Well Pharmacy",
@@ -42685,41 +42651,6 @@
         "openingHours": null,
         "distanceToForestBoundaryMetres": 204.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/london-academy-of-sustainable-development-construction-college",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0013195,
-          51.5600074
-        ]
-      },
-      "properties": {
-        "id": "manual/london-academy-of-sustainable-development-construction-college",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "London Academy of Sustainable Development Construction College",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "442 Cathall Road, Leytonstone, London, E11 4LB",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 435.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
       }
     },
     {
@@ -43405,41 +43336,6 @@
         "address": "684 Chigwell Road, Woodford Green, IG8 8AQ",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 302.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "ledgerUrl": null
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/the-coriander-epping",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.111308,
-          51.699348
-        ]
-      },
-      "properties": {
-        "id": "manual/the-coriander-epping",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "The coriander Epping",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "The Coriander Epping, 199 High Street, Epping, Essex, CM16 4BL",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 290.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }

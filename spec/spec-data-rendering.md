@@ -161,6 +161,7 @@ Draw order (back to front):
 - **Canvas resolution while the camera moves.** When the camera pose changes between frames (scale, pan, 3D tilt or heading-up rotation, above small thresholds that ignore sensor jitter), the map canvases are drawn at a device pixel ratio of at most 1.5. Once the camera has been still for 350ms the full device pixel ratio is restored and a frame is scheduled to paint it. Raster cost scales with bitmap pixel count, so this trades sharpness during movement for frame time; a still map is always full resolution, so screenshots and settled views are unchanged. Implemented in `syncCanvasMotionResolution()` (`js/app.js`), called from `draw()`. The logical size stays the full-resolution stage, so the road, path and environment culls and every camera calculation are unchanged; only the bitmap written by `applyCanvasBitmapSize()` is smaller, and `draw()` and `drawOverlay()` scale their context to match.
 - **Graded detail and its bitmaps.** Close in (`DETAIL_FULL_SHOW_METRES_PER_PX`), the extras (minor roads, paths, rail, gardens) join the base detail and fade in over `DETAIL_EXTRAS_FADE_MS`, starting from the first step of the fade whatever time passed while they were off. Like the static detail bitmap, the extras are kept in their own off-screen bitmap under `staticDetailKey` once the same camera has painted twice, so repaints with the camera at rest (pins fading, a panel opening) blit it and the fade is an alpha blit; a camera move repaints it, and the bitmap is released when the detail or the extras go. Implemented in `drawOverviewExtras()` (`js/renderer.js`); no user-visible change at rest.
 
+- Data arrivals are coalesced: datasets that land in the same frame cause one `calculateBounds`, one overview rebuild and one redraw (`scheduleInteractiveDataChange`, `js/loader.js`); `calculateBounds` caches each dataset's extent so a landing dataset does not re-project the others.
 - Roads are **not drawn** when zoomed out beyond scale threshold (< -0.5 zoom level)
 - Roads rendering limited to **2,000 segments per frame**
 - Only markers within canvas bounds (+ padding) are drawn (`isNearCanvas` check)
@@ -1770,6 +1771,37 @@ Tests: `test/town-sheet-walks.test.js` (progress store, walk ordering and origin
 
 ---
 
+## Loading states while data arrives
+
+Data lands in stages (places first, trees seconds later, paths and roads after the places, environment and buildings in idle time). A
+screen that reads a stage not yet in says so in plain words rather than showing a wrong or empty answer. Server-rendered content
+(a generated page's list in `#inspectorBody`) is never swapped for a skeleton or an empty list: it stays until the live list is
+ready (see "Nearby loading hold" below), and the skeleton only ever appears where there was no server-rendered content to keep.
+
+- **Nearby, trees still loading.** Once the list draws (after the bounded wait for the trees), while the trees step is still loading and the
+  Trees filter is on, the line above the list says "Loading veteran trees…", replaced in place so no row moves when it goes (the rows only
+  reorder when the trees land). The text replaces the summary sentence for the wait
+  (`overviewSummaryHtml()`, a `.nearby-summary-loading` span in the same one-line `.nearby-summary`, so the rows below do not move).
+  Nothing is added below the list, where it would sit under the fold. When no row matches yet the in-body `.nearby-loading-note` message
+  (`nearbyTreesLoadingHtml()`) replaces "No nearby ... found", which would be untrue. The wait is part of the list's identity key, so the list
+  reorders with the existing animation when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`,
+  `js/inspector.js`, which lands just after the heading announcer and only while the line is on screen) and has no `role` of its own, because
+  the list is rewritten wholesale and a live region inserted with it is not reliably announced. The spoken line is cleared when the trees land. Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
+- **Walking route not yet possible.** A selected place, tree, street or railway with a routable point and a real on-map fix, asked for before
+  the paths and roads have arrived and the routing graph is built (`state.routingGraphReady`), shows the walk chip as "Working out the
+  walking route…" (`walkRoutePendingHtml()`, `.walk-chip--pending.walk-chip--route-pending`, a spinner and text, `role="status"`) instead of a
+  straight-line figure presented as a route. When the graph is ready `updateSelectedDetailFields()` replaces it with the routed figure (or
+  "No walking route"). Off the map, with no real fix, or with the arrival line showing ("Here") the chip is unchanged.
+- **Search.** The "Still loading ..., results may be incomplete" note shows while trees or places load ("Still loading trees") and while paths or
+  roads load ("Still loading paths and roads"), so a road or trail name that misses now is not reported as "Nothing on the map matches".
+- **Skeleton.** `nearbySkeletonHtml()` is announced as "Loading places…" through `#inspectorStatus` (the skeleton is not itself a live region; its `.sr-only` line is for browse mode and the shapes stay `aria-hidden`). A failed
+  boot or the 8 s bound ends the hold, so it never lingers (see below).
+- **Generated pages that are not a Nearby list.** The same rule holds for `/places/` (its towns list, `#inspectorBody .towns-index`): it
+  paints no skeleton and no Nearby list; the list stays until the towns map opens the forest places panel (`_serverRenderedTownsIndex`,
+  `serverRenderedNearbyListStillValid`). There is no generated walk page (walks are beta-only, spec-marketing.md 6.8).
+- Tests: `test/e2e/99-loading-states.spec.js` (behaviour plus the `snapshot:` states), `test/e2e/90-progressive-enhancement-handoff.spec.js`
+  (the server list and the towns list are never replaced by a skeleton or Nearby), `test/e2e/67-nearby-skeleton.spec.js`.
+
 ## Nearby loading hold
 
 A plain Nearby boot used to repaint its list several times (High Beach stand-in, real fix, dataset and tree arrivals).
@@ -1785,7 +1817,7 @@ reader's own input during the static hold is applied at once, see below, so that
   during the hold (a place, Settings) and returns, the static list is gone, so the mode becomes "skeleton": the skeleton
   slides in as the screen entry and the one real render still comes on release. `aria-busy` is dropped whenever another
   screen replaces the body.
-- **Skeleton mode (`app.html`).** A skeleton (`.nearby-skeleton`: rail pills and six shimmering rows, `aria-hidden`, no
+- **Skeleton mode (`app.html`).** A skeleton (`.nearby-skeleton`: rail pills and six shimmering rows; the shapes are `aria-hidden` and the skeleton is one `role="status"` line, "Loading places…", no
   focusable placeholders, shimmer off under `prefers-reduced-motion`) is painted at first paint with `#inspectorType`
   reading "Finding places near you…" (a town sheet's header keeps its sign and name alone: the line is left empty there, since the rail's skeleton would cover half of it). Its rail, rows and heading match the real list's boxes so the swap does not shift
   layout (tested). A screen entry (back, Nearby tab) slides it in like any list.
