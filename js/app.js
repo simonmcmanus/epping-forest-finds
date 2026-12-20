@@ -4897,6 +4897,15 @@ function showWalkRewardState({ walkId, stopIndex = null, checkpointIds = [] }) {
   }, 900);
 }
 
+// A veteran-tree checkpoint shows the same tree facts as the tree's own page, read from the loaded register by record number. Empty
+// until the register has loaded (the panel then shows today's fact box, and the loader redraws it when the trees land).
+function walkCheckpointTreeHtml(cp) {
+  const feature = cp && cp.feature;
+  if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees)) return "";
+  const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
+  return tree ? treeCheckpointDetailsHtml(tree) : "";
+}
+
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
   const pace = walkingDistanceToMetres(1);
@@ -4917,7 +4926,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [] });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
