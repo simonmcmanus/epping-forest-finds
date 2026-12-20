@@ -705,6 +705,8 @@ globalThis.__forestFindsTest = {
   selectOverview,
   ensureOverviewTargetsVisible,
   townFrameScope,
+  beginTownFrame,
+  endTownFrame,
   alignHeadingUpNavigationViewport,
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
@@ -4301,6 +4303,28 @@ test("a draw frame projects every vertex exactly as unmemoised tiltActive would,
   }
   assert.equal(app.tiltActive(), false, "the next frame reads the current pitch, not the last frame's answer");
   assert.notDeepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised);
+});
+
+test("a draw frame answers the town frame scope exactly as unmemoised would, and forgets the answer when the frame ends", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.state.townSlug = "loughton";
+  app.location.pathname = "/places/loughton/";
+  const unmemoised = app.townFrameScope();
+  assert.ok(unmemoised, "a town is framed");
+
+  app.beginTownFrame();
+  try {
+    assert.equal(app.townFrameScope(), unmemoised, "same answer inside the frame");
+    app.state.townSlug = null;
+    app.location.pathname = "/nearby";
+    assert.equal(app.townFrameScope(), unmemoised, "the frame has already answered: it does not re-read per call");
+  } finally {
+    app.endTownFrame();
+  }
+  assert.equal(app.townFrameScope(), null, "the next frame reads the current town, not the last frame's answer");
 });
 
 test("later real GPS fixes preserve an already tilted camera", () => {

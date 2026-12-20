@@ -727,6 +727,8 @@ let watchFirstFixMotionSetupDone = false;
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
+// While a draw frame paints, the town context is answered once and reused (beginTownFrame/endTownFrame, called by draw()).
+let _townContextFrame;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
@@ -4237,7 +4239,17 @@ function townSheetFrameTown(slug) {
   const lat = item && Number(item.latitude);
   return Number.isFinite(lon) && Number.isFinite(lat) && pointInTown(named, lon, lat) ? named : null;
 }
+function beginTownFrame() {
+  _townContextFrame = undefined;
+  _townContextFrame = townCategoryContext();
+}
+
+function endTownFrame() {
+  _townContextFrame = undefined;
+}
+
 function townCategoryContext() {
+  if (_townContextFrame !== undefined) return _townContextFrame;
   const pathname = window.location.pathname;
   const towns = loadedTowns();
   const slug = state.townSlug;
