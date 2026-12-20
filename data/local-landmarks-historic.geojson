@@ -2945,6 +2945,237 @@
         "distanceToForestBoundaryMetres": 458.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00862,
+          51.69237
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L157 (Group C, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1140098",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-buildings-a201-and-a202",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00942,
+          51.69041
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-buildings-a201-and-a202",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Buildings A201 and A202",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251016",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l168-engine-house-and-mechanics-shop",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00894,
+          51.69132
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l168-engine-house-and-mechanics-shop",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L168 (engine house and mechanics' shop)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251159",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l149-group-e-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00848,
+          51.69346
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l149-group-e-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L149 (Group E, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251161",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l153-group-d-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00898,
+          51.69296
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l153-group-d-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L153 (Group D, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251162",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l148-group-g-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00927,
+          51.69343
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l148-group-g-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L148 (Group G, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1262902",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-buildings-l176-boiler-house-and-l177",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00872,
+          51.6911
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-buildings-l176-boiler-house-and-l177",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Buildings L176 (boiler house) and L177",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1329390",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }
