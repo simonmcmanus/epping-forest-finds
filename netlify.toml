@@ -973,3 +973,21 @@
   from = "/find/zest-salad-and-juice-bar/"
   to = "/find/zest/"
   status = 301
+
+# was manual/london-academy-of-sustainable-development-construction-college at 51.5600074,0.0013195
+[[redirects]]
+  from = "/find/london-academy-of-sustainable-development-construction-college-2/"
+  to = "/find/london-academy-of-sustainable-development-construction-college/"
+  status = 301
+
+# was manual/the-coriander-epping at 51.699348,0.111308
+[[redirects]]
+  from = "/find/the-coriander-epping/"
+  to = "/find/the-coriander-cm16/"
+  status = 301
+
+# was manual/village-indiya at 51.5995048,0.0200641
+[[redirects]]
+  from = "/find/village-indiya-e18/"
+  to = "/find/village-indiya/"
+  status = 301
