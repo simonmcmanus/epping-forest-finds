@@ -92,7 +92,9 @@ test.describe("Place top row touch targets", () => {
     await openTree(page, 1);
     const gap = await iconFitsChip(page);
     for (const side of ["top", "bottom", "left", "right"]) expect(gap[side], `${side} gap between icon and chip border`).toBeGreaterThanOrEqual(0);
-    await expectHitArea(page, "#inspectorBody .walk-chip:has(.walk-icon)");
+    // The inspector can rebuild the walk chip after the ready icon first shows, which detaches the node mid-measure:
+    // retry the hit-area check until it runs against the settled chip.
+    await expect(async () => expectHitArea(page, "#inspectorBody .walk-chip:has(.walk-icon)")).toPass();
   });
 
   test("the walking icon sits inside its chip on a place and keeps the chip's hit area", async ({ page }) => {

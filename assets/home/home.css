@@ -1,5 +1,6 @@
-/* Public homepage only: a light, editorial counterpart to the Ledger. Fonts are self-hosted (assets/home/fonts/, OFL); headings use Roboto Slab like the app's panel headings. */
+/* Public homepage only: a light, editorial counterpart to the Ledger. Fonts are self-hosted (assets/home/fonts/, OFL); headings use Roboto Slab like the app's panel headings, except the hero headline, which uses Fraunces. */
 @font-face { font-family: "Roboto Slab"; font-style: normal; font-weight: 400 800; font-display: swap; src: url("fonts/RobotoSlab-latin-var.woff2") format("woff2"); }
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("fonts/Fraunces-latin-var.woff2") format("woff2"); }
 @font-face { font-family: "Public Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("fonts/PublicSans-latin-var.woff2") format("woff2"); }
 @font-face { font-family: "Roboto Slab Fallback"; font-weight: 400 800; src: local("Times New Roman"), local("Liberation Serif"), local("Times"); size-adjust: 110%; ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; }
 :root {
@@ -15,6 +16,7 @@
   --gold: #f3d36b;
   --gold-line: #b69439;
   --bark: #9c6b34;
+  --display-font: "Fraunces", Georgia, "Times New Roman", serif;
   --heading-font: "Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif;
   --shadow: 0 1px 2px rgba(24, 28, 17, .06), 0 16px 36px -20px rgba(24, 28, 17, .35);
   font-family: "Public Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -147,6 +149,12 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .tag-story { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 84%); gap: 14px; align-items: start; overflow-x: auto; margin-top: 24px; padding: 2px 2px 12px; scroll-snap-type: x proximity; }
 .tag-story figure { display: flex; flex-direction: column; margin: 0; scroll-snap-align: start; }
 .tag-story .app-shot img { position: relative; z-index: 1; display: block; box-sizing: border-box; width: 84%; height: auto; margin: 0 auto; border: 4px solid var(--tree-deep); border-radius: 26px; background: var(--surface); box-shadow: 0 2px 6px rgba(24, 28, 17, .14); }
+/* Dark app captures sit beside the light ones; the visitor's colour-scheme preference picks one. */
+.tag-story .app-shot img.app-shot-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .tag-story .app-shot img.app-shot-light { display: none; }
+  .tag-story .app-shot img.app-shot-dark { display: block; }
+}
 .tag-story figcaption { flex: 1; box-sizing: border-box; width: 84%; margin: -44px auto 0; padding: 58px 16px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); color: var(--muted); font-size: .84rem; line-height: 1.45; }
 .tag-story figcaption strong { color: var(--ink); }
 .tag-feature { display: flex; justify-content: center; }
@@ -262,7 +270,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .cta-invited a:hover { color: var(--gold); }
 .cta-invited a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 3px; }
 /* Homepage hero headline is capped smaller than the base h1 so the sign-up button stays above the first-visit cookie banner. */
-.hero:not(.page-hero) h1 { font-size: clamp(2.2rem, 7vw, 3.4rem); }
+.hero:not(.page-hero) h1 { font-family: var(--display-font); font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 600; letter-spacing: -.04em; line-height: 1.02; }
 /* Phones: keep the sign-up button and the Already invited link above the first-visit cookie banner. */
 @media (max-width: 480px) {
   .hero-sub { margin-bottom: 12px; font-size: .97rem; line-height: 1.45; }

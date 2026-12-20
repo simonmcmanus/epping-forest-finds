@@ -164,10 +164,12 @@ function buildIndexHtml(files) {
 <meta property="og:description" content="${escapeHtml(INDEX_DESCRIPTION)}">
 <meta property="og:url" content="${SITE_ORIGIN}/reports/">
 <meta property="og:image" content="${SITE_ORIGIN}/data/icons/icon-512.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: "Roboto Slab"; font-style: normal; font-weight: 400 800; font-display: swap; src: url("/assets/home/fonts/RobotoSlab-latin-var.woff2") format("woff2"); }
+  @font-face { font-family: "Public Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/assets/home/fonts/PublicSans-latin-var.woff2") format("woff2"); }
+  @font-face { font-family: "Roboto Slab Fallback"; font-weight: 400 800; src: local("Times New Roman"), local("Liberation Serif"), local("Times"); size-adjust: 110%; ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; }
   :root {
     --ink: #181c11; --muted: #52514e; --line: #ded9c6; --line-strong: #c9c3ac;
     --paper: #f4f4ec; --surface: #fff; --surface-alt: #eaeedd;
@@ -187,11 +189,11 @@ function buildIndexHtml(files) {
   .brand span { font-size: 1.08rem; }
   .head-link { font-size: .92rem; font-weight: 700; text-decoration: none; }
   .head-link:hover { text-decoration: underline; }
-  h1, h2 { font-family: "Fraunces", Georgia, serif; font-weight: 600; letter-spacing: -.028em; line-height: 1.1; text-wrap: balance; }
+  h1, h2 { font-family: "Roboto Slab", "Roboto Slab Fallback", Georgia, serif; font-weight: 600; letter-spacing: -.028em; line-height: 1.1; text-wrap: balance; }
   .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px; align-items: center; padding: 28px 0; color: var(--ink); }
   .hero-photo { display: block; width: 100%; height: 300px; object-fit: cover; border-radius: 16px; }
   @media (max-width: 650px) { .hero { grid-template-columns: 1fr; gap: 24px; } .hero-photo { height: 240px; } }
-  .eyebrow { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; color: var(--tree-deep); font-family: "Fraunces", Georgia, serif; font-size: .98rem; font-style: italic; font-weight: 500; letter-spacing: .05em; }
+  .eyebrow { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; color: var(--tree-deep); font-family: "Roboto Slab", "Roboto Slab Fallback", Georgia, serif; font-size: .98rem; font-style: italic; font-weight: 500; letter-spacing: .05em; }
   .eyebrow img { flex: 0 0 34px; width: 34px; height: 34px; padding: 6px; border-radius: 50%; background: var(--paper); }
   h1 { margin: 0 0 14px; font-size: clamp(2.2rem, 7vw, 3.4rem); letter-spacing: -.04em; line-height: 1.02; }
   .subtitle { max-width: 40em; margin: 0; color: var(--muted); font-size: 1.02rem; }
@@ -202,9 +204,9 @@ function buildIndexHtml(files) {
   .report-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; color: inherit; text-decoration: none; transition: background-color .2s ease; }
   .report-link:hover, .report-link:focus-visible { background: var(--surface-alt); }
   .report-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .report-label { display: flex; gap: 10px; align-items: center; color: var(--tree); font-family: "Fraunces", Georgia, serif; font-size: .9rem; font-style: italic; }
+  .report-label { display: flex; gap: 10px; align-items: center; color: var(--tree); font-family: "Roboto Slab", "Roboto Slab Fallback", Georgia, serif; font-size: .9rem; font-style: italic; }
   .report-latest { padding: 1px 9px; border-radius: 999px; background: var(--tree-deep); color: #fff; font-family: "Public Sans", sans-serif; font-size: .72rem; font-style: normal; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-  .report-name { font-family: "Fraunces", Georgia, serif; font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; word-break: break-word; }
+  .report-name { font-family: "Roboto Slab", "Roboto Slab Fallback", Georgia, serif; font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; word-break: break-word; }
   .report-arrow { flex: 0 0 auto; color: var(--tree); font-size: 1.3rem; font-weight: 700; transition: transform .2s ease; }
   .report-link:hover .report-arrow { transform: translateX(4px); }
   .empty-state { padding: 20px 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--muted); }

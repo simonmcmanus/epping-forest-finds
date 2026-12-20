@@ -257,7 +257,7 @@ Sections, in order:
    that routes try to favour scenic forest paths and alleyways, without
    guaranteeing them. The screenshots are interim real captures from the app
    (`app-search.jpg`, `app-nearby-route.png`, `app-tree-age.png`), at
-   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each is framed as a
+   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each has a dark twin (`app-search-dark.jpg`, `app-nearby-route-dark.png`, `app-tree-age-dark.png`, captured by `scripts/capture-home-dark-app-shots.js`) in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page itself stays light and does not read the app's theme. Each is framed as a
    phone with a 4px dark-green rounded border and no card around it; its white
    caption card, exactly the phone's width, tucks behind the bottom of the
    phone, and the three caption cards stretch to a common height on wide
@@ -1320,20 +1320,22 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--tree-deep` | `#1d4a2f` | Hero panel |
 | `--bark` | `#9c6b34` | Offline-step accent |
 
-Theme colour stays `#24382f`. Headings, the eyebrow, step numbers and the
+Theme colour stays `#24382f`. The homepage hero headline (`h1`, including its tagline) uses
+self-hosted `Fraunces` (`--display-font`, weight 600, then Georgia), preloaded from
+`index.html`; every other heading, the eyebrow, step numbers and the
 ledger headings use `Roboto Slab` (the app's panel-heading face, `--panel-heading-font`:
 Roboto Slab, then the Times-metric `Roboto Slab Fallback`, then Georgia) and body
 copy uses `Public Sans`. Both are self-hosted variable latin woff2 files in
-`assets/home/fonts/` (Roboto Slab, Public Sans), declared with `@font-face` and
+`assets/home/fonts/` (Fraunces, Roboto Slab, Public Sans), declared with `@font-face` and
 `font-display: swap` in `assets/home/home.css` (and inline in `terms.html` and
 `beta.html`) and preloaded from each page, so no marketing page makes a request to
 `fonts.googleapis.com` or `fonts.gstatic.com` and the text shows in the fallback at
-once. Their SIL Open Font Licences sit beside the files (`OFL-RobotoSlab.txt`,
+once. Their SIL Open Font Licences sit beside the files (`OFL-Fraunces.txt`, `OFL-RobotoSlab.txt`,
 `OFL-PublicSans.txt`). The public `/contribute`, `/terms.html` and `/beta` pages use
 the same two faces and body stack, so every public page reads as one site. Marketing
 still never imports app CSS or JS; the Roboto Slab file is a separate copy of the
-app's. The weekly Ledger reports and their `/reports` index still load Fraunces from
-Google Fonts and are tracked separately.
+app's. The weekly Ledger reports, their `/reports` index and the community tree report use the
+same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
 No new colours. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette

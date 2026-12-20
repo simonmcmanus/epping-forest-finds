@@ -492,6 +492,23 @@ class RenderReportEndToEndTests(unittest.TestCase):
             self.assertIn("https://www.eppingforestfinds.uk", html)
             self.assertIn("The Hair of the Dog", html)
 
+    def test_fonts_are_self_hosted_files_that_exist_with_no_third_party_host(self):
+        import re
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo_root(Path(tmp), ["Pub"])
+            html = rr.render_report(BASE_REPORT_DATA, root)
+        self.assertNotIn("fonts.googleapis.com", html)
+        self.assertNotIn("fonts.gstatic.com", html)
+        self.assertNotIn("Fraunces", html)
+        repo = Path(__file__).resolve().parent.parent
+        files = set(re.findall(r'/assets/home/fonts/[\w.-]+\.woff2', html))
+        self.assertEqual(
+            {Path(f).name for f in files},
+            {"RobotoSlab-latin-var.woff2", "PublicSans-latin-var.woff2"},
+        )
+        for f in files:
+            self.assertTrue((repo / f.lstrip("/")).is_file(), f)
+
     def test_newsletter_leads_with_map_before_details_and_uses_homepage_images(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_repo_root(Path(tmp), ["Pub"])
