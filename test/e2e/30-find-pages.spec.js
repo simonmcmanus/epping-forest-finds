@@ -429,6 +429,21 @@ test.describe("generated find/nearby pages", () => {
       await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
     });
 
+    test("a late data refresh does not replace the requesting state with the list while the location request is pending", async ({ page }) => {
+      await gotoAndWaitForMap(page, "/nearby/pubs/");
+      await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
+      await page.evaluate(() => {
+        navigator.geolocation.getCurrentPosition = () => {};
+        locateUser({ initial: false });
+      });
+      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      // What a dataset or tree chunk arriving late does: ask Nearby to draw itself again.
+      await page.evaluate(() => { selectOverview(); });
+      await page.waitForTimeout(700);
+      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    });
+
     test("refusing location on a /nearby/<slug>/ landing restores the default High Beach list", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);

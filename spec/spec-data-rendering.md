@@ -1803,6 +1803,7 @@ reader's own input during the static hold is applied at once, see below, so that
 - **Bound.** `NEARBY_SKELETON_MAX_MS` (8 s) from boot. If the first fix is still on its way the hold stays (boot's own
   location bound, `BOOT_LOCATION_TIMEOUT_MS`, ends it) and the skeleton becomes the "Requesting your location…" state, so no
   stand-in list paints only to repaint on the fix; a static list stops dimming but is still not rebuilt. Otherwise it releases.
+- **The "Requesting your location…" state holds until the request answers.** Whether it came from the hold or from the reader's own locate request on an empty list or a landing, `selectOverview` returns early while `locationRequestPending` and `.nearby-locating` is on screen (not for an animated screen entry), so a late dataset or tree refresh cannot draw the list over it. The fix or the refusal redraws the list.
 - **Explicit changes apply at once, where there is a live list.** On the static index, while Nearby is the active screen,
   any rendered filter change (a rail tap, Map setup, or a popstate re-apply with `render:true`), a radius pinch or a wheel
   ends the hold (`endNearbyHoldForInput()`), so the list never ignores the reader's input while GPS is pending. The static

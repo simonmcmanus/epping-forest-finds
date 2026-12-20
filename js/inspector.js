@@ -1304,6 +1304,9 @@ function selectOverview(animate = false) {
     deferOverviewRefreshUntilScrollRests();
     return;
   }
+  // The reader's own location request is still unanswered and its "requesting" state is what is on screen: a data or
+  // tree refresh landing meanwhile must not draw the list over it. The answer (fix or refusal) redraws the list itself.
+  if (!animate && !_nearbySkeletonHold && locationRequestPending && els.inspectorBody?.querySelector(".nearby-locating")) return;
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
