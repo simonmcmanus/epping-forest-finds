@@ -146,6 +146,13 @@ test("walk summary: started, completed, completion rate, most started first, nam
   assert.equal(rows[1].stageCount, 4);
 });
 
+test("walk summary: an invented walk id adds no row and a known walk's counts are unchanged", () => {
+  const events = [ev("walk_start", "a", "w1", 0, 4), ev("walk_complete", "a", "w1", 3, 4), ev("walk_start", "x", "junk", 0, 1), ev("walk_start", "y", "junk", 0, 1)];
+  const rows = insights.summariseWalks(events, { knownIds: new Set(["w1"]) });
+  assert.deepEqual(rows.map((r) => [r.walkId, r.started, r.completed]), [["w1", 1, 1]]);
+  assert.equal(insights.summariseWalks(events).length, 2, "without a list every id still shows");
+});
+
 test("walk summary: no starts gives no rate, a completion without a start in the window is capped at 100%, and nothing gives no rows", () => {
   const rows = insights.summariseWalks([ev("walk_stage", "a", "w1", 1, 4), ev("walk_complete", "b", "w2", 2, 3), ev("walk_complete", "c", "w2", 2, 3), ev("walk_start", "c", "w2", 0, 3), ev("location", "z", "x", 0, 1)]);
   const w1 = rows.find((r) => r.walkId === "w1");

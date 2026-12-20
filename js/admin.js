@@ -3557,6 +3557,7 @@ function refreshNavigationView() {
 // Walk titles by id, read once from data/walks.json (the app's own file). Best effort: until it arrives, or if it cannot be
 // read, a walk shows under its id. Never blocks the page.
 let walkNames = {};
+let walkIds = null; // Set of the ids in data/walks.json; null until read, when every id is shown (best effort).
 let walkNamesRequested = false;
 function loadWalkNames() {
   if (walkNamesRequested) return;
@@ -3565,12 +3566,13 @@ function loadWalkNames() {
     const names = {};
     for (const walk of Array.isArray(data && data.walks) ? data.walks : []) if (walk && typeof walk.id === "string" && typeof walk.title === "string") names[walk.id] = walk.title;
     walkNames = names;
+    walkIds = new Set((Array.isArray(data && data.walks) ? data.walks : []).filter((w) => w && typeof w.id === "string").map((w) => w.id));
     refreshWalksView();
   }).catch(() => { walkNamesRequested = false; });
 }
 
 function walksViewHtml() {
-  const rows = AdminInsights.summariseWalks(allData.walks || [], { names: walkNames }).filter((r) => !selectedUid || (allData.walks || []).some((e) => e.uid === selectedUid && e.walkId === r.walkId));
+  const rows = AdminInsights.summariseWalks(allData.walks || [], { names: walkNames, knownIds: walkIds }).filter((r) => !selectedUid || (allData.walks || []).some((e) => e.uid === selectedUid && e.walkId === r.walkId));
   if (!rows.length) return `<p class="nav-empty nav-empty-state">${betaOnly && !selectedUid ? "No beta user walks in this window yet. Activity from before beta users were marked isn't counted here." : `No walks started in this window${selectedUid ? " for the selected user" : ""}.`}</p>`;
   const totals = rows.reduce((t, r) => ({ started: t.started + r.started, completed: t.completed + r.completed }), { started: 0, completed: 0 });
   const rate = (r) => (r === null ? "—" : `${Math.round(r * 100)}%`);

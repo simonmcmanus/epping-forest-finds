@@ -424,11 +424,13 @@
   // `completionRate` is completed / started as 0..1, capped at 1 (a walk started before the window can complete inside
   // it), or null when nothing started in the window. `avgStagesReached` is the mean, over the devices that reached a stop,
   // of the furthest stop reached (1-based), or null; `stageCount` is the walk's stop count on its newest event.
+  // `knownIds` (a Set of the ids in data/walks.json) drops any other id, so an invented id adds no row; null keeps every id.
   // `names` maps a walk id to its title; the id stands in when it has none. Newest-first ties break on name.
-  function summariseWalks(events, { names = {} } = {}) {
+  function summariseWalks(events, { names = {}, knownIds = null } = {}) {
     const byWalk = new Map();
     for (const e of events || []) {
       if (!e || typeof e.walkId !== "string" || !e.walkId) continue;
+      if (knownIds && !knownIds.has(e.walkId)) continue;
       if (e.type !== "walk_start" && e.type !== "walk_stage" && e.type !== "walk_complete") continue;
       let w = byWalk.get(e.walkId);
       if (!w) { w = { walkId: e.walkId, started: 0, completed: 0, starters: new Set(), furthest: new Map(), stageCount: null, stageCountAt: -Infinity }; byWalk.set(e.walkId, w); }
