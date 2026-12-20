@@ -421,7 +421,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const chipBadge = (html) => `<span class="walk-chip-icon" aria-hidden="true">${html}</span>`;
   const coinTotal = Number(extra.coinTotal) || 0;
   const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
-    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkEarnHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
+    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total">${walkCoinCountHtml(extra.coinsEarned, coinTotal, extra.coinIconHtml, escape)}</span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -445,6 +445,7 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     summary,
     extra.iconHtml || "",
     extra.coinTotal || 0,
+    extra.coinsEarned || 0,
     extra.coinIconHtml || "",
     extra.colour ? extra.colour.light : "",
   ].join("\u0002");
@@ -500,6 +501,12 @@ function walkLabelMarkup(stop, escape) {
 function walkEarnHtml(n, coinIconHtml = "", options = {}) {
   if (typeof pointsCurrencyEarnHtml === "function") return pointsCurrencyEarnHtml(n, { ...options, coinHtml: coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : "" });
   return `<span class="points-earn" role="img" aria-label="earn ${n} ${Number(n) === 1 ? "coin" : "coins"}">${coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : ""}+${n}</span>`;
+}
+
+/** The coin icon and "earned of total" (for example "2 of 4"): the one coin figure on a walk tile and the walk page. */
+function walkCoinCountHtml(earned, total, coinIconHtml, escape) {
+  const got = Math.max(0, Math.min(Number(earned) || 0, total));
+  return `<span class="walk-chip-values" role="img" aria-label="${escape(`${got} of ${total} ${total === 1 ? "coin" : "coins"} earned`)}">${walkCoinIconMarkup(coinIconHtml)}<strong>${got} of ${total}</strong></span>`;
 }
 
 function walkCoinIconMarkup(coinIconHtml) {
@@ -592,10 +599,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // The difficulty and the coin figure are the place page's square-cornered stat chip (.walk-chip), side by side in one row.
   const difficultyChip = walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "";
   if (checkpointCoinTotal > 0) {
-    const all = coinsEarned >= checkpointCoinTotal;
-    const main = all ? `${walkCoinIconMarkup(coinIconHtml)}<span class="walk-chip-values"><strong>${escape(walkCoinsPhrase(checkpointCoinTotal))} earned</strong>` : `<span class="walk-chip-values"><strong>${walkEarnHtml(checkpointCoinTotal, coinIconHtml)}</strong>`;
-    const side = !all && coinsEarned ? `${coinsEarned} earned so far` : "";
-    badge = `<span class="walk-chip walk-chip--ready walk-coins-badge">${main}${side ? ` <span class="walk-coins-note">${escape(side)}</span>` : ""}</span></span>`;
+    badge = `<span class="walk-chip walk-chip--ready walk-coins-badge">${walkCoinCountHtml(coinsEarned, checkpointCoinTotal, coinIconHtml, escape)}</span>`;
   }
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);

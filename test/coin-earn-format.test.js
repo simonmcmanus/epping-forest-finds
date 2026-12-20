@@ -124,9 +124,9 @@ test("the walk tile and detail show the earn amount in the shared format", () =>
   const esc = (s) => String(s).replace(/[&<>"]/g, "");
   const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
   const tile = context.walkCardMarkup(walk, { status: "not-started", reached: [] }, "", esc, { coinTotal: 3, coinIconHtml: "<img>" });
-  assert.match(tile, /aria-label="earn 3 coins"/);
+  assert.match(visibleText(tile), /0 of 3/);
   assert.doesNotMatch(visibleText(tile), /coins/);
   const detail = context.walkDetailMarkup({ walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 3, checkpointCoinsEarned: 1, stats: [] }, esc);
-  assert.match(detail, /aria-label="earn 3 coins"/);
+  assert.match(visibleText(detail), /1 of 3/);
   assert.doesNotMatch(visibleText(detail), /to earn/);
 });

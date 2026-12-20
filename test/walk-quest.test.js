@@ -315,3 +315,17 @@ test("a stop is only reported as saved when the browser kept it; blocked storage
   assert.equal(ok.saved, true);
   assert.equal(ok.count, 1);
 });
+
+test("a walk with 2 of 4 coins earned shows the coin icon and \"2 of 4\" on its tile and its page, with no coin words", () => {
+  const target = walk("save-the-forest");
+  const coin = '<img class="walk-coin-img" src="/coin.png" alt="">';
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const tile = walksLib.walkCardMarkup(target, partway(target, [0]), "s", esc, { coinTotal: 4, coinsEarned: 2, coinIconHtml: coin });
+  const chip = tile.match(/<span class="walk-chip[^"]*walk-card-coin-total">.*?<\/span><\/span>/)[0];
+  assert.match(chip, /coin\.png/);
+  assert.equal(text(chip), "2 of 4");
+  const page = walksLib.walkDetailMarkup({ walk: target, progress: partway(target, [0]), summary: "s", startLine: "", coinIconHtml: coin, checkpointCoinTotal: 4, checkpointCoinsEarned: 2 }, esc);
+  const badge = page.match(/<span class="walk-chip[^"]*walk-coins-badge">.*?<\/span><\/span>/)[0];
+  assert.equal(text(badge), "2 of 4");
+  assert.doesNotMatch(text(badge), /coins earned|earned so far|\+/);
+});
