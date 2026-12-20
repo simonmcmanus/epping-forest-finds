@@ -358,8 +358,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
   selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view and ring; the plain Nearby
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
-- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()`, `walksPageSurvey()` or the plain Nearby
-  overview with `state.showAllOutsideRadius` set (no control sets it, so on plain Nearby this does not arise in practice; no selection, no expanded cluster, not another screen). Either way the camera
+- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()` or `walksPageSurvey()`. Either way the camera
   frames every located point of the active filters (same cached fit box, nothing clamped out), draws no ring, and
   never recentres or follows on a GPS fix (the blue dot just moves); a late-data refit respects a camera the reader has
   panned or zoomed. A compass heading never turns or tilts it: the survey stays north-up and flat. That holds through the first reveal with a real fix and a raised phone, and after opening a place and coming Back to the survey. On plain Nearby the radius is always on (see "No in-list radius toggle" in spec-data-rendering.md), so the ring framing is the normal view there and the refit to it is animated as usual.
