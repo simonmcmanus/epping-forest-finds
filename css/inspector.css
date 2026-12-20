@@ -5492,7 +5492,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The fact's text on the left, a small outline lightbulb on the right. */
 .walk-fact { display: flex; align-items: flex-start; gap: 10px; }
 .walk-fact-text { flex: 1; min-width: 0; }
-.walk-fact-icon { flex: none; width: 24px; height: 24px; color: #806100; }
+.walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }
