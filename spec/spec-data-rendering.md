@@ -1781,9 +1781,8 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
 
 - **Nearby, trees still loading.** Once the list draws (after the bounded wait for the trees), while the trees step is still loading and the
   Trees filter is on, the line above the list says "Loading veteran trees…", replaced in place so no row moves when it goes (the rows only
-  reorder when the trees land). Where the radius pill row stands in for the summary sentence (`.nearby-radius-row`), the text is a
-  `.source-note.nearby-summary-loading` span beside the pill (`nearbyTreesLoadingPillNoteHtml()`, `js/app.js`; the kept row follows the new
-  markup in `patchOverviewBody`, `js/inspector.js`); where the summary sentence itself shows (`overviewSummaryHtml()`) it ends " · Loading veteran trees…".
+  reorder when the trees land). The text replaces the summary sentence for the wait
+  (`overviewSummaryHtml()`, a `.nearby-summary-loading` span in the same one-line `.nearby-summary`, so the rows below do not move).
   Nothing is added below the list, where it would sit under the fold. When no row matches yet the in-body `.nearby-loading-note` message
   (`nearbyTreesLoadingHtml()`) replaces "No nearby ... found", which would be untrue. The wait is part of the list's identity key, so the list
   reorders with the existing animation when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`,
@@ -1798,15 +1797,11 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   roads load ("Still loading paths and roads"), so a road or trail name that misses now is not reported as "Nothing on the map matches".
 - **Skeleton.** `nearbySkeletonHtml()` is announced as "Loading places…" through `#inspectorStatus` (the skeleton is not itself a live region; its `.sr-only` line is for browse mode and the shapes stay `aria-hidden`). A failed
   boot or the 8 s bound ends the hold, so it never lingers (see below).
-- **Generated pages that are not a Nearby list.** The same rule holds for `/places/` (its towns list, `#inspectorBody .towns-index`) and for a
-  beta visitor's `/walks/<id>/` (`.walk-static`). `/places/` paints no skeleton and no Nearby list; the list stays until the towns map opens the
-  forest places panel (`_serverRenderedTownsIndex`, `serverRenderedNearbyListStillValid`). A walk page stays until walks.json has answered
-  (`serverRenderedWalkAwaiting`, `selectOverview`), then the walk screen takes the panel. If walks.json fails, the page stays: its facts and
-  stops remain, with the "Walks couldn't be loaded." notice and Retry (or the offline wording) added inside `.walk-static` as
-  `.walk-static-notice` (`syncServerRenderedWalkNotice`, `js/inspector.js`); the address is kept and the walks list is not opened. A
-  successful Retry opens the walk screen. Without the walks beta a walk address still shows Nearby.
+- **Generated pages that are not a Nearby list.** The same rule holds for `/places/` (its towns list, `#inspectorBody .towns-index`): it
+  paints no skeleton and no Nearby list; the list stays until the towns map opens the forest places panel (`_serverRenderedTownsIndex`,
+  `serverRenderedNearbyListStillValid`). There is no generated walk page (walks are beta-only, spec-marketing.md 6.8).
 - Tests: `test/e2e/99-loading-states.spec.js` (behaviour plus the `snapshot:` states), `test/e2e/90-progressive-enhancement-handoff.spec.js`
-  (the server list, the towns list and the walk page are never replaced by a skeleton or Nearby), `test/e2e/67-nearby-skeleton.spec.js`.
+  (the server list and the towns list are never replaced by a skeleton or Nearby), `test/e2e/67-nearby-skeleton.spec.js`.
 
 ## Nearby loading hold
 

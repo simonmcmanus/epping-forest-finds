@@ -116,61 +116,6 @@ test.describe("progressive enhancement handoff", () => {
     expect(states.filter((state) => !state.kept && (state.skeleton || state.nearby)), "no skeleton or Nearby list over the towns list").toEqual([]);
   });
 
-  // A walk page's facts and stops are what a crawler indexes; for a beta visitor they stay until the walk screen itself is ready.
-  test("boot keeps the server-rendered walk on screen, with no Nearby list over it, until the live walk is ready", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
-    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-    await watchPanel(page, ".walk-static");
-    let release = () => {};
-    const released = new Promise((resolve) => { release = resolve; });
-    await page.route(/data\/walks(-trails)?\.json/, async (route) => { await released; await route.continue().catch(() => {}); });
-    await page.goto("/walks/abridge-country-walk/");
-    await expect(page.locator("#inspectorBody .walk-static-facts li").first()).toBeVisible();
-    await page.waitForFunction(() => routerBooting === false);
-    await expect(page.locator("#inspectorBody .walk-static-facts li").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody .nearest-list.overview-list")).toHaveCount(0);
-    release();
-    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Abridge Country Walk");
-    const states = await page.evaluate(() => window.__panelStates);
-    expect(states.filter((state) => !state.kept && (state.skeleton || state.nearby)), "no skeleton or Nearby list over the walk").toEqual([]);
-  });
-
-  // If walks.json cannot be had, the walk's facts and stops are still the page: they stay readable, with Retry beside them.
-  test("a failed walks.json leaves the server-rendered walk readable with a retry, not the walks list", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
-    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-    await page.route(/data\/walks(-trails)?\.json/, (route) => route.fulfill({ status: 500, body: "nope" }));
-    await page.goto("/walks/abridge-country-walk/");
-    await page.waitForFunction(() => routerBooting === false && walksRegistry.settled);
-    await expect(page.locator("#inspectorBody .walk-static-facts li").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody .walk-static-notice [data-walks-retry]")).toBeVisible();
-    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
-    expect(new URL(page.url()).pathname).toBe("/walks/abridge-country-walk/");
-  });
-
-  test("Retry after a failed walks.json, with walks now served, opens the walk screen", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
-    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-    let serving = false;
-    await page.route(/data\/walks(-trails)?\.json/, (route) => (serving ? route.continue() : route.fulfill({ status: 500, body: "nope" })));
-    await page.goto("/walks/abridge-country-walk/");
-    await page.waitForFunction(() => routerBooting === false && walksRegistry.settled);
-    const retry = page.locator("#inspectorBody .walk-static-notice [data-walks-retry]");
-    await expect(retry).toBeVisible();
-    serving = true;
-    await retry.click();
-    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Abridge Country Walk");
-    await expect(page.locator("#inspectorBody .walk-static-notice [data-walks-retry]")).toHaveCount(0);
-  });
-
   // Phone: the card shortens the sheet (css/map-ui.css); the first reveal must not animate that as a jump.
   test("the sheet does not animate its height when boot first reveals the consent card", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the sheet only shrinks for the card on a phone");

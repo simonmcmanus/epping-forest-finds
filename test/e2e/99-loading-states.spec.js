@@ -53,8 +53,8 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     const release = await nearbyWhileTreesLoad(page);
     const summary = page.locator("#inspectorBody .nearby-summary-loading");
     await expect(summary).toContainText("Loading veteran trees\u2026");
-    // It stands in the row that carries the radius pill, above the list, so it is on screen with the first rows.
-    await expect(page.locator("#inspectorBody .nearby-radius-row .nearby-summary-loading")).toBeVisible();
+    // It stands in the summary line above the list, so it is on screen with the first rows.
+    await expect(page.locator("#inspectorBody .nearby-summary .nearby-summary-loading")).toBeVisible();
     // Nothing is added below the list.
     await expect(page.locator("#inspectorBody .nearby-loading-note")).toHaveCount(0);
     // Announced through the one persistent live region: a line inserted into a list that is rewritten wholesale is not reliably read out.

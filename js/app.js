@@ -6642,19 +6642,14 @@ function nearbyTreesLoadingHtml() {
   announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
   return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
-// The wait's wording, in place beside the radius pill (the pill row stands where the summary sentence would).
-function nearbyTreesLoadingPillNoteHtml() {
-  if (!nearbyTreesStillLoading()) { clearLoadingStatus(TREES_LOADING_TEXT); return ""; }
-  announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
-  return `<span class="source-note nearby-summary-loading">${TREES_LOADING_TEXT}</span>`;
-}
 function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
   if (!text) return "";
   if (withTreesLoading && nearbyTreesStillLoading()) {
     announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
-    return `<p class="source-note nearby-summary">${escapeHtml(text)} \u00b7 <span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
+    // The wait's wording stands in for the sentence (one line either way), so the first row below does not move when it goes.
+    return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
