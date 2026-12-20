@@ -279,16 +279,39 @@ test("a walk stop's bars have back and forth arrows, disabled at the ends, that 
   assert.deepEqual(arrowsAt(2), [{ step: -1, disabled: false }, { step: 1, disabled: true }], "the last stop has no next arrow");
 });
 
-test("a walk stop shows its walking time with its distance, above the check-in", () => {
+test("a walk stop shows its distance and walking time with the walking icon, beside the stop badge, as the place screen does", () => {
   const walksLib = require("../js/walks.js");
   const esc = (value) => String(value);
-  const walk = { id: "w", title: "Walk", stops: [{ name: "A", lat: 51.6, lon: 0.05 }, { name: "B", lat: 51.61, lon: 0.06 }] };
+  globalThis.formatDistance = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
+  globalThis.appIconHtml = (name, cls) => `<span class="${cls}" data-icon="${name}"></span>`;
+  try {
+    const walk = { id: "w", title: "Walk", stops: [{ name: "A", lat: 51.6, lon: 0.05 }, { name: "B", lat: 51.61, lon: 0.06 }] };
+    const progress = { status: "in-progress", reached: [], count: 0, total: 2 };
+    const html = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: 1200 }, esc);
+    assert.match(html, /walk-chip walk-chip--ready[^"]*"><span class="walk-chip-values">1\.2 km · 14 min<\/span> <span class="app-icon walk-icon" data-icon="walking-large">/, "the same chip as the place screen: distance, walking time, walking icon");
+    assert.match(html, /walk-stop-head[^]*?walk-chip[^]*?<\/div><\/div>/, "the chip sits in the head row beside the stop badge");
+    assert.doesNotMatch(html.slice(html.indexOf("walk-nav-row")), /walk-chip--ready/, "it is no longer a separate row above the check-in");
+    const none = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: null }, esc);
+    assert.doesNotMatch(none, /walk-chip/, "with no fix there is no time to show");
+  } finally {
+    delete globalThis.formatDistance;
+    delete globalThis.appIconHtml;
+  }
+});
+
+test("a walk stop shows its address and its source links when the data has them, and nothing when it has none", () => {
+  const walksLib = require("../js/walks.js");
+  const esc = (value) => String(value);
+  const rich = { name: "A", lat: 51.6, lon: 0.05, address: "Station Road, London E4 6AL", fact: "A fact.", sourceLinks: ["https://example.org/a", "http://insecure.example/b"] };
+  const bare = { name: "B", lat: 51.61, lon: 0.06 };
+  const walk = { id: "w", title: "Walk", stops: [rich, bare] };
   const progress = { status: "in-progress", reached: [], count: 0, total: 2 };
-  const html = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: 1200 }, esc);
-  assert.match(html, /walk-travel[^]*?~14 min · 1\.2 km/, "the stop's walking time and distance are shown");
-  assert.match(html, /walk-travel[^]*?walk-nav-row/, "the time sits above the action row");
-  const none = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1, distanceMetres: null }, esc);
-  assert.doesNotMatch(none, /walk-travel/, "with no fix there is no time to show");
+  const withData = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 0 }, esc);
+  assert.match(withData, /walk-stop-address[^]*?Station Road, London E4 6AL/);
+  assert.match(withData, /href="https:\/\/example\.org\/a"/);
+  assert.doesNotMatch(withData, /insecure\.example/, "only https source links are linked");
+  const without = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 1 }, esc);
+  assert.doesNotMatch(without, /walk-stop-address|Sources/);
 });
 
 test("a stop is only reported as saved when the browser kept it; blocked storage reports not saved and nothing reached", () => {

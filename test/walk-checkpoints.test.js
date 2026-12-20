@@ -206,6 +206,22 @@ test("checkpoint panel: a tree shows its recorded girth as the only fact", () =>
   assert.match(html, new RegExp(`girth of ${tree.feature.girthMetres} m`));
 });
 
+test("checkpoint panel: a veteran tree that can earn a coin shows the coin it will earn before it is reached; a bend shows none", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpointsFor(walk.id, data);
+  const tree = list.find((cp) => cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
+  const bend = list.find((cp) => cp.feature.type !== "veteran-tree");
+  const opts = { checkpoints: list, reachedIds: [] };
+  const before = walkCheckpointPanelMarkup(walk, tree, false, (v) => String(v), "<i>coin</i>", opts);
+  assert.match(before, /walk-checkpoint-reward[^]*?aria-label="earn 1 coin"/, "the unreached tree says it earns 1 coin");
+  assert.doesNotMatch(before, /Coin earned/);
+  const reached = walkCheckpointPanelMarkup(walk, tree, true, (v) => String(v), "<i>coin</i>", { ...opts, reachedIds: [`${walk.id}#${tree.order}`] });
+  assert.match(reached, /Coin earned/);
+  assert.doesNotMatch(reached, /walk-checkpoint-reward/, "once earned the earn chip gives way to Coin earned");
+  if (bend) assert.doesNotMatch(walkCheckpointPanelMarkup(walk, bend, false, (v) => String(v), "<i>coin</i>", opts), /walk-checkpoint-reward/);
+});
+
 test("checkpoint panel: one progress bar per checkpoint, the open one marked, each reachable by name", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "london-loop-section-20");

@@ -688,7 +688,10 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager", justReachedIds.includes(`${walk.id}#${cp.order}`)),
     title: checkpointTitleText(cp),
     sub: `Checkpoint ${cp.order}`,
-    headExtra: `${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
+    // A coin-earning checkpoint says so before it is reached ("+1" coin chip); once reached it says "Coin earned" instead.
+    headExtra: reached
+      ? (checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : "")
+      : (checkpointEarnsCoin(cp) ? `<span class="walk-chip walk-chip--ready walk-checkpoint-reward"><span class="walk-chip-values">${walkEarnHtml(1, coinIconHtml)}</span></span>` : ""),
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     // A tree with its register record shows the tree page's facts (girth included), so the girth fact box would only repeat them.
     body: `${treeDetailsHtml || walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
@@ -855,13 +858,26 @@ function walkDirectionsUrl(stop, apple = false) {
     : `https://www.google.com/maps/dir/?api=1&destination=${point}&travelmode=walking`;
 }
 
-/** The walking distance and time to a stop, the same figures a place shows (its distance and walking time), or "" with no fix. */
+/**
+ * The walking distance and time to a stop, or "" with no fix: the place screen's walking chip (walkInfoHtml, js/inspector.js), the
+ * same classes and order ("1.2 km · 14 min", then the walking icon), so a stop reads the same as a place. The browser's own
+ * formatDistance and appIconHtml draw it; without them (the unit tests) a plain twin does.
+ */
 function walkStopTravelMarkup(metres, escape) {
   if (metres == null || !Number.isFinite(metres)) return "";
-  const distance = metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
+  const distance = typeof formatDistance === "function" ? formatDistance(metres) : metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
   const minutes = metres / (5000 / 60);
-  const time = minutes < 1 ? "< 1 min" : minutes < 60 ? `~${Math.round(minutes)} min` : `~${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}min`;
-  return `<p class="walk-travel"><span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${escape(time)} \u00b7 ${escape(distance)}</span></span></p>`;
+  const time = minutes < 1 ? "< 1 min" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}min`;
+  const icon = typeof appIconHtml === "function" ? appIconHtml("walking-large", "app-icon walk-icon") : "";
+  return `<span class="walk-chip walk-chip--ready walk-travel"><span class="walk-chip-values">${escape(distance)} \u00b7 ${escape(time)}</span> ${icon}</span>`;
+}
+
+/** What else a stop's data says: its address, then its source links (https only), each only when the data has it. */
+function walkStopExtraMarkup(stop, escape) {
+  const address = stop && typeof stop.address === "string" && stop.address.trim() ? `<p class="walk-stop-address walk-stop-fact">${escape(stop.address.trim())}</p>` : "";
+  const links = stop && Array.isArray(stop.sourceLinks) ? stop.sourceLinks.filter((href) => typeof href === "string" && /^https:\/\//.test(href)) : [];
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+  return address + (links.length ? build(links, { heading: "Sources", kind: "sources", level: 3 }) : "");
 }
 
 /**
@@ -897,9 +913,11 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
     back: { attr: "data-walk-end", label: "All stops", inRow: true },
     // The app navigates to the stop by itself (the route is drawn once the reader has a location), so the panel carries only the
     // check-in or the Next / Finish button.
-    body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">${action}` +
+    // The distance chip sits beside the stop badge, under "Stop N of M" (the place screen's walking chip).
+    headExtra: reached ? "" : walkStopTravelMarkup(distanceMetres, escape),
+    body: `<div class="walk-nav-row">${action}` +
       `</div>` +
-      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}${placesHtml || ""}`,
+      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
   }, escape);
 }
 
