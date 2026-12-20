@@ -22207,6 +22207,11 @@ test("the CSV report neutralises spreadsheet formulas in text cells but keeps ne
   assert.ok(lines.find((line) => line.startsWith("new_tree")).includes(",-0.03,"), "numeric coordinates stay numbers");
 });
 
+test("the community report page loads no third-party font host", () => {
+  const page = communityReportData.renderReportHtml(communityReportData.buildReportData({ overlay: {}, conflictDetails: [], generatedAt: 1, reportCount: 0 }, {}, ""));
+  assert.ok(!/fonts\.googleapis\.com|fonts\.gstatic\.com|Fraunces/.test(page), "no Google Fonts host or Fraunces");
+});
+
 test("the report page escapes what it prints and explains an empty report", () => {
   const empty = communityReportData.buildReportData({ overlay: {}, conflictDetails: [], generatedAt: 1, reportCount: 0 }, {}, "");
   const html = communityReportData.renderReportHtml(empty);
