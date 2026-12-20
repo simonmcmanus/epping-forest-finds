@@ -620,8 +620,6 @@ async function loadMapData() {
   const notifyInteractiveDataChange = () => scheduleInteractiveDataChange();
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
-  // What the open place panel shows (see showLandmarkDetails).
-  const OPEN_PLACE_FIELDS = ["name", "type", "categoryLabel", "address", "area", "openingHours", "website", "phone", "description", "summary", "folkloreSummary", "folkloreCategory", "findSlug", "royal", "verifiedAt", "businessAddress", "sourceUrl", "status", "startDate", "endDate"];
   const businessById = new Map();
   const attachBusinessMetadata = () => {
     state.landmarks = state.landmarks.map((place) => {
@@ -741,7 +739,8 @@ async function loadMapData() {
           if (swappedIn) {
             state.selected = { ...state.selected, item: swappedIn };
             // Re-render only when the panel would read differently, so scroll and the walk chip are left alone.
-            const shown = (place) => JSON.stringify(OPEN_PLACE_FIELDS.map((key) => place[key] ?? null));
+            // Whole-object comparison; symbol-keyed caches are skipped by JSON, and the derived map point is ignored.
+            const shown = (place) => JSON.stringify(place, (key, value) => (key === "point" ? undefined : value));
             if (shown(swappedIn) !== shown(openBefore)) showLandmarkDetails(swappedIn, distanceFromUser(swappedIn));
           }
         }
