@@ -5494,6 +5494,14 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-fact-text { flex: 1; min-width: 0; }
 .walk-fact-icon { flex: none; width: 24px; height: 24px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
+/* The lightbulb switches on once each time the fact opens: it grows in, flickers bright, then settles. Off under reduced motion. */
+.walk-fact-icon { animation: walk-fact-bulb-on var(--motion-slow) var(--ease-out) both; }
+@keyframes walk-fact-bulb-on {
+  from { opacity: 0; transform: scale(0.6) rotate(-12deg); filter: drop-shadow(0 0 0 currentColor); }
+  60% { opacity: 1; filter: drop-shadow(0 0 var(--space-2) currentColor); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .walk-fact-icon { animation: none; } }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }
 .walk-complete-icon .app-icon { width: 56px; height: 56px; }
