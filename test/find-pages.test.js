@@ -151,15 +151,15 @@ test("renderPage renders a group page's own title, count and member pills in the
   assert.match(html, /<span class="rail-peek-count" aria-live="polite">4 of 4 shown<\/span>/);
 });
 
-test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and the card head with an inert close placeholder", () => {
+test("renderPage's server-rendered rail ends its strip row with an inert chevron placeholder and has no close control in the chip row", () => {
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   const html = renderPage(pubs, APP_HTML);
   assert.match(html, /<span class="rail-fold rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the chevron placeholder ends the strip row");
-  assert.match(html, /<span class="rail-peek-x rail-ph" aria-hidden="true" inert><\/span><\/div>/, "the close placeholder ends the card head");
+  assert.doesNotMatch(html, /rail-peek-x|rail-peek-head/, "the chip row is one scrolling row: no close button or header");
   const placeholders = [...html.matchAll(/<span class="[^"]*\brail-ph\b[^"]*"([^>]*)>/g)];
-  assert.ok(placeholders.length >= 2);
+  assert.ok(placeholders.length >= 1);
   for (const [, attrs] of placeholders) assert.match(attrs, /aria-hidden="true" inert/);
-  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><svg class="rail-chip-check"[^]*?<\/svg><\/a>/, "chips carry the tick circle after the label");
+  assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page"><img[^>]*><span>[^<]*<\/span><span class="rail-chip-state"> \(shown\)<\/span><svg class="rail-chip-check"[\s\S]*?<\/svg><\/a>/, "a chosen chip names its state and carries the tick circle");
 });
 
 test("renderNearbyIndexPage server-renders the top-level rail", () => {
@@ -325,7 +325,7 @@ test("renderPage's trees/ponds-streams/nature pages show a real nearest-item lis
   const waterHtml = renderPage(waterPage, APP_HTML, enrichment);
   assert.match(waterHtml, /class="nearest-item" href="\/nearby\/ponds-streams\/#water=way%2F1"/);
   assert.match(waterHtml, /<span class="nearest-name">Aldersbrook<\/span>/);
-  assert.match(waterHtml, /class="walk-chip">\d+m · < 1 min/, "the live walk chip's distance and time");
+  assert.match(waterHtml, /class="nearest-walk-values">\d+m · < 1 min/, "the passive walking metadata's distance and time");
   assert.match(waterHtml, /<span class="nearest-meta">.*Ponds &amp; streams/, "the footer names the place's type, as the live row does");
   assert.ok(!waterHtml.includes("/nearby/trees/#tree="), "the water-only page never pulls in trees");
 
@@ -358,7 +358,7 @@ test("a nearest card's footer names its type and carries a direction arrow point
   const { natureNearestListHtml } = require("../scripts/generate-find-pages.js");
   const tree = treeFixture({ recordNumber: 1, commonName: "English Oak", tagNumber: "42", latitude: 51.67, longitude: 0.04 });
   const html = natureNearestListHtml(["trees"], { trees: [tree], waterFeatures: [] }, loadAppRules());
-  assert.match(html, /class="walk-chip">[^<]+ · [^<]+/, "a walk chip with distance and time");
+  assert.match(html, /class="nearest-walk-values">[^<]+ · [^<]+/, "passive walking metadata with distance and time");
   assert.match(html, /· Tree · #42/, "then the type label and tag");
   assert.match(html, /class="nearest-arrow"[^>]*data-item-lat="51\.67"[^>]*data-item-lon="0\.04"/, "an arrow the live app can keep pointing at the place");
 });
@@ -399,4 +399,53 @@ test("plain /nearby folds its static rail from a head script keyed like the app'
   assert.deepEqual(blocked, ["rail-start-folded"], "storage blocked: folded, like the app");
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   assert.doesNotMatch(renderPage(pubs, APP_HTML), /rail-start-folded/);
+});
+
+test("no generated page's rail links to a Nearby path that is not generated, and Walks is not in the no-JS rail", () => {
+  const rules = loadAppRules();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-deadlinks-"));
+  fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
+  const { buildInventory } = require("../scripts/report/map-inventory.js");
+  generate(dir, buildInventory(REPO_ROOT));
+  const slugs = new Set(listFindSlugs(dir));
+  assert.ok(slugs.size > 5);
+  const pubs = fs.readFileSync(path.join(dir, "nearby", "pubs", "index.html"), "utf8");
+  const hrefs = [...pubs.matchAll(/<a [^>]*class="rail-(?:ico|chip)[^"]*"[^>]*href="\/nearby\/([^/"]+)\/"|<a [^>]*href="\/nearby\/([^/"]+)\/"[^>]*class="rail-(?:ico|chip)/g)].map((m) => m[1] || m[2]);
+  assert.ok(hrefs.length > 5);
+  for (const slug of hrefs) assert.ok(slugs.has(slug), `/nearby/${slug}/ is linked from the rail but not generated`);
+  assert.ok(!pubs.includes('data-rail-key="walks"'), "no Walks icon in the static rail");
+  // The category count is the groups the page actually offers, so Walks adds nothing to it.
+  const withoutWalks = rules.FILTER_GROUPS.filter((g) => g.key !== "walks").length;
+  assert.equal([...pubs.matchAll(/data-rail-key="/g)].length, withoutWalks);
+});
+
+test("the generated /nearby/plaques/ page headlines the same radius-free \"Nearest Plaques around High Beach\" the live survey shows", () => {
+  const rules = loadAppRules();
+  const pages = collectPages(rules, { groups: [{ key: "history", label: "History", subfilters: [{ key: "plaques", label: "Plaques", count: 68 }] }] });
+  const plaques = pages.find((p) => p.key === "plaques");
+  const html = renderPage(plaques, APP_HTML, { rules });
+  assert.match(html, /<p id="inspectorType" class="type">Nearest Plaques around High Beach<\/p>/, "no walking-radius count in the heading");
+});
+
+test("generated single-category pages headline the radius-free \"Nearest <Title> around High Beach\" the live survey shows, never a within-radius count", () => {
+  const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
+  const html = renderPage(pubs, APP_HTML);
+  assert.match(html, /<p id="inspectorType" class="type">Nearest [^<]+ around High Beach<\/p>/);
+  assert.doesNotMatch(html, /<p id="inspectorType" class="type">\d+ /);
+});
+
+test("the plaques hub links every plaque page, not only the nearest ten, so each is reachable from a crawlable page", () => {
+  const { loadPlaqueIndex } = require("../scripts/generate-business-pages.js");
+  const plaques = loadPlaqueIndex();
+  assert.ok(plaques.length > 10, "more plaques than the nearest list shows");
+  const page = { key: "plaques", slug: "plaques", label: "Plaques", title: "plaques", count: plaques.length, groupLabel: "History", groupSlug: "history", siblings: [] };
+  const html = renderPage(page, APP_HTML);
+  const hrefs = new Set([...html.matchAll(/href="(\/plaques\/[^"/]+\/)"/g)].map((m) => m[1]));
+  for (const plaque of plaques) assert.ok(hrefs.has(`/plaques/${plaque.slug}/`), `${plaque.slug} is linked from /nearby/plaques/`);
+  assert.match(html, /<h3[^>]*>All plaques<\/h3>/);
+});
+
+test("only the plaques hub carries the all-plaques list", () => {
+  const pubs = { key: "pubs", slug: "pubs", label: "Pubs & bars", title: "pubs and bars", count: 3, groupLabel: "Food", groupSlug: "food", siblings: [] };
+  assert.doesNotMatch(renderPage(pubs, APP_HTML), /All plaques/);
 });

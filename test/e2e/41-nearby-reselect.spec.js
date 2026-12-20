@@ -4,7 +4,7 @@
 // browse anchor set from the list is kept across the tap, and the panel shows the Nearby list on
 // the first tap.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, FIXTURE_TREE, openMapSetup } = require("./helpers");
+const { setup, waitForUiToSettle, waitForCameraStill, FIXTURE_TREE, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
@@ -113,12 +113,12 @@ test.describe("Nearby re-tap", () => {
 
     // Opening a place from the list moves the panel off the Nearby list.
     await listed(page).first().click();
-    await expect(title).not.toHaveText("Nearby");
+    await expect(title).not.toHaveText("Epping Forest");
 
     await nearbyButton(page).click();
 
     // One tap is enough: the panel is back on the Nearby list without a second press.
-    await expect(title).toHaveText("Nearby");
+    await expect(title).toHaveText("Epping Forest Finds");
     await expect(listed(page).first()).toBeVisible();
   });
   test("tapping Nearby after moving the browse origin updates the panel on the first tap", async ({ page }) => {
@@ -135,7 +135,7 @@ test.describe("Nearby re-tap", () => {
     await nearbyButton(page).click();
 
     // One tap is enough: the panel shows the Nearby list for the moved origin.
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(listed(page).first()).toBeVisible();
     await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
   });
@@ -180,6 +180,10 @@ test.describe("Nearby re-tap", () => {
 // The camera, read the same way the other camera specs read it.
 async function readCamera(page) {
   await waitForUiToSettle(page);
+  // A camera still easing to its framing (slower on a loaded runner) has not landed: read it once it has.
+  // A refit queued behind a camera move (deferAnimatedNearbyRefit) runs a frame after that move lands, so it is not landed yet either.
+  await page.waitForFunction(() => state.viewportAnimationTo == null && state.viewportAnimationFrame == null
+    && pendingNearbyRefitOptions == null && pendingNearbyRefitFrame == null && !markerGroupingPaused());
   return page.evaluate(() => ({
     scale: state.viewport.scale,
     tx: state.viewport.tx,
@@ -218,12 +222,43 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
   await waitForCompassToSettle(page);
 }
 
+// While a card holds the floating slot (the location and cookies ask or the 3D offer, depending on what this visitor has
+// answered) the Nearby sheet keeps its height (css/map-ui.css). Answer whichever
+// card is up, as a reader does (a second may follow the first), until the slot has been empty for a few reads.
+async function answerCardsInTheSlot(page) {
+  const card = page.locator("#consentBanner");
+  let quietReads = 0;
+  await expect.poll(async () => {
+    if (await card.isVisible()) {
+      quietReads = 0;
+      await page.locator("#consentBannerDecline").click({ timeout: 2000 }).catch(() => {});
+      return false;
+    }
+    quietReads += 1;
+    return quietReads >= 5;
+  }, { message: "every card in the slot is answered" }).toBe(true);
+}
+
 // The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,
-// and while that card is up the Nearby sheet is shorter, so boot's ring fit belongs to a layout that
-// no longer exists. A Nearby tap refits for the current sheet; that is the reference to return to.
+// so the sheet height does not change, but the card's closing can still move the camera. A Nearby tap
+// refits for the current sheet; that is the reference to return to.
 async function readNearbyRingFit(page) {
+  // The reference is the fit with no card up, so it is the settled layout.
+  await answerCardsInTheSlot(page);
   await nearbyButton(page).click();
-  return readCamera(page);
+  // The location watch's first fix follows the camera once, a moment after boot: take the reference after it has landed.
+  await page.waitForFunction(() => state.lastLocationUpdateAt != null);
+  // A late card (or its leaving) changes the sheet's height, and the rings are refitted to it as one eased move that can
+  // start after the camera first looked still. Take the reference only once the sheet has settled and two reads agree.
+  let previous = null;
+  await expect.poll(async () => {
+    const settled = await page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height);
+    const camera = await readCamera(page);
+    const same = previous !== null && ["scale", "tx", "ty"].every((key) => Math.abs(camera[key] - previous[key]) < 0.5);
+    previous = camera;
+    return settled && same;
+  }).toBe(true);
+  return previous;
 }
 
 test.describe("Nearby camera returns to the Nearby ring fit", () => {
@@ -231,7 +266,9 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await setup(page, "/nearby");
     const ringFit = await readNearbyRingFit(page);
 
-    // The map has been left zoomed out (for example by a pinch that was never undone).
+    // The map has been left zoomed out (for example by a pinch that was never undone). Let the camera rest first: a
+    // refit still easing in would land on top of the zoom-out and undo it.
+    await waitForCameraStill(page);
     await page.evaluate(() => {
       state.viewport.scale *= 0.5;
       requestDraw();
@@ -252,8 +289,17 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
+    // Closing Map setup ends the first-run flow, and a card takes the floating slot (the location and cookies ask or the 3D
+    // offer, depending on what this visitor has already answered): the Nearby sheet keeps its height, but a
+    // Nearby tap could still refit the rings while it is up. Answer whichever card comes up, as a reader does (a second card
+    // may follow the first), and let the camera settle before reading it.
+    await answerCardsInTheSlot(page);
+    await expect.poll(() => page.evaluate(() => settledExpandedInspectorRect().height === els.inspector.getBoundingClientRect().height)).toBe(true);
+    // The rings are refitted for the grown sheet as one eased move: let it land before zooming out, or it would undo the zoom.
+    await expect.poll(async () => Math.abs((await readCamera(page)).scale - ringFit.scale)).toBeLessThan(0.5);
 
     // The map is zoomed out after the setup dialog has closed, so only the Nearby tap can fix it.
+    await waitForCameraStill(page);
     await page.evaluate(() => {
       state.viewport.scale *= 0.5;
       requestDraw();
@@ -285,7 +331,7 @@ test.describe("Nearby camera returns to the Nearby ring fit", () => {
 
 // Plain Nearby: the title, the document title and the list heading name no category.
 async function expectPlainNearbyLabels(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   await expect(page).toHaveTitle("Nearby | Epping Forest Finds");
   await expect(page.locator(".nearby-category-results")).toHaveCount(0);
 }
@@ -337,7 +383,8 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 
     await expect(railPill(page, "pubs")).toHaveCount(0);
     await expect(railPill(page, "food")).toHaveAttribute("aria-label", "Food: 3 of 4 categories shown");
-    await expect(page).not.toHaveURL(/[?&]show=/);
+    // The address keeps naming the set the reader picked.
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     expect(await sortedFilters(page)).toBe("pubs,restaurants,shops");
     expect(await savedFilters(page)).toBe("pubs,restaurants,shops");
   });
@@ -448,7 +495,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await expect(railPill(page, "cafes")).toHaveAttribute("aria-pressed", "true");
     await railPill(page, "cafes").click();
     await expect(railPill(page, "cafes")).toHaveAttribute("aria-pressed", "false");
-    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     // The saved set is the view the reader edited: the Food categories still on, which excludes the earlier picks.
     expect(await savedFilters(page)).toBe("pubs,restaurants,shops");
 
@@ -466,7 +513,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
 
     await page.locator("#inspectorBody [data-action='walk-radius']").click();
 
-    await expect.poll(() => page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    await expect.poll(() => page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
     expect(await savedRaw(page)).toBe(savedBefore);
 
     await page.reload();
@@ -492,20 +539,21 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     expect(await savedRaw(page)).toBe(savedBefore);
   });
 
-  test("a whole group picked on its landing is named by neither the title nor the list heading, before and after a reload", async ({ page }) => {
+  test("a whole group picked on its landing keeps that group's page and name, before and after a reload", async ({ page }) => {
     await seedSavedFilters(page, ["pubs", "restaurants", "cafes", "shops"]);
     await setup(page, "/nearby/food");
     // Cafes off and back on leaves all four Food subcategories saved, so the whole group is picked.
     await railPill(page, "cafes").click();
     await railPill(page, "cafes").click();
     expect(await sortedFilters(page)).toBe("cafes,pubs,restaurants,shops");
-    await expectPlainNearbyLabels(page);
+    await expect(page).toHaveURL(/\/nearby\/food\/$/);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Food");
 
     await page.reload();
     await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
     await waitForUiToSettle(page);
     expect(await sortedFilters(page)).toBe("cafes,pubs,restaurants,shops");
-    await expectPlainNearbyLabels(page);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Food");
   });
 
   test("a single subcategory pick names its category in the Nearby title and the document title", async ({ page }) => {
@@ -518,7 +566,7 @@ test.describe("A re-tap keeps the view the reader set up", () => {
     await expect(page).not.toHaveURL(/[?&]show=/);
 
     await expect(page).toHaveTitle("Nearby Cafés in Epping Forest | Epping Forest Finds");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Cafés");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Cafés");
   });
 });
 

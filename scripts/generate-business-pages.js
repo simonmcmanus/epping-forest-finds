@@ -22,13 +22,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { loadAppRules } = require("./report/map-inventory.js");
+const { loadMapReach } = require("./lib/map-reach.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
+const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
+const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml, sourcesSectionHtml } = require("../js/shared.js");
+const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
 const BUSINESS_DIR_NAME = "find";
 const APP_HTML_NAME = "app.html";
 const BUSINESS_SLUGS_PATH = path.join(__dirname, "..", "data", "business-slugs.json");
+const PLAQUE_SLUGS_PATH = path.join(__dirname, "..", "data", "plaque-slugs.json");
+const PLAQUE_DIR_NAME = "plaques";
 const FOREST_EVENTS_PATH = path.join(__dirname, "..", "data", "forest-events.json");
 const SAMPLE_EVENTS_PATH = path.join(__dirname, "..", "data", "events.json");
 
@@ -69,6 +75,7 @@ const SINGULAR_LABEL = {
   education: "educational institution",
   medicine: "medical site",
   campsites: "campsite",
+  plaques: "plaque",
 };
 
 // schema.org type per subfilter, for the per-page LocalBusiness JSON-LD.
@@ -81,11 +88,37 @@ const SCHEMA_TYPE = {
   education: "School",
   medicine: "MedicalClinic",
   campsites: "Campground",
+  plaques: "LandmarksOrHistoricalBuildings",
 };
 
 function loadBusinessIndex() {
   if (!fs.existsSync(BUSINESS_SLUGS_PATH)) return [];
-  return JSON.parse(fs.readFileSync(BUSINESS_SLUGS_PATH, "utf8")).entries;
+  const withinReach = loadMapReach();
+  // A place beyond the map's reach (scripts/lib/map-reach.js) is not on the map, so it gets no page.
+  return JSON.parse(fs.readFileSync(BUSINESS_SLUGS_PATH, "utf8")).entries.filter((entry) => withinReach(entry.lon, entry.lat));
+}
+
+/** Every plaque with its own /plaques/<slug>/ page, within the map's reach. The committed data/plaque-slugs.json is only the
+ * slim slug index the app loads; the page details (subject, inscription, sources...) are rebuilt here from the folklore data
+ * by the same buildPlaqueIndex the slug index comes from, so the app never downloads them. */
+function loadPlaqueIndex() {
+  if (!fs.existsSync(PLAQUE_SLUGS_PATH)) return [];
+  const withinReach = loadMapReach();
+  const slugById = new Map(JSON.parse(fs.readFileSync(PLAQUE_SLUGS_PATH, "utf8")).entries.map((entry) => [entry.id, entry.slug]));
+  return require("./regenerate-business-slugs.js").buildPlaqueIndex().entries
+    .filter((entry) => slugById.has(entry.id))
+    .map((entry) => ({ ...entry, slug: slugById.get(entry.id) }))
+    .filter((entry) => withinReach(entry.lon, entry.lat));
+}
+
+/** Businesses and plaques together: what category pages list and "Places close by" draws from. */
+function loadPageIndex() {
+  return [...loadBusinessIndex(), ...loadPlaqueIndex()];
+}
+
+/** The site path of a place's own page: /plaques/<slug>/ for a plaque, /find/<slug>/ for anything else. */
+function entryPagePath(entry) {
+  return entry.plaque ? `/${PLAQUE_DIR_NAME}/${entry.slug}/` : `/${BUSINESS_DIR_NAME}/${entry.slug}/`;
 }
 
 function slugForFilterKey(key) {
@@ -95,7 +128,7 @@ function slugForFilterKey(key) {
 /** Every business belonging to a subfilter key ("pubs") or a group key
  * ("food") -- used both to render a category page's real listing
  * (generate-find-pages.js) and, here, a business's own up-links. */
-function listBusinessesForFilterKey(key, index = loadBusinessIndex()) {
+function listBusinessesForFilterKey(key, index = loadPageIndex()) {
   return index
     .filter((entry) => entry.key === key || entry.groupKey === key)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -128,15 +161,58 @@ function formatMetres(metres) {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)}km` : `${metres}m`;
 }
 
+const PLAQUE_TITLE_MAX = 60;
+const PLAQUE_DESCRIPTION_MAX = 160;
+
+/** A plaque's page copy: the subject, not the "Blue Plaque:" record name, leads, and the description is built from the
+ * plaque's own inscription, scheme and address rather than a distance phrase every plaque would share. */
+function plaquePageCopy(entry) {
+  const plaque = entry.plaque;
+  const subject = plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() || entry.name;
+  const kind = plaque.blue ? "blue plaque" : "plaque";
+  // A search result shows about 60 title characters: drop the town, then the "blue plaque" words, rather than be cut mid-word.
+  const suffix = ` | ${SITE_NAME}`;
+  const titles = [`${subject} ${kind}${plaque.town ? `, ${plaque.town}` : ""}`, `${subject} ${kind}`, subject].map((lead) => lead + suffix);
+  const titleTag = titles.find((candidate) => candidate.length <= PLAQUE_TITLE_MAX) || titles[titles.length - 1];
+  const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+  const address = entry.address ? `, at ${entry.address}` : "";
+  const scheme = plaque.scheme ? `, from the ${plaque.scheme}` : "";
+  const subjectLine = (withScheme) => `${plaque.blue ? "Blue plaque" : "Plaque"} for ${subject}${withScheme ? scheme : ""}${address}.`;
+  const inscription = plaque.inscription ? sentence(plaque.inscription) : `A ${kind} for ${subject}.`;
+  // Search snippets cut near 160 characters: keep the inscription and address, drop the tail, then the scheme, and trim the
+  // inscription (at a word boundary, with an ellipsis) only as a last resort.
+  const tail = "Find it on the free offline Epping Forest Finds map.";
+  const candidates = [[inscription, subjectLine(true), tail], [inscription, subjectLine(true)], [inscription, subjectLine(false)]]
+    .map((parts) => parts.join(" "));
+  let description = candidates.find((text) => text.length <= PLAQUE_DESCRIPTION_MAX);
+  if (!description) {
+    const room = PLAQUE_DESCRIPTION_MAX - subjectLine(false).length - 1;
+    const words = inscription.split(" ");
+    let kept = "";
+    for (const word of words) {
+      const next = kept ? `${kept} ${word}` : word;
+      if (next.length > room - 1) break;
+      kept = next;
+    }
+    kept = kept.replace(/[\s.,;:!?-]+$/, "");
+    description = `${kept}… ${subjectLine(false)}`;
+  }
+  return { subject, kind, titleTag, description };
+}
+
 function renderBusinessPage(entry, appHtml, rules, index) {
-  const canonical = `${SITE_ORIGIN}/find/${entry.slug}/`;
-  const singular = SINGULAR_LABEL[entry.key] || "place";
-  const titleTag = `${entry.name} – ${singular} in Epping Forest | ${SITE_NAME}`;
+  const canonical = `${SITE_ORIGIN}${entryPagePath(entry)}`;
+  const plaqueCopy = entry.plaque ? plaquePageCopy(entry) : null;
+  const displayName = plaqueCopy ? plaqueCopy.subject : entry.name;
+  const singular = plaqueCopy ? plaqueCopy.kind : (SINGULAR_LABEL[entry.key] || "place");
+  const titleTag = plaqueCopy ? plaqueCopy.titleTag : `${entry.name} – ${singular} in Epping Forest | ${SITE_NAME}`;
   const distancePhrase =
     entry.distanceToForestBoundaryMetres != null
       ? `${formatMetres(Math.round(entry.distanceToForestBoundaryMetres))} from the forest boundary`
       : "near Epping Forest";
-  const description = `${entry.name} is a ${singular} ${distancePhrase}${entry.address ? `, at ${entry.address}` : ""}. Find it on the free offline Epping Forest Finds map, with walking directions and what else is nearby.`;
+  const description = plaqueCopy
+    ? plaqueCopy.description
+    : `${entry.name} is a ${singular} ${distancePhrase}${entry.address ? `, at ${entry.address}` : ""}. Find it on the free offline Epping Forest Finds map, with walking directions and what else is nearby.`;
 
   const group = rules.FILTER_GROUPS.find((g) => g.key === entry.groupKey);
   const subfilter = group && group.subfilters.find((s) => s.key === entry.key);
@@ -146,7 +222,8 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": SCHEMA_TYPE[entry.key] || "LocalBusiness",
-    name: entry.name,
+    name: plaqueCopy ? `${plaqueCopy.subject} ${plaqueCopy.kind}` : entry.name,
+    ...(plaqueCopy ? { description } : {}),
     url: canonical,
     ...(entry.address ? { address: { "@type": "PostalAddress", streetAddress: entry.address } } : {}),
     ...(entry.lat != null && entry.lon != null ? { geo: { "@type": "GeoCoordinates", latitude: entry.lat, longitude: entry.lon } } : {}),
@@ -186,13 +263,25 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     ["Opening hours", entry.openingHours],
   ]
     .filter(([, value]) => value)
-    .map(([label, value]) => `<div class="row row--value-only"><dd>${detailValue(label, value)}</dd></div>`)
+    .map(([label, value]) => {
+      const icon = detailFieldIconHtml(label);
+      return `<div class="row row--value-only${icon ? " row--with-icon" : ""}">${icon}<dd>${detailValue(label, value)}</dd></div>`;
+    })
     .join("");
 
   // A folklore-sourced record's own narrative -- genuinely unique text, not computed from the
   // same name/address/category fields every other page already shows. Only ~1% of entries have
   // one, so this is additive, never a gap on the other 99%.
-  const summaryHtml = entry.summary ? `<p class="details-description">${escapeHtml(entry.summary)}</p>` : "";
+  const summaryHtml = entry.summary ? detailNoteHtml(entry.summary, escapeHtml) : "";
+  const royalHtml = royalFactMarkup(entry, escapeHtml, iconFor);
+  // A plaque's own Sources block, as the live folkloreSourceSectionsHtml draws it: one "Sources" section, then "External links".
+  const plaqueLinks = (links, heading) => sourcesSectionHtml(
+    (links || []).filter((link) => link && /^https?:\/\//i.test(String(link.url || ""))).map((link) => ({ url: link.url, title: link.title })),
+    { heading }
+  );
+  const plaqueSourcesHtml = plaqueCopy
+    ? plaqueLinks(entry.plaque.sources, "Sources") + plaqueLinks(entry.plaque.externalLinks, "External links")
+    : "";
 
   // Walk times are not computed here (the reader's position is unknown without JS, and cattle move),
   // so these cards name each category without a distance. Once JS boots, the live inspector swaps
@@ -203,12 +292,9 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const anchorHash = entry.lat != null && entry.lon != null
     ? `#near=${entry.lat.toFixed(6)}%2C${entry.lon.toFixed(6)}`
     : "";
-  const cardHtml = (href, icon, name, copy) =>
-    `<li><a class="nearest-item nearby-link" href="${escapeHtml(href)}">` +
-    `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>` +
-    (copy ? `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div>` : "") +
-    `</div></a></li>`;
+  const cardHtml = (href, icon, name, copy) => `<li>${nearestTileHtml({
+    tag: "a", href, classes: "nearby-link", iconHtml: icon, name, metaParts: copy ? [escapeHtml(copy)] : [], escape: escapeHtml,
+  })}</li>`;
 
   // Names only, as the live cards read once they are walk-timed: the static page has no walk time or
   // count to add, so no footer sentence either.
@@ -233,7 +319,10 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     ? `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${nearby
         .map((n) => {
           const sub = rulesSubfilter(n.key);
-          return cardHtml(`/find/${n.slug}/`, sub ? iconFor(sub.icon) : "", n.name, `${formatMetres(n.metres)} away`);
+          // The live "Places close by" tile: walk chip, category and direction arrow too (bearing from the Forest centre, as the other static cards).
+          return `<li>${staticNearestTileHtml(rules, entryPagePath(n), sub ? iconFor(sub.icon) : "", n.name, n.metres, {
+            typeLabel: sub ? sub.label : "", latitude: n.lat, longitude: n.lon
+          })}</li>`;
         })
         .join("")}</ul>`
     : "";
@@ -250,21 +339,23 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     (mapsHtml ? `<div class="detail-top-row"><span class="detail-top-actions">${mapsHtml}<button class="detail-map-link detail-map-link--icon" type="button" data-action="share-location" aria-label="Share link" title="Share link">${SHARE_ICON_SVG}</button></span></div>` : "") +
     summaryHtml +
     (detailRowsHtml ? `<dl>${detailRowsHtml}</dl>` : "") +
+    royalHtml +
     nearbyHtml +
     nearestHtml +
-    relatedHtml;
+    relatedHtml +
+    (plaqueCopy ? plaqueSourcesHtml : royalSourcesMarkup(entry));
   const headerIconHtml = subfilter ? iconFor(subfilter.icon) : "";
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(entry.name)} in Epping Forest">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(plaqueCopy ? `${displayName} ${singular}` : entry.name)} in Epping Forest">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   // No separate inline origin script: landing on this page's own URL already selects this exact
   // business through the ordinary deep-link boot path (applySelectionFromHash ->
-  // routeValueFromLocation's /find/<slug>/ case, js/app.js) -- a second, build-time-only
+  // routeValueFromLocation's /find/<slug>/ and /plaques/<slug>/ cases, js/router.js) -- a second, build-time-only
   // "anchor near here" mechanism would only ever get immediately overwritten by that selection
   // (showRoutedSelection clears state.nearbyAnchor), so it was dead weight.
   html = replaceOnce(
@@ -278,7 +369,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   html = replaceOnce(html, APP_INSPECTOR_TOOLS, '<div class="inspector-tools tools-empty" hidden>', "inspector tools bar");
   // The header the live page sets through setInspectorSelectionChrome() and detail views: the
   // business's own name, its category, and its category icon -- not the app's generic title.
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${escapeHtml(entry.name)}</h2>`, "inspector title");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h1 id="inspectorTitle">${escapeHtml(displayName)}</h1>`, "inspector title");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(singularLabel)}</p>`, "inspector type");
   if (headerIconHtml) {
     html = replaceOnce(html, APP_INSPECTOR_EMOJI, `<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true">${headerIconHtml}</span>`, "inspector title emoji");
@@ -296,7 +387,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     '<a id="nearbyToggle" href="/nearby" class="close nearby-toggle">',
     "nearby tab current state"
   );
-  html = customizeConsentBannerText(html, `Enable location to get walking directions and see how far you are from ${escapeHtml(entry.name)}`);
+  html = customizeConsentBannerText(html, `Enable location to get walking directions and see how far you are from ${escapeHtml(displayName)}`);
   return html;
 }
 
@@ -332,6 +423,7 @@ function renderEventsIndexPage(appHtml, events) {
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h1 id="inspectorTitle">Epping Forest Finds</h1>`, "inspector title");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   return html;
 }
@@ -351,12 +443,13 @@ function loadEvents(root) {
   return events.sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 
-function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessIndex()) {
+function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessIndex(), plaqueIndex = loadPlaqueIndex()) {
   const rules = loadAppRules();
   const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
   const businessDir = path.join(siteRoot, BUSINESS_DIR_NAME);
   fs.mkdirSync(businessDir, { recursive: true });
 
+  const pageIndex = [...index, ...plaqueIndex];
   const pages = [];
   for (const entry of index) {
     if (RESERVED_SLUGS.has(entry.slug)) {
@@ -364,8 +457,17 @@ function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessInd
     }
     const pageDir = path.join(businessDir, entry.slug);
     fs.mkdirSync(pageDir, { recursive: true });
-    fs.writeFileSync(path.join(pageDir, "index.html"), renderBusinessPage(entry, appHtml, rules, index), "utf8");
+    fs.writeFileSync(path.join(pageDir, "index.html"), renderBusinessPage(entry, appHtml, rules, pageIndex), "utf8");
     pages.push(entry.slug);
+  }
+
+  // Plaques have their own /plaques/<slug>/ pages: same template, never under /find/.
+  const plaqueDir = path.join(siteRoot, PLAQUE_DIR_NAME);
+  fs.mkdirSync(plaqueDir, { recursive: true });
+  for (const entry of plaqueIndex) {
+    const pageDir = path.join(plaqueDir, entry.slug);
+    fs.mkdirSync(pageDir, { recursive: true });
+    fs.writeFileSync(path.join(pageDir, "index.html"), renderBusinessPage(entry, appHtml, rules, pageIndex), "utf8");
   }
 
   const events = loadEvents(siteRoot);
@@ -388,8 +490,25 @@ function listBusinessSlugs(siteRoot) {
     .sort();
 }
 
+/** The slugs of every generated /plaques/<slug>/ page under siteRoot. */
+function listPlaqueSlugs(siteRoot) {
+  const plaqueDir = path.join(siteRoot, PLAQUE_DIR_NAME);
+  if (!fs.existsSync(plaqueDir)) return [];
+  return fs
+    .readdirSync(plaqueDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(plaqueDir, entry.name, "index.html")))
+    .map((entry) => entry.name)
+    .sort();
+}
+
 module.exports = {
+  plaquePageCopy,
   loadBusinessIndex,
+  loadPlaqueIndex,
+  loadPageIndex,
+  entryPagePath,
+  listPlaqueSlugs,
+  PLAQUE_DIR_NAME,
   listBusinessesForFilterKey,
   nearestBusinesses,
   haversineMetres,
@@ -404,5 +523,5 @@ module.exports = {
 
 if (require.main === module) {
   const pages = generate();
-  console.log(`[generate-business-pages] wrote ${pages.length} page(s) under find/.`);
+  console.log(`[generate-business-pages] wrote ${pages.length} page(s) under find/ and plaques/.`);
 }

@@ -1,0 +1,395 @@
+{
+  "generatedAt": "2026-12-20",
+  "entries": [
+    {
+      "slug": "arthur-bacot",
+      "id": "folklore-148",
+      "name": "Blue Plaque: Arthur Bacot"
+    },
+    {
+      "slug": "arthur-morrison",
+      "id": "folklore-78",
+      "name": "Blue Plaque: Arthur Morrison"
+    },
+    {
+      "slug": "barbara-harmer",
+      "id": "folklore-154",
+      "name": "Blue Plaque: Barbara Harmer"
+    },
+    {
+      "slug": "buckhurst-hill-heritage-locations",
+      "id": "folklore-120",
+      "name": "Blue Plaque: Buckhurst Hill Heritage Locations"
+    },
+    {
+      "slug": "capt-richard-stannard-vc",
+      "id": "folklore-75",
+      "name": "Blue Plaque: Capt Richard Stannard VC"
+    },
+    {
+      "slug": "charles-frederick-clark",
+      "id": "folklore-151",
+      "name": "Blue Plaque: Charles Frederick Clark"
+    },
+    {
+      "slug": "charles-newman-vc",
+      "id": "folklore-163",
+      "name": "Plaque: Charles Newman VC"
+    },
+    {
+      "slug": "cheshunt-public-institute-and-pleasure-grounds",
+      "id": "folklore-167",
+      "name": "Plaque: Cheshunt Public Institute and Pleasure Grounds"
+    },
+    {
+      "slug": "christopher-cutchey",
+      "id": "folklore-157",
+      "name": "Blue Plaque: Christopher Cutchey"
+    },
+    {
+      "slug": "diana-kennedy",
+      "id": "folklore-153",
+      "name": "Blue Plaque: Diana Kennedy"
+    },
+    {
+      "slug": "doctor-fred-stoker",
+      "id": "folklore-90",
+      "name": "Blue Plaque: Doctor Fred Stoker"
+    },
+    {
+      "slug": "donald-w-gillingham",
+      "id": "folklore-95",
+      "name": "Blue Plaque: Donald W Gillingham"
+    },
+    {
+      "slug": "dr-joseph-clegg",
+      "id": "folklore-113",
+      "name": "Blue Plaque: Dr Joseph Clegg"
+    },
+    {
+      "slug": "edward-manley-cummings",
+      "id": "folklore-156",
+      "name": "Blue Plaque: Edward Manley Cummings"
+    },
+    {
+      "slug": "epping-charter-market",
+      "id": "folklore-115",
+      "name": "Blue Plaque: Epping Charter Market"
+    },
+    {
+      "slug": "epping-jaundice-research",
+      "id": "folklore-117",
+      "name": "Blue Plaque: Epping Jaundice research"
+    },
+    {
+      "slug": "ernest-wythes",
+      "id": "folklore-116",
+      "name": "Blue Plaque: Ernest Wythes"
+    },
+    {
+      "slug": "essex-way",
+      "id": "folklore-158",
+      "name": "Plaque: Essex Way"
+    },
+    {
+      "slug": "ethel-haslam",
+      "id": "folklore-92",
+      "name": "Blue Plaque: Ethel Haslam"
+    },
+    {
+      "slug": "everard-richard-calthrop",
+      "id": "folklore-88",
+      "name": "Blue Plaque: Everard Richard Calthrop"
+    },
+    {
+      "slug": "former-chingford-fire-station",
+      "id": "folklore-160",
+      "name": "Blue Plaque: Former Chingford Fire Station"
+    },
+    {
+      "slug": "former-loughton-bus-garage",
+      "id": "folklore-103",
+      "name": "Blue Plaque: Former Loughton Bus Garage"
+    },
+    {
+      "slug": "freddy-randall",
+      "id": "folklore-159",
+      "name": "Blue Plaque: Freddy Randall"
+    },
+    {
+      "slug": "george-granville-barker",
+      "id": "folklore-81",
+      "name": "Blue Plaque: George Granville Barker"
+    },
+    {
+      "slug": "george-pearson",
+      "id": "folklore-146",
+      "name": "Blue Plaque: George Pearson"
+    },
+    {
+      "slug": "gladys-mills",
+      "id": "folklore-89",
+      "name": "Blue Plaque: Gladys Mills"
+    },
+    {
+      "slug": "henry-doubleday",
+      "id": "folklore-108",
+      "name": "Blue Plaque: Henry Doubleday"
+    },
+    {
+      "slug": "holmehurst-and-the-loughton-declaration",
+      "id": "folklore-166",
+      "name": "Blue Plaque: Holmehurst and the Loughton Declaration"
+    },
+    {
+      "slug": "james-cubitt",
+      "id": "folklore-84",
+      "name": "Blue Plaque: James Cubitt"
+    },
+    {
+      "slug": "jill-barklem",
+      "id": "folklore-114",
+      "name": "Blue Plaque: Jill Barklem"
+    },
+    {
+      "slug": "john-finlaison",
+      "id": "folklore-80",
+      "name": "Blue Plaque: John Finlaison"
+    },
+    {
+      "slug": "john-strevens",
+      "id": "folklore-74",
+      "name": "Blue Plaque: John Strevens"
+    },
+    {
+      "slug": "jos-collins",
+      "id": "folklore-69",
+      "name": "Blue Plaque: José Collins"
+    },
+    {
+      "slug": "ken-campbell",
+      "id": "folklore-62",
+      "name": "Blue Plaque: Ken Campbell"
+    },
+    {
+      "slug": "lionel-lord-murray-of-epping-forest",
+      "id": "folklore-105",
+      "name": "Blue Plaque: Lionel Lord Murray of Epping Forest"
+    },
+    {
+      "slug": "lopping-hall",
+      "id": "folklore-72",
+      "name": "Blue Plaque: Lopping Hall"
+    },
+    {
+      "slug": "loughton-red-cross-military-hospital",
+      "id": "folklore-99",
+      "name": "Blue Plaque: Loughton Red Cross Military Hospital"
+    },
+    {
+      "slug": "lucien-pissarro",
+      "id": "folklore-107",
+      "name": "Blue Plaque: Lucien Pissarro"
+    },
+    {
+      "slug": "margaret-walker-and-joan-littlewood",
+      "id": "folklore-101",
+      "name": "Blue Plaque: Margaret Walker and Joan Littlewood"
+    },
+    {
+      "slug": "marine-william-sparks-dsm",
+      "id": "folklore-82",
+      "name": "Blue Plaque: Marine William Sparks DSM"
+    },
+    {
+      "slug": "mary-anne-clarke",
+      "id": "folklore-91",
+      "name": "Blue Plaque: Mary Anne Clarke"
+    },
+    {
+      "slug": "millais-culpin",
+      "id": "folklore-86",
+      "name": "Blue Plaque: Millais Culpin"
+    },
+    {
+      "slug": "millican-dalton",
+      "id": "folklore-150",
+      "name": "Blue Plaque: Millican Dalton"
+    },
+    {
+      "slug": "muriel-lester-and-doris-lester",
+      "id": "folklore-145",
+      "name": "Blue Plaque: Muriel Lester and Doris Lester"
+    },
+    {
+      "slug": "old-watch-house-or-cage",
+      "id": "folklore-119",
+      "name": "Blue Plaque: Old Watch House or Cage"
+    },
+    {
+      "slug": "oriolet-fruitarian-hospital-and-dr-josiah-oldfield",
+      "id": "folklore-104",
+      "name": "Blue Plaque: Oriolet Fruitarian Hospital and Dr Josiah Oldfield"
+    },
+    {
+      "slug": "percy-thompson",
+      "id": "folklore-152",
+      "name": "Blue Plaque: Percy Thompson"
+    },
+    {
+      "slug": "peter-abrahams",
+      "id": "folklore-155",
+      "name": "Blue Plaque: Peter Abrahams"
+    },
+    {
+      "slug": "pte-sidney-godley-vc",
+      "id": "folklore-77",
+      "name": "Blue Plaque: Pte Sidney Godley VC"
+    },
+    {
+      "slug": "ralph-russell",
+      "id": "folklore-100",
+      "name": "Blue Plaque: Ralph Russell"
+    },
+    {
+      "slug": "rev-william-dawson",
+      "id": "folklore-106",
+      "name": "Blue Plaque: Rev William Dawson"
+    },
+    {
+      "slug": "roding-valley-high-school-winifred-darch",
+      "id": "folklore-76",
+      "name": "Blue Plaque: Roding Valley High School / Winifred Darch"
+    },
+    {
+      "slug": "ron-greenwood",
+      "id": "folklore-87",
+      "name": "Blue Plaque: Ron Greenwood"
+    },
+    {
+      "slug": "royal-gunpowder-mills",
+      "id": "folklore-161",
+      "name": "Plaque: Royal Gunpowder Mills"
+    },
+    {
+      "slug": "rudyard-kipling-alice-kipling-and-stanley-baldwin",
+      "id": "folklore-147",
+      "name": "Blue Plaque: Rudyard Kipling, Alice Kipling and Stanley Baldwin"
+    },
+    {
+      "slug": "rupert-arnold-brabner-and-jean-gwenneth-brabner",
+      "id": "folklore-94",
+      "name": "Blue Plaque: Rupert Arnold Brabner and Jean Gwenneth Brabner"
+    },
+    {
+      "slug": "ruth-rendell",
+      "id": "folklore-102",
+      "name": "Blue Plaque: Ruth Rendell"
+    },
+    {
+      "slug": "samuel-hazzledine-warren",
+      "id": "folklore-85",
+      "name": "Blue Plaque: Samuel Hazzledine Warren"
+    },
+    {
+      "slug": "sidney-hills",
+      "id": "folklore-111",
+      "name": "Blue Plaque: Sidney Hills"
+    },
+    {
+      "slug": "sir-charles-herbert-bressey",
+      "id": "folklore-165",
+      "name": "Plaque: Sir Charles Herbert Bressey"
+    },
+    {
+      "slug": "sir-frank-baines",
+      "id": "folklore-96",
+      "name": "Blue Plaque: Sir Frank Baines"
+    },
+    {
+      "slug": "sir-hugh-cairns",
+      "id": "folklore-97",
+      "name": "Blue Plaque: Sir Hugh Cairns"
+    },
+    {
+      "slug": "sir-jacob-epstein",
+      "id": "folklore-67",
+      "name": "Blue Plaque: Sir Jacob Epstein"
+    },
+    {
+      "slug": "sir-leonard-hill-frs-and-austin-bradford-hill-frs",
+      "id": "folklore-149",
+      "name": "Blue Plaque: Sir Leonard Hill and Austin Bradford Hill"
+    },
+    {
+      "slug": "sir-rowland-hill-and-francis-worrall-stevens",
+      "id": "folklore-93",
+      "name": "Blue Plaque: Sir Rowland Hill and Francis Worrall Stevens"
+    },
+    {
+      "slug": "sir-william-addison",
+      "id": "folklore-112",
+      "name": "Blue Plaque: Sir William Addison"
+    },
+    {
+      "slug": "sir-william-addison-bookshop",
+      "id": "folklore-73",
+      "name": "Blue Plaque: Sir William Addison bookshop"
+    },
+    {
+      "slug": "the-revd-robert-hunter",
+      "id": "folklore-68",
+      "name": "Blue Plaque: The Revd. Robert Hunter"
+    },
+    {
+      "slug": "the-silley-family",
+      "id": "folklore-110",
+      "name": "Blue Plaque: The Silley Family"
+    },
+    {
+      "slug": "thomas-john-barnardo",
+      "id": "folklore-164",
+      "name": "Plaque: Thomas John Barnardo"
+    },
+    {
+      "slug": "thomas-willingale",
+      "id": "folklore-83",
+      "name": "Blue Plaque: Thomas Willingale"
+    },
+    {
+      "slug": "walter-e-spradbery",
+      "id": "folklore-162",
+      "name": "Plaque: Walter E. Spradbery"
+    },
+    {
+      "slug": "william-bridges-adams-and-sarah-flower-adams",
+      "id": "folklore-71",
+      "name": "Blue Plaque: William Bridges Adams and Sarah Flower Adams"
+    },
+    {
+      "slug": "william-brown-macdougall-and-margaret-armour",
+      "id": "folklore-98",
+      "name": "Blue Plaque: William Brown Macdougall and Margaret Armour"
+    },
+    {
+      "slug": "william-chapman-waller",
+      "id": "folklore-79",
+      "name": "Blue Plaque: William Chapman Waller"
+    },
+    {
+      "slug": "william-morris-birthplace-site",
+      "id": "folklore-118",
+      "name": "Blue Plaque: William Morris birthplace site"
+    },
+    {
+      "slug": "william-wymark-jacobs",
+      "id": "folklore-70",
+      "name": "Blue Plaque: William Wymark Jacobs"
+    },
+    {
+      "slug": "winston-churchill",
+      "id": "folklore-109",
+      "name": "Blue Plaque: Winston Churchill"
+    }
+  ]
+}

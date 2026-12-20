@@ -88,8 +88,10 @@ dispatch. An absent risk means no specialist invocation. Select additional lense
 | A new or changed screen, panel, card, banner, modal, form or public page, or a new state of one (loading, empty, error, success, signed in/out, gated) | `snapshot-reviewer` |
 | Screen switching, routing, inspector/panel chrome, list or rail rendering, camera moves or animation timing | `transition-reviewer` |
 | Focus, accessible names, targets, contrast, zoom or motion accessibility | `accessibility-reviewer` |
-| Significant visual hierarchy, layout, tokens or icon changes | `design-reviewer` |
+| Significant visual hierarchy, layout, tokens or icon changes, or any CSS/markup change touching shared design-system components | `design-reviewer` |
+| Public landing page markup or copy (`index.html`, `contribute/`, `terms.html`, reports, `/nearby/<slug>/`, `/find/<slug>/`), their generators, `<head>` tags, structured data, sitemap or robots rules | `seo-reviewer` |
 | New journeys, navigation, permission asks, error recovery or action/copy mismatch | `ux-reviewer` |
+| Added or changed historic facts or dates: plaque, heritage or folklore text in `data/**`, `data/landmark-corrections.json`, or history stated in marketing and app copy | `history-reviewer` |
 
 For a small copy/style edit, the general reviewer can cover the relevant experience questions with
 rendered evidence; do not spawn three experience specialists automatically. A data-only correction

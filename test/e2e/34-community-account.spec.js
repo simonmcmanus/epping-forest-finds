@@ -18,14 +18,15 @@ test.describe("Community sign-in", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) })
     );
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your coins with you");
     await expect(page.locator("#communityAccount a[href^='/api/auth/login']")).toBeVisible();
     await expect(page.locator(".community-contributions")).toBeVisible();
   });
 
   test("the screen is drawn once as a skeleton and later renders only update values in place", async ({ page }) => {
+    await page.route("https://example.test/avatar.jpg", (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><circle cx=\".5\" cy=\".5\" r=\".5\" fill=\"#789\"/></svg>" }));
     await page.route(ME_URL, (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam" }) })
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-sam", picture: "https://example.test/avatar.jpg" }) })
     );
     await page.route(LINK_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }));
     await setup(page, "/community");
@@ -44,6 +45,9 @@ test.describe("Community sign-in", () => {
     expect(skeleton.slots).toEqual(expect.arrayContaining(["rank", "points", "verified", "confirmed", "reports", "bar", "chips"]));
     expect(skeleton.filled).toEqual(["", ""]);
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    const avatar = await page.locator("#inspectorTitleEmoji .title-avatar").boundingBox();
+    expect(Math.round(avatar.width)).toBe(40);
+    expect(Math.round(avatar.height)).toBe(40);
     await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
     await expect(page.locator("#communityContributions [data-hero='rank']")).toHaveText("Seedling");
     // Rendering again writes into the same elements rather than replacing them.
@@ -330,7 +334,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     me = { signedIn: false };
     await page.reload();
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your coins with you");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
     me = { signedIn: true, name: "Alex", account: "acct-bbbb" };
     await page.reload();
@@ -399,7 +403,7 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     expect(bens).not.toBe(primary);
     expect(owners[bens]).toBe("acct-bbbb");
     await expect(page.locator(".community-log-item")).toHaveCount(0);
-    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("0 coins");
     // Requests the old page still had in flight when it reloaded can land at any point, so what the
     // new page asks for is checked from here: clear, make the page ask afresh, and look only at that.
     requested.length = 0;
@@ -658,13 +662,15 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await page.route(LINK_URL, (route) => route.fulfill(json({ ok: true })));
   }
 
-  test("signed in, the title panel shows the picture, the name and Sign out in the top-right corner; signed out it stays the tree", async ({ page }) => {
+  test("signed in, the title panel shows the picture, the name and Sign out in the top-right corner; signed out it shows the community icon", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 200, contentType: "image/png", body: PNG }));
     await signedIn(page, { picture: PICTURE, name: "Simon <b>McManus</b>" });
     await setup(page, "/community");
     const title = page.locator(".inspector-title-section");
     await expect(page.locator("#inspectorType")).toHaveText("Signed in as Simon <b>McManus</b>");
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    // The provider picture is a 40px identity avatar centred in the shared 84px icon box.
+    await expect.poll(async () => Math.round((await page.locator("#inspectorTitleEmoji img").boundingBox())?.width || 0)).toBe(40);
     const signOut = title.getByRole("link", { name: "Sign out" });
     await expect(signOut).toHaveAttribute("href", "/api/auth/logout?return=/community");
     const [box, panel] = [await signOut.boundingBox(), await title.boundingBox()];
@@ -679,12 +685,22 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(signOut).toBeHidden();
   });
 
-  test("signed out, the title panel keeps the tree and the plain subtitle with no Sign out", async ({ page }) => {
+  test("the Community header shows the restrained community glyph from the first paint", async ({ page }) => {
     await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
     await setup(page, "/community");
-    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your stars with you");
-    await expect(page.locator("#inspectorType")).toHaveText("Checks, stars and new trees");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--community");
+    await expect(icon).toBeVisible();
+    // Half the 84px sign size used by the town and forest panels.
+    await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
+    expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
+  });
+
+  test("signed out, the title panel keeps the community icon and the plain subtitle with no Sign out", async ({ page }) => {
+    await page.route(ME_URL, (route) => route.fulfill(json({ signedIn: false })));
+    await setup(page, "/community");
+    await expect(page.locator("#communityAccount")).toContainText("Sign in to take your coins with you");
+    await expect(page.locator("#inspectorType")).toHaveText("Checks, coins and new trees");
+    await expect(page.locator("#inspectorTitleEmoji svg.header-ui-icon--community")).toBeVisible();
     await expect(page.locator("#communitySignOut")).toBeHidden();
   });
 
@@ -694,6 +710,9 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
     await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", PICTURE);
+    const avatar = await page.locator("#inspectorTitleEmoji .title-avatar").boundingBox();
+    expect(Math.round(avatar.width)).toBe(40);
+    expect(Math.round(avatar.height)).toBe(40);
     await expect(page.locator("#communityAccount img")).toHaveCount(0);
     await expect(page.locator("#communitySignOut")).toBeVisible();
     await setup(page, "/settings");
@@ -706,19 +725,20 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await signedIn(page, {});
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
+    await expect(page.locator("#inspectorTitleEmoji svg.header-ui-icon--community")).toBeVisible();
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);
   });
 
-  test("a picture that fails to load gives the title icon back to the tree and the signed-in text stays", async ({ page }) => {
+  test("a picture that fails to load gives the title icon back to the Community glyph and the signed-in text stays", async ({ page }) => {
     await page.route(PICTURE, (route) => route.fulfill({ status: 404, body: "" }));
     await signedIn(page, { picture: PICTURE });
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam");
-    await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /tree/);
-    await expect(page.locator("#inspectorTitleEmoji img")).not.toHaveAttribute("src", PICTURE);
+    await expect(page.locator("#inspectorTitleEmoji svg.header-ui-icon--community")).toBeVisible();
+    // The fallback is the small glyph (42px), not the 40px picture or the 84px sign.
+    await expect.poll(async () => Math.round((await page.locator("#inspectorTitleEmoji svg").boundingBox())?.width || 0)).toBe(42);
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
     await expect(page.locator("#settingsAccountBody img")).toHaveCount(0);
@@ -732,11 +752,11 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     const merge = page.locator("#settingsMerge");
     await expect(merge).toHaveText("Merge another sign-in");
     await expect(merge).toHaveAttribute("href", "/api/auth/login?return=/settings&merge=1");
-    await expect(page.locator("#settingsAccount")).toContainText("stars and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).toContainText("coins and devices are now in this account");
     // Shown once: the outcome cookie is cleared as soon as it has been read.
     expect((await context.cookies()).some((c) => c.name === "ff_merge_result")).toBe(false);
     await page.reload();
-    await expect(page.locator("#settingsAccount")).not.toContainText("stars and devices are now in this account");
+    await expect(page.locator("#settingsAccount")).not.toContainText("coins and devices are now in this account");
   });
 });
 
@@ -1107,6 +1127,11 @@ test.describe("Community reports during an undecided account switch", () => {
     const sent = [];
     const state = { links: [], releases: [], reports: sent };
     await page.addInitScript(({ sam, device }) => {
+      // The app gives up on a link that gets no answer after 6 s of real time (communityPostLink) and then files the report
+      // under the previous account's device. This route holds the answer on purpose, for as long as the test takes, and a
+      // loaded runner draws frames slowly enough for those 6 s to pass before the test looks. The hold is the thing under
+      // test, not the timeout, so it is never cut short here.
+      AbortSignal.timeout = () => new AbortController().signal;
       localStorage.setItem("ff-community-device-v1", device);
       localStorage.setItem("ff-community-account-v1", JSON.stringify(sam));
       localStorage.setItem("ff-community-linked-v1", `${device}|${sam.account}`);

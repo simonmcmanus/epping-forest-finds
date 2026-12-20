@@ -19,6 +19,14 @@ test.describe("Settings screen", () => {
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
+  test("the Settings header shows the restrained settings glyph", async ({ page }) => {
+    const icon = page.locator("#inspectorTitleEmoji svg.header-ui-icon--settings");
+    await expect(icon).toBeVisible();
+    // Half the 84px sign size used by the town and forest panels.
+    await expect.poll(async () => Math.round((await icon.boundingBox())?.height || 0)).toBe(42);
+    expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
+  });
+
   test("the Your access section comes before Reminders", async ({ page }) => {
     const titles = await page.locator(".settings-section-title").allTextContents();
     expect(titles).not.toContain("Account");
@@ -103,11 +111,52 @@ test.describe("Settings screen", () => {
       }, beta);
     }
 
-    test("Settings has no 3D map switch, even once the phone reports a tilt", async ({ page }) => {
-      await pitchPhone(page, 20);
+    // Lift the phone and watch the painted tilt over about a second (60 frames); the largest value seen.
+    const maxTiltWhileLifted = (page, beta) => page.evaluate(async (b) => {
+      const event = new Event("deviceorientation");
+      event.alpha = null; event.beta = b; event.gamma = 0;
+      window.dispatchEvent(event);
+      let max = state.renderedTiltRotateXDeg;
+      for (let frame = 0; frame < 60; frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        max = Math.max(max, state.renderedTiltRotateXDeg);
+      }
+      return max;
+    }, beta);
+    const tiltDeg = (page) => page.evaluate(() => state.renderedTiltRotateXDeg);
+    const switch3d = (page) => page.getByRole("checkbox", { name: /3D view/ });
+
+    test("the 3D view switch is on by default and tilts the map when the phone is lifted", async ({ page }) => {
+      await expect(switch3d(page)).toBeChecked();
+      await pitchPhone(page, 55);
+      await expect.poll(() => tiltDeg(page)).toBeGreaterThan(55);
+    });
+
+    test("turning 3D view off flattens the map, keeps it flat when the phone is lifted, and is remembered", async ({ page }) => {
+      await pitchPhone(page, 55);
+      await expect.poll(() => tiltDeg(page), { message: "tilted while the switch is on" }).toBeGreaterThan(55);
+      await switch3d(page).uncheck();
+      await expect.poll(() => tiltDeg(page), { message: "the map settles flat" }).toBe(0);
+      expect(await maxTiltWhileLifted(page, 70), "lifting the phone no longer tilts the map").toBe(0);
+      await page.reload();
+      await waitForUiToSettle(page);
       await page.click("#settingsToggle");
-      await expect(page.getByRole("heading", { name: "Reminders" }), "the Settings screen is open").toBeVisible();
-      await expect(page.getByRole("checkbox", { name: /3D map/ })).toHaveCount(0);
+      await expect(switch3d(page)).not.toBeChecked();
+      expect(await maxTiltWhileLifted(page, 70), "still flat after a reload").toBe(0);
+      await switch3d(page).check();
+      await expect.poll(() => tiltDeg(page), { message: "switching it back on tilts the map again" }).toBeGreaterThan(55);
+    });
+
+    test("snapshot: settings 3D view off", async ({ page }) => {
+      await switch3d(page).uncheck();
+      await page.waitForFunction(() => state.renderedTiltRotateXDeg === 0);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+      await expect(page).toHaveScreenshot("settings-3d-view-off.png", {
+        fullPage: false,
+        mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      });
     });
 
     test("with 3D off, the map still turns with the phone so the radar keeps pointing ahead", async ({ page }) => {
@@ -293,7 +342,21 @@ test.describe("Settings screen", () => {
   });
 
   test("settings screen stays open when the map canvas is tapped", async ({ page }) => {
-    await page.locator("#mapCanvas").click({ position: { x: 200, y: 200 } });
+    // Open ground: a fixed point can land on a road or pin whenever the opening fit changes, and tapping one of those
+    // opens it (and so leaves Settings) by design. Find a spot where the app's own hit test finds nothing.
+    const spot = await page.evaluate(() => {
+      const rect = document.getElementById("mapCanvas").getBoundingClientRect();
+      const dpr = pixelRatio();
+      for (let y = 150; y < rect.height - 150; y += 15) {
+        for (let x = 30; x < rect.width - 30; x += 15) {
+          const screen = { x: x * dpr, y: y * dpr };
+          if (findHit(screen, screenToWorld(screen.x, screen.y)).type === "none" && !findMapLabelHit(screen)) return { x, y };
+        }
+      }
+      return null;
+    });
+    expect(spot, "the map has some open ground to tap").not.toBeNull();
+    await page.locator("#mapCanvas").click({ position: spot });
     await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
   });
 
@@ -301,7 +364,7 @@ test.describe("Settings screen", () => {
     await page.click("#nearbyToggle");
     // transitionInspectorBody() briefly creates two #inspectorTitle elements; use waitForFunction
     await page.waitForFunction(
-      () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+      () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
     );
   });
 
@@ -714,7 +777,7 @@ test.describe("Settings Your access", () => {
   test("a beta member who is not signed in sees Sign in and no sign-up link", async ({ page }) => {
     await openAccess(page, { community: true });
     const access = page.locator("#settingsAccount");
-    await expect(access).toContainText("You have early access to Community. Sign in to keep your stars on any device.");
+    await expect(access).toContainText("You have early access to Community. Sign in to keep your coins on any device.");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
   });
@@ -741,7 +804,7 @@ test.describe("Settings Your access", () => {
     const { accountAnswered } = await openAnswerPending(page);
     const access = page.locator("#settingsAccount");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
-    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
     await accountAnswered;
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
@@ -761,7 +824,7 @@ test.describe("Settings Your access", () => {
     // request, so one task later it has run (the render leaves identical markup alone, so no mutation shows it).
     await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
     await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
-    await expect(access).toContainText("Sign in to keep your Community stars on any device. You can still use the app without signing in.");
+    await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
     await expect(access).not.toContainText("Community features are in early access");
     await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
   });
@@ -884,10 +947,11 @@ test.describe("?nuke=true URL parameter", () => {
           record(`message:${message.type}`);
           if (message.type === "SYNC_DATA") {
             setTimeout(() => serviceWorker.dispatchEvent(new MessageEvent("message", {
-              data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: true, changed: 0, failed: 0 },
+              data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: !window.__nukeSyncFails, changed: 0, failed: 0 },
             })), 0);
           }
         } };
+        serviceWorker.getRegistrations = async () => [{ unregister: async () => { record("unregistered"); return true; } }];
         Object.defineProperty(serviceWorker, "controller", { configurable: true, value: controller });
         Object.defineProperty(serviceWorker, "ready", {
           configurable: true,
@@ -898,7 +962,7 @@ test.describe("?nuke=true URL parameter", () => {
     });
   });
 
-  test("runs the safe update check and returns to the URL without the flag", async ({ page }) => {
+  test("refreshes the app after a complete data download and returns to the URL without the flag", async ({ page }) => {
     await page.goto("/nearby?nuke=true&show=trees");
     await page.waitForFunction(
       () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").length > 0,
@@ -908,8 +972,26 @@ test.describe("?nuke=true URL parameter", () => {
     await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
     const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
     expect(log).toContain("message:SYNC_DATA");
-    expect(log).not.toContain("deleted:");
-    expect(log).not.toContain("unregistered");
+    expect(log).toContain("deleted:forest-finds-app-v99");
+    expect(log).toContain("deleted:forest-finds-data-v9");
+    expect(log).toContain("unregistered");
+    expect(log).not.toContain("deleted:another-apps-cache-v1");
+    expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
+  });
+
+  test("keeps the cached app and worker when the data download fails", async ({ page }) => {
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    await page.goto("/nearby?nuke=true&show=trees");
+    await page.waitForFunction(
+      () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("message:SYNC_DATA"),
+      null,
+      { timeout: 20_000 }
+    );
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
+    expect(log.filter((entry) => entry.startsWith("deleted:") || entry === "unregistered")).toEqual([]);
+    expect(new URL(page.url()).pathname).toBe("/nearby");
     expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
   });
 
@@ -929,6 +1011,51 @@ test.describe("?nuke=true URL parameter", () => {
     }));
     expect(left).toEqual({ storage: null, cookie: false });
   });
+
+  test("returns to the page that was opened, not always Nearby", async ({ page }) => {
+    await page.goto("/settings?nuke=true&x=1");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/settings\/?$/);
+    expect(new URL(page.url()).searchParams.get("x")).toBe("1");
+    expect(new URL(page.url()).searchParams.has("nukeReturnPath")).toBe(false);
+
+    await page.goto("/find/the-plume-of-feathers/?nuke=true&x=1#top");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/find/the-plume-of-feathers/");
+    expect(new URL(page.url()).searchParams.get("x")).toBe("1");
+    expect(new URL(page.url()).searchParams.has("nukeReturnPath")).toBe(false);
+    expect(new URL(page.url()).hash).toBe("#top");
+  });
+
+  for (const [label, value] of [
+    ["a protocol-relative URL", "//evil.example/steal"],
+    ["a backslash host", "/\\evil.example"],
+    ["a control character", "/a\tb"],
+    ["the recovery page itself", "/nuke.html"],
+    ["the recovery page with a trailing slash", "/nuke.html/"],
+    ["an unparseable host", "//["],
+    ["a bare scheme", "http://"],
+    ["an empty host with a port", "//:"],
+    ["the recovery page in capitals", "/NUKE.HTML"],
+    ["the recovery page with an encoded slash", "/nuke.html%2F"],
+    ["the recovery page with a path parameter", "/nuke.html;a"],
+    ["the recovery page with an encoded dot", "/nuke.html%2e"],
+    ["the recovery page with an encoded newline", "/nuke.html%0a"],
+    ["a malformed percent escape", "/%zz"],
+    ["no return path", null],
+  ]) {
+    test(`falls back to Nearby for ${label}`, async ({ page, baseURL }) => {
+      const query = new URLSearchParams({ nuke: "true", x: "1" });
+      if (value !== null) query.set("nukeReturnPath", value);
+      await page.goto(`/nuke.html?${query}#top`);
+      await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+      const url = new URL(page.url());
+      expect(url.hostname).toBe(new URL(baseURL).hostname);
+      expect(url.pathname).toBe("/nearby");
+      expect(url.searchParams.get("x")).toBe("1");
+      expect(url.searchParams.has("nukeReturnPath")).toBe(false);
+    });
+  }
 
   test("a page without the flag clears nothing", async ({ page }) => {
     await page.goto("/nearby");

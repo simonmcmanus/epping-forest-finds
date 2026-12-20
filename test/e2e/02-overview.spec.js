@@ -38,9 +38,8 @@ test.describe("Overview / Nearby screen", () => {
     await setup(page);
   });
 
-  test("inspector title reads 'Nearby' in overview mode", async ({ page }) => {
-    // selectOverview() sets inspectorTitle to "Nearby"
-    await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+  test("homepage title uses the product name in overview mode", async ({ page }) => {
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   });
 
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
@@ -63,7 +62,7 @@ test.describe("Overview / Nearby screen", () => {
           const label = button.querySelector(".nav-label").getBoundingClientRect();
           const icon = button.querySelector(".nav-icon").getBoundingClientRect();
           return { target: box.width >= 44 && box.height >= 44,
-            artwork: icon.width === 24 && icon.height === 24,
+            artwork: icon.width === 22 && icon.height === 22,
             fits: box.left >= navBox.left && box.right <= navBox.right && label.left >= box.left && label.right <= box.right,
             separate: (!i || buttons[i - 1].getBoundingClientRect().right <= box.left)
               && (navBox.bottom <= panel.top || navBox.top >= panel.bottom) };
@@ -103,12 +102,14 @@ test.describe("Overview / Nearby screen", () => {
     test.skip(!mobileSheet, "the inspector is a side panel on desktop");
 
     // The Nearby filter rail sits flush against the title by design (its negative top margin), so
-    // the space that matters is between the rail and the content below it; without a rail, between
-    // the title and the first content.
+    // the space that matters is between the rail and the content below it (the section tab strip sits above
+    // the rail, so it is not "content below"); without a rail, between the title and the first content.
     const title = await page.locator(".inspector-title-section").boundingBox();
     const rail = page.locator("#inspectorBody > .filter-rail");
     const above = (await rail.count()) ? await rail.boundingBox() : title;
-    const firstBodyChild = await page.locator("#inspectorBody > :not(.filter-rail)").first().boundingBox();
+    const firstBodyChild = await ((await rail.count())
+      ? page.locator("#inspectorBody > .filter-rail ~ *").first()
+      : page.locator("#inspectorBody > :not(.town-tabs)").first()).boundingBox();
     expect(firstBodyChild.y - (above.y + above.height)).toBeGreaterThanOrEqual(13);
 
     const panel = page.locator("#inspector");
@@ -137,11 +138,14 @@ test.describe("Overview / Nearby screen", () => {
       await page.locator(`#${id}`).click();
       const icon = page.locator("#inspectorTitleEmoji .title-icon").last();
       await expect(icon).toBeVisible();
-      // The WCAG 2.5.5 minimum touch target.
+      // The glyph is decorative (not tappable) and half the shared 84px title slot, so the 44px minimum
+      // applies to the slot the icon sits in; the glyph itself only has to stay clearly visible.
       // The icon is replaced as the screen switches, so read it through a retrying poll: a read that
       // lands on a detached icon (null box) is retried against the one now on screen.
-      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
-      await expect.poll(async () => (await icon.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      const slot = page.locator("#inspectorTitleEmoji");
+      await expect.poll(async () => (await slot.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await slot.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await expect.poll(async () => (await icon.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(42);
     }
   });
 
@@ -157,7 +161,7 @@ test.describe("Overview / Nearby screen", () => {
 
   test("navigation keeps Map setup as an overlay over Nearby", async ({ page }) => {
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    for (const [id, title] of [["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"], ["nearbyToggle", "Nearby"]]) {
+    for (const [id, title] of [["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"], ["nearbyToggle", "Epping Forest Finds"]]) {
       await page.locator(`#${id}`).click();
       await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
       await expect(page.locator(`#${id}`)).toHaveAttribute("aria-current", "page");
@@ -167,7 +171,7 @@ test.describe("Overview / Nearby screen", () => {
     // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
     await openMapSetup(page);
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
-    await expect(page.locator("#inspectorTitle").last()).toContainText("Nearby");
+    await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest Finds");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await page.getByRole("button", { name: "Review each category" }).click();
     await page.locator('.onboarding-chip[data-key="trees"]').click();
@@ -238,21 +242,22 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     });
 
-    test("Nearby shows its walking scope directly beneath the screen title", async ({ page }) => {
+    test("Nearby with one filter heads the panel with its name and has no walking-radius chip", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // One filter selected: the heading has room to name both the kind and the radius, which
-      // is the question a walker is actually asking ("what can I get to in five minutes?").
+      // One filter selected: the panel title names the kind and the results heading says "Trees nearby".
       await page.evaluate(() => {
         state.walkingDistanceMinutes = 5;
         setOverviewFilters(["trees"]);
         selectOverview();
       });
 
-      await expect(page.locator(".inspector-title-copy #inspectorType").last())
-        .toHaveText(/Trees within 5 min walk/i);
-      await expect(page.locator("#inspectorBody .nearby-heading")).toHaveCount(0);
+      await expect(page.locator("#inspectorTitle")).toHaveText("Trees");
+      await expect(page.locator("#inspectorType")).toContainText("Trees around");
+      await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Trees nearby");
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     });
 
     test("distant fallback cows are not counted as within the walking radius", async ({ page }) => {
@@ -269,29 +274,26 @@ test.describe("Overview / Nearby screen", () => {
         selectOverview();
       });
 
-      await expect(page.locator("#inspectorType")).toHaveText("0 Cows within 30 min walk");
+      await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Cows nearby");
       await expect(page.locator("#inspectorBody")).toContainText("Nothing found within 30 min walking distance");
       await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });
     });
 
-    test("nearby entries show a combined distance and walk-time chip", async ({ page }) => {
+    test("nearby entries show passive distance and walk-time metadata", async ({ page }) => {
       await setup(page);
-      const walkChip = page.locator("#inspectorBody .nearest-item .walk-chip").first();
-      await expect(walkChip).toBeVisible();
-      await expect(walkChip).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
+      const walkInfo = page.locator("#inspectorBody .nearest-item .nearest-walk").first();
+      await expect(walkInfo).toBeVisible();
+      await expect(walkInfo).not.toHaveClass(/walk-chip/);
+      await expect(walkInfo).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
-    test("the walking-radius pill in the Nearby panel header switches between the walk time and All", async ({ page }) => {
+    test("the Nearby list has no walking-radius chip, and its heading sentence shows instead", async ({ page }) => {
       await setup(page);
-      const chip = page.locator(".inspector-title-section [data-action='toggle-radius']");
-      await expect(page.locator("#inspectorBody [data-action='toggle-radius']"), "the pill is not in the list area").toHaveCount(0);
-      await expect(chip).toBeVisible();
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
-      await expect(chip).not.toContainText("All");
-      await chip.click();
-      await expect(chip).toContainText("All");
-      await expect(chip).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
     });
 
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {
@@ -363,7 +365,7 @@ test.describe("Overview / Nearby screen", () => {
     await openMapSetup(page);
     await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
     await expect(page.locator("#inspectorBack")).toBeDisabled();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
   });
 
@@ -378,6 +380,41 @@ test.describe("Overview / Nearby screen", () => {
   test("nav buttons read left to right: back, nearby, search, settings, community", async ({ page }) => {
     const ids = await page.locator(".inspector-actions > a, .inspector-actions > button").evaluateAll((els) => els.map((el) => el.id));
     expect(ids).toEqual(["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]);
+  });
+
+  test("the four tabs stay put when Back is enabled or disabled, and the highlight stays on the active tab", async ({ page }) => {
+    const geometry = () => page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
+      const nav = document.querySelector(".inspector-actions");
+      return { back: box(document.getElementById("inspectorBack")), tabs: [...nav.querySelectorAll(":scope > a")].map(box), active: box(nav.querySelector(".screen-active")), highlight: box(nav.querySelector(".nav-highlight")) };
+    });
+    await expect(page.locator("#inspectorBack")).toBeDisabled();
+    const first = await geometry();
+    // Back's cell is reserved even while it is disabled, so the tabs start after it.
+    expect(first.back.width).toBeGreaterThanOrEqual(26);
+    expect(first.tabs[0].left).toBeGreaterThanOrEqual(first.back.right - 1);
+
+    await page.click("#settingsToggle");
+    await expect(page.locator("#inspectorBack")).toBeEnabled();
+    await expect.poll(async () => {
+      const g = await geometry();
+      return Math.max(...g.tabs.flatMap((tab, i) => [Math.abs(tab.left - first.tabs[i].left), Math.abs(tab.right - first.tabs[i].right)]));
+    }).toBeLessThan(0.5);
+    const withBack = await geometry();
+    expect(withBack.back.width).toBeCloseTo(first.back.width, 0);
+    expect(withBack.back.height).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => {
+      const g = await geometry();
+      return Math.max(Math.abs(g.highlight.left - g.active.left), Math.abs(g.highlight.right - g.active.right), Math.abs(g.highlight.top - g.active.top));
+    }, { timeout: 3000 }).toBeLessThan(1);
+  });
+
+  test("inactive nav tabs have no fill in dark mode", async ({ page }) => {
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    const fills = await page.locator(".inspector-actions > a:not(.screen-active)").evaluateAll((tabs) => tabs.map((tab) => getComputedStyle(tab).backgroundColor));
+    expect(fills).toHaveLength(3);
+    const none = await transparent(page);
+    for (const fill of fills) expect(fill).toBe(none);
   });
 
   test("snapshot: overview state", async ({ page }) => {
@@ -409,7 +446,7 @@ test.describe("Overview / Nearby screen", () => {
       expect(after.hasAnchor).toBe(true);
       expect(after.selected).toBeNull();
 
-      await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
       await expect(page.locator("#inspectorBack")).toBeVisible();
     });
@@ -474,7 +511,7 @@ test.describe("Overview / Nearby screen", () => {
       expect(tapped.selected, "the selection is dropped for nearby mode").toBeNull();
       expect(tapped.anchor.latitude).toBeCloseTo(tapped.expected.latitude, 6);
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest Finds")
       );
       await expect(page.locator("[data-action='reset-nearby-anchor']")).toBeVisible();
     });
@@ -641,8 +678,8 @@ test.describe("Overview / Nearby screen", () => {
     // fitted the nearby item cluster, so the camera chased whichever matches happened to be
     // nearest: zoomed in past the ring and clipped it when they were clustered close, zoomed
     // out past it when one sat near the edge.
-    // setup() closes the first-visit card, which grows the sheet from a third to half the screen after the boot fit
-    // was made for the shorter one. Wait for the sheet to land and take the Nearby fit the app makes for it.
+    // setup() closes the first-visit card, which leaves the sheet height alone. Wait for the camera to settle
+    // and take the Nearby fit the app makes.
     async function settleOnNearbyFit(page) {
       await page.waitForFunction(() => Boolean(state.userLocation));
       await waitForUiToSettle(page);
@@ -785,7 +822,7 @@ test.describe("Overview / Nearby screen", () => {
       const afterShrink = await page.evaluate(() => ({ selected: state.selected, activePointers: state.activePointers.size }));
       expect(afterShrink.selected).toBeNull();
       expect(afterShrink.activePointers).toBe(0);
-      await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+      await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest Finds");
 
       await firePinch(page, { startHalfGap: 140, endHalfGap: 20 });
       const grown = await page.evaluate(() => state.walkingDistanceMinutes);
@@ -1057,7 +1094,7 @@ test.describe("Nearby scroll position during live updates", () => {
       state.selected = null;
       selectOverview();
     });
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await waitForUiToSettle(page);
     await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(0);
   });
@@ -1073,7 +1110,7 @@ test.describe("Nearby scroll position during live updates", () => {
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(0, 180);
       // Scrolling the list down closes a landing's open category card (spec: "Scroll closes the card"), and the
-      // shorter sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
+      // changed sheet may clamp the scroll. That is the reader's own move; the refresh below must keep whatever
       // position the reader is left at, and must not bring the card back.
       await expect(page.locator("#inspectorBody .rail-peek")).toBeHidden();
       await waitForUiToSettle(page);

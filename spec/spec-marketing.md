@@ -97,7 +97,7 @@ Epping Forest." so the first line leads.
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,311 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,307 pubs, cafés and shops. 1,597 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -136,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 | --- | --- |
 | 24,906 veteran trees | `data/trees/index.json` → `recordCount` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,311 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,307 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
@@ -145,28 +145,17 @@ approximately 500 food, 1,100 facilities and 520 transport features — all thre
 are now stale by a wide margin, which is precisely the drift a public page
 cannot afford. (Those `spec.md` figures should be corrected separately.)
 
-Implementation: the counts are written into the committed `index.html`.
-`test/home-counts.test.js` holds the grouped inventory to
-`scripts/report/map-inventory.js`, the same classifier that supplies the
-Ledger, and holds the headline tree claim to `scripts/count-datasets.js`. A
-dataset or classification change fails the suite, and the copy is corrected
-in the same change.
+Implementation: the quoted figures are written into the committed `index.html`
+(only the veteran-tree headline remains on the page) and this document.
+`test/home-counts.test.js` holds the headline tree claim to
+`scripts/count-datasets.js`. The homepage no longer shows a map inventory
+(grouped category counts), so nothing on the page is held to
+`scripts/report/map-inventory.js`.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the inventory total, group totals and subfilter rows in `index.html`,
-as well as the headline figures in §3.4 and §4 of this document, from the
-current data. `--check` reports drift without changing anything and exits
-non-zero.
-
-The homepage shows counts only. Each group lists its categories as links to the
-matching `/nearby/<slug>/` page with the category's count beside it; empty
-categories are hidden. On a wide screen (min-width 760px) the lists are always
-open and the expand control is hidden; on a phone they start collapsed behind
-a "Show … categories" summary. Without JavaScript they stay collapsed with the
-summary usable. There are no per-place lists or search on the homepage, so no generated per-category data
-files: the figures are checked against the map's own classification
-(`scripts/report/map-inventory.js`, and in the browser against the app's
-`placeLabelFilterKey` over the loaded places).
+rewrites the veteran-tree figure in `index.html`, as well as the headline
+figures in §3.4 and §4 of this document, from the current data. `--check`
+reports drift without changing anything and exits non-zero.
 
 It exists because the test alone left a person in the loop, and the weekly
 ledger run (`spec-weekly-report.md`) changes the food dataset unattended: every
@@ -185,7 +174,7 @@ rendered with thousands separators.
 
 ## 5. Homepage structure
 
-Copy stays brief: no introductory filler above the inventory or offline steps;
+Copy stays brief: no introductory filler above the offline steps;
 tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
@@ -218,23 +207,8 @@ Sections, in order:
    responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
    preload matches the WebP candidates and sizes, downloading only the selected
    image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one neutral inventory card, matching the Ledger's
-   categorisation: a headline total with a 44px map-pin icon
-   (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
-   Transport, History, Locations and Stories), every subfilter and count, then
-   a full-width row for always-shown facilities. Each group heading uses an
-   independent homepage copy of the corresponding app category icon, with a
-   smaller app icon beside every subcategory. Parent icons are deliberately
-   larger so the group hierarchy remains clear. Both icon sizes sit centred
-   in the same 38px column, with aligned category and subcategory labels. The
-   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
-   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
-   change together with the app art without marketing loading app assets. The
-   Group headings and subcategory labels are ordinary links to their matching
-   `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
-   `/nearby/pubs/`), so the homepage does not provide a separate category
-   search or results UI. The links work without JavaScript. The
-   header brand mark is the transparent oak leaf from the app icon, without
+2. **No inventory section.** The page has no "What's on the map" section or category counts: after the hero it goes straight to the Ledger card (item 8), then sign-up. The header tab strip (Places, Nearby) has no Walks tab (walks are behind the feature gate and this static page cannot know who is signed in).
+   The header brand mark is the transparent oak leaf from the app icon, without
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
@@ -284,7 +258,7 @@ Sections, in order:
    statement covers joining the waitlist (news of when there’s room for you on the map) and weekly Epping Forest Ledger updates.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
-   the cattle note share one white shadowed card (like the map inventory), so
+   the cattle note share one white shadowed card (like the Ledger card), so
    there are no floating boxes. Each step has a round dark-green number badge
    with its bold title beside it and a short line beneath; the steps are split
    by thin rules — three columns on wide screens, stacked on mobile — with a
@@ -308,7 +282,7 @@ Sections, in order:
    No battery-use question. All answers stay visible (no accordion) in one
    white rounded card, each question-and-answer pair divided by a hairline;
    on wide screens the question sits in a left column beside its answer.
-8. **From the Ledger** — directly after the map inventory (item 2) and before sign-up, so the map content leads the page: an
+8. **From the Ledger** — directly after the hero and before sign-up: an
    inset editorial card matching the sign-up card's layout: responsive padding, a green left border and shadow, the “Round the forest · Every week”
    eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
    the envelope) centred beside the heading, aligned like the sign-up card.
@@ -351,15 +325,36 @@ as the real-world example. Their masters and prompts live in
 community section heading uses the map pin (`map-icons/pin.png`), not the
 tree-tag icon of the tree-tags section above it.
 
-The `/contribute` explainer's nine card icons (register, two people, reviewed
-place, tag number, standing by a tree, and the Seedling, Sapling, Woodward and
-Warden ranks) and the homepage community section's three points (check a tree,
+The `/contribute` explainer's two-people, register, reviewed place, tag number and
+standing-by-a-tree card icons and the homepage community section's three points (check a tree,
 add a missing tree, flag a place) use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
 SVG master in `assets/home/icon-sources/`; the tag-number card reuses
 `tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
 the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
+The seven rank tiles on `/contribute` (Seedling 0, Sapling 5, Woodward 20, Warden 50,
+Verderer 100, Conservator 250, Master of the Forest 500 coins) show the level coins
+as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
+transparent lossless WebP files resized from the app's level coin art, shown at 88px
+with a gold glow on a faint gold-tinted card; the page never loads `data/icons/`). Their
+names and thresholds
+must match `COMMUNITY_RANKS`. They stay `.info-card`s, so the page keeps exactly 12.
+`coins/coin-simple.png` (96px, from the app's front coin) sits as a decorative 22px icon
+before each value in the points list.
+
+The `/contribute` closing "Ready to help?" panel is the only `.cta-panel` with decorative art: it adds `.cta-panel-art`, which scopes the coin picture and the badge (a decorative `aria-hidden` span with a CSS background image, shown from 760px, so no hidden lazy `<img>` exists on mobile), and below 760px pads the heading so the coin never overlaps text (checked at 320px, 200% text).
+
+The `/contribute` hero carries a decorative `.coin-fan` of the seven rank coins (empty alt,
+slightly overlapping, wrapping and shrinking on phones with no horizontal overflow). Below
+Coins and ranks, a Badges section (`#badges-heading`) says badges are earned on the
+device for milestones and award no coins, then lists the ten badges (First check, Ten
+checks, Fifty checks, Second opinion, Tree finder, Place spotter, Week streak, Loughton
+plaque hunter, Epping plaque hunter, Plaque completist) as `.badge-card`s (not
+`.info-card`): an 80px lazy-loaded image with empty alt, the name and a one-line how-earned.
+The grid is 2 columns on phones, 4 from 640px and 5 from 1000px. Badge PNGs are
+160px copies in `assets/home/badges/<id>.png`. The closing call-to-action panel is flanked
+by a coin and (from 760px) a badge. No animation is added.
 
 - Homepage CSS, JavaScript and images live together in `assets/home/`.
   `index.html` references only that directory for local runtime assets. Brand
@@ -431,6 +426,10 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
+The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the nine
+`/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
+`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+
 ### 6.5 Sitemap and robots
 
 `scripts/generate-sitemap.js` changes:
@@ -451,11 +450,14 @@ generated report links back to the homepage. This is what lifts both.
 category page with JS disabled, then forces the live Nearby renderer on the same
 page, and asserts the heading, type line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
 each card's name and footer text, and each arrow's starting angle match.
-Nearest-card footers carry the same parts as the live row: walk chip with its
+Nearest-card footers carry the same parts as the live row: passive `.nearest-walk`
+distance-and-walk-time metadata with its
 walking icon, type label, optional tree tag, and direction arrow. The static
 business list is capped at the same 10-item display limit as the live list, while
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
+
+**One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), styled by id in `css/inspector.css` exactly as the live `<h2>` was, and kept in place by boot (the live app only changes its text). Covered by `test/business-pages.test.js`.
 
 **Governing principle: progressive enhancement, with the static and live
 renders matching as closely as possible.** Every one of these pages must work
@@ -676,8 +678,8 @@ branches.
   `LANDING_PAGE_WALKING_DISTANCE_MINUTES` (30 min) radius a landing-page
   arrival widens to live — falling back to the nearest 3 overall when
   nothing falls inside that radius, so the list is never empty. Each card
-  gets the matching `.nearest-footer`/`.walk-chip` distance-and-walk-time
-  label (same `formatDistance`/walk-time formulas as the live Nearby list,
+  gets the matching `.nearest-footer`/`.nearest-walk` passive distance-and-
+  walk-time label (same `formatDistance`/walk-time formulas as the live Nearby list,
   replicated here since this script cannot load `js/app.js` into its `vm`
   sandbox — see `loadAppRules()`, `scripts/report/map-inventory.js`). Before
   this, a crawler or no-JS visitor saw every shop or pub in the dataset in
@@ -690,17 +692,17 @@ branches.
   `inspectorHeadingHtml` (`scripts/generate-find-pages.js`) templates
   `#inspectorTitleEmoji`/`#inspectorTitle`/`#inspectorType` — the exact same
   three elements `selectOverview()` (`js/inspector.js`) sets live — to read
-  "Nearby `<Category>`" (e.g. "Nearby Pubs & bars") with the generic "nearby"
+  "`<Category>`" alone (e.g. "Pubs & bars"; the tab and SEO title keep "Nearby") with the generic "nearby"
   pin icon, instead of app.html's own pre-boot placeholder ("Epping Forest
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
   path, so the two never show a different heading moments apart. The type
-  line itself is "`<count>` `<Category>` within 30 min walk of High Beach"
-  where a real within-radius count exists at build time (a business list, or
-  a single nature filter) and falls back to the honest no-count "Nearest
-  `<Category>` around High Beach" where it doesn't (transport, history,
-  stories) — mirroring `overviewHeadingText()`'s (`js/app.js`) own branches,
-  which append the same "of High Beach"/"around High Beach" suffix only
+  line itself is the radius-free "Nearest `<Category>` around High Beach"
+  (a group page: "Nearest selected filters around High Beach"), never a
+  within-radius count: a category landing is a survey, with or without a real location,
+  of the whole category (`categoryLandingSurvey()`, `js/app.js`; spec.md), so
+  the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
+  and says "around High Beach" only
   while `state.userLocation.isDefault`.
 - **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
@@ -725,8 +727,9 @@ branches.
   `/settings` and `/feedback` still rewrite to `app.html`. It lists the
   nearest trees within the 30-minute walk of High Beach, the no-fix origin,
   using the same list and cap as the live screen, under the heading
-  "Nearby" and the type line "Nearest selected filters within 30 min walk
-  of High Beach". The page also carries the location and cookie banner
+  "Nearby" and the type line "Nearest selected filters around High Beach".
+  The walking-radius chip no longer exists in the app: no page ships one (the header slot
+  stays empty and hidden). The page also carries the location and cookie banner
   (`#consentBanner`), hidden in the static
   markup and shown only by boot (the consent card for a first-time landing visitor, so a returning
   visitor never sees it flash on and off; it is a JS-only control, so a no-JS visitor never sees
@@ -740,15 +743,15 @@ branches.
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
   mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
   `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` structure, classes,
-  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row, and the card's close) are invisible, inert, `aria-hidden`, untabbable placeholders (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the card's edges and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips carry the checkbox circle glyph (`RAIL_CHIP_CHECK`, `js/categories.js`, shared with the app).
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row) is an invisible, inert, `aria-hidden`, untabbable placeholder (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the chip row and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips are pills with a tick circle at the end; a turned-on chip is a pale green tint with a filled tick.
   The seven group icons and the group's chips are anchors before JavaScript boots, so
   crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
   and a chip to `/nearby/<subcategory>/`. A `/nearby/<group|subcategory>/` landing
   has that group's peek card open in the first HTML, its chips reflecting the landing's set (a group
   landing selects every category in the group; a subcategory landing only that one) and the landing's own
   link marked `aria-current="page"`. Bare `/nearby` has the card closed (hidden) and the default filter
-  set's badges. The card's close button needs JavaScript, so the static card omits it;
-  the card head's 48px minimum height keeps its height unchanged. Once JS
+  set's badges. The chip row is one scrolling row with no close button or header, so the static
+  row and the live one are the same height. Once JS
   boots, `swapStaticChipsForRail()` (`js/inspector.js`) replaces the server-rendered anchors with
   the live button rail (opening the same card) without changing the visible hierarchy. The actual nearby entries sit
   below this region under a separate `<h3>` such as "Pubs & bars nearby", so the navigation
@@ -801,12 +804,73 @@ branches.
 One crawlable page per individual place, for the two groups where a
 place's own name is itself worth searching: **Food** (pubs, restaurants,
 cafés, shops) and **Locations** (churches, education, medical sites,
-campsites). Never trees, transport, history or stories — scoped out
+campsites), plus **plaques**, the one place in the History group that gets
+a page (at `/plaques/<slug>/`, below). Never trees, transport, stories or the rest of history — scoped out
 deliberately: trees alone are 24,906 records with no individual page of
 their own (an order of magnitude bigger than this whole feature, and far
 thinner — a tag number and a species, nothing else), and a bus stop or a
 war memorial has no comparable "find this exact one" search intent the way
 a named pub does.
+
+**Plaque pages (`/plaques/<slug>/`).** Every plaque on the map (the blue
+plaques in the folklore data, and any other plaque that classifies into the
+Plaques filter) has its own page at `/plaques/<subject>/`, for example
+`/plaques/ken-campbell/`, never under `/find/`: each has text no other page
+has (its inscription, its subject, the scheme that put it up and its sources)
+and people search for the person by name. The slug is the subject alone (the
+"Blue Plaque:" prefix dropped), deduped like a business slug (outward
+postcode, then an id fragment). Plaques have their own committed index,
+`data/plaque-slugs.json`, written by `npm run regen:business-slugs` beside
+`data/business-slugs.json` (which holds no plaque, so nothing that links
+businesses to `/find/` can meet one); `test/business-slugs.test.js` fails when
+it goes stale. That file is slim because the app downloads it at boot: only
+`slug`, `id` and `name` per plaque. The page details (`blue`, `subject`,
+`scheme`, `inscription`, `town`, `sources`, `externalLinks`, address, coordinates,
+summary) are rebuilt at build time from the folklore data by
+`buildPlaqueIndex()` (`scripts/regenerate-business-slugs.js`), never shipped to
+the app. A plaque reviewed
+and linked to an OpenStreetMap node is one place on the map, so it has one
+page (from the folklore record), not one per record. The page is
+`plaques/<slug>/index.html`, written by `scripts/generate-business-pages.js`
+(gitignored build output) from the business page's template with plaque copy:
+the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
+town only when the address names one the app has a page for). The title drops
+", <Town>" and then " blue plaque" when it would pass 60 characters. The meta
+description starts with the inscription, then says "Blue plaque for <subject>"
+with the scheme and the address. It ends with "Find it on the free offline
+Epping Forest Finds map." The tail and then the scheme are left out when the
+whole would pass 160 characters. An inscription that is still too long is
+trimmed at a word boundary with "…" as a last resort. The canonical URL
+and `og:url` are `https://www.eppingforestfinds.uk/plaques/<slug>/`, the header
+is the subject with the type "Blue plaque" and the Plaques icon, and the JSON-LD
+is `LandmarksOrHistoricalBuildings` (name, description, address, geo; never a
+telephone or opening hours). The body mirrors the live plaque screen: the
+inscription note, the Address row, Places close by, Nearby, Related (Plaques
+and History) and one Sources section, then External links. Every internal link
+to a plaque (Places close by on any page, `/nearby/plaques/`, `/nearby/history/`,
+the town History pages, the sitemap) is its `/plaques/<slug>/` address.
+`/nearby/plaques/` also ends with an "All plaques" list (name-only cards, A to Z)
+linking every plaque page, so no plaque depends on the capped nearest-ten list or a
+town list to be crawlable. A plaque whose approximate coordinates fall outside every
+town border is left out of the town lists (the town rule is the point-in-border test),
+so the hub list is its guaranteed inbound link; correcting its coordinates is a data
+change. Sitemap `lastmod` for `/find/<slug>/` is the record's `verifiedAt` date when
+`data/business-slugs.json` has one, otherwise the build date; plaque records carry no
+date, so their `lastmod` stays the build date.
+
+In the app, a selected plaque's address is `/plaques/<slug>/` (the loader
+attaches `plaqueSlug`; `urlPartsForRouteValue` writes it and
+`routeValueFromLocation` reads it back on Back), and a cold landing there
+selects the plaque with the same protection as a `/find/<slug>/` landing (one
+shared `findLandingSlug`). An old `/nearby#place=<plaque key>` link opens the
+plaque and the address bar is replaced in place (no history entry) with
+`/plaques/<slug>/`; a business's `#place=` link keeps its address. Hosting
+(`netlify.toml`, mirrored by `server.js`): the generated file is served, a
+plaque with no file falls back to the app shell, and bare `/plaques` and
+`/plaques/` answer 301 to `/nearby/plaques/`. The pages are public and
+indexable (no alpha gate, no `noindex`, listed in `sitemap.xml`), and the
+service worker treats them like `/find/<slug>/` (network first, this
+release's shell offline, never written into the shell cache).
 
 **Why a committed index, not build-time-only output.** Every other `/find/`
 or `/nearby/` artifact (the pages themselves, `sitemap.xml`) is build-time
@@ -823,6 +887,8 @@ place data (a landmark regen, a weekly business-watch merge);
 `test/business-slugs.test.js` fails the build if the committed file goes
 stale, the same drift guard `sync-homepage-counts.js`/`home-counts.test.js`
 use for the homepage's counts.
+
+Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-rendering.md` "Map reach") get no landing page: `loadBusinessIndex()` in `scripts/generate-business-pages.js` drops them, and the sitemap lists only built pages. The homepage category counts (`sync:counts` through `scripts/report/map-inventory.js` `loadPlaces`) and so the category pages leave them out too, so a number quoted is the number the map shows; `test/forest-finds.test.js` compares every category count with the app's reach-filtered count.
 
 - **Slugs**: the place's name, lowercased and hyphenated. A name collision
   (chain branches — Costa, Boots, Londis) is disambiguated first by the
@@ -864,11 +930,12 @@ use for the homepage's counts.
   no coordinates, no "Nearby" list of its own, never appearing in anyone
   else's either. `scripts/regenerate-business-slugs.js` now remaps this
   explicitly.
+- **Curated pub history is static and live.** A pub record with a sourced royal fact carries that fact and its monarch portrait into the generated `/find/<slug>/` page and the live place inspector through the shared `royalFactMarkup` card; pubs without the curated field do not show an empty card.
 - **Opening hours and a tappable phone number are not static-page-only —
   the live view shows the same thing.** Once JS boots and a place is
   selected (on `/find/<slug>/` itself, or anywhere else in the app),
   `showLandmarkDetails` (`js/inspector.js`) adds an "Opening hours" row
-  alongside Address/Type/Area/Confidence (gated on `place.openingHours`,
+  alongside Address/Type/Location (the folklore `area`, shown with the pin icon) and, for a legend only, "Confidence: High" (gated on `place.openingHours`,
   same as the static page — never shown when absent); `detailsHtml`'s
   generic row renderer wraps a `"Phone"` row's value in a `tel:` link
   rather than leaving it as inert text, matching the static page's own
@@ -877,7 +944,7 @@ use for the homepage's counts.
   app's own ordinary deep-link path — no separate mechanism of its own.**
   `routeValueFromLocation()` (`js/router.js`) resolves the URL to the same
   `place=<hashKey>` value a `#place=<key>` hash already would (via
-  `findPlaceByFindSlug`, a reverse lookup over the loaded landmarks), so
+  `findPlaceByPageSlug(section, slug)`, a reverse lookup over the loaded landmarks; `findPlaceByFindSlug(slug)` is its `/find/` shorthand), so
   `applySelectionFromHash()` — the same boot step that opens a tree or place
   named by any other deep link — selects and shows it. (An earlier version
   of this page embedded its own coordinates for a dedicated
@@ -909,7 +976,7 @@ use for the homepage's counts.
   and **Related** (this place's own subfilter and group, only when they have in-radius matches) — so the reader
   always knows which kind of link they're looking at. Both sections render
   the exact same `.nearest-item` card the Nearby list itself uses (icon,
-  name, and — Nearby only — a walk-time chip; Related has no distance of
+  name, and — Nearby only — passive walking metadata; Related has no distance of
   its own to show), not the mismatched pill-chip/card pairing an earlier
   version of this had: one visual language throughout, not two.
   `a.nearest-item` gets a small `text-decoration: none; color: inherit;`
@@ -998,6 +1065,29 @@ use for the homepage's counts.
   dozen category pages would otherwise dilute crawl budget away from the
   pages that actually drive discovery. `/find/events/` keeps the category
   pages' own priority (`0.5`) as a hub rather than one of the 1,500.
+
+## 6.8 Town pages (`/places/<slug>/`)
+
+**Walk pages (`/walks/<id>/`): none.** Walks are a beta feature (owner decision: all walks behind the beta flag, none in search). The build writes no walk page (`removeStaleWalkPages` in `scripts/generate-find-pages.js` deletes any an earlier build left), no walk is in the sitemap, no generated public page links to `/walks`, and the walk content is not readable without the beta. `netlify.toml` rewrites `/walks/:id` to the app shell, where the beta guard sends a non-beta visitor to Nearby; robots.txt Disallows `/walks/` and `X-Robots-Tag: noindex` covers `/walks/*`. Tests: `test/walk-pages.test.js`, `test/netlify-toml-walks.test.js`, `test/e2e/80-walks-beta.spec.js`.
+
+**Town Nearby page (`/places/<slug>/nearby/`).** A generated page per town (`generateTownNearbyPages`, `scripts/generate-find-pages.js`), the same renderer family as the category pages: h1 "Places in <Town>", the tab strip with Nearby current, up to 60 places nearest the centre first (no addresses), a unique title and description, a self canonical, CollectionPage JSON-LD, and an entry in the sitemap. The `netlify.toml` rewrite to `/app.html` is only the fallback when no file exists. Section headings on town pages are h2 (h1 then h2). The beta walks list (`/walks`) and the town walks tab (`/places/*/walks/`) stay in robots.txt Disallow and carry `X-Robots-Tag: noindex` (`netlify.toml`); a walk's own URL (`/walks/<id>`) is the same: app shell, Disallowed and noindex.
+
+Every v1 town in `data/towns.json` has public address kinds, all of them the **app page itself** (the real
+`app.html`, like `/nearby/<slug>/` and `/find/<slug>/`): the hub `/places/<slug>/`, a category page
+`/places/<slug>/<category>/` and the Nearby page `/places/<slug>/nearby/`, plus the forest-wide `/places/`. Walks are a beta: no static `/places/<slug>/walks/` page is generated (`removeStaleTownWalksPages` deletes any left by an earlier build), the route is answered by the app, stays in robots.txt Disallow and carries `X-Robots-Tag: noindex`, and is not in the sitemap. There is no standalone town page, stylesheet or
+generator any more. `scripts/generate-find-pages.js` (run in `npm run build` before `generate-sitemap.js`; the output is
+gitignored and the e2e `global-setup.js` generates it once) writes each one with the town's content as static markup in
+the inspector for search engines and the moment before boot, and the live app takes over at boot (the town panel, which
+reads the town from the path). The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the shared tab strip (Places current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story, the facts line (the town's count per category) the neighbouring places, an "Explore the forest" link to `/places/` and, last of all, the story's sources. The header matches the live town sheet too (the town's icon, its name and the tagline; no Explore button there, no "Places in <Town>" category list), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/places/`, not from the hub. Every link stays inside the app. The pages are public and indexable
+(`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and history | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts (a town with many categories names the first few and "more", so Buckhurst Hill and Leytonstone read differently from every other page; the generic wording is only a last resort), a
+canonical, Open Graph tags (`og:image` is the 512px app icon for now, with `og:image:alt` set on every `/places/**` page; the dedicated 1200x630 town card of section 10 still needs an asset and is a follow-up) and a `WebPage` JSON-LD block with every `<` escaped. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
+`town-transport.js`, `category-slug.js`).
+
+Tests: `test/town-category-pages.test.js` (the category pages: which pairs exist, who is listed, order and distance
+from the centre, addresses, counts equal to the town page's facts line, the way back, unique head tags, the sitemap, the
+shared `js/towns.js` in a browser context), `test/e2e/64-town-category-pages.spec.js` (the live list equals the
+static one, breadcrumb, sub-filter chip, empty state) and `test/town-hub-pages.test.js` (the hub is the app page, head tags, in-app links, the sitemap list) and the `snapshot: town-hub-loughton`
+Playwright test in `test/e2e/31-public-snapshots.spec.js` (the booted town hub, Loughton).
 
 ## 7. The hero image
 
@@ -1204,11 +1294,20 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--tree-deep` | `#1d4a2f` | Hero panel |
 | `--bark` | `#9c6b34` | Offline-step accent |
 
-Theme colour stays `#24382f`. `Fraunces` is used for display headings and
-`Public Sans` for body copy, loaded with `display=swap`; this deliberately
-matches the Ledger while preserving an immediate system-font fallback. The
-public `/contribute` and `/terms.html` pages load the same two faces and use the
-same body stack, so every public page reads as one site.
+Theme colour stays `#24382f`. Headings, the eyebrow, step numbers and the
+ledger headings use `Roboto Slab` (the app's panel-heading face, `--panel-heading-font`:
+Roboto Slab, then the Times-metric `Roboto Slab Fallback`, then Georgia) and body
+copy uses `Public Sans`. Both are self-hosted variable latin woff2 files in
+`assets/home/fonts/` (Roboto Slab, Public Sans), declared with `@font-face` and
+`font-display: swap` in `assets/home/home.css` (and inline in `terms.html` and
+`beta.html`) and preloaded from each page, so no marketing page makes a request to
+`fonts.googleapis.com` or `fonts.gstatic.com` and the text shows in the fallback at
+once. Their SIL Open Font Licences sit beside the files (`OFL-RobotoSlab.txt`,
+`OFL-PublicSans.txt`). The public `/contribute`, `/terms.html` and `/beta` pages use
+the same two faces and body stack, so every public page reads as one site. Marketing
+still never imports app CSS or JS; the Roboto Slab file is a separate copy of the
+app's. The weekly Ledger reports and their `/reports` index still load Fraunces from
+Google Fonts and are tracked separately.
 
 No new colours. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette

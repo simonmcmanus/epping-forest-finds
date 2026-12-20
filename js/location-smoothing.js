@@ -216,6 +216,7 @@ function advanceLocationGlide(now = performance.now()) {
     if (arrived && from.x === to.x && from.y === to.y) return false;
     state.userLocation = locationAtPoint(to, glide.accuracy);
     refitHeadingUpOnGlide({ landing: true });
+    refreshOverviewOnGlideLanding();
     return true;
   }
 
@@ -226,6 +227,19 @@ function advanceLocationGlide(now = performance.now()) {
   if (glide.track) panViewportWithUser(from, next);
   refitHeadingUpOnGlide();
   return true;
+}
+
+// A fix is handled (the Nearby list rebuilt) while the position is still at the start of its glide, and nothing else
+// rebuilds the list once it lands, so a reader who has stopped walking would be left with distances and arrows for
+// where they were a moment ago. One refresh after the landing frame (not inside it: it is mid-draw) puts them right;
+// it is a cheap no-op when the list is already what the landed position gives.
+function refreshOverviewOnGlideLanding() {
+  if (typeof selectOverview !== "function" || typeof isOverviewScreenActive !== "function") return;
+  setTimeout(() => {
+    if (state.locationGlide || !isOverviewScreenActive()) return;
+    selectOverview();
+    if (typeof updateOverviewDirectionArrows === "function") updateOverviewDirectionArrows();
+  }, 0);
 }
 
 // Heading-up and 3D views are fitted from the live position, but the fix handler fits once, at the position the
@@ -248,11 +262,18 @@ function refitHeadingUpOnGlide({ landing = false } = {}) {
 function overviewFollowsUser() {
   if (!state.dataLoaded) return false;
   if (!state.userLocation) return false;
+  // The forest-wide places map keeps showing every town: it does not follow the reader.
+  if (state.townChoosing) return false;
   if (state.selected && !secondaryScreenActive()) return false;
   if (state.clusterZoomed) return false;
   if (els.inspector.classList.contains("minimized")) return false;
   if (nearbyNavigationAnchorActive()) return false;
+  // A category survey frames the category, not the reader: a fix (real or not) never recentres it.
+  if (radiusOffSurvey()) return false;
   if (communityFramesOwnMarksOnly()) return false;
+  // A town map the reader has moved by hand stays where they left it: a fix does not slide it under them.
+  const town = townFrameScope();
+  if (town && town.town && state.townCameraMovedFor === town.town.slug) return false;
   return true;
 }
 

@@ -43,6 +43,21 @@ test('explicitly linked plaques combine OSM location with curated history in eit
   }
 });
 
+test('plaque confidence provenance is not copied into the client landmark model', () => {
+  const curated = ctx.normalizeFolkloreLocations({ locations: [{
+    id: 'folklore-confidence', osm_id: 'node/confidence', name: 'Blue Plaque: A Writer',
+    category: ['blue plaque'], confidence: 'high for plaque/address, house-level for coordinate',
+    coordinates: { latitude: 51.649, longitude: 0.0495 },
+  }] });
+  assert.equal(Object.prototype.hasOwnProperty.call(curated[0], 'confidence'), false);
+  const merged = ctx.reconcileLinkedLandmarks([{ ...curated[0] }, {
+    id: 'node/confidence', category: 'memorial', memorial: 'blue_plaque',
+    confidence: 'high for plaque/address, house-level for coordinate', latitude: 51.649,
+    longitude: 0.0495, point: { x: 1, y: 2 },
+  }]);
+  assert.equal(Object.prototype.hasOwnProperty.call(merged[0], 'confidence'), false);
+});
+
 const { auditPlaques, loadData } = require('../scripts/audit-plaques');
 test('the plaque audit flags an unlinked classification conflict without merging it', () => {
   const result = auditPlaques({
@@ -96,4 +111,44 @@ test('reviewed OSM data retains curated aliases when the curated download is una
     const available = ctx.reconcileLinkedLandmarks([feature.properties]);
     assert.ok(available[0].aliasIds?.includes(curated.id), curated.name);
   }
+});
+
+function insideRing({ latitude, longitude }, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > latitude) !== (yj > latitude) && longitude < (xj - xi) * (latitude - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function yorkHillFootprint() {
+  // Independent of the plaques under test: the owner-confirmed house centre.
+  const houseCentre = { latitude: 51.651385, longitude: 0.057725 };
+  const buildings = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'local-environment-buildings.geojson'), 'utf8'));
+  const hits = buildings.features.filter(f => f.geometry.type === 'Polygon' && insideRing(houseCentre, f.geometry.coordinates[0]));
+  assert.equal(hits.length, 1, 'exactly one building contains the owner-confirmed house centre');
+  return hits[0].geometry.coordinates[0];
+}
+
+test('the 19 York Hill plaques sit at the house, apart from each other, with each linked to a curated entry', () => {
+  const data = loadData();
+  const metres = (a, b) => Math.hypot((a.longitude - b.longitude) * 69300, (a.latitude - b.latitude) * 111200);
+  const pub = { latitude: 51.6512355, longitude: 0.0578517 };
+  const points = ['Arthur Bacot', 'Diana Kennedy', 'Edward Manley Cummings', 'Christopher Cutchey'].map(name => {
+    const feature = data.features.find(f => f.properties.name === name);
+    const curated = data.locations.find(l => l.name === 'Blue Plaque: ' + name);
+    assert.ok(curated, name + ' has a curated entry');
+    assert.equal(feature.properties.categoryLabel, 'Blue plaque');
+    assert.ok(feature.properties.aliasIds.includes(curated.id), name);
+    const [longitude, latitude] = feature.geometry.coordinates;
+    assert.equal(curated.coordinates.latitude, latitude, name + ' curated and mapped points agree');
+    assert.equal(curated.coordinates.longitude, longitude, name + ' curated and mapped points agree');
+    assert.ok(metres({ latitude, longitude }, pub) < 25, name + ' is next to the pub, not on Forest Way');
+    return { latitude, longitude };
+  });
+  assert.equal(points.length, 4);
+  const footprint = yorkHillFootprint();
+  for (const p of points) assert.ok(insideRing(p, footprint), 'every plaque lies inside the 19 York Hill building');
+  assert.equal(insideRing({ latitude: 51.6513584, longitude: 0.0576176 }, footprint), false, 'the earlier Cutchey point was outside the building');
+  for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) assert.ok(metres(points[i], points[j]) >= 3, 'pins do not overlap');
 });

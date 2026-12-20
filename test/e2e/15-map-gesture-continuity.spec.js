@@ -233,7 +233,7 @@ test.describe("Panning a selected location", () => {
       overrideActive: manualCameraOverrideActive(),
       autoReposition: shouldAutoRepositionSelection(),
     }));
-    expect(Math.abs(panned.tx - before.tx), "the drag moved the map").toBeGreaterThan(80);
+    expect(Math.abs(panned.tx - before.tx), "the drag moved the map less only the tap slop it crossed").toBeGreaterThan(100);
     expect(panned.selectedType, "and kept the selection").toBe("tree");
     expect(panned.overrideActive, "the user now owns the camera for this selection").toBe(true);
     expect(panned.autoReposition, "so the follow stands down").toBe(false);
@@ -423,7 +423,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     await expect.poll(() => page.evaluate(() => state.lastLocationUpdateAt)).toBeGreaterThan(lastFix);
     await waitForUiToSettle(page);
     await expect.poll(() => page.evaluate(() => state.trees.length)).toBe(2);
-    await expect(page.locator("#inspectorType")).toContainText("5 min walk");
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(5);
     const near = page.locator("#inspectorBody .nearest-item").filter({ hasText: "Pinch near tree" });
     const far = page.locator("#inspectorBody .nearest-item").filter({ hasText: "Pinch far tree" });
     await expect(near).toBeVisible();
@@ -482,7 +482,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
     await expect(near).toBeVisible();
     await expect(far).toBeVisible();
-    await expect(page.locator("#inspectorType")).toContainText("27 min walk");
+    expect(await page.evaluate(() => Math.round(state.walkingDistanceMinutes))).toBe(27);
 
     const pins = await page.evaluate(() => ({ during: window.__duringGesture, after: window.__pins }));
     expect(pins.after.length, "the pins are back after the gesture").toBeGreaterThan(0);

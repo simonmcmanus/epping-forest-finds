@@ -53,12 +53,42 @@ function parseCookies(text) {
 }
 
 // The signed-in account for this request, or null. Never throws, so an anonymous visitor is never an error.
+// Two credentials, kept apart by explicit kinds so one can never stand in for the other:
+//  - the ff_session cookie (web): a payload with a subject id and NO `kind`;
+//  - `Authorization: Bearer <token>` (native apps): a payload with kind "native" and a jti.
+// The cookie wins when both are sent. Codes (kind "native-code"), the sign-in state cookie and admin cookies
+// are never sessions. A native token may have been revoked, which only the async sessionFromStore() can see.
+const NATIVE_KIND = "native";
+const NATIVE_CODE_KIND = "native-code";
+const revokedKey = (jti) => `native-revoked/${jti}`;
+const usedCodeKey = (jti) => `native-code-used/${jti}`;
+
 function sessionFrom(event, now = Date.now()) {
   const config = authConfig();
   if (!config) return null;
-  const payload = verify(parseCookies(header(event, "cookie"))[SESSION_COOKIE], config.secret, now);
-  // The sign-in state cookie is signed with the same key, so a real session is told apart by its subject id.
-  return payload && typeof payload.sub === "string" && payload.sub ? payload : null;
+  const hasSub = (p) => p && typeof p.sub === "string" && p.sub;
+  const cookiePayload = verify(parseCookies(header(event, "cookie"))[SESSION_COOKIE], config.secret, now);
+  if (hasSub(cookiePayload) && cookiePayload.kind === undefined) return cookiePayload;
+  const match = /^Bearer\s+(\S+)$/i.exec(String(header(event, "authorization") || "").trim());
+  if (!match) return null;
+  const token = verify(match[1], config.secret, now);
+  return hasSub(token) && token.kind === NATIVE_KIND && typeof token.jti === "string" && token.jti ? token : null;
+}
+
+// sessionFrom plus the revocation check for native tokens. Fails closed: if the store cannot be read, a native
+// token reads as signed out. Cookie sessions never touch the store. `store` may be a store or a function that opens one.
+// With `{ strict: true }` a store that cannot be read throws instead, for callers (auth/me) that must tell "signed out" from "cannot tell".
+async function sessionFromStore(event, store, now = Date.now(), { strict = false } = {}) {
+  const session = sessionFrom(event, now);
+  if (!session || session.kind !== NATIVE_KIND) return session;
+  try {
+    const s = typeof store === "function" ? store() : store;
+    const revoked = await (s.getStrict ? s.getStrict(revokedKey(session.jti)) : s.get(revokedKey(session.jti)));
+    return revoked ? null : session;
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  }
 }
 
 // Only same-site paths may be used after sign-in, so ?return= cannot send people off-site.
@@ -125,6 +155,11 @@ module.exports = {
   verify,
   parseCookies,
   sessionFrom,
+  sessionFromStore,
+  NATIVE_KIND,
+  NATIVE_CODE_KIND,
+  revokedKey,
+  usedCodeKey,
   safeReturnPath,
   baseUrl,
   isSecureRequest,

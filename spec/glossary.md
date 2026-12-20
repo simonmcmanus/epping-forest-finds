@@ -7,10 +7,10 @@ The panel that sits above the map. Called "modal" in user-facing language and "i
 The map canvas in the background, visible in the area not covered by the inspector.
 
 **Navigation buttons**
-The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a star floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
+The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a coin floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
 
 **Filter rail**
-The strip of seven round group icons at the top of every Nearby view, with a peek card of subcategory chips for the open group. Tapping an icon opens its card; the card's chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
+The strip of seven round group icons at the top of every Nearby view, with a scrolling row of subcategory chips for the open group. Tapping an icon opens its row (tap again to close); the chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
 
 ---
 
@@ -23,7 +23,7 @@ The default inspector state: shows the nearest items list and filter controls. "
 Inspector state when a specific tree, landmark, cow, path, street, or railway is selected. Shows full item detail; the Nearby rail is not shown.
 
 **Search screen**
-Inspector state when the search magnifier is open (`state.searchScreenOpen = true`). A query field over the whole dataset — trees by species or tag, places, roads, trails, water, railway lines and cows — listing matches as Nearby-style rows that open the location when chosen (`openSearchScreen()`, `searchMapFeatures()`, `openSearchResult()`). One of the four secondary screens; shares `secondaryScreenActive()` navigation behaviour with Filter, Settings and Feedback.
+Inspector state when the search magnifier is open (`state.searchScreenOpen = true`). A query field over the whole dataset — trees by species or tag, places, roads, trails, water, railway lines and cows, plus towns and (with the walks beta) walks by name, each walk shown as the standard walk card the walks list uses (`walkCardTileHtml()`, map preview, title, summary and chips, sized to the results box with no horizontal overflow), and opening that walk — listing matches as Nearby-style rows that open the location when chosen (`openSearchScreen()`, `searchMapFeatures()`, `openSearchResult()`). One of the four secondary screens; shares `secondaryScreenActive()` navigation behaviour with Filter, Settings and Feedback.
 
 **Map setup**
 The guided filter configuration dialog opened by the **Map setup** row in Settings, or by the compatibility route `/nearby/filter`. It is a modal over Nearby, not a secondary inspector screen. Its first step explains that the choices control visible map pins and the Nearby list, and its clickable group summaries jump to their category steps. It starts from the saved filters, stages chip changes locally, and applies them on Done; the top-right close button, backdrop, and Escape close it while preserving staged edits. GPS updates and cow refreshes do not close it.
@@ -75,8 +75,17 @@ A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, c
 **Cow**
 A live animal position from the Nofence open data API. Refreshed every 5 minutes.
 
+**Town**
+One of the nine v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
+
+**Walk**
+A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group.
+
+**Walk progress**
+Which stops of a walk this device has reached, kept only on the device (`ff-walk-progress-v1`); shown on a walk card as "Not started", a ring such as 1/4, or Done.
+
 **Walking radius**
-The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map. Configurable via a continuous Settings slider (its floor–30 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.
+The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map. Configurable via a continuous Settings slider (its floor–60 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.
 
 **Out of radius / radius fallback**
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.
@@ -87,8 +96,11 @@ The state of the Nearby map, a selected place's map, or the map behind the Searc
 **Browse anchor / nearby anchor**
 A map point (`state.nearbyAnchor`) the user has tapped on open map ground, previewing that spot's nearby items and radius without moving the real GPS "You" dot. Any open-ground tap sets it, at any distance, from any screen that draws the walking-radius ring — Nearby, Map setup, Settings and Report alike. Cleared via the "Use my location" control in `#nearbyAnchorBar`, which is inspector chrome and so stays reachable from all four. Code term: `nearbyOrigin()` resolves to this when set, otherwise the real location.
 
-**Stars**
-What a person earns for checking trees and places (internally still `points`). The name and the one star icon are defined only in `js/points-currency.js`; see `spec-community.md`.
+**Coins**
+What a person earns for checking trees and places, themed as Dick Turpin's hidden loot and other stashes in the forest (internally still `points`). The name and the one coin image (gold, oak leaf and acorn, PNGs in `data/icons/coin/`) are defined only in `js/points-currency.js`; see `spec-community.md`.
+
+**Badge moment**
+The one-time card that celebrates a newly earned community badge or a newly reached rank, with a confetti burst and a Keep exploring button (no Share). Shown once per badge or rank on the device that earned it; see "New badge and rank-up moments" in `spec-community.md`.
 
 ---
 
@@ -101,13 +113,25 @@ A dashed line from the user's position to a navigation target. Orange in selecte
 The dashed circle drawn on the map centred on the user, showing the walking radius boundary.
 
 **Radar cone**
-The directional indicator around the user dot. Points in the direction the device is facing. The outer edge represents roughly 60 metres in front of the user at the current zoom level.
+The directional indicator around the user location puck. Points in the direction the device is facing, using a soft blue fade, three curved range bands and a quiet centreline. The outer edge represents roughly 80 metres in front of the user at the current zoom level.
+
+**Kind (cluster kind)**
+One of eight coarse groups of places (tree, food, shop, transport, history, nature, community, other) a cluster is made of: each cell has one cluster per kind, and a cluster reads as a kind when at least 90% of it is that kind (its tap opens all of its members, up to 10% of other kinds), otherwise it is "mixed" (see "Clustering", spec-data-rendering.md).
+
+**Footprint layer**
+The single offscreen layer all cluster footprints are painted on at one capped alpha, so overlapping kinds are never darker than one footprint; each footprint is a very faint kind-tinted fill with a hairline outline on its own hull only (never along a cut edge), stronger for the opened cluster and fill-thinned (outline only) when the footprints on screen blanket the map.
 
 **Cluster**
-Nearby pins of any category whose collision boxes overlap, grouped into one compact pin anchored at the densest member's own point. Shows a count chip when more than one item. Tapping expands to exactly that group's members.
+Nearby pins of any category whose painted pointers overlap (by more than 2 CSS px, transitively), grouped into one compact pin anchored at a member's own point (a seed the group already had, else a member on the visible map, else the densest), with a footprint beneath it covering every member. A pointer is never hidden: it is its own pin or inside a cluster. Shows a count chip when more than one item. A dense patch is shown as a grid of clusters each about one pin wide, sized by the zoom (zoomed out few and large, zooming in subdivides them down to lone pins); no cluster face or lone pin is ever under another, and there is no member-count limit. A cluster wholly outside the walking ring is drawn quieter (60%); one straddling it is not. Tapping expands to exactly that group's members.
+
+**Plaque collection**
+A set of plaques (Loughton, Epping, or the whole Forest) the walker completes by Community-verifying each one; completing one earns a badge card. See "Plaque collections and cleared patches" in `spec-community.md`.
+
+**Patch cleared**
+The smaller card shown when a tree verified from nearby completes every tree within 200 m (at least five). Not a badge.
 
 **Cluster badge**
-The small count label (e.g. "4" or "99+") drawn in the top-right of a cluster pin.
+The small count label (e.g. "4", "999" or "12k+": exact to 999, then thousands) drawn in the top-right of a cluster pin.
 
 **Nearest area**
 The walking-radius ring on the Nearby screen, and everything inside it — the nearby list and the highlighted locations. On the Nearby screen a tap beyond it on open ground, a street, or a trail, water or environment hit moves the nearest area to the tapped spot (`isOutsideNearestArea`), but a tap on a location pin beyond it selects that pin and opens its detail without moving the area to the tapped spot (selecting clears any browse anchor, as for in-ring pins); path, water and environment hits beyond it also select when far from the forest (every location is selectable there) or when the hit is a pan-reach pin the visitor has panned to.
@@ -115,8 +139,8 @@ The walking-radius ring on the Nearby screen, and everything inside it — the n
 **Open ground**
 Any map tap that resolves to neither a highlighted location nor a street. Background polygons (forest, nature designations, water bodies) are not hit-tested, so a tap inside the forest counts as open ground. An open-ground tap moves the browse anchor rather than selecting anything.
 
-**Off-ring user pointer**
-The off-black ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge, on the bearing from the browse anchor to the real GPS position, while browsing has taken the "You" dot off screen (`drawUserDirectionFromAnchor`). Drawn only while the dot itself is not visible — outside the ring *and* outside `bestVisibleCanvasRect()`, so a dot hidden behind the inspector still counts as off screen. Tapping it clears the browse anchor and returns to the real location.
+**Off-ring user pointer (retired)**
+A former ground-plane triangle and `You · {distance}` label drawn on the walking-radius ring's edge while browsing had taken the "You" dot off screen. It was removed along with `drawUserDirectionFromAnchor` and `hitUserDirectionPointer`; the current design uses the real location puck, the user cone and the persistent "Use my location" control instead.
 
 **User cone**
 The wedge drawn from the "You" dot out to the walking-radius ring while browsing a spot the user is standing outside of (`nearbyUserCone`). Its edges are the tangents from the user to the ring, so it lands exactly on the circle. Shaded as a third tier of the walking-radius wash — the circle clear, the cone lightly dimmed, everything else fully dimmed — so where you are and what the circle is around read as one shape. Not the same thing as the **Radar cone** above, which is the small facing-direction indicator on the dot itself.

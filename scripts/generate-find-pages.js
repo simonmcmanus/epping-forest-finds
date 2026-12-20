@@ -34,7 +34,16 @@ const path = require("node:path");
 
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
 const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
-const { listBusinessesForFilterKey, loadEvents } = require("./generate-business-pages.js");
+const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
+const { listBusinessesForFilterKey, loadEvents, entryPagePath } = require("./generate-business-pages.js");
+const { slugFor } = require("./lib/category-slug.js");
+const { loadTowns, placesByTown } = require("./lib/towns.js");
+const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
+const { sectionTabsMarkup } = require("../js/section-tabs.js");
+const {
+  townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
+  townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
+} = require("../js/towns.js");
 
 // These are pure shared rules from js/normalize.js, loaded through the same vm boundary as the
 // report inventory. Keeping one copy means the static landing pages and the browser cannot drift
@@ -74,19 +83,25 @@ const APP_CANONICAL = '<link rel="canonical" href="https://www.eppingforestfinds
 const APP_OG_TITLE = '<meta property="og:title" content="Epping Forest Finds — offline map of Epping Forest">';
 const APP_OG_DESCRIPTION =
   '<meta property="og:description" content="A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest\'s grazing cattle — working with no phone signal.">';
+const APP_OG_IMAGE = '<meta property="og:image" content="https://www.eppingforestfinds.uk/data/icons/icon-512.png">';
+const TOWN_OG_IMAGE_ALT = "The Epping Forest Finds app icon: a green oak leaf on a gold tile";
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
   '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
 const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
+const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
+// The header that carries a back chip. A short title is drawn centred beside the chip ("inline"), a long one below it ("stacked");
+// js/inspector.js fitTownCrumb measures the real lines and corrects this length guess once the app boots.
+function crumbSection(heading) {
+  return APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="${String(heading).length <= 16 ? "inline" : "stacked"}">`);
+}
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
-function slugFor(key) {
-  return key.replace(/_/g, "-");
-}
+// slugFor lives in scripts/lib/category-slug.js so the town pages (scripts/lib/town-categories.js) share it.
 
-// Templates the same "Nearby <heading>" + type-line pair selectOverview()/overviewHeadingText()
+// Templates the same "<heading>" (or the product name when unfiltered) + type-line pair selectOverview()/overviewHeadingText()
 // (js/inspector.js, js/app.js) render live into #inspectorTitleEmoji/#inspectorTitle/#inspectorType
 // -- app.html's own default there is the generic "Epping Forest Finds" placeholder with no icon
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
@@ -95,20 +110,26 @@ function slugFor(key) {
 // `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
 // always the origin at build time), already folding in the "measuring from High Beach, not you"
 // fact that used to be its own separate sentence further down the page.
-function inspectorHeadingHtml(html, rules, heading, typeLine) {
+function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, typeHtml = null) {
   html = replaceOnce(
     html,
     APP_INSPECTOR_TITLE_EMOJI_HIDDEN,
-    APP_INSPECTOR_TITLE_EMOJI_HIDDEN.replace(" hidden></span>", `>${rules.appIconHtml("nearby", "app-icon title-icon")}</span>`),
+    APP_INSPECTOR_TITLE_EMOJI_HIDDEN.replace(" hidden></span>", `>${rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign")}</span>`),
     "inspector title icon default-hidden state"
   );
   // The live Nearby screen sets nearby-overview on #inspector (selectOverview); matching it here keeps the
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
-  // An empty heading is the plain bare-/nearby case, whose live title is just "Nearby" (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${heading ? `Nearby ${escapeHtml(heading)}` : "Nearby"}</h2>`, "inspector title placeholder");
-  html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(typeLine)}</p>`, "inspector type placeholder");
+  // An empty heading is the plain bare-/nearby case, whose live title is the product name (selectOverview, js/inspector.js).
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? escapeHtml(heading) : "Epping Forest Finds"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${typeHtml === null ? escapeHtml(typeLine) : typeHtml}</p>`, "inspector type placeholder");
   return html;
+}
+
+// The forest-wide header and its tagline, as the live forest header draws it (selectOverview, js/inspector.js).
+function forestHeadingHtml(html, rules, heading) {
+  html = inspectorHeadingHtml(html, rules, heading, "", FOREST_TOP_LEVEL_TITLE, forestSheetLineMarkup(escapeHtml));
+  return replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type forest-sheet-line">', "forest sheet line class");
 }
 
 // Every named water feature (ponds, streams, lakes), alphabetical -- the same classification
@@ -156,15 +177,6 @@ function loadTrees(siteRoot) {
   return trees;
 }
 
-function walkTimeLabel(metres) {
-  const minutes = metres / (5000 / 60);
-  if (minutes < 1) return "< 1 min";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const hours = Math.floor(minutes / 60);
-  const mins = Math.round(minutes % 60);
-  return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
-}
-
 // Every matching item, filtered to LANDING_PAGE_WALKING_RADIUS_METRES of DEFAULT_LOCATION and
 // sorted nearest-first -- the same set and order the live Nearby list shows a reader who hasn't
 // shared their own location (overviewItemsForActiveFilter, js/app.js). A category with nothing
@@ -190,27 +202,11 @@ function nearestWithinWalkingRadius(items, getLatLon) {
 // instant JS replaced it with the live Nearby list; now the static page already looks like the
 // screen it's showing. metres is optional -- omitted entirely (no footer) rather than shown as
 // 0/blank when a caller has no distance to give.
-// Footer matches renderNearestItemsHtml (js/app.js) part for part -- walk chip with its walking
+// Footer matches renderNearestItemsHtml (js/app.js) part for part -- passive walking metadata with its walking
 // icon, then the type and tree tag, then the direction arrow JS rotates once it knows the bearing
 // -- so the live list replaces these cards without any of them changing shape.
-function nearestItemCardHtml(href, iconHtml, name, metres, { rules, typeLabel = "", tag = null, latitude = null, longitude = null } = {}) {
-  const walkingIcon = rules ? rules.appIconHtml("walking", "app-icon walk-icon") : "";
-  const parts = [
-    Number.isFinite(metres) ? `<span class="walk-chip">${SHARED_RULES.formatDistance(metres)} · ${walkTimeLabel(metres)}${walkingIcon ? ` ${walkingIcon}` : ""}</span>` : "",
-    escapeHtml(typeLabel),
-    tag ? `#${escapeHtml(tag)}` : "",
-  ].filter(Boolean);
-  const hasPosition = Number.isFinite(latitude) && Number.isFinite(longitude);
-  const bearing = hasPosition
-    ? Math.round(SHARED_RULES.bearingDegrees(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude) * 10) / 10
-    : null;
-  const arrow = hasPosition
-    ? `<span class="nearest-arrow" data-item-lat="${latitude}" data-item-lon="${longitude}" data-current-angle="${bearing}" style="transform: rotate(${bearing}deg)" aria-hidden="true">↑</span>`
-    : "";
-  const footer = parts.length || arrow
-    ? `<div class="nearest-footer"><span class="nearest-meta">${parts.join(" · ")}</span>${arrow}</div>`
-    : "";
-  return `<a class="nearest-item" href="${escapeHtml(href)}"><span class="nearest-icon">${iconHtml || ""}</span><div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(name)}</span></div>${footer}</div></a>`;
+function nearestItemCardHtml(href, iconHtml, name, metres, options = {}) {
+  return staticNearestTileHtml(SHARED_RULES, href, iconHtml, name, metres, { origin: DEFAULT_LOCATION, ...options });
 }
 
 function nearestListHtml(cards) {
@@ -269,8 +265,18 @@ function subfilterByKey(rules, key) {
   return null;
 }
 
+// Walks are a live-only list chip (js/walks.js) inside the "Events & walks" group: no /nearby/walks/ page is generated, so the
+// static no-JS rail leaves that chip out of its groups, counts and summary rather than link to a page that does not exist.
+const STATIC_RAIL_EXCLUDED_KEYS = new Set(["walks"]);
+function staticRailGroups(rules) {
+  // The Walks chip is beta-only, so the public group is plain "Events" (the booted rail without the beta reads the same).
+  return rules.FILTER_GROUPS
+    .map((group) => ({ ...group, label: group.key === "events" ? "Events" : group.label, icon: group.key === "events" ? "event" : group.icon, subfilters: group.subfilters.filter((s) => !STATIC_RAIL_EXCLUDED_KEYS.has(s.key)) }))
+    .filter((group) => group.subfilters.length > 0);
+}
+
 function allFilterKeys(rules) {
-  return rules.FILTER_GROUPS.flatMap((group) => group.subfilters.map((subfilter) => subfilter.key));
+  return staticRailGroups(rules).flatMap((group) => group.subfilters.map((subfilter) => subfilter.key));
 }
 
 // Mirrors railSelection(): a set that is empty or covers every category reads as Everything.
@@ -279,7 +285,9 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
   const on = !everything && shown > 0;
   const isOpen = Boolean(open) && open.key === group.key;
   const label = escapeHtml(group.label);
-  const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${group.subfilters.length} categories shown`;
+  // The count names every chip the live rail offers for the group, the live-only Walks chip included, so it does not change at boot.
+  const total = group.subfilters.length;
+  const name = everything ? `${label}: showing everything` : `${label}: ${shown} of ${total} categories shown`;
   const badge = on ? `<span class="rail-ico-n" aria-hidden="true"><span class="rail-n-val">${shown}</span></span>` : "";
   return `<a class="rail-ico${on ? " is-on" : ""}${isOpen ? " is-open" : ""}" href="/nearby/${slugFor(group.key)}/" data-rail-key="${group.key}"${current === group.key ? ' aria-current="page"' : ""} aria-label="${name}"><span class="rail-ico-disc">${rules.appIconHtml(group.icon)}${badge}</span></a>`;
 }
@@ -293,19 +301,18 @@ function staticRailIconHtml(rules, group, { chosen, everything, open, current })
 // (test/e2e/40-nearby-filter-rail.spec.js checks heights and edges match). There is no Everything link: plain
 // /nearby (the logo and the Nearby nav) is where Everything is reached without JS. The count string is the
 // same one js/app.js writes (railPeekCountText).
-const RAIL_PLACEHOLDER_CLOSE = `<span class="rail-peek-x rail-ph" aria-hidden="true" inert></span>`;
 const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 // Same key as RAIL_COLLAPSED_KEY in js/app.js ("0" = the reader unfolded the rail); test/find-pages.test.js checks they agree.
 const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
 const RAIL_START_FOLDED_SCRIPT = `<script>try{if(localStorage.getItem("${RAIL_COLLAPSED_KEY}")!=="0")document.documentElement.classList.add("rail-start-folded")}catch(e){document.documentElement.classList.add("rail-start-folded")}</script>`;
 const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
-function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
+function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
   const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
   const everything = chosen.size === 0 || chosen.size >= allKeys.length;
   const current = currentGroupKey;
   const ctx = { chosen, everything, open: displayedGroup, current };
-  const icons = rules.FILTER_GROUPS.map((group) => staticRailIconHtml(rules, group, ctx)).join("");
+  const icons = staticRailGroups(rules).map((group) => staticRailIconHtml(rules, group, ctx)).join("");
   let peek;
   let liveCount;
   if (displayedGroup) {
@@ -316,12 +323,12 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
       `<a class="rail-chip${!everything && chosen.has(s.key) ? " is-on" : ""}" href="/nearby/${slugFor(s.key)}/"${currentKey === s.key ? ' aria-current="page"' : ""}>${rules.appIconHtml(s.icon)}<span>${escapeHtml(s.label)}</span>${!everything && chosen.has(s.key) ? '<span class="rail-chip-state"> (shown)</span>' : ""}${rules.RAIL_CHIP_CHECK}</a>`
     ).join("");
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${displayedGroup.key}">` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>${RAIL_PLACEHOLDER_CLOSE}</div>` +
+      `<span class="rail-peek-title" id="railPeekTitle">${rules.appIconHtml(displayedGroup.icon)}<b>${label}</b></span>` +
       `<div class="rail-peek-chips">${chips}</div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite">${count}</span>`;
   } else {
     peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="" hidden>` +
-      `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle"></span>${RAIL_PLACEHOLDER_CLOSE}</div><div class="rail-peek-chips"></div></div></div>`;
+      `<span class="rail-peek-title" id="railPeekTitle"></span><div class="rail-peek-chips"></div></div></div>`;
     liveCount = `<span class="rail-peek-count" aria-live="polite"></span>`;
   }
   // No card open (plain /nearby): the booted rail starts folded to its slim bar unless the reader unfolded it
@@ -331,7 +338,7 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
   // bar shows. A landing's open card means an unfolded rail, drawn as it always was.
   let fold = RAIL_PLACEHOLDER_FOLD;
   if (!displayedGroup) {
-    const groups = rules.FILTER_GROUPS.filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
+    const groups = staticRailGroups(rules).filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
     const names = groups.slice(0, 2).map((group) => group.label).join(", ");
     const rest = groups.length - 2;
     const marks = everything ? "" : `<span class="rail-summary-icons" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
@@ -339,6 +346,20 @@ function staticFilterRailHtml(rules, { activeKeys = [], displayedGroup = null, c
     fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
   }
   return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${liveCount}</nav>`;
+}
+
+/**
+ * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Places | Nearby | Walks strip, as the live
+ * screen does (js/section-tabs.js); the Walks tab is a live-only beta feature, so the static page leaves it out.
+ */
+function staticFilterRailHtml(rules, options) {
+  return sectionTabsMarkup({
+    current: "nearby",
+    hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" },
+    label: "Epping Forest sections",
+    walks: false,
+    escape: escapeHtml,
+  }) + staticFilterRailOnlyHtml(rules, options);
 }
 
 function categoryResultsHtml(label, content) {
@@ -350,7 +371,7 @@ function categoryResultsHtml(label, content) {
 // subfilter key, for the two pages (cows, events) that don't go through collectPages/renderPage
 // and so have no page.groupSlug of their own to read.
 function groupContainingSubfilter(rules, subfilterKey) {
-  return rules.FILTER_GROUPS.find((g) => g.subfilters.some((s) => s.key === subfilterKey)) || null;
+  return staticRailGroups(rules).find((g) => g.subfilters.some((s) => s.key === subfilterKey)) || null;
 }
 
 // A compact, generic phrase for each top-level group's own page (e.g. /nearby/food/) -- group
@@ -439,6 +460,20 @@ function collectPages(rules, inventory) {
 
 const NATURE_FILTER_KEYS = new Set(["trees", "ponds_streams"]);
 
+/** Every plaque with its own /plaques/<slug>/ page, A to Z, for the plaque hub: the nearest list above is capped at 10, so
+ * without this a crawler reaches only a handful of plaque pages from here. Name-only cards, as a place page's own link lists. */
+function allPlaquesHtml(plaques, rules) {
+  const cards = plaques
+    .filter((entry) => entry.plaque)
+    .map((entry) => ({ entry, subject: entry.plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() }))
+    .sort((a, b) => a.subject.localeCompare(b.subject))
+    .map(({ entry, subject }) => `<li>${staticNearestTileHtml(rules, entryPagePath(entry), rules.filterKindEmoji(entry.key), subject, null, {
+      typeLabel: entry.plaque.town || "",
+    })}</li>`);
+  if (!cards.length) return "";
+  return `<section class="nearby-category-results nearby-all-plaques" aria-labelledby="allPlaquesHeading"><h3 id="allPlaquesHeading" class="detail-section-heading">All plaques</h3><ul class="nearest-list related-cards">${cards.join("")}</ul></section>`;
+}
+
 function renderPage(page, appHtml, enrichment = {}) {
   const { waterFeatures = [], trees = [], rules = loadAppRules() } = enrichment;
   // Trailing slash: Netlify's static hosting serves nearby/<slug>/index.html directly only at
@@ -486,7 +521,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const nearestBusinesses = nearestWithinWalkingRadius(businesses, (b) => ({ latitude: b.lat, longitude: b.lon }));
   const businessListHtml = businesses.length
     ? nearestListHtml(nearestBusinesses.slice(0, NEAREST_ITEMS_COUNT).map(({ item: b, metres }) =>
-        nearestItemCardHtml(`/find/${b.slug}/`, rules.filterKindEmoji(b.key), b.name, metres, {
+        nearestItemCardHtml(entryPagePath(b), rules.filterKindEmoji(b.key), b.name, metres, {
           rules, typeLabel: page.label, latitude: b.lat, longitude: b.lon,
         })
       ))
@@ -527,26 +562,14 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "N <Title> within 30 min walk of High Beach" mirrors overviewHeadingText()'s own
-  // single-filter phrasing exactly (js/app.js) -- the count is how many are actually within the
-  // walking radius, not page.count's whole-forest total, so it only exists where a real
-  // within-radius computation already ran above (businesses, or a single nature filter). A group
-  // page never names a count here, matching that function's own multi-filter branch; a subfilter
-  // page outside both scopes (transport, history, stories -- same carve-out as the itemized list
-  // above) falls back to the no-count phrasing rather than a number this build has no way to
-  // compute correctly.
-  const withinRadiusCount = page.isGroup
-    ? null
-    : businesses.length
-      ? nearestBusinesses.length
-      : (natureFilterKeys.length === 1 ? natureEntriesForFilterKey(natureFilterKeys[0], { trees, waterFeatures }).length : null);
-  const RADIUS_LABEL = `${SHARED_RULES.formatWalkingRadius(SHARED_RULES.LANDING_PAGE_WALKING_DISTANCE_MINUTES)} walk`;
+  // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
+  // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
+  // category (categoryLandingSurvey), so it names no within-radius count. A group page names
+  // "selected filters" instead.
   const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
   const typeLine = page.isGroup
-    ? `Nearest selected filters within ${RADIUS_LABEL} of High Beach`
-    : (withinRadiusCount != null
-        ? `${withinRadiusCount} ${capitalizedTitle} within ${RADIUS_LABEL} of High Beach`
-        : `Nearest ${capitalizedTitle} around High Beach`);
+    ? "Nearest selected filters around High Beach"
+    : `Nearest ${capitalizedTitle} around High Beach`;
 
   const seoContent = chips + categoryResultsHtml(page.label,
     summarySentence +
@@ -554,7 +577,8 @@ function renderPage(page, appHtml, enrichment = {}) {
     enrichedListHtml +
     (page.isGroup
       ? ""
-      : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : "")));
+      : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : ""))) +
+    (page.key === "plaques" && !page.isGroup ? allPlaquesHtml(businesses, rules) : "");
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -583,13 +607,13 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(
     html,
     "</head>",
-    `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`,
+    `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`,
     "</head>"
   );
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, page.label, typeLine);
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -640,11 +664,11 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Events in Epping Forest">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Events", "Nearest Events around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -681,11 +705,11 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Grazing Cattle in Epping Forest">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Cows", "Nearest Cows around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -726,10 +750,13 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   };
   // Same list the live Nearby screen shows for trees, with the same radius-or-nearest-3 fallback
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
-  const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
-    natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
   // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
-  const typeLine = "Nearest selected filters within 30 min walk of High Beach";
+  const typeLine = "Nearest selected filters around High Beach";
+  // The forest-wide Nearby tab keeps the header every top-level tab shares (the product name, nothing under it); its summary line is
+  // the first line of the content (overviewSummaryHtml, js/app.js).
+  const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
+    `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +
+    natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -738,13 +765,379 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Nearby">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, listHtml, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, null, typeLine);
+  html = forestHeadingHtml(html, rules, null);
   html = replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', '<div id="inspectorBody" class="inspector-body" data-server-rendered-nearby>', "inspector body marker");
   // The consent card and the Map setup button are JS-only controls: they ship hidden (app.html's
   // own default) and boot reveals them, so a no-JS visitor never sees a button that does nothing.
   return html;
+}
+
+
+// --- Town category pages: /places/<town>/<category>/ ---------------------------------------------
+// Each is the app page itself (the same template, DOM and scripts as /nearby/<slug>/) for one category in one
+// town, with the inspector's pre-boot content swapped for the real list: every place of that category inside the
+// town's border, nearest the TOWN CENTRE first (never the visitor), each with its name, address when the data has
+// one and distance, and a visible way back to the town page. js/app.js reads the same path at boot, applies the
+// same rule (js/towns.js townCategoryPlaces) and keeps this list on screen until it has a real location.
+const TOWN_CATEGORY_DIR_NAME = "places";
+
+/** The town page's tab strip on a category page: the category list is the Nearby tab with one category chosen. */
+function townTabsHtml(town) {
+  return townTabsMarkup(town, "nearby", escapeHtml, { walks: false });
+}
+
+/** The "‹ <Town>" breadcrumb back to the town page, with its caption. A full navigation, never an in-app one. */
+function townCrumbHtml(town, rules) {
+  return townCrumbMarkup(town, escapeHtml);
+}
+
+/** Each place's name as the app lists it (placeTitle for a non-bus place). */
+function townPlaceName(place) {
+  return place.name || place.categoryLabel || "Local place";
+}
+
+/**
+ * The places of one town category with their distance from the town centre, nearest first (ties by name so the
+ * order is stable). `places` is every map place (loadPlaces); the rule is js/towns.js townCategoryPlaces.
+ */
+function townCategoryEntries(town, category, towns, places, rules) {
+  return townCategoryPlaces(places, towns, town.slug, category.filterKeys, rules.placeLabelFilterKey)
+    .map((place) => ({
+      place,
+      metres: SHARED_RULES.distanceMetres(town.centre.lat, town.centre.lon, Number(place.latitude), Number(place.longitude)),
+    }))
+    .filter(({ metres }) => Number.isFinite(metres))
+    .sort((a, b) => a.metres - b.metres || townPlaceName(a.place).localeCompare(townPlaceName(b.place)));
+}
+
+/** Town pages share app.html's og:image (the app icon): this adds the alt text spec-marketing section 10 requires beside it. */
+function withOgImageAlt(html) {
+  return replaceOnce(html, APP_OG_IMAGE, `${APP_OG_IMAGE}\n  <meta property="og:image:alt" content="${escapeHtml(TOWN_OG_IMAGE_ALT)}">`, "og:image");
+}
+
+/** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
+function renderTownCategoryPage(appHtml, context) {
+  const { town, category, links, entries, rules, businessesById = new Map(), nearby = false, totalCount = null } = context;
+  const count = totalCount == null ? entries.length : totalCount;
+  const canonical = nearby ? `${SITE_ORIGIN}/${TOWN_CATEGORY_DIR_NAME}/${town.slug}/nearby/` : `${SITE_ORIGIN}${townCategoryPathFor(town.slug, category)}`;
+  const heading = townCategoryHeading(category, town);
+  const countLine = townCategoryCountLine(category, count, town);
+  // The page title keeps to 60 characters: "history sites" stands for "historic places and plaques" in it.
+  const titleTag = nearby ? `Places in ${town.name} | ${SITE_NAME}` : `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
+  const description = nearby
+    ? `Places in ${town.name} near Epping Forest: pubs, cafes, shops, history and more, nearest the centre first, with distances from the centre.`
+    : `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the centre first, with distances from the centre.`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: heading,
+    description,
+    url: canonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
+    about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
+    // The list names what the page lists: a capped Nearby page lists its nearest places, not the town's whole count.
+    mainEntity: { "@type": "ItemList", numberOfItems: entries.length },
+  };
+
+  const origin = { latitude: town.centre.lat, longitude: town.centre.lon };
+  const cards = entries.map(({ place, metres }) => {
+    const business = businessesById.get(place.id) || (place.aliasIds || []).map((id) => businessesById.get(id)).find(Boolean);
+    return nearestItemCardHtml(
+      business && business.slug ? entryPagePath(business) : "",
+      rules.filterKindEmoji(rules.placeLabelFilterKey(place)),
+      townPlaceName(place),
+      metres,
+      {
+        rules, typeLabel: nearby ? (subfilterByKey(rules, rules.placeLabelFilterKey(place))?.label || category.label) : "",
+        latitude: Number(place.latitude), longitude: Number(place.longitude), origin,
+      }
+    );
+  });
+  // No card is open (js/app.js nearbyRailGroup): the sub-filter chips sit right under the rail.
+  const rail = staticFilterRailOnlyHtml(rules, { activeKeys: category.filterKeys });
+  // A capped page says so, with the way to the rest: the pages for each category list every place in it.
+  const cappedNote = count > entries.length
+    ? `<p class="nearby-category-capped">Showing the nearest ${entries.length} of ${count} places. <a href="/places/${escapeHtml(town.slug)}/">See ${escapeHtml(town.name)} by category</a>, or open the app for the full list.</p>`
+    : "";
+  const seoContent = townTabsHtml(town) + rail + cappedNote +
+    `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>`;
+
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
+  // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
+  html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
+  if (!nearby) html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
+  // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${townCrumbHtml(town, rules)}`, "inspector title section");
+  html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
+  return titleAsH1(html);
+}
+
+/**
+ * Writes places/<town>/<category>/index.html for exactly the (town, category) pairs with at least one place. Never
+ * touches places/<town>/index.html (the town page generator's) or removes anything. Returns [{ town, category,
+ * count }] in file order.
+ */
+function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
+  const { loadPlaces } = require("./report/map-inventory.js");
+  const { loadPageIndex } = require("./generate-business-pages.js");
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const places = loadPlaces(rules, siteRoot);
+  const categories = townCategories(rules);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const businessesById = new Map();
+  for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
+  const written = [];
+  for (const town of towns) {
+    const perCategory = categories.map((category) => ({ category, entries: townCategoryEntries(town, category, towns, places, rules) }));
+    const links = perCategory
+      .filter(({ entries }) => entries.length > 0)
+      .map(({ category, entries }) => ({ category, count: entries.length, href: townCategoryPathFor(town.slug, category) }));
+    for (const { category, entries } of perCategory) {
+      if (!entries.length) continue;
+      const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, category.slug);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "index.html"), renderTownCategoryPage(appHtml, { town, category, links, entries, rules, businessesById }), "utf8");
+      written.push({ town, category, count: entries.length });
+    }
+  }
+  return written;
+}
+
+/** The pseudo-category the town's Nearby page lists: every place in the town, whatever it is. */
+function townNearbyCategory(rules) {
+  return { slug: "nearby", label: "Places", singular: "place", noun: "places", filterKeys: allFilterKeys(rules) };
+}
+
+/** The most places a town's Nearby page lists (the nearest to the centre), so a big town's page stays light. */
+const TOWN_NEARBY_LIMIT = 60;
+
+/**
+ * Writes places/<town>/nearby/index.html for every town: the town page's Nearby tab as a real page (town heading, the tab strip
+ * with Nearby current, the places nearest the centre first without addresses), so the tab is never the bare app shell.
+ * Returns [{ town, count }].
+ */
+function generateTownNearbyPages(siteRoot = path.join(__dirname, "..")) {
+  const { loadPlaces } = require("./report/map-inventory.js");
+  const { loadPageIndex } = require("./generate-business-pages.js");
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const places = loadPlaces(rules, siteRoot);
+  const category = townNearbyCategory(rules);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const businessesById = new Map();
+  for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
+  return towns.map((town) => {
+    const all = townCategoryEntries(town, category, towns, places, rules);
+    const entries = all.slice(0, TOWN_NEARBY_LIMIT);
+    const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "nearby");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), renderTownCategoryPage(appHtml, { town, category, links: [], entries, rules, businessesById, nearby: true, totalCount: all.length }), "utf8");
+    return { town, count: all.length };
+  });
+}
+
+/** JSON for an inline ld+json block: a `<` is written as \u003c so data can never close the script early. */
+function jsonLdText(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
+/**
+ * Walks are a beta feature, so no public page lists them: /places/<town>/walks/ is answered by the app (it shows the town page
+ * without the beta). This removes any walks page an earlier build wrote; it writes none.
+ */
+function removeStaleTownWalksPages(siteRoot = path.join(__dirname, "..")) {
+  for (const town of loadTowns(siteRoot)) {
+    fs.rmSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug, "walks"), { recursive: true, force: true });
+  }
+}
+
+// --- Town hub pages: /places/<town>/ -------------------------------------------------------------------------
+// The app page itself under the town's address. The static content is for search engines and the moment before boot:
+// the town's About tab (a count per category as in-app links, its story when it has a sourced one) and links to the other
+// towns. The live app replaces all of it at boot with the town panel. Every link stays inside the app; none leads to a
+// separate page.
+
+/** Marks a town hub or walks page so the booted app keeps its content until the town sheet can render (js/inspector.js). */
+function markServerRenderedTown(html, town) {
+  return replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', `<div id="inspectorBody" class="inspector-body" data-server-rendered-town="${escapeHtml(town.slug)}">`, "inspector body marker");
+}
+
+/** The town pages' one h1 is the panel title the live app keeps in place (css/inspector.css styles #inspectorTitle by id too). */
+function titleAsH1(html) {
+  const pattern = /<h2 id="inspectorTitle">([^]*?)<\/h2>/g;
+  if ((html.match(pattern) || []).length !== 1) throw new Error("[generate-find-pages] expected exactly one inspector title to make the page's h1");
+  return html.replace(pattern, (_match, text) => `<h1 id="inspectorTitle">${text}</h1>`);
+}
+
+/** A meta description of at most 160 characters that ends on a whole sentence: `full` when it fits, else the shorter `fallback`. */
+function fitDescription(full, fallback) {
+  const text = full.length <= 160 ? full : fallback;
+  if (text.length > 160) throw new Error(`[generate-find-pages] description over 160 characters: ${text}`);
+  return text;
+}
+
+/** One town hub page. `context` is { town, links, walks, allTowns, rules }; walks are already public. */
+function renderTownHubPage(appHtml, context) {
+  const { town, links, walks, allTowns, rules } = context;
+  const canonical = `${SITE_ORIGIN}${townPagePathFor(town.slug)}`;
+  const counts = links.map(({ category, count }) => `${count} ${count === 1 ? category.singular : category.noun}`);
+  const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
+  const heading = town.name;
+  // The static page and the app's About tab show places, the town's story and its neighbours: no transport (that claim is not made); every town has a royal fact, so "history" is true.
+  const titleTag = `${town.name}: places and history | ${SITE_NAME}`;
+  const list = counts.length ? counts.join(", ") : "the map";
+  // The town's own counts, as many as fit in 160 characters: a town with many categories (Buckhurst Hill, Leytonstone) names the first few and "more" rather than falling back to wording every town shares.
+  const walkSuffix = walks.length ? `, ${walkText} starting here` : "";
+  let description = `${town.name} near Epping Forest: ${list}${walkSuffix}, and a way on to each category and neighbouring place.`;
+  for (let shown = counts.length - 1; description.length > 160 && shown >= 1; shown--) {
+    description = `${town.name} near Epping Forest: ${counts.slice(0, shown).join(", ")} and more, with its history and neighbouring places.`;
+  }
+  description = fitDescription(description, `${town.name} near Epping Forest: places, history and neighbouring places.`);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: titleTag,
+    description,
+    url: canonical,
+    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
+    about: { "@type": "Place", name: town.name, geo: { "@type": "GeoCoordinates", latitude: town.centre.lat, longitude: town.centre.lon } },
+  };
+  // The page is what the booted app shows for the About tab (the same markup), so the handoff changes nothing on screen. The
+  // beta's Walks tab and walk count are live-only. The category counts are the facts line; each category page is one tap on
+  // from Nearby, which the sitemap and the Nearby page list too.
+  const iconFor = (key) => {
+    for (const group of rules.FILTER_GROUPS) {
+      if (group.key === key) return group.icon;
+      const sub = (group.subfilters || []).find((s) => s.key === key);
+      if (sub) return sub.icon;
+    }
+    return "";
+  };
+  const stats = townStatEntries(town, links.map(({ category, count }) => ({ def: category, count, iconHtml: iconFor(category.key) ? rules.appIconHtml(iconFor(category.key)) : "" })));
+  const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, stats, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
+
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
+  // The line under the name is the live town sheet's: the town's one-line tagline (the way out to the towns map is at the foot of the About tab).
+  html = inspectorHeadingHtml(html, rules, heading, "", heading, townSheetLineMarkup(town, escapeHtml));
+  // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
+  // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
+  // class, so the header is the same height before and after boot.
+  html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
+  html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
+  html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
+  // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${forestCrumbMarkup()}`, "town page forest crumb");
+  html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
+  return titleAsH1(markServerRenderedTown(html, town));
+}
+
+/** Writes places/<town>/index.html for every town. Returns the slugs written. */
+function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
+  const { loadPlaces } = require("./report/map-inventory.js");
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const places = loadPlaces(rules, siteRoot);
+  const grouped = placesByTown(towns, places, (place) => rules.placeLabelFilterKey(place));
+  const categories = townCategories(rules);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  return towns.map((town) => {
+    const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), renderTownHubPage(appHtml, {
+      town, rules,
+      links: townCategoryLinks(town.slug, grouped[town.slug], categories),
+      walks: [], // walks are a beta feature: the public town page names none
+      allTowns: towns,
+    }), "utf8");
+    return town.slug;
+  });
+}
+
+// --- The towns page: /places/ ---------------------------------------------------------------------------------
+// Every town as a link (its sign-post icon beside the name). The booted app opens the towns map on it (js/app.js,
+// openTownsPageMap); without script this list is the page.
+
+/** The /places/ page: the app page itself with the list of towns. `context` is { towns, rules }. */
+function renderTownsIndexPage(appHtml, context) {
+  const { towns, rules } = context;
+  const canonical = `${SITE_ORIGIN}/${TOWN_CATEGORY_DIR_NAME}/`;
+  const titleTag = `Places around Epping Forest | ${SITE_NAME}`;
+  const description = fitDescription(`${towns.length} places around Epping Forest: ${towns.map((town) => town.name).join(", ")}. Pick one to see its places and history.`, `${towns.length} places around Epping Forest. Pick one to see its places and history.`);
+  const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
+  const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a place</h2><ul class="towns-index-list">${towns.map((town) =>
+    `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
+  let html = appHtml;
+  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
+  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
+  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
+  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
+  html = withOgImageAlt(html);
+  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
+  html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
+  html = forestHeadingHtml(html, rules, "Places");
+  return titleAsH1(html);
+}
+
+/** Writes places/index.html. Returns the number of towns listed. */
+function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
+  const rules = loadAppRules();
+  const towns = loadTowns(siteRoot);
+  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  fs.mkdirSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME), { recursive: true });
+  fs.writeFileSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, "index.html"), renderTownsIndexPage(appHtml, { towns, rules }), "utf8");
+  return towns.length;
+}
+
+// --- Walk pages: none ---------------------------------------------------------------------------------------------
+// Walks are a beta feature (the community/walks flag): no public static page carries a walk, and /walks/<id> is answered by the
+// app shell (netlify.toml), where the beta guard decides. This removes any walk pages an earlier build wrote; it writes none.
+const WALK_DIR_NAME = "walks";
+
+function removeStaleWalkPages(siteRoot = path.join(__dirname, "..")) {
+  fs.rmSync(path.join(siteRoot, WALK_DIR_NAME), { recursive: true, force: true });
+}
+
+/**
+ * The public paths of every generated town page on disk: /places/<slug>/ and /places/<slug>/<category>/. The sitemap
+ * lists exactly these, so a page is listed if and only if its file exists.
+ */
+function listTownPagePaths(siteRoot) {
+  const base = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME);
+  if (!fs.existsSync(base)) return [];
+  const paths = fs.existsSync(path.join(base, "index.html")) ? [`/${TOWN_CATEGORY_DIR_NAME}/`] : [];
+  const dirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  for (const town of dirs(base)) {
+    if (!fs.existsSync(path.join(base, town, "index.html"))) continue;
+    paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/`);
+    for (const category of dirs(path.join(base, town))) {
+      const file = path.join(base, town, category, "index.html");
+      if (fs.existsSync(file)) paths.push(`/${TOWN_CATEGORY_DIR_NAME}/${town}/${category}/`);
+    }
+  }
+  return paths;
 }
 
 function generate(siteRoot = path.join(__dirname, ".."), inventory = buildInventory(siteRoot)) {
@@ -798,6 +1191,20 @@ module.exports = {
   renderCowsPage,
   renderNearbyIndexPage,
   generate,
+  generateTownCategoryPages,
+  removeStaleTownWalksPages,
+  generateTownNearbyPages,
+  generateTownHubPages,
+  generateTownsIndexPage,
+  renderTownsIndexPage,
+  renderTownHubPage,
+  listTownPagePaths,
+  removeStaleWalkPages,
+  jsonLdText,
+  renderTownCategoryPage,
+  townCategoryEntries,
+  townTabsHtml,
+  townCrumbHtml,
   listFindSlugs,
   slugFor,
   buildTitleIndex,
@@ -812,4 +1219,13 @@ module.exports = {
 if (require.main === module) {
   const pages = generate();
   console.log(`[generate-find-pages] wrote ${pages.length} category page(s) under nearby/.`);
+  const townPages = generateTownCategoryPages();
+  console.log(`[generate-find-pages] wrote ${townPages.length} town category page(s) under places/.`);
+  const nearbyPages = generateTownNearbyPages();
+  console.log(`[generate-find-pages] wrote ${nearbyPages.length} town nearby page(s) under places/.`);
+  removeStaleTownWalksPages();
+  const hubPages = generateTownHubPages();
+  console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under places/.`);
+  removeStaleWalkPages();
+  console.log(`[generate-find-pages] wrote the towns page listing ${generateTownsIndexPage()} towns.`);
 }

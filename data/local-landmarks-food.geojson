@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "Food & Drink",
-  "generatedAt": "2026-12-06T08:12:12.565384Z",
+  "generatedAt": "2026-12-19T10:15:03.597144Z",
   "source": {
     "name": "OpenStreetMap via Overpass API",
     "license": "Open Data Commons Open Database License (ODbL)",
@@ -216,7 +216,7 @@
         "website": null,
         "phone": null,
         "address": "Worsley Road, London E11 3JN",
-        "distanceToForestBoundaryMetres": 330.0,
+        "distanceToForestBoundaryMetres": 330,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -267,9 +267,9 @@
         "id": "node/533979234",
         "osmType": "node",
         "osmId": 533979234,
-        "name": "Caff\u00e8 Nero",
+        "name": "Caffè Nero",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -350,7 +350,23 @@
         "phone": null,
         "address": "293 High Street, Epping CM16 4DA",
         "distanceToForestBoundaryMetres": 309.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Black Lion is recorded under that name by 1755, in the reign of George II. It was the Black Boy before.",
+          "monarch": "George II",
+          "icon": "monarch-george-ii",
+          "figure": "1755",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Epping/blaclion.shtml"
+            },
+            {
+              "label": "Pubs and Beer",
+              "url": "https://pubsandbeer.co.uk/index.php?ID=P&pub=6891"
+            }
+          ]
+        }
       }
     },
     {
@@ -402,7 +418,7 @@
         "osmId": 533979254,
         "name": "Poppy's",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -449,7 +465,19 @@
         "phone": null,
         "address": "206-208 High Street, Epping CM16 4AQ",
         "distanceToForestBoundaryMetres": 454.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "An alehouse licensee is recorded at the George (now the George and Dragon) in 1769, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1769",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Epping/geodrag.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -468,7 +496,7 @@
         "osmId": 533984641,
         "name": "Fred and Doug's",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -547,7 +575,7 @@
         "website": null,
         "phone": null,
         "address": "166 High Street, Epping CM16 4AQ",
-        "distanceToForestBoundaryMetres": 453.0,
+        "distanceToForestBoundaryMetres": 453,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -567,7 +595,7 @@
         "osmId": 533984655,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -732,7 +760,7 @@
         "osmId": 904104562,
         "name": "High Beech Kiosk",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -745,7 +773,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -811,7 +839,7 @@
         "website": null,
         "phone": null,
         "address": "George Lane",
-        "distanceToForestBoundaryMetres": 464.0,
+        "distanceToForestBoundaryMetres": 464,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -930,7 +958,7 @@
         "osmId": 1094397075,
         "name": "Posh Nosh Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1042,7 +1070,7 @@
         "website": null,
         "phone": null,
         "address": "82 George Lane",
-        "distanceToForestBoundaryMetres": 464.0,
+        "distanceToForestBoundaryMetres": 464,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -1076,7 +1104,19 @@
         "phone": "+44 20 8508 1156",
         "address": "140 High Road, Loughton IG10 4BE",
         "distanceToForestBoundaryMetres": 466.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Hollybush has been a McMullen's house since 1898, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1898",
+          "sources": [
+            {
+              "label": "McMullen's",
+              "url": "https://www.mcmullens.co.uk/local-pub/hollybush/"
+            }
+          ]
+        }
       }
     },
     {
@@ -1095,7 +1135,7 @@
         "osmId": 1262600400,
         "name": "Eat Wells",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1225,9 +1265,9 @@
         "id": "node/1365481739",
         "osmType": "node",
         "osmId": 1365481739,
-        "name": "Hayes Hill Farm caf\u00e9",
+        "name": "Hayes Hill Farm café",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1359,7 +1399,7 @@
         "osmId": 1587291199,
         "name": null,
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1392,7 +1432,7 @@
         "osmId": 1861712616,
         "name": "The Bungalow Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1558,7 +1598,7 @@
         "osmId": 1949536811,
         "name": "Lily's Indulgence",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1624,7 +1664,7 @@
         "osmId": 1950751276,
         "name": "Little Woodford Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1657,7 +1697,7 @@
         "osmId": 1951120429,
         "name": "Waribashi",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1690,7 +1730,7 @@
         "osmId": 1964458538,
         "name": "Cafe on the Lane",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -1723,7 +1763,7 @@
         "osmId": 1964534510,
         "name": "Soul Stop Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2096,7 +2136,7 @@
         "barrier": null,
         "entrance": null,
         "heritage": null,
-        "website": "http://tuscanychaipan.com/",
+        "website": null,
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 38.6,
@@ -2119,7 +2159,7 @@
         "osmId": 2048405135,
         "name": "Debden House Camp Site Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2185,7 +2225,7 @@
         "osmId": 2048918707,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2350,7 +2390,7 @@
         "osmId": 2091367249,
         "name": "Casa Castelo",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2417,7 +2457,7 @@
         "osmId": 2091367289,
         "name": "Creative Biscuit",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2615,7 +2655,7 @@
         "osmId": 2287177441,
         "name": "Tea Room",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2846,7 +2886,7 @@
         "osmId": 2432513231,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2879,7 +2919,7 @@
         "osmId": 2432513244,
         "name": "Legends Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -2892,7 +2932,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -2925,7 +2965,7 @@
         "website": null,
         "phone": null,
         "address": "Whipps Cross Road, London E11 1NJ",
-        "distanceToForestBoundaryMetres": 464.0,
+        "distanceToForestBoundaryMetres": 464,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3057,7 +3097,7 @@
         "website": null,
         "phone": null,
         "address": "122 James Lane, London E10 6HL",
-        "distanceToForestBoundaryMetres": 465.0,
+        "distanceToForestBoundaryMetres": 465,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3091,7 +3131,23 @@
         "phone": null,
         "address": "4 Ranger's Road, London E4 7QH",
         "distanceToForestBoundaryMetres": 74.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Royal Forest is said to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1882",
+          "sources": [
+            {
+              "label": "Boak & Bailey",
+              "url": "https://boakandbailey.com/2018/08/notable-pubs-the-royal-forest-hotel-chingford/"
+            },
+            {
+              "label": "Pubology",
+              "url": "https://www.pubology.co.uk/pubs/1327.html"
+            }
+          ]
+        }
       }
     },
     {
@@ -3189,7 +3245,7 @@
         "website": null,
         "phone": null,
         "address": "99 Billet Road",
-        "distanceToForestBoundaryMetres": 458.0,
+        "distanceToForestBoundaryMetres": 458,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3222,7 +3278,7 @@
         "website": "https://take-a-way.co.uk/menu/6634/New%20Graces%20-%20Leytonstone/",
         "phone": null,
         "address": "299 High Road Leytonstone, London E11 4HH",
-        "distanceToForestBoundaryMetres": 428.0,
+        "distanceToForestBoundaryMetres": 428,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3273,7 +3329,7 @@
         "id": "node/4151710124",
         "osmType": "node",
         "osmId": 4151710124,
-        "name": "G\u00f6ky\u00fcz\u00fc",
+        "name": "Gökyüzü",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -3308,7 +3364,7 @@
         "osmId": 4198425942,
         "name": "Morrisons Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3408,7 +3464,7 @@
         "osmId": 4381900289,
         "name": "Deli on the green",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3541,7 +3597,7 @@
         "osmId": 4770820822,
         "name": "Starbucks",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3621,7 +3677,8 @@
         "phone": null,
         "address": "849-853 Romford Road, London E12 5JY",
         "distanceToForestBoundaryMetres": 251.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "openingHours": "Mo-Su 06:00-24:00"
       }
     },
     {
@@ -3640,7 +3697,7 @@
         "osmId": 5535383679,
         "name": "Dada",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3674,7 +3731,7 @@
         "osmId": 5717825255,
         "name": "Tamping Grounds",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3742,7 +3799,7 @@
         "osmId": 5814050158,
         "name": "Blancos Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3755,7 +3812,7 @@
         "website": null,
         "phone": null,
         "address": "285 High Road Leytonstone, London E11 4HH",
-        "distanceToForestBoundaryMetres": 460.0,
+        "distanceToForestBoundaryMetres": 460,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3821,7 +3878,7 @@
         "website": null,
         "phone": null,
         "address": "224 High Road Leytonstone, London E11 3HU",
-        "distanceToForestBoundaryMetres": 415.0,
+        "distanceToForestBoundaryMetres": 415,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3841,7 +3898,7 @@
         "osmId": 5820597710,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -3907,7 +3964,7 @@
         "osmId": 5831873256,
         "name": "Coffee Garden",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4139,7 +4196,7 @@
         "osmId": 6581862764,
         "name": "Fonta Nella",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4185,7 +4242,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 39.0,
+        "distanceToForestBoundaryMetres": 39,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -4284,7 +4341,7 @@
         "website": "https://www.nandos.co.uk/restaurants/loughton",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 129.0,
+        "distanceToForestBoundaryMetres": 129,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -4317,7 +4374,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 109.0,
+        "distanceToForestBoundaryMetres": 109,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -4370,7 +4427,7 @@
         "osmId": 6604378372,
         "name": "Cook",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4383,7 +4440,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 394.0,
+        "distanceToForestBoundaryMetres": 394,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -4401,9 +4458,9 @@
         "id": "node/6604554006",
         "osmType": "node",
         "osmId": 6604554006,
-        "name": "Caff\u00e8 Nero",
+        "name": "Caffè Nero",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4415,7 +4472,7 @@
         "heritage": null,
         "website": "https://www.caffenero.com/uk/stores/loughton",
         "phone": null,
-        "address": null,
+        "address": "233 High Road, Loughton, Essex, IG10 1AD",
         "distanceToForestBoundaryMetres": 465.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Sa 07:00-18:00; Su 08:00-17:30"
@@ -4470,7 +4527,7 @@
         "osmId": 6606239544,
         "name": "Zest",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4503,7 +4560,7 @@
         "osmId": 6606335933,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4536,7 +4593,7 @@
         "osmId": 6606364374,
         "name": "Vivaldi",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4569,7 +4626,7 @@
         "osmId": 6606364375,
         "name": "8 Rocks",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4600,7 +4657,7 @@
         "id": "node/6608930920",
         "osmType": "node",
         "osmId": 6608930920,
-        "name": "Molen\u2019s",
+        "name": "Molen’s",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -4800,7 +4857,7 @@
         "osmId": 6855180293,
         "name": "Bare Brew",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4833,7 +4890,7 @@
         "osmId": 6872871555,
         "name": "Tooty Fruity",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4866,7 +4923,7 @@
         "osmId": 6872871556,
         "name": "Brick Lane Bagel Co.",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4899,7 +4956,7 @@
         "osmId": 6872871558,
         "name": "Frothy Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -4930,7 +4987,7 @@
         "id": "node/6967654227",
         "osmType": "node",
         "osmId": 6967654227,
-        "name": "Gospodina Magazin Rom\u00e2nesc",
+        "name": "Gospodina Magazin Românesc",
         "category": "convenience",
         "categoryLabel": "Convenience Store",
         "amenity": null,
@@ -4978,7 +5035,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 65.0,
+        "distanceToForestBoundaryMetres": 65,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -5031,7 +5088,7 @@
         "osmId": 7466854892,
         "name": "Cafe Mosaic",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5064,7 +5121,7 @@
         "osmId": 7849521240,
         "name": "The Wanstead Kitchen",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5144,7 +5201,7 @@
         "website": null,
         "phone": null,
         "address": "759 Romford Road, London E12 5AW",
-        "distanceToForestBoundaryMetres": 329.0,
+        "distanceToForestBoundaryMetres": 329,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -5164,7 +5221,7 @@
         "osmId": 8142720703,
         "name": "El Cafecito/Belle Juin",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5296,7 +5353,7 @@
         "osmId": 8223851655,
         "name": "Bonhomie",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5377,7 +5434,7 @@
         "website": "https://www.gravitywellbrewing.co.uk/",
         "phone": null,
         "address": "Arch 155 Midland Road, London E10 6JT",
-        "distanceToForestBoundaryMetres": 445.0,
+        "distanceToForestBoundaryMetres": 445,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "We-Th 16:00-22:00; Fr 16:00-24:00; Sa 12:00-24:00; Su 12:00-18:00"
       }
@@ -5396,9 +5453,9 @@
         "id": "node/8515119328",
         "osmType": "node",
         "osmId": 8515119328,
-        "name": "Lloyd\u2019s",
+        "name": "Lloyd’s",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5431,7 +5488,7 @@
         "osmId": 8613350778,
         "name": "Jaz & Jetz Kitchen",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5462,9 +5519,9 @@
         "id": "node/8755248057",
         "osmType": "node",
         "osmId": 8755248057,
-        "name": "Tani\u2019s Express",
+        "name": "Tani’s Express",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5543,7 +5600,7 @@
         "website": null,
         "phone": null,
         "address": "83 High Street, Epping CM16 4BD",
-        "distanceToForestBoundaryMetres": 404.0,
+        "distanceToForestBoundaryMetres": 404,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -5609,7 +5666,7 @@
         "website": "https://my.morrisons.com/storefinder/60362/morrisons-daily-epping-273-high-street",
         "phone": null,
         "address": "277 High Street, Epping CM16 4DA",
-        "distanceToForestBoundaryMetres": 346.0,
+        "distanceToForestBoundaryMetres": 346,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -5629,7 +5686,7 @@
         "osmId": 9154045091,
         "name": "Bagel Eats",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5695,7 +5752,7 @@
         "osmId": 9165951590,
         "name": "Mediterranean Cafe & Sandwich Bar",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5761,7 +5818,7 @@
         "osmId": 9562259772,
         "name": "Rising Son Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -5808,7 +5865,7 @@
         "website": null,
         "phone": null,
         "address": "Cann Hall Road, London E11 3NH",
-        "distanceToForestBoundaryMetres": 376.0,
+        "distanceToForestBoundaryMetres": 376,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -5927,7 +5984,7 @@
         "osmId": 9723392726,
         "name": "Valley Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6061,7 +6118,7 @@
         "osmId": 10239922533,
         "name": "Ramble Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6108,7 +6165,7 @@
         "website": "https://fioretruck.co.uk/",
         "phone": null,
         "address": "The Arches, London E7 0LB",
-        "distanceToForestBoundaryMetres": 454.0,
+        "distanceToForestBoundaryMetres": 454,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Th-Su 12:00-21:00"
       }
@@ -6142,7 +6199,7 @@
         "website": null,
         "phone": null,
         "address": "530 High Street North, London",
-        "distanceToForestBoundaryMetres": 312.0,
+        "distanceToForestBoundaryMetres": 312,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -6162,7 +6219,7 @@
         "osmId": 10712132630,
         "name": null,
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6193,9 +6250,9 @@
         "id": "node/10712146093",
         "osmType": "node",
         "osmId": 10712146093,
-        "name": "Italian Caf\u00e9",
+        "name": "Italian Café",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6341,7 +6398,7 @@
         "website": null,
         "phone": null,
         "address": "8 Johnston Road, Woodford Green IG8 0XA",
-        "distanceToForestBoundaryMetres": 366.0,
+        "distanceToForestBoundaryMetres": 366,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -6407,7 +6464,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 426.0,
+        "distanceToForestBoundaryMetres": 426,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -6560,7 +6617,7 @@
         "osmId": 11036100780,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6724,7 +6781,7 @@
         "id": "node/11036233887",
         "osmType": "node",
         "osmId": 11036233887,
-        "name": "Magazin Rom\u00e2nesc",
+        "name": "Magazin Românesc",
         "category": "convenience",
         "categoryLabel": "Convenience Store",
         "amenity": null,
@@ -6793,7 +6850,7 @@
         "osmId": 11064895198,
         "name": "Perky Blenders",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6860,7 +6917,7 @@
         "osmId": 11237737253,
         "name": "Shake a Shake",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6927,7 +6984,7 @@
         "osmId": 11377823006,
         "name": "The Globe Lounge",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -6960,7 +7017,7 @@
         "osmId": 11446989275,
         "name": "Atrium Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7125,7 +7182,7 @@
         "osmId": 11974778780,
         "name": "Cafe La Valentino",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7191,7 +7248,7 @@
         "osmId": 12000396378,
         "name": "Rue Gourmet",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7257,7 +7314,7 @@
         "osmId": 12000529215,
         "name": "Green Owl",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7435,7 +7492,7 @@
         "website": null,
         "phone": null,
         "address": "744 High Road Leytonstone, London E11 3AW",
-        "distanceToForestBoundaryMetres": 464.0,
+        "distanceToForestBoundaryMetres": 464,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -7501,7 +7558,7 @@
         "website": "https://www.organiclea.org.uk/farm-stall/",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Th 10:00-17:00; Fr 10:00-16:00"
       }
@@ -7522,7 +7579,7 @@
         "osmId": 12194032038,
         "name": "Back to Ours",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7654,7 +7711,7 @@
         "osmId": 12234482582,
         "name": "Matt Cup Roastery",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7687,7 +7744,7 @@
         "osmId": 12368227642,
         "name": "The Tea Room",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7753,7 +7810,7 @@
         "osmId": 12507073405,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7786,7 +7843,7 @@
         "osmId": 12507073406,
         "name": "Wanstead Coffee Shop",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7853,7 +7910,7 @@
         "osmId": 12640344500,
         "name": "Tony's Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7866,7 +7923,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 455.0,
+        "distanceToForestBoundaryMetres": 455,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -7886,7 +7943,7 @@
         "osmId": 12658116507,
         "name": "The Gate Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7952,7 +8009,7 @@
         "osmId": 12740733218,
         "name": "mooboo",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -7998,7 +8055,7 @@
         "website": null,
         "phone": null,
         "address": "148 Tilbury Road, London E10 6RE",
-        "distanceToForestBoundaryMetres": 378.0,
+        "distanceToForestBoundaryMetres": 378,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -8051,7 +8108,7 @@
         "osmId": 12847089792,
         "name": "Gjana Bakery",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8229,7 +8286,7 @@
         "website": "https://thelounges.co.uk/carpino/",
         "phone": null,
         "address": "183 High Street, Epping CM16 4BH",
-        "distanceToForestBoundaryMetres": 449.0,
+        "distanceToForestBoundaryMetres": 449,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -8249,7 +8306,7 @@
         "osmId": 12895130764,
         "name": "Peggottys",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8282,7 +8339,7 @@
         "osmId": 12909529513,
         "name": "Harley's",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8328,7 +8385,7 @@
         "website": null,
         "phone": null,
         "address": "168 High Street, Epping",
-        "distanceToForestBoundaryMetres": 450.0,
+        "distanceToForestBoundaryMetres": 450,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -8381,7 +8438,7 @@
         "osmId": 12912147837,
         "name": "Dada",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8547,7 +8604,7 @@
         "osmId": 13115318043,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8613,7 +8670,7 @@
         "osmId": 13140886929,
         "name": "Artful Blend",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8659,7 +8716,7 @@
         "website": null,
         "phone": "+44 20 8551 7953",
         "address": "12 Roding Lane South",
-        "distanceToForestBoundaryMetres": 446.0,
+        "distanceToForestBoundaryMetres": 446,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo,We-Su 17:00-22:00; Tu off"
       }
@@ -8759,7 +8816,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 416.0,
+        "distanceToForestBoundaryMetres": 416,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -8792,7 +8849,7 @@
         "website": null,
         "phone": null,
         "address": "110 Woodgrange Road, London E7 0EW",
-        "distanceToForestBoundaryMetres": 452.0,
+        "distanceToForestBoundaryMetres": 452,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -8812,7 +8869,7 @@
         "osmId": 13232734158,
         "name": "Cups & Jars",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8911,7 +8968,7 @@
         "osmId": 13359149195,
         "name": null,
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -8977,7 +9034,7 @@
         "osmId": 13416815641,
         "name": "Green Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -9044,7 +9101,7 @@
         "osmId": 13584390321,
         "name": "Urban Baristas",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -9110,7 +9167,7 @@
         "osmId": 13717302372,
         "name": "Tun",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -9189,7 +9246,7 @@
         "website": null,
         "phone": null,
         "address": "144 Tilbury Road, London E10 6RE",
-        "distanceToForestBoundaryMetres": 360.0,
+        "distanceToForestBoundaryMetres": 360,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -9242,7 +9299,7 @@
         "osmId": 13717302376,
         "name": "Chunk",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -9308,7 +9365,7 @@
         "osmId": 5105233,
         "name": "Original Tea Hut",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -9525,7 +9582,19 @@
         "phone": null,
         "address": "640 High Road Leytonstone, London E11 3AA",
         "distanceToForestBoundaryMetres": 454.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Red Lion is recorded as the Robin Hood in 1670 and as the Red Lion by 1766, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1766",
+          "sources": [
+            {
+              "label": "Victoria County History",
+              "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp174-184"
+            }
+          ]
+        }
       }
     },
     {
@@ -9844,7 +9913,7 @@
         "osmId": 109884030,
         "name": "Wanstead Tea Hut",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -9926,7 +9995,19 @@
         "address": "816 High Road Leyton, London E10 6AE",
         "distanceToForestBoundaryMetres": 359.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "12:00-23:00"
+        "openingHours": "12:00-23:00",
+        "royal": {
+          "fact": "The King William IV is said to have been rebuilt in 1891, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1891",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Leyton/williamiv.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -9943,9 +10024,9 @@
         "id": "way/158230006",
         "osmType": "way",
         "osmId": 158230006,
-        "name": "Halex Vino\u2022teca",
+        "name": "Halex Vino•teca",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -10025,7 +10106,19 @@
         "phone": null,
         "address": "566-568 High Road, Woodford Green IG8 0PS",
         "distanceToForestBoundaryMetres": 33.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The pub was called the Horse and Groom by the early 1770s and was licensed as the Horse and Wells about 1784, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1784",
+          "sources": [
+            {
+              "label": "Victoria County History",
+              "url": "https://www.british-history.ac.uk/vch/essex/vol6/pp338-344"
+            }
+          ]
+        }
       }
     },
     {
@@ -10156,7 +10249,7 @@
         "website": "https://my.morrisons.com/storefinder/314/loughton",
         "phone": null,
         "address": "246-250 High Road, Loughton IG10 1HW",
-        "distanceToForestBoundaryMetres": 339.0,
+        "distanceToForestBoundaryMetres": 339,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -10189,7 +10282,7 @@
         "website": null,
         "phone": null,
         "address": "111 Bell Common, Epping CM16 4DZ",
-        "distanceToForestBoundaryMetres": 363.0,
+        "distanceToForestBoundaryMetres": 363,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -10255,7 +10348,7 @@
         "website": "https://www.marksandspencer.com/stores/loughton-simply-food-9124",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 76.0,
+        "distanceToForestBoundaryMetres": 76,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Sa 08:00-20:00; Su 10:00-16:00"
       }
@@ -10456,7 +10549,19 @@
         "phone": null,
         "address": "15 Grosvenor Rise East, London E17 9LB",
         "distanceToForestBoundaryMetres": 416.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Castle is reported to have been built in 1858, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1858",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Walthamstow/castle.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -10542,7 +10647,7 @@
         "osmId": 220148647,
         "name": "Hucks",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -10689,7 +10794,7 @@
         "website": "https://www.lokkum.co.uk/",
         "phone": null,
         "address": "Woodford New Road, London E18 2QD",
-        "distanceToForestBoundaryMetres": 436.0,
+        "distanceToForestBoundaryMetres": 436,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -10788,7 +10893,7 @@
         "website": "https://www.waitrose.com/find-a-store/buckhurst-hill",
         "phone": null,
         "address": "Buckhurst Hill IG9 5EP",
-        "distanceToForestBoundaryMetres": 459.0,
+        "distanceToForestBoundaryMetres": 459,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -10822,7 +10927,23 @@
         "phone": null,
         "address": "High Road, Buckhurst Hill IG9 5HT",
         "distanceToForestBoundaryMetres": 74.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Bald Faced Stag has been traced by name back to 1752, in the reign of George II. It is suggested that the present building dates from 1938.",
+          "monarch": "George II",
+          "icon": "monarch-george-ii",
+          "figure": "1752",
+          "sources": [
+            {
+              "label": "Victoria County History",
+              "url": "https://www.british-history.ac.uk/vch/essex/vol4/pp23-24"
+            },
+            {
+              "label": "Epping Forest District Council",
+              "url": "https://www.eppingforestdc.gov.uk/app/uploads/2025/05/st-johns-bh-conservation-area.pdf"
+            }
+          ]
+        }
       }
     },
     {
@@ -10855,7 +10976,19 @@
         "phone": null,
         "address": "320 Hale End Road, Woodford Green IG8 9LN",
         "distanceToForestBoundaryMetres": 465.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The present Royal Oak building is suggested to date from 1906, in the reign of Edward VII.",
+          "monarch": "Edward VII",
+          "icon": "monarch-edward-vii",
+          "figure": "1906",
+          "sources": [
+            {
+              "label": "WhatPub",
+              "url": "https://www.whatpub.com/pubs/ESW/10559"
+            }
+          ]
+        }
       }
     },
     {
@@ -10874,7 +11007,7 @@
         "osmId": 245856870,
         "name": "Kings Oak Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -10887,7 +11020,7 @@
         "website": null,
         "phone": null,
         "address": "Paul's Nursery Road, Loughton IG10 4AE",
-        "distanceToForestBoundaryMetres": 463.0,
+        "distanceToForestBoundaryMetres": 463,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -10940,7 +11073,7 @@
         "osmId": 259388914,
         "name": "The Verde Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11007,7 +11140,7 @@
         "osmId": 303395705,
         "name": "Simply Seafood",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11054,7 +11187,7 @@
         "website": null,
         "phone": null,
         "address": "Epping New Road, Buckhurst Hill IG9 5UA",
-        "distanceToForestBoundaryMetres": 464.0,
+        "distanceToForestBoundaryMetres": 464,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -11074,7 +11207,7 @@
         "osmId": 305923353,
         "name": "The Larder at the Butler's Retreat",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11088,7 +11221,8 @@
         "phone": "+44 20 7998 7858",
         "address": "12 Ranger's Road, London E4 7QH",
         "distanceToForestBoundaryMetres": 176.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "openingHours": "09:00-17:00"
       }
     },
     {
@@ -11121,7 +11255,19 @@
         "phone": null,
         "address": "2b Kings Head Hill, London E4 7EA",
         "distanceToForestBoundaryMetres": 99.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Kings Head is recorded in a will of 1732, in the reign of George II.",
+          "monarch": "George II",
+          "icon": "monarch-george-ii",
+          "figure": "1732",
+          "sources": [
+            {
+              "label": "Waltham Forest Council",
+              "url": "https://www.walthamforest.gov.uk/sites/default/files/2021-10/Chingford%20Green%20CA%20Appraisal%20&%20Management%20Plan%20-%20combined%20-%20Nov%202020%20FINAL.pdf"
+            }
+          ]
+        }
       }
     },
     {
@@ -11285,7 +11431,7 @@
         "website": null,
         "phone": "+44 1992 577 350",
         "address": "111 Bell Common, Epping CM16 4DZ",
-        "distanceToForestBoundaryMetres": 362.0,
+        "distanceToForestBoundaryMetres": 362,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -11473,7 +11619,7 @@
         "osmId": 376259607,
         "name": "Monoux 2 Coffee House",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11539,7 +11685,7 @@
         "osmId": 400790734,
         "name": "The Log Cabin",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11572,7 +11718,7 @@
         "osmId": 409575842,
         "name": "The Lakeside Diner",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11671,7 +11817,7 @@
         "osmId": 421875088,
         "name": "Eggs & Bread",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11783,7 +11929,7 @@
         "website": "http://www.the-sultan.co.uk/",
         "phone": null,
         "address": "239 Wood Street, London E17 3NT",
-        "distanceToForestBoundaryMetres": 461.0,
+        "distanceToForestBoundaryMetres": 461,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -11834,9 +11980,9 @@
         "id": "way/428182222",
         "osmType": "way",
         "osmId": 428182222,
-        "name": "Station Caf\u00e9",
+        "name": "Station Café",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11859,7 +12005,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          5.9e-05,
+          0.000059,
           51.6085789
         ]
       },
@@ -11867,9 +12013,9 @@
         "id": "way/428183189",
         "osmType": "way",
         "osmId": 428183189,
-        "name": "Romeo\u2019s Sandwich House",
+        "name": "Romeo’s Sandwich House",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -11925,7 +12071,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          6.56e-05,
+          0.0000656,
           51.6075671
         ]
       },
@@ -11958,7 +12104,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -6.99e-05,
+          -0.0000699,
           51.6072965
         ]
       },
@@ -12034,7 +12180,7 @@
         "osmId": 431217880,
         "name": "Junction 26 Truck Stop",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -12047,7 +12193,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 415.0,
+        "distanceToForestBoundaryMetres": 415,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -12082,7 +12228,23 @@
         "address": "Lippitts Hill, Loughton IG10 4AL",
         "distanceToForestBoundaryMetres": 57.8,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00"
+        "openingHours": "Mo-Sa 12:00-22:00; Su 12:00-20:00",
+        "royal": {
+          "fact": "The Owl is reported to have been a McMullen's pub since 1898, in Queen Victoria's reign. The present pub is said to date from a 1975 rebuild.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1898",
+          "sources": [
+            {
+              "label": "Pubs and Beer",
+              "url": "https://pubsandbeer.co.uk/index.php?ID=P&pub=7202"
+            },
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/HighBeech/owl.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -12166,7 +12328,7 @@
         "id": "way/444593915",
         "osmType": "way",
         "osmId": 444593915,
-        "name": "K\u00f6z Mangal",
+        "name": "Köz Mangal",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -12201,7 +12363,7 @@
         "osmId": 444593917,
         "name": "Star Nergiz Express",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -12414,7 +12576,19 @@
         "phone": null,
         "address": "123 Church Hill, IG10 1QR",
         "distanceToForestBoundaryMetres": 405.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A licensee is recorded at the Plume of Feathers in 1769, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1769",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Loughton/feathers.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -12466,7 +12640,7 @@
         "osmId": 452820395,
         "name": "Patisserie Citadelle Mauritian Shop",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -12512,7 +12686,7 @@
         "website": null,
         "phone": null,
         "address": "587 Lea Bridge Road, London E10 6AJ",
-        "distanceToForestBoundaryMetres": 346.0,
+        "distanceToForestBoundaryMetres": 346,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -12532,7 +12706,7 @@
         "osmId": 452820459,
         "name": "Imad Cafe & Grill",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -12611,7 +12785,7 @@
         "website": null,
         "phone": null,
         "address": "377-379 Hoe Street, London E17 9AP",
-        "distanceToForestBoundaryMetres": 452.0,
+        "distanceToForestBoundaryMetres": 452,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -12664,7 +12838,7 @@
         "osmId": 452831530,
         "name": "Hornbeam Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -12842,7 +13016,7 @@
         "website": null,
         "phone": null,
         "address": "482 Hoe Street, London",
-        "distanceToForestBoundaryMetres": 453.0,
+        "distanceToForestBoundaryMetres": 453,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -12895,7 +13069,7 @@
         "osmId": 452993160,
         "name": "Lemonade Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -13061,7 +13235,7 @@
         "osmId": 453684532,
         "name": "Coffee Inn",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -13437,7 +13611,7 @@
         "website": null,
         "phone": null,
         "address": "196 Winchester Road, London",
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -13603,7 +13777,7 @@
         "website": null,
         "phone": null,
         "address": "714 Lea Bridge Road, London",
-        "distanceToForestBoundaryMetres": 115.0,
+        "distanceToForestBoundaryMetres": 115,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -13723,7 +13897,7 @@
         "osmId": 462067083,
         "name": "Hugs w Mugs Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -13789,7 +13963,7 @@
         "osmId": 462698075,
         "name": "Muzza",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -13855,7 +14029,7 @@
         "osmId": 463208160,
         "name": "Urban Bites",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -13888,7 +14062,7 @@
         "osmId": 463210594,
         "name": "Lamb's Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -13954,7 +14128,7 @@
         "osmId": 463210606,
         "name": "Bom Pecado",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14020,7 +14194,7 @@
         "osmId": 468229898,
         "name": "Chives Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14053,7 +14227,7 @@
         "osmId": 468229899,
         "name": "Coffee Treasure",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14084,9 +14258,9 @@
         "id": "way/468229904",
         "osmType": "way",
         "osmId": 468229904,
-        "name": "Sali\u2019s lounge",
+        "name": "Sali’s lounge",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14231,7 +14405,7 @@
         "website": null,
         "phone": null,
         "address": "23 Winchester Road, London E4 9LH",
-        "distanceToForestBoundaryMetres": 294.0,
+        "distanceToForestBoundaryMetres": 294,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -14251,7 +14425,7 @@
         "osmId": 468231465,
         "name": "The Corner Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14416,7 +14590,7 @@
         "osmId": 468967503,
         "name": "Indulge",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14497,7 +14671,19 @@
         "phone": null,
         "address": "36 High Street, Epping CM16 4AE",
         "distanceToForestBoundaryMetres": 251.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A pub history lists a licensee at the Duke of Wellington in 1825, in the reign of George IV.",
+          "monarch": "George IV",
+          "icon": "monarch-george-iv",
+          "figure": "1825",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Epping/dofwell.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -14629,7 +14815,19 @@
         "phone": null,
         "address": "468 High Road Leytonstone, London E11 3HN",
         "distanceToForestBoundaryMetres": 362.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "A pub history lists a licensee at the Bell in 1776, in the reign of George III.",
+          "monarch": "George III",
+          "icon": "monarch-george-iii",
+          "figure": "1776",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Leytonstone/oldbell.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -14814,7 +15012,7 @@
         "osmId": 507664544,
         "name": "Ivy's Tiny Tea",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -14847,7 +15045,7 @@
         "osmId": 507664569,
         "name": "Chocoberry",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -15145,7 +15343,7 @@
         "osmId": 509105908,
         "name": "Flavaz Grill & Kitchen",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -15178,7 +15376,7 @@
         "osmId": 509649576,
         "name": "J'Adore",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -15211,7 +15409,7 @@
         "osmId": 509649599,
         "name": "Horizon",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -15290,7 +15488,7 @@
         "website": null,
         "phone": null,
         "address": "624-626 High Road Leytonstone, London E11 3DA",
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -15389,7 +15587,7 @@
         "website": "https://www.mumlikesthaifood.com/",
         "phone": "+44 20 3340 0340",
         "address": "682 High Road Leytonstone, London E11 3AA",
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo 12:00-22:00; Tu-Th 12:00-22:30; Fr-Sa 12:00-23:00; Su 12:00-22:30"
       }
@@ -15423,7 +15621,7 @@
         "website": null,
         "phone": null,
         "address": "654 High Road Leytonstone, London E11 3AA",
-        "distanceToForestBoundaryMetres": 465.0,
+        "distanceToForestBoundaryMetres": 465,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Tu-Su 08:30-16:00; Mo off"
       }
@@ -15609,7 +15807,7 @@
         "osmId": 511261641,
         "name": "Garden of Desserts",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -15656,7 +15854,19 @@
         "phone": null,
         "address": "24 Browning Road, London E11 3AR",
         "distanceToForestBoundaryMetres": 465.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The North Star is thought to have started as a beer house in 1858, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1858",
+          "sources": [
+            {
+              "label": "Pubwiki",
+              "url": "https://pubwiki.co.uk/EssexPubs/Leytonstone/northstar.shtml"
+            }
+          ]
+        }
       }
     },
     {
@@ -15774,7 +15984,7 @@
         "osmId": 512168196,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -15820,7 +16030,7 @@
         "website": "https://labellavitaleytonstone.com/",
         "phone": "+44 20 3441 3465",
         "address": "853 High Road Leytonstone, London E11 1HH",
-        "distanceToForestBoundaryMetres": 465.0,
+        "distanceToForestBoundaryMetres": 465,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -15972,7 +16182,7 @@
         "osmId": 512694579,
         "name": "The Sunflower Cafe & Creperie",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -16005,7 +16215,7 @@
         "osmId": 512985630,
         "name": "Paradise Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -16137,7 +16347,7 @@
         "osmId": 513323918,
         "name": "George's Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -16184,7 +16394,7 @@
         "website": null,
         "phone": null,
         "address": "165 Smarts Lane, Loughton IG10 4BP",
-        "distanceToForestBoundaryMetres": 371.0,
+        "distanceToForestBoundaryMetres": 371,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -16217,7 +16427,7 @@
         "website": "https://www.greeneking.co.uk/pubs/greater-london/golden-fleece",
         "phone": "+44 20 8478 0024",
         "address": "166 Capel Road, London E12 5DB",
-        "distanceToForestBoundaryMetres": 465.0,
+        "distanceToForestBoundaryMetres": 465,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -16284,39 +16494,6 @@
         "phone": "+442089893915",
         "address": "15 Cambridge Park, London",
         "distanceToForestBoundaryMetres": 445.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "way/595097794",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0267753,
-          51.5753567
-        ]
-      },
-      "properties": {
-        "id": "way/595097794",
-        "osmType": "way",
-        "osmId": 595097794,
-        "name": "The Corriander",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "17 Cambridge Park, London E11 2PU",
-        "distanceToForestBoundaryMetres": 445.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -16416,7 +16593,7 @@
         "website": null,
         "phone": null,
         "address": "Friday Hill, London E4 6EL",
-        "distanceToForestBoundaryMetres": 466.0,
+        "distanceToForestBoundaryMetres": 466,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -16502,7 +16679,7 @@
         "osmId": 668680444,
         "name": "Humphry's",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -16614,7 +16791,7 @@
         "website": null,
         "phone": null,
         "address": "90 Station Road, London E4 6AD",
-        "distanceToForestBoundaryMetres": 463.0,
+        "distanceToForestBoundaryMetres": 463,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -16998,7 +17175,7 @@
         "osmId": 680916339,
         "name": "Double Bubble",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17029,9 +17206,9 @@
         "id": "way/680916433",
         "osmType": "way",
         "osmId": 680916433,
-        "name": "Helen\u2019s Coffee On The Green",
+        "name": "Helen’s Coffee On The Green",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17130,7 +17307,7 @@
         "osmId": 681099014,
         "name": "Station Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17161,9 +17338,9 @@
         "id": "way/681099015",
         "osmType": "way",
         "osmId": 681099015,
-        "name": "Caff\u00e8 Nero",
+        "name": "Caffè Nero",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17210,7 +17387,7 @@
         "website": null,
         "phone": null,
         "address": "34 The Avenue, London",
-        "distanceToForestBoundaryMetres": 388.0,
+        "distanceToForestBoundaryMetres": 388,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -17230,7 +17407,7 @@
         "osmId": 681581502,
         "name": "Highams Lounge",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17327,7 +17504,7 @@
         "id": "way/681581514",
         "osmType": "way",
         "osmId": 681581514,
-        "name": "Meg\u2019s Food And Wine",
+        "name": "Meg’s Food And Wine",
         "category": "supermarket",
         "categoryLabel": "Supermarket",
         "amenity": null,
@@ -17362,7 +17539,7 @@
         "osmId": 681581516,
         "name": "Coco Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17546,39 +17723,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/685459484",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0163495,
-          51.6055329
-        ]
-      },
-      "properties": {
-        "id": "way/685459484",
-        "osmType": "way",
-        "osmId": 685459484,
-        "name": "Local Express",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "31 Rowden Park Gardens Chingford Road, London E4 8SB",
-        "distanceToForestBoundaryMetres": 72.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/689158446",
       "geometry": {
         "type": "Point",
@@ -17639,7 +17783,7 @@
         "website": null,
         "phone": null,
         "address": "704 High Road Leyton, London E10 6JP",
-        "distanceToForestBoundaryMetres": 215.0,
+        "distanceToForestBoundaryMetres": 215,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -17659,7 +17803,7 @@
         "osmId": 694986322,
         "name": "Brunch Cafe and Grill",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -17924,7 +18068,7 @@
         "osmId": 705000852,
         "name": null,
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -18103,7 +18247,18 @@
         "phone": null,
         "address": "York Hill",
         "distanceToForestBoundaryMetres": 149.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Gardeners Arms was originally a cottage dating from the late 17th century.",
+          "icon": "history",
+          "figure": "late 17th century",
+          "sources": [
+            {
+              "label": "Epping Forest District Council",
+              "url": "https://www.eppingforestdc.gov.uk/app/uploads/2019/01/york-hill-character-appraisal.pdf"
+            }
+          ]
+        }
       }
     },
     {
@@ -18221,7 +18376,7 @@
         "osmId": 849701068,
         "name": "La Vita",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -18254,7 +18409,7 @@
         "osmId": 875103906,
         "name": "Querky Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -18599,7 +18754,18 @@
         "phone": null,
         "address": "Station Approach, Theydon Bois CM16 7HR",
         "distanceToForestBoundaryMetres": 327.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The inn that became the Bull is traced to 1656, during the Commonwealth, when Thomas Hanwell held the forest licence.",
+          "icon": "monarch-oliver-cromwell",
+          "figure": "1656",
+          "sources": [
+            {
+              "label": "Theydon Bois Rural Preservation Society",
+              "url": "https://www.tbruralpres.org.uk/a-history-of-theydon-bois"
+            }
+          ]
+        }
       }
     },
     {
@@ -18632,7 +18798,19 @@
         "phone": null,
         "address": "Coppice Row, Theydon Bois CM16 7ES",
         "distanceToForestBoundaryMetres": 466.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "royal": {
+          "fact": "The Queen Victoria has been a McMullen's house since 1898, in Queen Victoria's reign.",
+          "monarch": "Queen Victoria",
+          "icon": "monarch-queen-victoria",
+          "figure": "1898",
+          "sources": [
+            {
+              "label": "McMullen's",
+              "url": "https://www.mcmullens.co.uk/local-pub/queen-victoria/"
+            }
+          ]
+        }
       }
     },
     {
@@ -18684,7 +18862,7 @@
         "osmId": 887943322,
         "name": "Forest Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -18797,7 +18975,7 @@
         "website": null,
         "phone": null,
         "address": "11-12 The Broadway, London E4 9LQ",
-        "distanceToForestBoundaryMetres": 320.0,
+        "distanceToForestBoundaryMetres": 320,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -18863,7 +19041,7 @@
         "website": null,
         "phone": null,
         "address": "460 Larkshall Road, London",
-        "distanceToForestBoundaryMetres": 402.0,
+        "distanceToForestBoundaryMetres": 402,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -18914,7 +19092,7 @@
         "id": "way/919282593",
         "osmType": "way",
         "osmId": 919282593,
-        "name": "V\u2019s Burgers",
+        "name": "V’s Burgers",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -18947,9 +19125,9 @@
         "id": "way/919282594",
         "osmType": "way",
         "osmId": 919282594,
-        "name": "Strawberry\u2019s Ice Cream and Sandwich Bar",
+        "name": "Strawberry’s Ice Cream and Sandwich Bar",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -18980,7 +19158,7 @@
         "id": "way/926257246",
         "osmType": "way",
         "osmId": 926257246,
-        "name": "G\u00fcl\u00fczar Hatch Lane Food Centre",
+        "name": "Gülüzar Hatch Lane Food Centre",
         "category": "supermarket",
         "categoryLabel": "Supermarket",
         "amenity": null,
@@ -19049,7 +19227,7 @@
         "osmId": 926318272,
         "name": "Royal Star Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19161,7 +19339,7 @@
         "website": null,
         "phone": null,
         "address": "17 Station Road, London E4 7BJ",
-        "distanceToForestBoundaryMetres": 319.0,
+        "distanceToForestBoundaryMetres": 319,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -19214,7 +19392,7 @@
         "osmId": 927800088,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19280,7 +19458,7 @@
         "osmId": 927943293,
         "name": "Brick Lane Bagel Co",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19313,7 +19491,7 @@
         "osmId": 928147869,
         "name": "Bar Sicilia",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19346,7 +19524,7 @@
         "osmId": 928846347,
         "name": "Holly Trail Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19458,7 +19636,7 @@
         "website": null,
         "phone": null,
         "address": "46 Station Road",
-        "distanceToForestBoundaryMetres": 305.0,
+        "distanceToForestBoundaryMetres": 305,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -19491,7 +19669,7 @@
         "website": "http://www.robinspieandmash.com/page-1",
         "phone": null,
         "address": "50 Station Road, London E4 7BE",
-        "distanceToForestBoundaryMetres": 316.0,
+        "distanceToForestBoundaryMetres": 316,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Th 10:00-17:00; Fr-Sa 10:00-18:00; Su 11:00-16:00"
       }
@@ -19512,7 +19690,7 @@
         "osmId": 934655909,
         "name": "Wake Cup",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19545,7 +19723,7 @@
         "osmId": 934655912,
         "name": "Dada",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -19558,7 +19736,7 @@
         "website": null,
         "phone": null,
         "address": "60 Station Road",
-        "distanceToForestBoundaryMetres": 465.0,
+        "distanceToForestBoundaryMetres": 465,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -19591,7 +19769,7 @@
         "website": null,
         "phone": null,
         "address": "95 Selwyn Avenue, London E4 9LP",
-        "distanceToForestBoundaryMetres": 460.0,
+        "distanceToForestBoundaryMetres": 460,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -19777,7 +19955,7 @@
         "osmId": 954881895,
         "name": "Ridgeway Park Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -20076,7 +20254,7 @@
         "osmId": 986625282,
         "name": "Cafe 621",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -20340,7 +20518,7 @@
         "osmId": 987413718,
         "name": "Quaker Street Bubble Tea",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -20716,7 +20894,7 @@
         "website": "https://www.tobycarvery.co.uk/restaurants/london/snaresbrooklondon",
         "phone": null,
         "address": "73 Hollybush Hill, London E11 1PE",
-        "distanceToForestBoundaryMetres": 390.0,
+        "distanceToForestBoundaryMetres": 390,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -20734,7 +20912,7 @@
         "id": "way/1071350971",
         "osmType": "way",
         "osmId": 1071350971,
-        "name": "Homies on Donkies",
+        "name": "Homies on Donkeys",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -20835,7 +21013,7 @@
         "osmId": 1178292422,
         "name": "Lakeside Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -20868,7 +21046,7 @@
         "osmId": 1184841649,
         "name": "The Wagon Wanstead",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -21066,7 +21244,7 @@
         "osmId": 1300204432,
         "name": "Cafe Brunch",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -21145,7 +21323,7 @@
         "website": null,
         "phone": null,
         "address": "159 High Street, London E11 2RL",
-        "distanceToForestBoundaryMetres": 449.0,
+        "distanceToForestBoundaryMetres": 449,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -21330,7 +21508,7 @@
         "osmId": 1351826767,
         "name": "Cafe Chicchi",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -21363,7 +21541,7 @@
         "osmId": 1351826772,
         "name": "La Bakerie",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -21428,7 +21606,7 @@
         "id": "way/1351840823",
         "osmType": "way",
         "osmId": 1351840823,
-        "name": "D\u2019Vine Nature",
+        "name": "D’Vine Nature",
         "category": "convenience",
         "categoryLabel": "Convenience Store",
         "amenity": null,
@@ -21443,7 +21621,7 @@
         "website": null,
         "phone": null,
         "address": "High Street, London E11 2AE",
-        "distanceToForestBoundaryMetres": 344.0,
+        "distanceToForestBoundaryMetres": 344,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -21476,7 +21654,7 @@
         "website": "https://www.tesco.com/store-locator/london/65-67-high-st",
         "phone": null,
         "address": "65-67 High Street, London E11 2AA",
-        "distanceToForestBoundaryMetres": 330.0,
+        "distanceToForestBoundaryMetres": 330,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -21695,7 +21873,7 @@
         "osmId": 1368344766,
         "name": "Coccle",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -21708,7 +21886,7 @@
         "website": null,
         "phone": null,
         "address": "679 High Road Leyton, London E10 6RA",
-        "distanceToForestBoundaryMetres": 238.0,
+        "distanceToForestBoundaryMetres": 238,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -21908,7 +22086,7 @@
         "phone": "020 8504 0888",
         "address": "714 Chigwell Road, Woodford Green, IG8 8AL",
         "ledgerUrl": "/reports/epping-forest-ledger-2026-09-03.html",
-        "distanceToForestBoundaryMetres": 407.0,
+        "distanceToForestBoundaryMetres": 407,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -22027,9 +22205,9 @@
         "id": "manual/leo-s",
         "osmType": "way",
         "osmId": 917519934,
-        "name": "Leo\u2019s",
+        "name": "Leo’s",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -22075,7 +22253,7 @@
         "website": null,
         "phone": null,
         "address": "Chingford Mount Road London E4 9AA",
-        "distanceToForestBoundaryMetres": 631.0,
+        "distanceToForestBoundaryMetres": 631,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -22162,7 +22340,7 @@
         "osmId": null,
         "name": "Chapter21",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -22522,40 +22700,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/arfan-supermarket",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0144531,
-          51.5761474
-        ]
-      },
-      "properties": {
-        "id": "manual/arfan-supermarket",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Arfan Supermarket",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "377 Hoe Street, Walthamstow, London, E17 9AP",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 419.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/ark-fish-restaurant",
       "geometry": {
         "type": "Point",
@@ -22584,7 +22728,7 @@
         "phone": null,
         "address": "142 Hermon Hill, London, E18 1QH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 449.0,
+        "distanceToForestBoundaryMetres": 449,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -22876,7 +23020,7 @@
         "osmId": 1537551279,
         "name": "Bad Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -22944,7 +23088,7 @@
         "osmId": null,
         "name": "Bakers Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -23060,7 +23204,7 @@
         "phone": null,
         "address": "United Services Club 18 Kings Road, Chingford, London, E4 7EY",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 50.0,
+        "distanceToForestBoundaryMetres": 50,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -23468,7 +23612,7 @@
         "phone": null,
         "address": "291 Wanstead Park Road, Ilford, IG1 3TR",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 245.0,
+        "distanceToForestBoundaryMetres": 245,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -23604,7 +23748,7 @@
         "phone": null,
         "address": "345 Chigwell Road, Woodford Green, IG8 8PL",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 10.0,
+        "distanceToForestBoundaryMetres": 10,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -23828,7 +23972,7 @@
         "osmId": null,
         "name": "Bromley's Cafe/Deli",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -23944,7 +24088,7 @@
         "phone": null,
         "address": "48 Station Road, Chingford, London, E4 7BE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 211.0,
+        "distanceToForestBoundaryMetres": 211,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -24032,7 +24176,7 @@
         "osmId": null,
         "name": "Cafe 73",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24066,7 +24210,7 @@
         "osmId": null,
         "name": "Cafe Caribbean",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24100,7 +24244,7 @@
         "osmId": null,
         "name": "Cafe Cassea",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24114,7 +24258,7 @@
         "phone": null,
         "address": "258 High Road, Loughton, Essex, IG10 1RB",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 115.0,
+        "distanceToForestBoundaryMetres": 115,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -24134,7 +24278,7 @@
         "osmId": null,
         "name": "Cafe Refresh",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24168,7 +24312,7 @@
         "osmId": null,
         "name": "Cafe Royale",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24217,40 +24361,6 @@
         "address": "284 Chingford Road, Walthamstow, London, E17 5AL",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 309.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/caffe-nero",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0555462,
-          51.6475304
-        ]
-      },
-      "properties": {
-        "id": "manual/caffe-nero",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Caffe Nero",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "233 High Road, Loughton, Essex, IG10 1AD",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 305.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -24318,7 +24428,7 @@
         "phone": null,
         "address": "757 - 759 High Road Leytonstone, Leytonstone, London, E11 4QS",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 313.0,
+        "distanceToForestBoundaryMetres": 313,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -24406,7 +24516,7 @@
         "osmId": null,
         "name": "Candy Floss Creperie",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24488,7 +24598,7 @@
         "phone": null,
         "address": "Unit A Rear of, Brickfield House, Epping, Essex, CM16 6TH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 17.0,
+        "distanceToForestBoundaryMetres": 17,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -24746,7 +24856,7 @@
         "osmId": null,
         "name": "Cherry Tree Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -24778,7 +24888,7 @@
         "id": "manual/cherry-s-bakery",
         "osmType": "manual",
         "osmId": null,
-        "name": "Cherry\u2019s Bakery",
+        "name": "Cherry’s Bakery",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -24930,7 +25040,7 @@
         "phone": null,
         "address": "670 Lea Bridge Road, Leyton, London, E10 6AP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 238.0,
+        "distanceToForestBoundaryMetres": 238,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -25066,7 +25176,7 @@
         "phone": null,
         "address": "87 Colworth Road, Leytonstone, London, E11 1JA",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 251.0,
+        "distanceToForestBoundaryMetres": 251,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -25134,7 +25244,7 @@
         "phone": null,
         "address": "Churchs Pork Butchers, 224 High Street, Epping, Essex, CM16 4AQ",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 174.0,
+        "distanceToForestBoundaryMetres": 174,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -25188,7 +25298,7 @@
         "osmId": null,
         "name": "Cafe Royale",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -25203,40 +25313,6 @@
         "address": "46 Sewardstone Road, Chingford, London, E4 7PR",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 26.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/caffe-nero",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0049438,
-          51.6315796
-        ]
-      },
-      "properties": {
-        "id": "manual/caffe-nero",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Caffe Nero",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "65 Station Road, Chingford, London, E4 7BU",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 145.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -25474,7 +25550,7 @@
         "phone": null,
         "address": "87 High Street, Wanstead, E11 2AE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 182.0,
+        "distanceToForestBoundaryMetres": 182,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -25528,7 +25604,7 @@
         "osmId": null,
         "name": "Coccole Coffee & Tiramisu",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -25596,7 +25672,7 @@
         "osmId": null,
         "name": "Coffee Club",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -25620,7 +25696,7 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -3.66e-05,
+          -0.0000366,
           51.6083649
         ]
       },
@@ -25644,7 +25720,7 @@
         "phone": null,
         "address": "Kiosk Highams Park Railway Station 3 Station Approach The Avenue, Chingford, London, E4 9LA",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 343.0,
+        "distanceToForestBoundaryMetres": 343,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -25834,7 +25910,7 @@
         "osmId": null,
         "name": "Costa Coffee at Tesco Leytonstone",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -26120,7 +26196,7 @@
         "phone": null,
         "address": "628 Lea Bridge Road, Leyton, London, E10 6AP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 264.0,
+        "distanceToForestBoundaryMetres": 264,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -26188,7 +26264,7 @@
         "phone": null,
         "address": "7 Cambridge Park, Wanstead, E11 2PU",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 37.0,
+        "distanceToForestBoundaryMetres": 37,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -26324,7 +26400,7 @@
         "phone": null,
         "address": "50 Sewardstone Road, Chingford, London, E4 7PR",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 33.0,
+        "distanceToForestBoundaryMetres": 33,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -26344,7 +26420,7 @@
         "osmId": null,
         "name": "Demi's Deli, Coffee, Salad & Sandwich Bar",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -26922,7 +26998,7 @@
         "osmId": null,
         "name": "Eden Coffee Club",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -27004,7 +27080,7 @@
         "phone": null,
         "address": "169 Shernhall Street, Walthamstow, London, E17 9HX",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 404.0,
+        "distanceToForestBoundaryMetres": 404,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -27072,7 +27148,7 @@
         "phone": null,
         "address": "6 Station Road, Chingford, London, E4 7BE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 77.0,
+        "distanceToForestBoundaryMetres": 77,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -27140,7 +27216,7 @@
         "phone": null,
         "address": "40 Stanmore Road, Leytonstone, London, E11 3BU",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 24.0,
+        "distanceToForestBoundaryMetres": 24,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -27214,40 +27290,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/epping-sandwhich-bar-bakery",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.1113663,
-          51.6987354
-        ]
-      },
-      "properties": {
-        "id": "manual/epping-sandwhich-bar-bakery",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Epping Sandwhich Bar & Bakery",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "Epping Sandwich Bar & Bakery, 166 High Street, Epping, Essex, CM16 4AQ",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 335.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/eren-food-centre",
       "geometry": {
         "type": "Point",
@@ -27296,7 +27338,7 @@
         "osmId": null,
         "name": "Esquires coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -27384,7 +27426,7 @@
     },
     {
       "type": "Feature",
-      "id": "manual/3h-s\u00e0i-g\u00f2n",
+      "id": "manual/3h-sài-gòn",
       "geometry": {
         "type": "Point",
         "coordinates": [
@@ -27393,10 +27435,10 @@
         ]
       },
       "properties": {
-        "id": "manual/3h-s\u00e0i-g\u00f2n",
+        "id": "manual/3h-sài-gòn",
         "osmType": "node",
         "osmId": 13232734156,
-        "name": "3H S\u00e0i G\u00f2n",
+        "name": "3H Sài Gòn",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -27480,7 +27522,7 @@
         "phone": null,
         "address": "Express BBQ & Fish Bar, 45 Queens Road, Buckhurst Hill, Essex, IG9 5BU",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 168.0,
+        "distanceToForestBoundaryMetres": 168,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -27568,7 +27610,7 @@
         "osmId": null,
         "name": "Fifty Queens Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -27962,40 +28004,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/frred-and-dougs",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.1111071,
-          51.6984523
-        ]
-      },
-      "properties": {
-        "id": "manual/frred-and-dougs",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Frred and Dougs",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "Fred and Dougs, 148 High Street, Epping, Essex, CM16 4AG",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 370.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/funky-monk-hotel-restaurant-bar",
       "geometry": {
         "type": "Point",
@@ -28194,7 +28202,7 @@
         "phone": null,
         "address": "20-21 Electric Parade, George Lane, South Woodford, E18 2LY",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 365.0,
+        "distanceToForestBoundaryMetres": 365,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -28282,7 +28290,7 @@
         "osmId": null,
         "name": "Garden Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -28330,7 +28338,7 @@
         "phone": null,
         "address": "706 High Road Leytonstone, Leytonstone, London, E11 3AJ",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 238.0,
+        "distanceToForestBoundaryMetres": 238,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -28364,7 +28372,7 @@
         "phone": null,
         "address": "11 Cornwall Place, London, Waltham Abbey, Essex, E4 7FH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 33.0,
+        "distanceToForestBoundaryMetres": 33,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -28418,7 +28426,7 @@
         "osmId": null,
         "name": "Gina's Patisserie",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -28433,40 +28441,6 @@
         "address": "480 Hoe Street, Walthamstow, London, E17 9AH",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 377.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/glade-food-wines",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0025122,
-          51.574681
-        ]
-      },
-      "properties": {
-        "id": "manual/glade-food-wines",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Glade Food & Wines",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "122 James Lane, Leyton, London, E10 6HL",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 227.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -29248,7 +29222,7 @@
         "phone": null,
         "address": "820 High Road Leyton, Leyton, London, E10 6AE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 171.0,
+        "distanceToForestBoundaryMetres": 171,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -29282,7 +29256,7 @@
         "phone": null,
         "address": "Ground Floor 6 - 8 The Avenue, Chingford, London, E4 9LD",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 285.0,
+        "distanceToForestBoundaryMetres": 285,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -29384,7 +29358,7 @@
         "phone": null,
         "address": "489 Hale End Road, Chingford, London, E4 9PT",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 183.0,
+        "distanceToForestBoundaryMetres": 183,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -29492,40 +29466,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/homies-on-donkeys",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0121171,
-          51.5689771
-        ]
-      },
-      "properties": {
-        "id": "manual/homies-on-donkeys",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Homies on Donkeys",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "Ground Floor 686 - 690 High Road Leytonstone, Leytonstone, London, E11 3AA",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 318.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/honey-heaven",
       "geometry": {
         "type": "Point",
@@ -29554,7 +29494,7 @@
         "phone": null,
         "address": "20 Selby Road, Leytonstone, London, E11 3LT",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 140.0,
+        "distanceToForestBoundaryMetres": 140,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -29572,7 +29512,7 @@
         "id": "manual/honey-i-m-home",
         "osmType": "manual",
         "osmId": null,
-        "name": "Honey I\u2019m Home",
+        "name": "Honey I’m Home",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -29710,7 +29650,7 @@
         "osmId": 4770820823,
         "name": "Mooboo",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -29744,7 +29684,7 @@
         "osmId": 6606110620,
         "name": "The Wagon",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -29832,40 +29772,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/hugs-with-mugs-store",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0152306,
-          51.6033804
-        ]
-      },
-      "properties": {
-        "id": "manual/hugs-with-mugs-store",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Hugs With Mugs Store",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "64 Parade Gardens, Chingford, London, E4 8DF",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 64.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/hulali-tiki-shack",
       "geometry": {
         "type": "Point",
@@ -29914,7 +29820,7 @@
         "osmId": null,
         "name": "IC CAFE LTD (T/A EPPING BEAN)",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -30252,7 +30158,7 @@
         "id": "manual/kenny-s-menu-catering-and-services",
         "osmType": "manual",
         "osmId": null,
-        "name": "KENNY\u2019S MENU CATERING AND SERVICES",
+        "name": "KENNY’S MENU CATERING AND SERVICES",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -30608,7 +30514,7 @@
         "phone": null,
         "address": "716 Chigwell Road, Woodford Green, IG8 8AL",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 407.0,
+        "distanceToForestBoundaryMetres": 407,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -30744,7 +30650,7 @@
         "phone": null,
         "address": "4-5 Station Approach, George Lane, South Woodford, E18 1AG",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 323.0,
+        "distanceToForestBoundaryMetres": 323,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -30880,7 +30786,7 @@
         "phone": null,
         "address": "381 Hoe Street, Walthamstow, London, E17 9AP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 407.0,
+        "distanceToForestBoundaryMetres": 407,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -31138,7 +31044,7 @@
         "osmId": null,
         "name": "Left and Right Play Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -31634,40 +31540,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/magazin-romanesc",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0556276,
-          51.606819
-        ]
-      },
-      "properties": {
-        "id": "manual/magazin-romanesc",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Magazin Romanesc",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "730 Chigwell Road, Woodford Green, IG8 8AL",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 429.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/maghreb-bites",
       "geometry": {
         "type": "Point",
@@ -32070,7 +31942,7 @@
         "phone": null,
         "address": "347 Chigwell Road, Woodford Green, IG8 8PL",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 10.0,
+        "distanceToForestBoundaryMetres": 10,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -32138,7 +32010,7 @@
         "phone": null,
         "address": "865 - 873 High Road Leytonstone, Leytonstone, London, E11 1HR",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 196.0,
+        "distanceToForestBoundaryMetres": 196,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -32342,7 +32214,7 @@
         "phone": null,
         "address": "Post Office 674 High Road Leyton, Leyton, London, E10 6JP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 305.0,
+        "distanceToForestBoundaryMetres": 305,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -32410,7 +32282,7 @@
         "phone": null,
         "address": "85 Colworth Road, Leytonstone, London, E11 1JA",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 259.0,
+        "distanceToForestBoundaryMetres": 259,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -32580,7 +32452,7 @@
         "phone": null,
         "address": "421-423 High Road, Woodford Green, IG8 0XG",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 38.0,
+        "distanceToForestBoundaryMetres": 38,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -32716,7 +32588,7 @@
         "phone": null,
         "address": "6 Salisbury Hall Gardens Chingford Road, Chingford, London, E4 8SA",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 354.0,
+        "distanceToForestBoundaryMetres": 354,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -32734,7 +32606,7 @@
         "id": "manual/mother-hubbard-s",
         "osmType": "manual",
         "osmId": null,
-        "name": "Mother Hubbard\u2019s",
+        "name": "Mother Hubbard’s",
         "category": "bar",
         "categoryLabel": "Bar",
         "amenity": "bar",
@@ -32906,7 +32778,7 @@
         "osmId": null,
         "name": "My Cafe 368",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -33226,7 +33098,7 @@
         "phone": null,
         "address": "617 Lea Bridge Road, Leyton, London, E10 6AJ",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 246.0,
+        "distanceToForestBoundaryMetres": 246,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -33246,7 +33118,7 @@
         "osmId": null,
         "name": "Nina's Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -33362,7 +33234,7 @@
         "phone": null,
         "address": "Ground Floor Shop 450 - 452 Larkshall Road, Chingford, London, E4 9HH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 333.0,
+        "distanceToForestBoundaryMetres": 333,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -33416,7 +33288,7 @@
         "osmId": null,
         "name": "Nook Speciality Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -33788,7 +33660,7 @@
         "id": "manual/okan-s-kitchen",
         "osmType": "manual",
         "osmId": null,
-        "name": "Okan\u2019s Kitchen",
+        "name": "Okan’s Kitchen",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -33804,7 +33676,7 @@
         "phone": null,
         "address": "721 High Road Leytonstone, Leytonstone, London, E11 4RD",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 323.0,
+        "distanceToForestBoundaryMetres": 323,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -33906,7 +33778,7 @@
         "phone": null,
         "address": "We Are Onest Ltd, 134 Church Hill, Loughton, Essex, IG10 1LH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 194.0,
+        "distanceToForestBoundaryMetres": 194,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -34008,7 +33880,7 @@
         "phone": null,
         "address": "154 Broadmead Road, Woodford Green, IG8 0AG",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 265.0,
+        "distanceToForestBoundaryMetres": 265,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -34246,7 +34118,7 @@
         "phone": null,
         "address": "375A Hoe Street, Walthamstow, London, E17 9AP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 438.0,
+        "distanceToForestBoundaryMetres": 438,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -34484,7 +34356,7 @@
         "phone": null,
         "address": "75A Queens Road, Buckhurst Hill, Essex, IG9 5BW",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 176.0,
+        "distanceToForestBoundaryMetres": 176,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -34586,7 +34458,7 @@
         "phone": null,
         "address": "343 Chigwell Road, Woodford Green, IG8 8PL",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 14.0,
+        "distanceToForestBoundaryMetres": 14,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -34688,7 +34560,7 @@
         "phone": null,
         "address": "136 Hermon Hill, London, E18 1QH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 449.0,
+        "distanceToForestBoundaryMetres": 449,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -35420,7 +35292,7 @@
         "id": "manual/ranna-southwoodford",
         "osmType": "manual",
         "osmId": null,
-        "name": "Ranna \u2013 Southwoodford",
+        "name": "Ranna – Southwoodford",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -35456,7 +35328,7 @@
         "osmId": null,
         "name": "Raw Fitness London Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -35490,7 +35362,7 @@
         "osmId": null,
         "name": "Ray Park Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -35524,7 +35396,7 @@
         "osmId": null,
         "name": "Rebel Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -35624,7 +35496,7 @@
         "id": "manual/rio-s-peri-peri",
         "osmType": "manual",
         "osmId": null,
-        "name": "Rio\u2019s Peri Peri",
+        "name": "Rio’s Peri Peri",
         "category": "restaurant",
         "categoryLabel": "Restaurant",
         "amenity": "restaurant",
@@ -36048,7 +35920,7 @@
         "phone": null,
         "address": "160 Hermon Hill, London, E18 1QH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 449.0,
+        "distanceToForestBoundaryMetres": 449,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -36218,7 +36090,7 @@
         "phone": null,
         "address": "26 Seymour Gardens, Cranbrook, IG1 3LN",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 463.0,
+        "distanceToForestBoundaryMetres": 463,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -36544,7 +36416,7 @@
         "osmId": null,
         "name": "Smile Avenue Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -36694,7 +36566,7 @@
         "phone": null,
         "address": "279 High Road, Loughton, Essex, IG10 1AH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 183.0,
+        "distanceToForestBoundaryMetres": 183,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -36952,7 +36824,7 @@
         "osmId": null,
         "name": "Station Cafe & Sandwich Bar",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -37020,7 +36892,7 @@
         "osmId": null,
         "name": "Still Waters Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -37374,7 +37246,7 @@
         "phone": null,
         "address": "2 Beulah Road, Epping, Essex, CM16 6RH",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 224.0,
+        "distanceToForestBoundaryMetres": 224,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -37442,7 +37314,7 @@
         "phone": null,
         "address": "79-81 High Street, Wanstead, E11 2AE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 171.0,
+        "distanceToForestBoundaryMetres": 171,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -37788,40 +37660,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/tariq-halal-meat",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0106334,
-          51.5743832
-        ]
-      },
-      "properties": {
-        "id": "manual/tariq-halal-meat",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Tariq Halal Meat",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "792 - 794 High Road Leyton, Leyton, London, E10 6AE",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 91.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/taru-on-the-hill",
       "geometry": {
         "type": "Point",
@@ -38122,7 +37960,7 @@
         "phone": null,
         "address": "395 Hoe Street, Walthamstow, London, E17 9AP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 371.0,
+        "distanceToForestBoundaryMetres": 371,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -38448,7 +38286,7 @@
         "osmId": null,
         "name": "The Epping Forest Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -38496,7 +38334,7 @@
         "phone": null,
         "address": "640 Chigwell Road, Woodford Green, IG8 8AF",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 209.0,
+        "distanceToForestBoundaryMetres": 209,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -38516,7 +38354,7 @@
         "osmId": null,
         "name": "The Gleaners Cafe at Hornbeam Centre",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -38890,7 +38728,7 @@
         "osmId": null,
         "name": "The Summer Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -39142,7 +38980,7 @@
         "phone": null,
         "address": "Goldings Hill Off Licence, 11 Englands Lane, Loughton, Essex, IG10 2QX",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 52.0,
+        "distanceToForestBoundaryMetres": 52,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -39352,40 +39190,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/triobite",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0084788,
-          51.5695266
-        ]
-      },
-      "properties": {
-        "id": "manual/triobite",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Triobite",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "625 High Road Leyton, Leyton, London, E10 6RF",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 460.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/tz-peri-peri",
       "geometry": {
         "type": "Point",
@@ -39482,41 +39286,7 @@
         "phone": null,
         "address": "8 Garnett Way, Walthamstow, London, E17 5PE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 272.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/uffizzi-pizzeria-and-pasta-bar",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0051286,
-          51.5794783
-        ]
-      },
-      "properties": {
-        "id": "manual/uffizzi-pizzeria-and-pasta-bar",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Uffizzi Pizzeria and Pasta Bar",
-        "category": "restaurant",
-        "categoryLabel": "Restaurant",
-        "amenity": "restaurant",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "753 - 755 Lea Bridge Road, Walthamstow, London, E17 9DZ",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 51.9,
+        "distanceToForestBoundaryMetres": 272,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -39720,7 +39490,7 @@
         "phone": null,
         "address": "507 Hale End Road, Chingford, London, E4 9PT",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 252.0,
+        "distanceToForestBoundaryMetres": 252,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -39822,7 +39592,7 @@
         "phone": null,
         "address": "50 Station Way, Buckhurst Hill, Essex, IG9 6LN",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 295.0,
+        "distanceToForestBoundaryMetres": 295,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -40080,7 +39850,7 @@
         "osmId": null,
         "name": "Vizyon Patisserie",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -40488,7 +40258,7 @@
         "osmId": null,
         "name": "Wesley Cafe Loughton Methodist Church",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -40706,7 +40476,7 @@
         "phone": null,
         "address": "7 - 8 Valley Side Parade Eatons Mead, Chingford, London, E4 8AJ",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 334.0,
+        "distanceToForestBoundaryMetres": 334,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -41080,7 +40850,7 @@
         "phone": null,
         "address": "First Floor 413 Hoe Street, Walthamstow, London, E17 9AP",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 313.0,
+        "distanceToForestBoundaryMetres": 313,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -41576,7 +41346,7 @@
         "osmId": null,
         "name": "Soul Bowl Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -41814,7 +41584,7 @@
         "osmId": null,
         "name": "Melo Coffee House Co",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -42066,7 +41836,7 @@
         "phone": null,
         "address": "59-61 High Street, Wanstead, E11 2AE",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 182.0,
+        "distanceToForestBoundaryMetres": 182,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -42168,7 +41938,7 @@
         "phone": null,
         "address": "696-702 Chigwell Road, Woodford Green, IG8 8AL",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 407.0,
+        "distanceToForestBoundaryMetres": 407,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -42812,7 +42582,7 @@
         "heritage": null,
         "website": null,
         "phone": null,
-        "address": null,
+        "address": "625 High Road Leyton, Leyton, London, E10 6RF",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 463.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
@@ -43039,7 +42809,7 @@
         "osmId": null,
         "name": "Aavo Chai & Coffee",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -43123,7 +42893,7 @@
         "phone": null,
         "address": "153 High Road, Loughton, Essex, IG10 4LF",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 28.0,
+        "distanceToForestBoundaryMetres": 28,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -43249,7 +43019,7 @@
         "osmId": 4320305989,
         "name": "Costa",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -43448,7 +43218,7 @@
         "osmId": 2091280682,
         "name": "Fresh as a Daisy",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -43549,9 +43319,9 @@
         "id": "manual/johnstons-cafe",
         "osmType": "manual",
         "osmId": null,
-        "name": "Johnstons Cafe",
+        "name": "Johnston's Cafe",
         "category": "cafe",
-        "categoryLabel": "Caf\u00e9",
+        "categoryLabel": "Café",
         "amenity": "cafe",
         "shop": null,
         "highway": null,
@@ -43670,7 +43440,7 @@
         "phone": null,
         "address": "Rear Of, 156 George Lane, South Woodford, E18 1AY",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 265.0,
+        "distanceToForestBoundaryMetres": 265,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -43845,7 +43615,7 @@
         "phone": null,
         "address": "United Services Club 18 Kings Road, Chingford, London, E4 7EY",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 50.0,
+        "distanceToForestBoundaryMetres": 50,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -43915,7 +43685,7 @@
         "phone": null,
         "address": "5 The Avenue, Chingford, London, E4 9LB",
         "openingHours": null,
-        "distanceToForestBoundaryMetres": 391.0,
+        "distanceToForestBoundaryMetres": 391,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
@@ -44023,6 +43793,356 @@
         "distanceToForestBoundaryMetres": 67.5,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/crumbs",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0045329,
+          51.5828672
+        ]
+      },
+      "properties": {
+        "id": "manual/crumbs",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Crumbs",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "171 Shernhall Street, Walthamstow, London, E17 9HX",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 400.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-steak-co",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.019473,
+          51.5548926
+        ]
+      },
+      "properties": {
+        "id": "manual/the-steak-co",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Steak Co",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Arch 360 Winchelsea Road, Forest Gate, London, E7 0AQ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 154.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/moggi-s",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0053921,
+          51.5542005
+        ]
+      },
+      "properties": {
+        "id": "manual/moggi-s",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Moggi’s",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "224 High Road Leytonstone, Leytonstone, London, E11 3HU",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 416.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/chicken-shawarma",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0112675,
+          51.5763902
+        ]
+      },
+      "properties": {
+        "id": "manual/chicken-shawarma",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Chicken & Shawarma",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "670 Lea Bridge Road, Leyton, London, E10 6AP",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 238,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-tap-room",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.027674,
+          51.576712
+        ]
+      },
+      "properties": {
+        "id": "manual/the-tap-room",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Tap Room",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "147 High Street, Wanstead, E11 2RL",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 141.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/mad-and-chef",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.027674,
+          51.576712
+        ]
+      },
+      "properties": {
+        "id": "manual/mad-and-chef",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Mad and Chef",
+        "category": "restaurant",
+        "categoryLabel": "Restaurant",
+        "amenity": "restaurant",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "141 High Street, Wanstead, E11 2RL",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 141.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/woodford-super-store",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.021055,
+          51.60937
+        ]
+      },
+      "properties": {
+        "id": "manual/woodford-super-store",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Woodford Super Store",
+        "category": "convenience",
+        "categoryLabel": "Convenience Store",
+        "amenity": null,
+        "shop": "convenience",
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "399 High Road, Woodford Green, IG8 0XG",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 58.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/rippl",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0935773,
+          51.6754473
+        ]
+      },
+      "properties": {
+        "id": "manual/rippl",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Rippl",
+        "category": "convenience",
+        "categoryLabel": "Convenience Store",
+        "amenity": null,
+        "shop": "convenience",
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "18 Piercing Hill, Theydon Bois, Epping, Essex, CM16 7JN",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 62.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/coffee-lane",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0767105,
+          51.6564299
+        ]
+      },
+      "properties": {
+        "id": "manual/coffee-lane",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coffee lane",
+        "category": "cafe",
+        "categoryLabel": "Caf\u00e9",
+        "amenity": "cafe",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": null,
+        "phone": null,
+        "address": "Coffee Lane, 50 Pyrles Lane, Loughton, Essex, IG10 2NN",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 77.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-theydon-oak",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08771,
+          51.67357
+        ]
+      },
+      "properties": {
+        "id": "manual/the-theydon-oak",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Theydon Oak",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/food-and-drink/pubs-and-bars/theydon-oak",
+        "description": "Free house pub offering real ales, home-cooked food in the bar or restaurant, an open fire, and a garden with a stream and children's play area.",
+        "phone": null,
+        "address": "9 Coopersale Street, Epping, Essex, CM16 7QJ",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 60.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     }
   ]

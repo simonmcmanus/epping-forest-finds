@@ -3,6 +3,12 @@
 // stop is served in, so the transport lookup drops them before they reach here.
 const HAS_DIRECTIONAL_WORDING_REGEX = /bound|towards|via/i;
 
+// The sheet is never resized by the walk. A stop or checkpoint keeps the sheet at its resting height (50% on a phone, or the
+// height the reader dragged it to): the class only marks the compact card, and never sets a height.
+function setWalkStopClass(on) {
+  els.inspector.classList.toggle("is-walk-stop", Boolean(on));
+}
+
 // --- Hit detection & map click ---
 
 // Where a tapped location sits, for the Nearby ring test. Point items carry their own coordinates;
@@ -22,8 +28,36 @@ function isPanReachPin(hit) {
   return Boolean(set && set.has(hit.item));
 }
 
+// The live position is drawn on the overlay, but map input still arrives on the main canvas. Keep
+// a compact touch target around the puck so a deliberate tap can reveal its optional label without
+// stealing taps from pins that sit farther out on the map.
+function userLocationHit(screen) {
+  if (!state.userLocation || state.userLocation.isDefault || !state.userInMapArea) return false;
+  const toScreen = typeof tiltActive === "function" && tiltActive()
+    ? worldToScreenForOverlayTilted
+    : typeof nearbyHeadingUpActive === "function" && nearbyHeadingUpActive()
+      ? worldToScreenForOverlay
+      : worldToScreen;
+  const point = toScreen(state.userLocation.point);
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const hitRadius = 22 * pixelRatio();
+  return Math.hypot(screen.x - point.x, screen.y - point.y) <= hitRadius;
+}
+
 function handleMapClick(event) {
   const screen = canvasPoint(event);
+  // Choosing a town: a tap inside a town's area chooses it; a tap elsewhere does nothing.
+  if (state.townChoosing) {
+    const picked = townAtScreenPoint(screen);
+    if (picked) chooseTown(picked.slug);
+    return;
+  }
+
+  // On a walk, a tap on one of its numbered pins opens that stop (its route, its pin highlighted), never the place beside it.
+  if (typeof walkScreen === "function" && walkScreen() && typeof walkStopAtScreenPoint === "function") {
+    const stopHit = walkStopAtScreenPoint(screen);
+    if (stopHit >= 0) { walkSelectStop(stopHit); return; }
+  }
 
   // A marker still visibly fading out under a programmatic move is not open ground: swallow the tap
   // rather than let it relocate the Nearby view out from under the move already in flight.
@@ -31,6 +65,9 @@ function handleMapClick(event) {
   // Community: a tap that began while the marks were hidden for a camera glide or zoom gesture does nothing,
   // rather than moving the Nearby view or selecting a road under the zoom the previous tap started.
   if (communityScreenOpen() && tapStartedWhileMarkersPaused()) return;
+
+  const userLabelWasVisible = state.userLabelVisible;
+  state.userLabelVisible = false;
 
   // Tapping a multi-item group marker -- one category or several alike --
   // behaves like tapping open ground on that spot: the group becomes the Nearby browse anchor,
@@ -63,11 +100,25 @@ function handleMapClick(event) {
   }
 
   const world = screenToWorld(screen.x, screen.y);
+  const geometryHit = findHit(screen, world);
+  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  // The Walks filter's walking lines (drawn only on the overview): a tap on one opens that walk. A pin under the finger wins
+  // (a place on the line opens as a place, and a group above was already handled); roads and paths under the line do not.
+  if (!foregroundPinTypes.includes(geometryHit.type)) {
+    const walkLine = typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+    if (walkLine) { openWalk(walkLine.id); return; }
+  }
+  // The puck is painted before pins. A pin that overlaps the puck therefore owns the tap; only
+  // an otherwise open tap on the puck toggles its optional label.
+  if (userLocationHit(screen) && !foregroundPinTypes.includes(geometryHit.type)) {
+    state.userLabelVisible = !userLabelWasVisible;
+    requestDraw();
+    return;
+  }
   const lonLat = unprojectPoint(world);
   // Pins and drawn lines are the primary targets. A label's generous touch padding is only a
   // fallback for the text itself, so tapping a tree/pin that happens to sit beside a label keeps
   // selecting the visible pin rather than the label's feature.
-  const geometryHit = findHit(screen, world);
   const hit = geometryHit.type !== "none"
     ? geometryHit
     : findMapLabelHit(screen) || geometryHit;
@@ -97,6 +148,9 @@ function handleMapClick(event) {
   // ring does not decide what is worth opening: every location on screen is selectable there.
   const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
+  // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
+  const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
+  if (walkOnLine) { openWalk(walkOnLine.id); return; }
   const onHighlightedLocation = isPinHit || (isLocationHit
     && (isFarFromForest() || !isOutsideNearestArea(itemLonLatForTap(hit.item, lonLat)) || isPanReachPin(hit)));
   if (hit.type === "none" || (isOverviewScreenActive() && !onHighlightedLocation)) {
@@ -435,19 +489,23 @@ const TREE_HISTORY_EVENTS = [
   { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
 ];
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
+// `icon` is the registry name of the illustration for that reign's history card.
 const TREE_HISTORY_REIGNS = [
-  [1066, "William I"], [1087, "William II"], [1100, "Henry I"], [1135, "Stephen"], [1154, "Henry II"],
-  [1189, "Richard I"], [1199, "King John"], [1216, "Henry III"], [1272, "Edward I"], [1307, "Edward II"],
-  [1327, "Edward III"], [1377, "Richard II"], [1399, "Henry IV"], [1413, "Henry V"], [1422, "Henry VI"],
-  [1461, "Edward IV"], [1483, "Richard III"], [1485, "Henry VII"], [1509, "Henry VIII"], [1547, "Edward VI"],
-  [1553, "Mary I"], [1558, "Elizabeth I"], [1603, "James I"], [1625, "Charles I"],
-  [1649, null, "during the Commonwealth, when England had no monarch"],
-  [1660, "Charles II"], [1685, "James II"],
-  [1689, "William III and Mary II", "in the reign of William III and Mary II"],
-  [1702, "Queen Anne"], [1714, "George I"], [1727, "George II"], [1760, "George III"], [1820, "George IV"],
-  [1830, "William IV"], [1837, "Queen Victoria"], [1901, "Edward VII"], [1910, "George V"], [1936, "George VI"],
-  [1952, "Elizabeth II"], [2022, "Charles III"],
-].map(([year, monarch, phrase]) => ({ year, monarch, phrase: phrase || `in ${monarch}'s reign` }));
+  [1042, "Edward the Confessor", null, "monarch-edward-the-confessor"], [1066, "William I", null, "monarch-william-i"], [1087, "William II", null, "monarch-william-ii"], [1100, "Henry I", null, "monarch-henry-i"], [1135, "Stephen", null, "monarch-stephen"],
+  [1154, "Henry II", null, "monarch-henry-ii"], [1189, "Richard I", null, "monarch-richard-i"], [1199, "King John", null, "monarch-king-john"], [1216, "Henry III", null, "monarch-henry-iii"],
+  [1272, "Edward I", null, "monarch-edward-i"], [1307, "Edward II", null, "monarch-edward-ii"], [1327, "Edward III", null, "monarch-edward-iii"], [1377, "Richard II", null, "monarch-richard-ii"],
+  [1399, "Henry IV", null, "monarch-henry-iv"], [1413, "Henry V", null, "monarch-henry-v"], [1422, "Henry VI", null, "monarch-henry-vi"], [1461, "Edward IV", null, "monarch-edward-iv"],
+  [1483, "Richard III", null, "monarch-richard-iii"], [1485, "Henry VII", null, "monarch-henry-vii"], [1509, "Henry VIII", null, "monarch-henry-viii"], [1547, "Edward VI", null, "monarch-edward-vi"],
+  [1553, "Mary I", null, "monarch-mary-i"], [1558, "Elizabeth I", null, "monarch-elizabeth-i"], [1603, "James I", null, "monarch-james-i"], [1625, "Charles I", null, "monarch-charles-i"],
+  [1649, null, "during the Commonwealth, when England had no monarch", "monarch-oliver-cromwell"], [1660, "Charles II", null, "monarch-charles-ii"], [1685, "James II", null, "monarch-james-ii"], [1689, "William III and Mary II", "in the reign of William III and Mary II", "monarch-william-iii-mary-ii"],
+  [1702, "Queen Anne", null, "monarch-anne"], [1714, "George I", null, "monarch-george-i"], [1727, "George II", null, "monarch-george-ii"], [1760, "George III", null, "monarch-george-iii"],
+  [1820, "George IV", null, "monarch-george-iv"], [1830, "William IV", null, "monarch-william-iv"], [1837, "Queen Victoria", null, "monarch-queen-victoria"], [1901, "Edward VII", null, "monarch-edward-vii"],
+  [1910, "George V", null, "monarch-george-v"], [1936, "George VI", null, "monarch-george-vi"], [1952, "Elizabeth II", null, "monarch-elizabeth-ii"], [2022, "Charles III", null, "monarch-charles-iii"],
+].reduce((rows, [year, monarch, phrase, icon]) => {
+  rows.push({ year, monarch, phrase: phrase || `in ${monarch}'s reign`, icon });
+  return rows;
+}, []);
+const TREE_HISTORY_EVENT_ONLY_ICON = "history";
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
@@ -458,23 +516,43 @@ function treeHistoryStartYear(ageText) {
 
 // One sentence for a tree's estimated first year: who reigned then ("Probably took root in Queen Victoria's reign")
 // and the nearest event at least TREE_HISTORY_MARGIN_YEARS after it (", and was already growing when ...").
-// Before the reign table starts it is the event alone ("Probably already growing when ..."); "" when there is no
-// estimate or nothing to say.
-function treeHistoryLine(startYear) {
-  if (startYear == null || !Number.isFinite(Number(startYear))) return "";
+// Before the reign table starts it is the event alone ("Probably already growing when ..."). Returns the sentence and
+// the icon registry name for that same reign, or null when there is no estimate or nothing to say, so the picture
+// and the sentence can never disagree.
+function treeHistory(startYear) {
+  if (startYear == null || !Number.isFinite(Number(startYear))) return null;
   const year = Number(startYear);
   const event = TREE_HISTORY_EVENTS.find((e) => e.year >= year + TREE_HISTORY_MARGIN_YEARS);
   const reign = TREE_HISTORY_REIGNS.filter((r) => r.year <= year).pop();
-  if (!reign) return event ? `Probably already growing when ${event.text}.` : "";
+  if (!reign) return event ? { line: `Probably already growing when ${event.text}.`, icon: TREE_HISTORY_EVENT_ONLY_ICON } : null;
   const eventText = event && event.monarch && event.monarch === reign.monarch ? event.sameMonarchText : event && event.text;
-  return `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`;
+  return { line: `Probably took root ${reign.phrase}${eventText ? `, and was already growing when ${eventText}` : ""}.`, icon: reign.icon };
+}
+
+function treeHistoryLine(startYear) {
+  const history = treeHistory(startYear);
+  return history ? history.line : "";
+}
+
+// The history card's picture: a monarch's portrait sits in a badge (the wrapper draws the disc and ring, the image is masked to it).
+function treeHistoryPictureHtml(icon) {
+  if (!String(icon).startsWith("monarch-")) return appIconHtml(icon, "tree-history-icon");
+  return `<span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${appIconHtml(icon, "tree-history-icon tree-history-portrait")}</span></span>`;
+}
+
+// The recorded form read for people: the register spells it "Veteran Pollard", "Veteran_Pollard", "Veteran _ Multistem_pollard"
+// and "V_ Multistem_pollard", so underscores read as spaces, the Veteran prefix goes (the subtitle already says "Veteran tree")
+// and the first letter is capitalised. Empty when nothing is left.
+function treeFormLabel(treeForm) {
+  const text = String(treeForm || "").replace(/_/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:veteran|v)\b\s*/i, "").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
 function showTreeDetails(tree, distance, label) {
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = treeDisplayName(tree);
-  const form = String(tree.treeForm || "").trim().replace(/^veteran\s+/i, "");
+  const form = treeFormLabel(tree.treeForm);
   els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
@@ -499,8 +577,12 @@ function showTreeDetails(tree, distance, label) {
     return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>` : "";
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
-  const historyLine = ageRow ? treeHistoryLine(treeHistoryStartYear(ageRow[1])) : "";
-  const historyHtml = historyLine ? `<p class="tree-history">${escapeHtml(historyLine)}</p>` : "";
+  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  const measurementStoryHtml = measurementRows.length
+    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
+    : "";
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -510,7 +592,8 @@ function showTreeDetails(tree, distance, label) {
     ["Northing", tree.location.britishNationalGrid.northing],
     ["Record number", tree.recordNumber],
   ].filter(([, value]) => value != null && value !== "");
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const arrivedPill = arrivedPillHtml();
+  const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, tree.commonName || "Veteran tree");
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
@@ -520,21 +603,62 @@ function showTreeDetails(tree, distance, label) {
   const namedTreeHtml = namedTreeDetailsHtml(tree);
   const nearbySectionHtml = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
+  const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementsHtml}${historyHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}</article>`, "forward");
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+}
+
+function placeDetailTitle(place) {
+  const rawName = place && place.name ? String(place.name) : "Local place";
+  return rawName.replace(/^blue plaque:\s*/i, "").trim() || rawName;
+}
+
+function hasBluePlaqueTitle(place) {
+  return /^blue plaque:\s*/i.test(String(place && place.name || ""));
+}
+
+// How sure the dataset is of a specific story. Only a legend is a claim whose certainty matters; history,
+// film/TV and plain place entries and plaques say nothing. Only a plain level (low, medium, high or a pair
+// such as medium-high) shows; a qualified value ("high for X, low for Y") shows nothing, as any one word
+// of it would mislead without its qualifiers.
+function legendConfidenceText(place) {
+  if (!place || place.folkloreCategory !== "legend" || !place.confidence) return null;
+  const value = String(place.confidence).trim().toLowerCase();
+  if (!/^(low|medium|high)([- ](low|medium|high))?$/.test(value)) return null;
+  if (LOW_CONFIDENCE_LEVELS.has(value)) return "Low confidence";
+  return `Confidence: ${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
+
+// A low-confidence legend is labelled and the label is explained in plain words. Confidence in the dataset is
+// confidence in the link between the story and this spot, not a verdict on whether the story is true.
+const LOW_CONFIDENCE_LEVELS = new Set(["low", "low-medium", "low medium", "medium-low", "medium low"]);
+const LOW_CONFIDENCE_EXPLANATION = "The story is told about this area, but we are not sure it belongs to this exact spot, so the location is approximate.";
+function legendConfidenceExplanation(place) {
+  return legendConfidenceText(place) === "Low confidence" ? LOW_CONFIDENCE_EXPLANATION : null;
+}
+
+// A History record that is a contested claim or a told tradition must not read as settled fact. The
+// dataset has no explicit field, so it is read from the record: a type that calls it a contested claim is
+// "Disputed", a name that calls it a tradition is "Tradition". Any other history record shows nothing.
+function historyClaimLabel(place) {
+  if (!place || place.folkloreCategory !== "history") return null;
+  if (/\b(contested|disputed|claim)\b/i.test(String(place.type || ""))) return "Disputed";
+  if (/\btradition\b/i.test(String(place.name || ""))) return "Tradition";
+  return null;
 }
 
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = place.name || "Local place";
+  els.inspectorTitle.textContent = placeDetailTitle(place);
   const isEvent = isEventCategory(place);
+  const isBluePlaque = isBluePlaqueCategory(place) || hasBluePlaqueTitle(place);
   els.inspectorType.textContent = isEvent
     ? (eventStatusLabel(place) || place.categoryLabel || "Event")
-    : (place.categoryLabel || "Local place");
+    : (isBluePlaque ? "Blue plaque" : (place.categoryLabel || "Local place"));
   const description = place.folkloreSummary || place.description || place.summary || null;
   const rows = isEvent
     ? [
@@ -544,8 +668,8 @@ function showLandmarkDetails(place, distance) {
     : [
         ["Address", place.address],
         ["Type", place.type],
-        ["Area", place.area],
-        ["Confidence", place.confidence],
+        ["Location", place.area],
+        ["Confidence", legendConfidenceText(place) || historyClaimLabel(place)],
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],
@@ -554,7 +678,10 @@ function showLandmarkDetails(place, distance) {
   // worked out (updateSelectedDetailFields, js/app.js), so it always has a slot that does not move the
   // actions beside it. The resolve waits a short minimum so the loading form reads as loading.
   // Without a shared location there is no walking distance to work out, so the slot stays empty.
-  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? walkChipPendingHtml() : ""}</span>`;
+  // Off the map (a real fix far away) there is no route to wait for: the straight-line walking time shows at once.
+  // With no location at all the slot stays empty.
+  const offMapChip = !canGuideToPlaces() && hasRealLocation() && Number.isFinite(distance) ? walkInfoExpandableHtml(distance) : "";
+  const distancePill = `<span data-live-field="distance">${canGuideToPlaces() ? arrivedPillHtml() || walkChipPendingHtml() : offMapChip}</span>`;
   if (canGuideToPlaces()) {
     setTimeout(() => {
       if (state.selected?.type === "landmark"
@@ -569,20 +696,42 @@ function showLandmarkDetails(place, distance) {
   const communityPlaceMarker = isEvent ? "" : communityPlaceConfirmationHtml(place);
   const communityPlaceSection = isEvent ? "" : communityPlaceSectionHtml(place);
   const communityPlaceTopSlot = isEvent ? "" : communityPlaceTopSlotHtml(place);
-  const descriptionHtml = description ? `<p class="details-description">${escapeHtml(description)}</p>` : "";
+  const descriptionHtml = description
+    ? `${detailNoteHtml(description, escapeHtml)}`
+    : "";
+  const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
+  const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
+  // One "Sources" section closes the page. A folklore place's own Sources block takes the royal-fact sources too (deduped by URL), so there is never a second heading.
+  const royalItems = isEvent || typeof royalSourceItems !== "function" ? [] : royalSourceItems(place);
+  const folkloreSourcesHtml = isFolklorePlace(place) ? folkloreSourceSectionsHtml(place, royalItems) : "";
+  const royalSourcesHtml = !isFolklorePlace(place) && royalItems.length ? royalSourcesMarkup(place) : "";
   const issueHtml = place.latitude != null ? reportIssueHtml({ type: place.categoryLabel || "Local place", name: place.name || "Local place", latitude: place.latitude, longitude: place.longitude }) : "";
   // Every location with coordinates gets the same Nearest and Related sections (nearbySectionsHtml),
   // keyed to whichever category the place belongs to for its Related links.
-  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), findSlug: place.findSlug });
+  const relatedLinksHtml = nearbySectionsHtml({ latitude: place.latitude, longitude: place.longitude, name: place.name, subfilterKey: placeLabelFilterKey(place), pagePath: placePagePath(place) });
   // The check form belongs to the same top-of-detail stack as the community status, so a
   // submission can visibly transition into that status instead of leaving a second summary at
   // the bottom of the location details.
-  // The place's own details (address, website, phone, hours) come straight under the action row, so
-  // they are read before the community check card asks anything of the visitor.
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${descriptionHtml}${ledgerHtml}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false }) : ""}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}</article>`;
-  // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side.
-  transitionInspectorBody(landmarkHtml, findLandingSlug() ? null : "forward");
+  // The place's description and own details (address, website, phone, hours) come straight under
+  // the action row, so the useful place context is read before the community check card asks
+  // anything of the visitor.
+  // Place screen: "Located in" (the town row) and, for a stop of a walk, "On the <walk>" (no Save button: Directions is the action).
+  const townPartOf = isEvent ? "" : placePartOfHtml(place);
+  const royalFactHtml = isEvent || typeof royalFactMarkup !== "function" ? "" : royalFactMarkup(place, escapeHtml, appIconHtml);
+  const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
+  // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
+  const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
+  // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
+  // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
+  // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
+  const placeKey = placeHashKey(place);
+  const redrawOfShownPlace = _lastPlaceDrawnKey === placeKey;
+  const landingPlace = _openedOnFindLanding && Boolean(findLandingSlug()) && !_placeScreenDrawn;
+  _placeScreenDrawn = true;
+  transitionInspectorBody(landmarkHtml, landingPlace || redrawOfShownPlace ? null : routeScreenDirection());
+  _lastPlaceDrawnKey = placeKey;
   if (navigator.onLine && !isEvent && place.latitude != null) loadCommunityPlaceIssues(place);
   if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
     loadTransportDepartures(place);
@@ -607,6 +756,9 @@ function ledgerMentionHtml(place) {
   return `<p class="source-note ledger-mention"><a href="${escapeHtml(href)}">Featured in the Epping Forest Ledger</a></p>`;
 }
 
+// The one warm line a cow's card opens with (above its facts).
+const COW_WARM_LINE = "The Forest's longhorns are grazing here.";
+
 function showCowDetails(cow, distance) {
   setInspectorSelectionChrome({ emoji: appIconHtml("cow", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
@@ -622,10 +774,11 @@ function showCowDetails(cow, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, `Cow ${cow.serialNo}`);
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
+  const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
   const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: `Cow ${cow.serialNo}`, subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
-  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());
 
   if (state.cowDetailTimerId != null) clearInterval(state.cowDetailTimerId);
   state.cowDetailTimerId = setInterval(() => {
@@ -656,7 +809,7 @@ function showPathDetails(path, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: path.latitude, longitude: path.longitude, name: path.name || path.ref || "this trail" });
-  transitionInspectorBody(`<article class="place-detail place-detail--path">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--path">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function distanceToSegment(px, py, x1, y1, x2, y2) {
@@ -717,7 +870,7 @@ function showRoadDetails(road, distance) {
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   if (typeof ensureRoadAnchor === "function") ensureRoadAnchor(road);
   const nearbyHtml = nearbySectionsHtml({ latitude: road.latitude, longitude: road.longitude, name: displayName });
-  transitionInspectorBody(`<article class="place-detail place-detail--road">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--road">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showRailwayDetails(railway) {
@@ -761,7 +914,7 @@ function showRailwayDetails(railway) {
     ? `<span data-live-field="distance">${walkInfoExpandableHtml(distanceFromUser(railway))}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: railway.latitude, longitude: railway.longitude, name: displayName });
-  transitionInspectorBody(`<article class="place-detail place-detail--railway">${topRow}${detailsHtml(primaryRows)}${technicalHtml}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--railway">${topRow}${detailsHtml(primaryRows)}${technicalHtml}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showWaterDetails(water, distance) {
@@ -780,7 +933,7 @@ function showWaterDetails(water, distance) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: water.latitude, longitude: water.longitude, name: water.name, subfilterKey: "ponds_streams" });
-  transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 function showEnvironmentDetails(feature) {
@@ -807,7 +960,7 @@ function showEnvironmentDetails(feature) {
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: feature.latitude, longitude: feature.longitude, name });
-  transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 // --- Overview screen ---
@@ -827,6 +980,11 @@ let _serverRenderedNearbyList = false;
 // True on bare /nearby's generated index (scripts/generate-find-pages.js, renderNearbyIndexPage),
 // whose list is built for the default filters from the no-fix High Beach origin only.
 let _staticNearbyIndex = false;
+// True on a /nearby/<slug>/ landing whose generated page carries only a blurb and no list rows (a category
+// with nothing within the High Beach walk, e.g. plaques). Nothing there is worth keeping, so boot holds a
+// skeleton and the live survey list replaces it as soon as the data is in.
+let _landingStaticListEmpty = false;
+// Until the data is in, such a landing's blurb is all there is and stays valid (a failed boot, an unanswered bound).
 
 // The static index is only a valid stand-in for the default filter set (DEFAULT_FILTERS, js/app.js).
 function staticNearbyIndexFiltersAreDefault() {
@@ -836,8 +994,22 @@ function staticNearbyIndexFiltersAreDefault() {
 
 // Whether the server-rendered list may stay on screen: no real location fix yet, and for bare
 // /nearby the filters still match the ones it was built for. Anything else rebuilds the live list.
+// A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
+// the places and the walks have each arrived or failed. A real location fix does not end it by itself.
+let _serverRenderedTownPage = null;
+// The generated page's walk cards (see boot in js/app.js): they stand in for the walks panel until walks.json arrives.
+let _serverWalkCardsHtml = "";
+function townSheetReadyToRender() {
+  const townsKnown = Boolean(loadedTowns()) || townsRegistry.failed;
+  const placesKnown = typeof townPlacesPending === "function" ? !townPlacesPending() : true;
+  // Without the walks beta no walks are ever fetched, so there is nothing to wait for: the live sheet takes over once the places are in.
+  return townsKnown && placesKnown && (!walksEnabled() || walksRegistry.settled || Boolean(loadedWalks()));
+}
 function serverRenderedNearbyListStillValid() {
-  if (!_serverRenderedNearbyList || hasRealLocation()) return false;
+  // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
+  if (state.townChoosing || state.walksPage) return false;
+  if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
+  if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }
 
@@ -867,6 +1039,7 @@ let _nearbyHoldMode = "skeleton";
 // it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
 let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
+let _landingBlurbSnapshot = null;
 
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
@@ -877,7 +1050,10 @@ function nearbySkeletonHtml() {
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
-  return `<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  // The shared tab strip sits above the real rail, so it is drawn for real (outside the hidden placeholder) and the swap moves nothing.
+  let tabs = "";
+  try { tabs = typeof townTabsHtml === "function" ? townTabsHtml() : ""; } catch { tabs = ""; }
+  return `${tabs}<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -888,8 +1064,13 @@ function nearbySkeletonHolding() {
   return _nearbySkeletonHold;
 }
 
+// A status line with the spinner, shown in place of a list that is not there yet.
+function nearbyLoadingHtml(text) {
+  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
+}
+
 function nearbyLocatingHtml() {
-  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Requesting your location…</p></div>`;
+  return nearbyLoadingHtml("Requesting your location…");
 }
 
 // Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
@@ -907,7 +1088,28 @@ function paintNearbyHold(animate = false) {
     setNearbyBusy(!_nearbyHoldLocating);
     return;
   }
-  els.inspectorType.textContent = "Finding places near you…";
+  // A category landing keeps its own type line: "Finding places near you…" would flash over it.
+  // Nor does a town sheet: its header is the sign, the name and the town's tagline, and "Finding places near you…" would replace the tagline.
+  // The tagline stays put through the hold (clearing it makes the name jump), and is filled in when the hold arrives first.
+  // (The towns may not have loaded yet, so the address names the town as well as the context.)
+  // A town category page (pubs in Loughton) is not the town sheet: its "N pubs in the parish" line stays.
+  const holdScope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  const onCategoryPage = Boolean(holdScope && !holdScope.def.synthetic);
+  const townSheetHeader = !onCategoryPage && els.inspectorType.classList.contains("town-sheet-line") || Boolean(state.townSlug) || /^\/places\/[^/]+\/(?:nearby\/|walks\/)?$/.test(location.pathname) || (typeof townSheetContext === "function" && Boolean(townSheetContext()));
+  if (townSheetHeader && !_landingBlurbSnapshot) {
+    els.inspectorType.classList.add("town-sheet-line");
+    if (!els.inspectorType.querySelector(".town-sheet-tagline")) {
+      const holdTown = typeof townSheetContext === "function" ? townSheetContext() : null;
+      if (holdTown) els.inspectorType.innerHTML = townSheetLineHtml(holdTown);
+      else els.inspectorType.textContent = "";
+    }
+  }
+  else if (!_landingBlurbSnapshot) {
+    const forestHold = forestTopLevelHeader();
+    els.inspectorType.classList.toggle("forest-sheet-line", forestHold);
+    if (forestHold) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
+    else els.inspectorType.textContent = "Finding places near you…";
+  }
   const locating = _nearbyHoldLocating;
   if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
     setNearbyBusy(!locating);
@@ -915,7 +1117,7 @@ function paintNearbyHold(animate = false) {
   }
   _overviewListKey = undefined;
   const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
-  if (animate) transitionInspectorBody(html, "back", null, {});
+  if (animate) transitionInspectorBody(html, animate === "forward" ? "forward" : "back", null, {});
   else body.innerHTML = html;
   // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
   setNearbyBusy(!locating);
@@ -931,7 +1133,12 @@ function beginNearbySkeleton(mode = "skeleton") {
   _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
   els.inspector.classList.add("nearby-overview");
   if (mode === "skeleton") {
-    els.inspectorTitle.textContent = "Nearby";
+    // A blurb-only category landing keeps its heading and type line (no Plaques -> Nearby -> Plaques flash) and
+    // remembers its server-rendered blurb so a failed boot or an unanswered bound can put it back.
+    _landingBlurbSnapshot = _landingStaticListEmpty
+      ? { body: els.inspectorBody.innerHTML, title: els.inspectorTitle.textContent, type: els.inspectorType.textContent }
+      : null;
+    if (!_landingBlurbSnapshot) els.inspectorTitle.textContent = "Nearby";
     paintNearbyHold();
   } else {
     els.inspectorBody.setAttribute("aria-busy", "true");
@@ -941,6 +1148,18 @@ function beginNearbySkeleton(mode = "skeleton") {
 // Ends the hold without drawing anything: every way out goes through here. A cue asked for during the hold is still
 // pending (nearbyCueRequest); it is dropped unless the caller is about to render it (release), so it can never
 // draw later with stale text. Nothing is lost: "shown"/"seen" bookkeeping only runs when a cue is drawn.
+// Puts a blurb-only landing's server-rendered content back over a skeleton that no data will replace.
+function restoreLandingBlurb() {
+  const snap = _landingBlurbSnapshot;
+  _landingBlurbSnapshot = null;
+  if (!snap || !nearbySkeletonShowing()) return;
+  els.inspectorBody.innerHTML = snap.body;
+  els.inspectorTitle.textContent = snap.title;
+  els.inspectorType.textContent = snap.type;
+  _overviewListKey = undefined;
+  if (typeof swapStaticChipsForRail === "function") swapStaticChipsForRail();
+}
+
 function endNearbyHold(keepPendingCue = false) {
   if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
   clearTimeout(_nearbySkeletonTimer);
@@ -974,9 +1193,17 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
     return;
   }
   endNearbyHold(true);
+  // No data by the bound: show the landing's blurb again rather than a skeleton that never resolves. Data that
+  // arrives later still draws the live list (selectOverview).
+  if (!state.dataLoaded) restoreLandingBlurb();
+  else _landingBlurbSnapshot = null;
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
-  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  if (state.dataLoaded && isOverviewScreenActive()) {
+    selectOverview();
+    // A dataset arrival queued its own refresh of this same data: the release has just drawn it.
+    if (typeof cancelOverviewRefreshAfterData === "function") cancelOverviewRefreshAfterData();
+  }
   // The one render has had its chance to draw a cue asked for during the hold: reveal its row in the same
   // frame, or drop it (the row was not there any more) so it cannot appear later.
   if (nearbyCue && nearbyCue.shown) nearbyCueRevealRow();
@@ -1006,6 +1233,36 @@ function bootFailureStillShowing() {
   return false;
 }
 
+// Which list-like screen the body shows: the Places list, one town (or one of its category pages), or plain Nearby.
+let _overviewScreenKey = null;
+// Set when another screen (a walk, a place, search...) replaced the list: coming back to the same list key is still a screen change.
+let _overviewScreenLeft = false;
+function overviewScreenKey() {
+  if (state.townChoosing) return "forest";
+  const context = typeof townCategoryContext === "function" ? townCategoryContext() : null;
+  if (!context) return "nearby";
+  return `${context.town.slug}:${typeof townSheetContext === "function" && townSheetContext() ? "town" : "category"}`;
+}
+
+const OVERVIEW_SCROLL_REST_MS = 200;
+let _overviewRefreshTimer = null;
+// True while a reader's own Show more activation redraws the list: it is a deliberate act, so the scroll-rest hold below must not delay it.
+let overviewRefreshNow = false;
+function overviewListIsScrolling() {
+  return typeof railScroll === "object" && railScroll.lastScrollAt > 0 && performance.now() - railScroll.lastScrollAt < OVERVIEW_SCROLL_REST_MS;
+}
+function deferOverviewRefreshUntilScrollRests() {
+  if (_overviewRefreshTimer != null) return;
+  const wait = () => {
+    _overviewRefreshTimer = null;
+    if (overviewListIsScrolling()) { _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS); return; }
+    if (isOverviewScreenActive()) selectOverview();
+  };
+  _overviewRefreshTimer = setTimeout(wait, OVERVIEW_SCROLL_REST_MS);
+}
+
+// `animate` is false (a refresh in place), true (a screen entry that reads as going back: the list returns) or "forward"
+// (opening a town from the Places list: the same slide as opening a place).
 function selectOverview(animate = false) {
   if (bootFailureStillShowing()) return;
   // Keep live data/location/heading refreshes from replacing the held gesture's list
@@ -1019,7 +1276,24 @@ function selectOverview(animate = false) {
     if (_nearbySkeletonHold) railPatchPending = false;
     return;
   }
+  // Following a link or retracing history swaps the town, the Places list or Nearby for another screen without anyone
+  // asking selectOverview to animate: the way the reader is moving (router.js routeNavDirection) says how it slides.
+  const screenKey = overviewScreenKey();
+  const screenChanged = _overviewScreenKey !== null && (screenKey !== _overviewScreenKey || _overviewScreenLeft);
+  _overviewScreenKey = screenKey;
+  _overviewScreenLeft = false;
+  if (routeNavDirection && routeApplyDepth > 0 && (animate || screenChanged)) animate = routeNavDirection;
   const preserveScroll = !animate && els.inspector.classList.contains("nearby-overview");
+  // A refresh in place (a GPS fix, a heading or data update) rebuilds and patches the whole list. While the reader's finger or
+  // fling is moving the list that work lands inside the scroll and reads as rows loading as they scroll, so it waits for the list to
+  // come to rest (one refresh, however many were asked for). A tap does not scroll, so a filter or radius tap is never delayed.
+  if (preserveScroll && overviewListIsScrolling() && !overviewRefreshNow) {
+    deferOverviewRefreshUntilScrollRests();
+    return;
+  }
+  // The reader's own location request is still unanswered and its "requesting" state is what is on screen: a data or
+  // tree refresh landing meanwhile must not draw the list over it. The answer (fix or refusal) redraws the list itself.
+  if (!animate && !_nearbySkeletonHold && locationRequestPending && els.inspectorBody?.querySelector(".nearby-locating")) return;
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
@@ -1042,6 +1316,13 @@ function selectOverview(animate = false) {
   // the same list, which read as a flicker. Once a real fix lands, the list is rebuilt for real.
   if (serverRenderedNearbyListStillValid()) {
     swapStaticChipsForRail();
+    watchTownCrumbFit(); // the kept page's own back chip still gets its title measured
+    // The kept list has no pill of its own: a town's Walks button still belongs in the header.
+    if (typeof townCategoryContext === "function" && townCategoryContext()) {
+      els.inspectorBack.disabled = false;
+      els.inspectorBack.setAttribute("aria-label", townBackLabel());
+      els.inspectorBack.dataset.leaveTown = "true";
+    }
     railPatchPending = false;
     return;
   }
@@ -1062,7 +1343,16 @@ function selectOverview(animate = false) {
   // The arrow is live whenever the browser back button has an app screen to return to, not only
   // when a browse anchor was moved: a /nearby/<slug>/ link tapped from another landing is a
   // Nearby-to-Nearby step with no anchor of its own, and it still has to be undoable here.
-  setInspectorSelectionChrome({ emoji: appIconHtml("nearby", "app-icon title-icon"), titleLink: NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  // The forest-wide towns view is the Epping Forest panel, not a town sheet and not the places list.
+  const forestView = Boolean(state.townChoosing);
+  const townSheet = forestView ? null : townSheetContext();
+  // A town category page ("Pubs in Loughton") is headed by that town's own signpost, not the forest's noticeboard.
+  const headerScope = forestView || townSheet ? null : townCategoryScope();
+  const headerTown = headerScope && !headerScope.def.synthetic ? headerScope.town : null;
+  const headerIcon = headerTown
+    ? appIconHtml(townButtonIconName(headerTown.signpost) || headerTown.icon || "nearby", "app-icon title-icon title-sign")
+    : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1070,24 +1360,51 @@ function selectOverview(animate = false) {
   // install prompt is hidden. Collapse that empty row so the Nearby heading starts immediately
   // below the sheet chrome instead of leaving a blank band above it.
   syncInspectorToolsVisibility();
-  const categoryLabel = nearbyCategoryLabel();
-  els.inspectorTitle.textContent = categoryLabel ? `Nearby ${categoryLabel}` : "Nearby";
+  const categoryLabel = forestView ? null : nearbyCategoryLabel();
+  const townScope = forestView ? null : townCategoryScope();
+  const townPending = forestView ? false : townCategoryPending();
+  // A synthetic scope (a town under filters of the reader's own) keeps the town sheet's header: no breadcrumb, no category title.
+  const categoryScope = townScope && !townScope.def.synthetic ? townScope : null;
+  // Places, Nearby and Walks across the whole forest share one header treatment: the forest chooser, the
+  // homepage and the other top-level tabs all use the product name (FOREST_TOP_LEVEL_TITLE) with the forest tagline under it, so
+  // moving between the tabs changes only the content (the Nearby summary line moves into the content, js/app.js overviewSummaryHtml).
+  const forestWideTopLevel = !forestView && forestTopLevelHeader();
+  if (townSheet && !categoryScope) els.inspectorTitle.innerHTML = townSheetTitleHtml(townSheet);
+  else if (forestView || forestWideTopLevel) els.inspectorTitle.textContent = FOREST_TOP_LEVEL_TITLE;
+  else els.inspectorTitle.textContent = categoryScope ? townCategoryTitleText(categoryScope) : townPending ? townCategoryLoadingTitle() : categoryLabel || FOREST_TOP_LEVEL_TITLE;
+  // The town breadcrumb belongs to the header, above the heading. While the town is still unknown the generated
+  // page's own crumb (if it is on screen) stays; anywhere the town scope is not in force there is none.
+  // On a town the back button leaves the town for the whole forest and says so.
+  if (townSheet || townScope) {
+    els.inspectorBack.disabled = false;
+    els.inspectorBack.setAttribute("aria-label", townBackLabel());
+    els.inspectorBack.dataset.leaveTown = "true";
+  }
+  syncTownCrumb(categoryScope ? townCrumbHtml(categoryScope) : townSheet ? forestCrumbMarkup() : townPending ? null : "");
   if (nearbySkeletonHolding()) {
-    // The held skeleton has no list yet, so the header carries no pill (an earlier one would show a stale label).
-    syncHeaderRadiusPill("");
     paintNearbyHold(animate);
     railPatchPending = false;
     return;
   }
-  const listHtml = overviewNearestListHtml();
+  // The town About tab is text to read: no "Something missing" control and no gap under its last block.
+  const townAboutOpen = typeof townPageTab === "function" && townPageTab() === "about";
+  const listHtml = forestView ? forestPanelHtml() : overviewNearestListHtml();
   nearbyCueSettle();
-  const nearestSummary = `${listHtml}${nearbyMissingToggleHtml()}`;
-  els.inspectorType.textContent = overviewHeadingText();
-  const listKey = overviewListKeyOf(listHtml);
+  // After the list (never above it): the line must not push the first results down a small screen.
+  const sunsetHtml = nearbySunsetLineHtml();
+  const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
+  els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
+  els.inspectorType.classList.toggle("forest-sheet-line", Boolean(!(townSheet && !categoryScope) && (forestView || forestWideTopLevel)));
+  // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
+  if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
+  else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
+  else els.inspectorType.textContent = overviewHeadingText();
+  // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
+  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
 
-  syncHeaderRadiusPill(lastOverviewRadiusChipHtml);
-  // Same list as on screen (only the pill's label moved): the header sync above is the whole update.
-  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list")) return;
+  // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
+  // (and re-decoded) on every GPS fix.
+  if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
 
   _overviewListKey = listKey;
   _overviewKeyRailHtml = lastOverviewRailHtml;
@@ -1098,10 +1415,14 @@ function selectOverview(animate = false) {
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     updateOverviewDirectionArrows();
     hydrateOverviewBusStopDirections();
+    armTownListMore();
+    if (forestView) syncTownHoverRows();
   } else {
-    transitionInspectorBody(nearestSummary, animate ? "back" : null, () => {
+    transitionInspectorBody(nearestSummary, animate === "forward" ? "forward" : animate ? "back" : null, () => {
+      if (forestView) syncTownHoverRows();
       updateOverviewDirectionArrows();
       hydrateOverviewBusStopDirections();
+      armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll });
   }
@@ -1113,26 +1434,67 @@ function selectOverview(animate = false) {
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
 }
 
+// One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
+function nearbySunsetLineHtml(now = new Date()) {
+  const text = sunsetLineText(now);
+  return text ? `<p class="source-note nearby-sunset">${escapeHtml(text)}</p>` : "";
+}
+
 // The list's identity for "did anything change".
 function overviewListKeyOf(listHtml) {
   return listHtml;
 }
 
-// The walking-radius pill sits in the panel header. The same pill again (a sub-category toggle, a radius
-// change that only moves its label, a GPS refresh) keeps its node and its icon <img>; only text, class,
-// aria-pressed and title are patched, so nothing repaints blank. "" removes it (no location, no list).
-function syncHeaderRadiusPill(chipHtml) {
-  const host = document.getElementById("inspectorHeaderAction");
-  if (!host || typeof host.replaceChildren !== "function") return;
-  if (!chipHtml) {
-    host.replaceChildren();
-    host.hidden = true;
+// The town category's "‹ <Town>" breadcrumb is the first thing in the panel header (above the heading), not part of the
+// list body. `html` "" removes it, null leaves whatever is there, and the same markup again keeps the node (the
+// generated page's own crumb survives the handoff untouched).
+// A short title sits centred against the badge with the chip in the corner beside it ("inline"); a title long enough to run
+// under the chip drops below the chip's row ("stacked", the CSS default). Measured, not guessed: the title's real lines
+// against the chip's box, again whenever the title text, the width or the fonts change.
+let crumbFitWatching = false;
+function fitTownCrumb() {
+  const section = els.inspectorTitleSection;
+  const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
+  const title = document.getElementById("inspectorTitle");
+  if (!crumb || !title) return;
+  section.dataset.crumb = "inline";
+  const chip = crumb.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const gap = 8;
+  const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
+  if (collides) section.dataset.crumb = "stacked";
+}
+function watchTownCrumbFit() {
+  const section = els.inspectorTitleSection;
+  if (crumbFitWatching || !section || typeof MutationObserver !== "function") return;
+  crumbFitWatching = true;
+  let queued = false;
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; fitTownCrumb(); });
+  };
+  new MutationObserver(queue).observe(section, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("resize", queue);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+  queue();
+}
+function syncTownCrumb(html) {
+  const section = els.inspectorTitleSection;
+  if (html === null || !section || typeof section.querySelector !== "function") return;
+  watchTownCrumbFit();
+  const current = section.querySelector(":scope > .town-crumb");
+  if (!html) {
+    if (current) current.remove();
     return;
   }
-  const next = document.createElement("div");
-  next.innerHTML = chipHtml;
-  morphChildren(host, next);
-  host.hidden = false;
+  const holder = document.createElement("div");
+  holder.innerHTML = html;
+  const next = holder.firstElementChild;
+  if (!next) return;
+  if (!current) section.insertBefore(next, section.firstChild);
+  else if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
 }
 
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel
@@ -1140,16 +1502,19 @@ function syncHeaderRadiusPill(chipHtml) {
 // stay keep their node and slide to their new position, new rows step in one after another, rows that go
 // fade out from where they were. `motion: false` (a GPS or heading refresh, or reduced motion) keeps the rail
 // node too, so an open card and the focus inside it survive, but swaps the list without animating. Returns
-// false (caller rebuilds the body the ordinary way) only when the old body has no live rail to keep, e.g. the
-// first render over a skeleton.
+// false (caller rebuilds the body the ordinary way) when the old body has no live rail to keep (e.g. the
+// first render over a skeleton), when that rail is nested in a wrapper rather than a direct child of the body,
+// or when the new markup's rail is not top level, since there is then no node to keep and patch.
 function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const body = els.inspectorBody;
   const oldRail = body && body.querySelector(".filter-rail:not(.nearby-category-nav)");
-  if (!oldRail || typeof oldRail.querySelector !== "function" || !oldRail.querySelector(".rail-peek-wrap")) return false;
+  // Only a rail that is a direct child of the body can be kept while its siblings are swapped; a rail nested in another screen's
+  // wrapper (the walk page's article) would have its whole wrapper removed with the siblings.
+  if (!oldRail || oldRail.parentNode !== body || typeof oldRail.querySelector !== "function" || !oldRail.querySelector(".rail-peek-wrap")) return false;
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   const newRail = tpl.content.querySelector(".filter-rail");
-  if (!newRail) return false;
+  if (!newRail || newRail.parentNode !== tpl.content) return false;
   const listMotion = motion && !prefersReducedMotion();
   // Rows swapped under the reader can clamp or anchor the scroll offset; that is not a scroll gesture.
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
@@ -1166,11 +1531,14 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 
   patchRail(oldRail, newRail, { animate: motion });
 
-  // Everything after the rail (results heading, notices, list) is replaced; the rows are carried
-  // across by place below so they are not rebuilt.
+  // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
+  // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
+  // never after it.
   Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
+  let beforeRail = true;
   Array.from(tpl.content.childNodes).forEach((node) => {
-    if (node !== newRail) body.insertBefore(node, keep);
+    if (node === newRail) { beforeRail = false; return; }
+    body.insertBefore(node, beforeRail ? oldRail : keep);
   });
   // A card or fold move still running carries the new nodes along from where it has got to.
   const running = _railMotion.get(oldRail);
@@ -1197,20 +1565,33 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 // card's space is claimed at once and what the reader sees is clipped back to it (the rail's clip-path) while everything
 // after the rail rides a translateY by the same amount, with the same duration and easing, so the whole sheet moves as one
 // piece. Only transform, opacity and clip-path run per frame.
-// The clip reaches up past the rail by the grab overhang, so the rail's own shadow (which paints the gap above it while stuck) is not clipped away mid-move and no list row shows there.
-const RAIL_CLIP_TOP = "calc(-1 * var(--grab-overhang))";
+// The clip stops at the rail's own top edge: the rail is not sticky and paints nothing above itself.
+const RAIL_CLIP_TOP = "0px";
 const RAIL_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Closing and folding use one soft deceleration (it leaves briskly and settles slowly, with no hard stop on a sub-pixel tail).
-// Opening is a gentle spring: it overshoots its rest by a few percent and settles. The card, the list and the rule share one
-// curve and one duration per move. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
+// Opening uses the same decelerating curve as a switch (the sheet, card and list never overshoot). The card, the list and the rule share one
+// curve and one duration per move. The chips unroll in from the left, staggered, and the group icons pop (peak 1.1) as
+// independent decorative animations that the move never waits for. No card is ever scaled (scaling squashes its text): it slides and the rail's clip cuts it.
 const RAIL_CLOSE_EASE = "cubic-bezier(0.4, 0.3, 0.2, 1)";
-const RAIL_OPEN_EASE = "cubic-bezier(0.34, 1.25, 0.64, 1)";
-const RAIL_OPEN_MS = 360;
-const RAIL_CLOSE_MS = 300;
-const RAIL_SWITCH_MS = 280;
-const RAIL_FOLD_MS = 320;
-const RAIL_STAGGER_MS = 25;
+const RAIL_OPEN_EASE = RAIL_EASE;
+const RAIL_OPEN_MS = 240;
+const RAIL_CLOSE_MS = 180;
+const RAIL_SWITCH_MS = 220;
+const RAIL_FOLD_MS = 260;
 const RAIL_FADE_MS = 140;
+// The group icons pop out as the rail unfolds: a small spring (the only overshoot in the rail; the card, clip, list and followers never overshoot),
+// each icon a step after the one on its left, the delay capped so the last one is not left waiting.
+const RAIL_POP_PEAK_AT = 0.6;
+const RAIL_POP_MS = 300;
+const RAIL_POP_STAGGER_MS = 28;
+const RAIL_POP_MAX_STEPS = 4;
+// A group's chips unroll in from the left like a strip scrolling into view, one a step after the one before (index capped).
+const RAIL_CHIP_FROM = -28;
+const RAIL_CHIP_MS = 260;
+const RAIL_CHIP_STAGGER_MS = 24;
+const RAIL_CHIP_MAX_STEPS = 6;
+// The count badge's appear, disappear and digit swap: quick, so they never lag the tap.
+const RAIL_BADGE_MS = 130;
 // A closing card's contents fade linearly over this share of the move (never snapping to 0), while the clip carries on.
 const RAIL_CLOSE_FADE = 0.55;
 const RAIL_SETTLE_MS = 300;
@@ -1219,12 +1600,14 @@ let railScrollFreezeUntil = 0;
 // One in-flight card move per rail: { anims, hold, meta, finish }.
 const _railMotion = new WeakMap();
 let _railResizeObserver = null;
+// The chip row the shared observer watches besides the strip (it is disconnected wherever the strip is re-observed).
+let _railObservedRow = null;
 
 // While a rail move runs the layout is already final and a translate hides the difference, so the browser also
 // moving the scroll offset to keep an anchor still would count it twice: the scroller opts out of scroll
 // anchoring (css/inspector.css, .is-rail-moving) for exactly the length of the move. Returns the release.
 // Counted per scroller: a rebuilt rail can start a move while the old one still runs, and only the last release
-// may lift the opt-out.
+// may lift the opt-out (and drops the browser's stale anchor first, see below).
 const _anchoringHolds = new WeakMap();
 function suspendScrollAnchoring(nav) {
   const scroller = nav.closest(".inspector-scroll");
@@ -1237,7 +1620,19 @@ function suspendScrollAnchoring(nav) {
     released = true;
     const left = (_anchoringHolds.get(scroller) || 1) - 1;
     _anchoringHolds.set(scroller, left);
-    if (left === 0) scroller.classList.remove("is-rail-moving");
+    if (left === 0) {
+      // The browser keeps the anchor it picked before the move through the opt-out, so lifting it would measure the
+      // card's layout change against that stale anchor and scroll the list back by the card's height, a frame after
+      // the move ends. A scroll that is not the reader's drops the anchor: out and back within the task, nothing paints.
+      // The write cancels a fling that is live at this instant (the move ends 250-400ms after a tap, so that is rare;
+      // tracked in issue #1216). Nothing to drop on a sheet that cannot scroll.
+      if (scroller.scrollHeight > scroller.clientHeight) {
+        const at = scroller.scrollTop;
+        scroller.scrollTop = at > 0 ? at - 1 : at + 1;
+        scroller.scrollTop = at;
+      }
+      scroller.classList.remove("is-rail-moving");
+    }
   };
 }
 
@@ -1296,10 +1691,43 @@ function railIndicatorSpot(nav) {
   };
 }
 
+// The edge fade says "the row scrolls this way": it shows only while the chip row overflows and is not at its end.
+// The row's extent comes from the chips' layout offsets, not scrollWidth: a chip's entrance transform (translateX,
+// up to ~400ms) would otherwise make a row that overflows by a few pixels read as fitting. One class write, no layout
+// change. Trade-off: this is the first line of placeRailIndicator, so its reads can follow the caller's writes (one
+// extra layout per patch); threading the result through the callers' read phases would couple every call site to it.
+function syncRailFade(nav) {
+  const card = nav.querySelector(".rail-peek");
+  const chips = card && card.querySelector(".rail-peek-chips:not(.is-leaving)");
+  if (!chips) return;
+  if (!nav._railFadeBound) {
+    nav._railFadeBound = true;
+    nav.addEventListener("scroll", (event) => {
+      if (event.target.classList && event.target.classList.contains("rail-peek-chips")) syncRailFade(nav);
+    }, { capture: true, passive: true });
+  }
+  // A rebuilt row is observed again (one observer, so observing the same row twice is a no-op).
+  if (_railResizeObserver && _railObservedRow !== chips) {
+    if (_railObservedRow) _railResizeObserver.unobserve(_railObservedRow);
+    _railResizeObserver.observe(chips);
+    _railObservedRow = chips;
+  }
+  let more = false;
+  const first = chips.firstElementChild;
+  const last = chips.lastElementChild;
+  if (!card.hidden && first && last) {
+    const style = getComputedStyle(chips);
+    const extent = last.offsetLeft - first.offsetLeft + last.offsetWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    more = extent - chips.clientWidth > 1 && chips.scrollLeft + chips.clientWidth < extent - 2; // offsets are rounded: a row scrolled to its end can read up to ~1.5px short
+  }
+  card.classList.toggle("has-more-chips", more);
+}
+
 // Puts the open-icon indicator under the open icon. It slides between icons; reappearing after a close it
 // starts in place and fades in.
 // `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
 function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
+  syncRailFade(nav);
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
   const open = nav.querySelector(".rail-ico.is-open");
@@ -1328,19 +1756,21 @@ function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null
 function railAfterInsert() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector(".filter-rail:not(.nearby-category-nav)");
   if (!nav || typeof nav.querySelector !== "function") return;
-  placeRailIndicator(nav);
-  if (typeof ResizeObserver !== "function") return;
-  if (!_railResizeObserver) {
-    _railResizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const owner = entry.target.closest(".filter-rail");
-        if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
-      }
-    });
+  if (typeof ResizeObserver === "function") {
+    if (!_railResizeObserver) {
+      _railResizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const owner = entry.target.closest(".filter-rail");
+          if (owner && !_railMotion.has(owner)) placeRailIndicator(owner);
+        }
+      });
+    }
+    _railResizeObserver.disconnect();
+    const strip = nav.querySelector(".rail-strip");
+    if (strip) _railResizeObserver.observe(strip);
+    _railObservedRow = null; // disconnected above: placeRailIndicator (syncRailFade) observes the live chip row
   }
-  _railResizeObserver.disconnect();
-  const strip = nav.querySelector(".rail-strip");
-  if (strip) _railResizeObserver.observe(strip);
+  placeRailIndicator(nav);
 }
 
 // One count badge changes: the old digit slides out as the new one slides in.
@@ -1352,14 +1782,14 @@ function syncRailBadge(icon, next, motion) {
   if (!oldBadge) {
     const badge = newBadge.cloneNode(true);
     disc.appendChild(badge);
-    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    if (motion) badge.animate([{ opacity: 0, transform: "scale(0.4)" }, { opacity: 1, transform: "none" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
     return;
   }
   if (!newBadge) {
     if (motion) {
       const ghost = oldBadge.cloneNode(true);
       disc.appendChild(ghost);
-      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: 160, easing: RAIL_EASE })
+      ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.4)" }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
         .finished.then(() => ghost.remove(), () => ghost.remove());
     }
     oldBadge.remove();
@@ -1372,9 +1802,9 @@ function syncRailBadge(icon, next, motion) {
     const ghost = value.cloneNode(true);
     ghost.classList.add("is-ghost");
     oldBadge.appendChild(ghost);
-    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: 200, easing: RAIL_EASE })
+    ghost.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-70%)", opacity: 0 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE })
       .finished.then(() => ghost.remove(), () => ghost.remove());
-    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: RAIL_EASE, fill: "backwards" });
+    value.animate([{ transform: "translateY(70%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_BADGE_MS, easing: RAIL_EASE, fill: "backwards" });
   }
   value.textContent = text;
 }
@@ -1408,8 +1838,9 @@ function applyRailPeekState(card, next) {
   card.hidden = next.hidden;
   card.dataset.railPeek = next.dataset.railPeek;
   card.querySelector(".rail-peek-title").innerHTML = next.querySelector(".rail-peek-title").innerHTML;
-  card.querySelector(".rail-peek-chips").innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
-  copyAttributes(card.querySelector(".rail-peek-x"), next.querySelector(".rail-peek-x"), ["aria-label"]);
+  const chips = card.querySelector(".rail-peek-chips");
+  chips.innerHTML = next.querySelector(".rail-peek-chips").innerHTML;
+  chips.scrollLeft = 0; // a different group's row starts from its first chip
   syncRailPeekContents(card, next);
 }
 
@@ -1517,13 +1948,12 @@ function syncRailPeek(nav, fresh, { animate, read = null }) {
       anims.push(card.animate([{ opacity: shown.opacity }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
     } else {
       anims.push(card.animate([carry || hidden, { opacity: 1, transform: "none" }], timing));
+      // The row unrolls from the left: each chip eases in a step after the one before it.
+      card.querySelectorAll(".rail-peek-chips:not(.is-leaving) .rail-chip").forEach((chip, index) => {
+        // Decorative: on its own element, transform and opacity only, never in `anims`, so the move ends on its own schedule.
+        chip.animate([{ transform: `translateX(${RAIL_CHIP_FROM}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: RAIL_CHIP_MS, delay: Math.min(index, RAIL_CHIP_MAX_STEPS) * RAIL_CHIP_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" });
+      });
     }
-  }
-  if (opening) {
-    card.querySelectorAll(".rail-chip").forEach((chip, index) => {
-      anims.push(chip.animate([{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }],
-        { duration: duration - 60, delay: 60 + index * RAIL_STAGGER_MS, easing: RAIL_EASE, fill: "backwards" }));
-    });
   }
   if (switching) {
     anims.push(leaving.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${-dir * 26}px)`, opacity: 0 }], timing));
@@ -1606,10 +2036,11 @@ function patchRail(nav, fresh, { animate = true } = {}) {
 // Folds the rail to its slim bar or unfolds it, as one move with everything below: the layout is final at
 // once and what the reader sees is clipped back to the animated extent (the rail's clip-path) while the
 // list rides a translateY by the same amount -- the same technique as the card, so nothing animates layout
-// and the sticky rail never jumps in height. The icon row is one row either way (the bar and the strip share
+// and the rail never jumps in height. The icon row is one row either way (the bar and the strip share
 // it), so only an open card (and a wrapped strip) leaves or joins the layout: the card fades as it goes, the
-// icons fade out as a copy laid over the bar and fade in when unfolding, and the bar's summary arrives after
-// the space has mostly moved. Reduced motion swaps at once and only fades the unfolded icons in.
+// icons fade out as a copy laid over the bar and, when unfolding, pop in (peak 1.1) as independent decorative animations
+// that the move never waits for. The bar's summary arrives after the space has mostly moved. Reduced motion swaps at once
+// and only fades the unfolded icons in.
 function syncRailFold(nav, fresh, { animate }) {
   const folding = fresh.classList.contains("is-collapsed");
   const strip = nav.querySelector(".rail-strip");
@@ -1686,8 +2117,13 @@ function syncRailFold(nav, fresh, { animate }) {
     const summary = fold.querySelector(".rail-summary");
     if (summary) anims.push(summary.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
   } else {
-    icons.querySelectorAll(".rail-ico").forEach((icon) => {
-      anims.push(icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+    icons.querySelectorAll(".rail-ico-disc").forEach((disc, index) => {
+      // Decorative, like the chips: never in `anims`, so the fold's record ends at RAIL_FOLD_MS and the pop finishes on its own.
+      disc.animate([
+        { transform: "scale(0.6)", opacity: 0, easing: RAIL_EASE },
+        { transform: "scale(1.1)", opacity: 1, offset: RAIL_POP_PEAK_AT, easing: "ease-in-out" },
+        { transform: "scale(1)", opacity: 1 },
+      ], { duration: RAIL_POP_MS, delay: RAIL_FOLD_MS / 3 + Math.min(index, RAIL_POP_MAX_STEPS) * RAIL_POP_STAGGER_MS, fill: "backwards" });
     });
   }
   railScrollFreezeUntil = performance.now() + RAIL_FOLD_MS + 200;
@@ -1743,6 +2179,8 @@ function morphChildren(node, next) {
   olds.slice(news.length).forEach((old) => old.remove());
 }
 
+// How far past the screen edge a list row still gets its move/enter/leave animation.
+const NEARBY_MOTION_MARGIN = 200;
 function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
   const rows = Array.from(list.children);
   const nextKeys = new Set(rows.map(keyOf));
@@ -1756,20 +2194,9 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
     return;
   }
   list.style.position = "relative";
-  const listTop = list.getBoundingClientRect().top;
 
-  // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
-  // into their final layout without waiting for the fade.
-  oldItems.forEach(({ el, top, width }, key) => {
-    if (nextKeys.has(key)) return;
-    const ghost = el.cloneNode(true);
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;left:0;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
-    list.appendChild(ghost);
-    ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
-      .then(() => ghost.remove(), () => ghost.remove());
-  });
-
+  // Swap the surviving nodes in first, then read every position in one go, and only then write animations: a read between
+  // two animate() calls forces a fresh layout each time, which cost ~900ms on a 380-row list at phone speed.
   let entered = 0;
   const settled = rows.map((li) => {
     const kept = oldItems.get(keyOf(li));
@@ -1778,12 +2205,32 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
       li.replaceWith(kept.el);
       return { el: kept.el, was: kept.top };
     }
-    return { el: li, was: null, order: entered++ };
+    return { el: li, was: null };
+  });
+  const listTop = list.getBoundingClientRect().top;
+  settled.forEach((row) => { row.top = row.el.getBoundingClientRect().top; });
+
+  // Only rows near the screen are animated. Rows far below the fold cannot be seen moving, and one animation per row
+  // (two for an entering one) on a list of hundreds is what made a filter tap slow.
+  const reach = (window.innerHeight || 800) + NEARBY_MOTION_MARGIN;
+  const nearScreen = (top) => top > -NEARBY_MOTION_MARGIN && top < reach;
+
+  // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
+  // into their final layout without waiting for the fade.
+  oldItems.forEach(({ el, top, width }, key) => {
+    if (nextKeys.has(key) || !nearScreen(top)) return;
+    const ghost = el.cloneNode(true);
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.cssText = `position:absolute;left:-4px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
+    list.appendChild(ghost);
+    ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
+      .then(() => ghost.remove(), () => ghost.remove());
   });
 
-  settled.forEach(({ el, was, order }) => {
+  settled.forEach(({ el, was, top }) => {
     if (was == null) {
-      const delay = Math.min(order, 9) * 32;
+      if (!nearScreen(top)) return;
+      const delay = Math.min(entered++, 9) * 32;
       el.animate([{ opacity: 0, transform: "translateY(18px) scale(0.97)" }, { opacity: 1, transform: "none" }], { duration: 360, delay, easing: "cubic-bezier(0.34, 1.3, 0.64, 1)", fill: "backwards" });
       // The list item is only the layout wrapper and has square corners. Put the fading ring on
       // the rounded card inside it so the new-entry highlight follows the card's shape.
@@ -1791,8 +2238,8 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
       card.animate([{ boxShadow: "0 0 0 3px rgba(47, 107, 60, 0.4)" }, { boxShadow: "0 0 0 0 rgba(47, 107, 60, 0)" }], { duration: 900, delay, easing: "ease-out" });
       return;
     }
-    const dy = was - el.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
+    const dy = was - top;
+    if (Math.abs(dy) > 0.5 && (nearScreen(top) || nearScreen(was))) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "backwards" });
   });
 }
 
@@ -1988,7 +2435,31 @@ function nearbyCueForRow(type, key, isTop) {
 // --- Screen transition ---
 
 let _transitionSnapshot = null;
+// Whether the page itself was opened on a /find/<slug>/ or /plaques/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
+const _openedOnFindLanding = /^\/(?:find\/(?!events\/?$)|plaques\/)[a-z0-9-]+\/?$/.test(window.location.pathname);
+let _placeScreenDrawn = false;
+// The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
+let _lastPlaceDrawnKey = null;
+// The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
+let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
+// Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
+let _screenSlideSeq = 0;
+
+// True while the whole-screen slide runs: the map keeps its detail while it stays zoomed in (js/renderer.js overviewDetailTarget).
+function screenSlideRunning() {
+  return Boolean(_transitionAnimation);
+}
+
+function screenSlideSeq() {
+  return _screenSlideSeq;
+}
+
+// The slide ended or was cancelled: redraw so the map's detail fades back in (nothing else would ask for a frame).
+function endScreenSlide() {
+  _transitionAnimation = null;
+  if (typeof requestDraw === "function") requestDraw();
+}
 
 function _cleanupTransition() {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
@@ -1998,7 +2469,7 @@ function _cleanupTransition() {
   // Only the outgoing screen animation is owned by this transition. Cancelling every animation
   // on the screen also cancels child animations (walk chips, icons, etc.) that entered with the
   // replacement markup, cutting their reveal off when the parent slide finishes.
-  if (screen) screen.style.willChange = "";
+  if (screen) { screen.style.willChange = ""; const body = screen.querySelector(".walk-stop-body"); if (body) body.style.willChange = ""; }
   if (scroll) { scroll.style.overflow = ""; scroll.style.height = ""; }
 }
 
@@ -2015,7 +2486,9 @@ function applyScreenTransition(direction, onDone) {
   // Every newly-entered screen starts at its own top, including reduced-motion and
   // no-snapshot paths where there is no animation to perform.
   resetInspectorScrollPosition(scroll);
-  if (!direction || !snapshot || !screen || !scroll || prefersReducedMotion()) {
+  // A switch between the shared tabs of one place moves only the content under the strip (js/section-tabs.js), never the whole panel.
+  const tabSwitch = Boolean(snapshot && screen && typeof isSectionTabSwitch === "function" && isSectionTabSwitch(snapshot, screen, { before: _transitionSnapshotTitle, after: els.inspectorTitle ? els.inspectorTitle.textContent : "" }));
+  if (!direction || !snapshot || !screen || !scroll || tabSwitch || prefersReducedMotion()) {
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
     return;
@@ -2025,41 +2498,93 @@ function applyScreenTransition(direction, onDone) {
   const ghost = snapshot;
   ghost.classList.add("inspector-screen-ghost");
   ghost.setAttribute("aria-hidden", "true");
-  ghost.style.cssText = "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
+  ghost.inert = true;
+  // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
+  const slideTarget = screen.querySelector(".walk-stop-panel .walk-segments") && ghost.querySelector(".walk-stop-panel .walk-segments")
+    ? screen.querySelector(".walk-stop-body") : null;
+  ghost.style.cssText = slideTarget
+    ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
+    : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
+  if (slideTarget) ghost.querySelector(".walk-stop-panel .walk-segments").style.visibility = "hidden";
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";
   scroll.style.overflow = "hidden";
   scroll.appendChild(ghost);
 
-  const dur    = 310;
-  const ease   = "cubic-bezier(0.4, 0, 0.2, 1)";
+  const dur    = motionToken("--motion-slow", 280);
+  const ease   = motionToken("--ease-in-out", "cubic-bezier(0.4, 0, 0.2, 1)");
   const outX   = direction === "forward" ? "-62%" : "62%";
   const inX    = direction === "forward" ?  "62%" : "-62%";
 
-  screen.style.willChange = "transform, opacity";
+  const incoming = slideTarget || screen;
+  incoming.style.willChange = "transform, opacity";
 
-  ghost.animate([
+  const ghostSlide = slideTarget ? ghost.querySelector(".walk-stop-body") : ghost;
+  ghostSlide.animate([
     { transform: "translateX(0)",   opacity: 1 },
     { transform: `translateX(${outX})`, opacity: 0 },
   ], { duration: dur, easing: ease });
 
-  const inAnim = screen.animate([
-    { transform: `translateX(${inX})`, opacity: 0 },
-    { transform: "translateX(0)",      opacity: 1 },
+  // The new screen also rises a little as it fades in (the shared --space-2 step), so it settles into place rather than sliding flat.
+  // A walk stop's body keeps to the sideways move: its progress bars stay put and its content is already moving under them.
+  const rise = slideTarget ? "0px" : motionToken("--space-2", "8px");
+  const inAnim = incoming.animate([
+    { transform: `translate(${inX}, ${rise})`, opacity: 0 },
+    { transform: "translate(0, 0)",            opacity: 1 },
   ], { duration: dur, easing: ease, fill: "backwards" });
 
   _transitionAnimation = inAnim;
+  _screenSlideSeq += 1;
+
+  // The progress bar stays put; the highlighted section slides along it from the old stop to the new one.
+  if (slideTarget) {
+    const marker = screen.querySelector(".walk-segments-marker");
+    const oldMarker = ghost.querySelector(".walk-segments-marker");
+    if (marker && oldMarker) {
+      const step = marker.offsetWidth + 4;
+      const from = (Number(oldMarker.dataset.index) - Number(marker.dataset.index)) * step;
+      if (from) marker.animate([{ transform: `translateX(${from}px)` }, { transform: "translateX(0)" }], { duration: dur, easing: ease });
+    }
+  }
 
   inAnim.finished.then(() => {
-    _transitionAnimation = null;
+    if (_transitionAnimation === inAnim) endScreenSlide();
     _cleanupTransition();
     if (onDone) onDone();
     resetInspectorScrollPosition(scroll);
   }).catch(() => { /* cancelled by next transition */ });
 }
 
+// Rows of the Nearby list, kept (detached) when the body is replaced by another screen. Going to a place and back, or to
+// another tab and back, rebuilds the list from markup; the stashed row nodes (and their already-decoded icon <img>) are put
+// back in place of the freshly built ones, so the icons do not repaint blank. The latest list on screen wins.
+let _stashedOverviewRows = new Map();
+
+function overviewRowKey(li) {
+  return nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+}
+
+function stashOverviewRows() {
+  const list = els.inspectorBody && els.inspectorBody.querySelector(".nearest-list.overview-list");
+  if (!list || !list.children) return;
+  const rows = new Map();
+  Array.from(list.children).forEach((li) => {
+    if (li.getAttribute("aria-hidden") === "true") return;
+    const key = overviewRowKey(li);
+    if (key) rows.set(key, { el: li });
+  });
+  _stashedOverviewRows = rows;
+}
+
+function restoreStashedOverviewRows() {
+  const list = els.inspectorBody && els.inspectorBody.querySelector(".nearest-list.overview-list");
+  if (!list || !list.children || !_stashedOverviewRows.size) return;
+  mergeNearestList(list, _stashedOverviewRows, overviewRowKey, { animate: false });
+}
+
 function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
+  _lastPlaceDrawnKey = null;
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
   // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not
@@ -2069,6 +2594,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     els.inspectorBody.removeAttribute("aria-busy");
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     _transitionSnapshot = null;
+    _pendingSnapshotScreen = null;
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
     return;
@@ -2076,7 +2602,11 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
+  stashOverviewRows();
+  if (!preserveScroll) materializeScreenSnapshot(newHtml);
+  else _pendingSnapshotScreen = null;
   els.inspectorBody.innerHTML = newHtml;
+  restoreStashedOverviewRows();
   railAfterInsert();
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
   els.inspectorBody.removeAttribute("aria-busy");
@@ -2125,42 +2655,89 @@ function drawInspectorIconMotion(motion) {
   return true;
 }
 
+// The town arrow pops the app's own history when there is any behind it (its tabs, walks and stops), so it says plain
+// "Back"; only with nothing behind it does it leave the town for the whole forest, and then it says so.
+function townBackLabel() {
+  return canGoBackInApp() ? "Back" : "Back to Epping Forest";
+}
+
+// Cancels any in-flight slide and clones the outgoing screen as the ghost for the next transition. Called before the DOM changes.
+function captureScreenSnapshot() {
+  if (_transitionAnimation) {
+    _transitionAnimation.cancel();
+    endScreenSlide();
+    _cleanupTransition();
+  }
+  const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  const screen = scroll && scroll.querySelector(".inspector-screen");
+  _transitionSnapshot = null;
+  _transitionSnapshotTitle = els.inspectorTitle ? els.inspectorTitle.textContent : "";
+  // The clone is taken when the body is about to be replaced (materializeScreenSnapshot): a swap between two tabs of one place
+  // never shows the ghost, so it never pays for copying every card's inline SVG.
+  _pendingSnapshotScreen = screen || null;
+}
+
+let _pendingSnapshotScreen = null;
+function materializeScreenSnapshot(newHtml) {
+  const screen = _pendingSnapshotScreen;
+  _pendingSnapshotScreen = null;
+  if (!screen) return;
+  const title = els.inspectorTitle ? els.inspectorTitle.textContent : "";
+  const sameTabbedPlace = screen.querySelector(".town-tabs") && String(newHtml).includes("town-tabs")
+    && String(_transitionSnapshotTitle || "").trim() === String(title || "").trim();
+  if (sameTabbedPlace) return;
+  // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
+  if (typeof treeGuideSettle === "function") treeGuideSettle(screen);
+  _transitionSnapshot = screen.cloneNode(true);
+  // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
+  // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
+  // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
+  // during a transition could answer with the frozen outgoing copy instead of the real
+  // element. The ghost is aria-hidden and pointer-events:none; nothing needs to address it.
+  if (_transitionSnapshot) {
+    _transitionSnapshot.removeAttribute("id");
+    _transitionSnapshot.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  }
+}
+
+// The walk whose header is on screen (js/app.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
+let walkChromeId = null;
+
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
+  walkChromeId = null;
+  // The Nearby list taking the panel again (selectOverview, the one caller with preserveHeaderAction) is not leaving it.
+  if (!preserveHeaderAction) _overviewScreenLeft = true;
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
-  if (_transitionAnimation) {
-    _transitionAnimation.cancel();
-    _transitionAnimation = null;
-    _cleanupTransition();
-  }
-  if (captureSnapshot) {
-    const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
-    const screen = scroll && scroll.querySelector(".inspector-screen");
-    // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
-    if (screen && typeof treeGuideSettle === "function") treeGuideSettle(screen);
-    _transitionSnapshot = screen ? screen.cloneNode(true) : null;
-    // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
-    // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids
-    // in the live DOM for the 310ms of the slide, so any getElementById/#id lookup running
-    // during a transition could answer with the frozen outgoing copy instead of the real
-    // element. The ghost is aria-hidden and pointer-events:none; nothing needs to address it.
-    if (_transitionSnapshot) {
-      _transitionSnapshot.removeAttribute("id");
-      _transitionSnapshot.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  if (captureSnapshot) captureScreenSnapshot();
+  else {
+    if (_transitionAnimation) {
+      _transitionAnimation.cancel();
+      endScreenSlide();
+      _cleanupTransition();
     }
-  } else {
     _transitionSnapshot = null;
+    _pendingSnapshotScreen = null;
   }
 
+  // Every other panel comes through here without preserveHeaderAction (selectOverview is the one caller with it).
+  if (!preserveHeaderAction && els.inspector.classList.contains("nearby-overview") && typeof foldRailOnLeavingNearby === "function") foldRailOnLeavingNearby();
   els.inspector.classList.remove("nearby-overview");
-  // The walking-radius pill belongs to Nearby's header alone; selectOverview syncs it right after (and keeps its node).
-  if (!preserveHeaderAction) syncHeaderRadiusPill("");
+  // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
+  setWalkStopClass(false);
+  els.inspector.style.removeProperty("--walk-colour");
+  els.inspector.style.removeProperty("--walk-colour-dark");
+  if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
+  // The town breadcrumb above the heading belongs to Nearby alone.
+  if (!preserveHeaderAction) syncTownCrumb("");
 
   // Apply chrome updates
   // Back lives in the nav bar and keeps its cell, so showing it never moves the title or the tabs. With no earlier
   // screen it is disabled, which also draws it invisible (see .nav-back:disabled).
   els.inspectorBack.disabled = !showBack;
+  els.inspectorBack.setAttribute("aria-label", "Back");
+  els.inspectorBack.removeAttribute("data-leave-town");
   // Only the Community screen shows Sign out in the title panel (communityApplyHeader turns it on).
   const signOut = document.getElementById("communitySignOut");
   if (signOut) signOut.hidden = true;
@@ -2417,18 +2994,53 @@ function walkTimeStr(distance) {
 function walkInfoHtml(distance) {
   if (distance == null || !Number.isFinite(distance)) return "";
   const walkTime = walkTimeStr(distance).replace(/~/g, "");
-  return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+}
+
+// Nearby, Search and place-neighbour rows carry walking distance as passive metadata, not as the
+// selected-place detail chip: it sits under the name with no container or action styling.
+function nearestWalkInfoHtml(distance) {
+  if (distance == null || !Number.isFinite(distance)) return "";
+  const walkTime = walkTimeStr(distance).replace(/~/g, "");
+  return `<span class="nearest-walk"><span class="nearest-walk-values">${formatDistance(distance)} · ${walkTime}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 // The loading form of the walking pill: a spinner beside the walker, shown until the walking figure
 // is worked out. It expands into the ready chip (walkInfoHtml) once there is a figure to show.
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
-  return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking", "app-icon walk-icon")}</span>`;
+  return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+}
+
+// The pill's form while the arrival line is showing (js/arrival.js): the walker is there, so no number that could
+// disagree with the line (the pill's figure follows the walking route, the line the straight distance).
+function walkHereHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--here" role="img" aria-label="You are here"><span class="walk-chip-values">Here</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+}
+
+// "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
+// starts consistent with the line instead of waiting for the next fix. Empty otherwise.
+function arrivedPillHtml() {
+  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {
+  // A visitor with a real fix off the map is too far for any walking time to mean something.
+  if (typeof visitorOffMap === "function" && visitorOffMap()) return walkTooFarHtml();
   return walkInfoHtml(distance);
+}
+
+// Shown in place of the walking figure when the visitor's real location is off the map: the straight-line
+// time (hours for a visitor in another town) would describe a walk nobody plans.
+function walkTooFarHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">Too far to walk</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+}
+
+// Shown in place of the walking figure once the routing graph is ready and no walkable route reaches
+// the place (it sits off the mapped paths, or the only way in crosses buildings). No distance or time
+// is given: a straight-line figure would describe a walk nobody can take.
+function walkNoRouteHtml() {
+  return `<span class="walk-chip walk-chip--ready walk-chip--no-route"><span class="walk-chip-values">No walking route</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
 }
 
 function detailTypeLabel(distance) {
@@ -2436,12 +3048,11 @@ function detailTypeLabel(distance) {
   return `🚶 ${walkTimeStr(distance)} · ${formatDistance(distance)}`;
 }
 
-// Icon-only actions for the inspector's top row. Inline SVG rather than a registry icon
-// (spec-icons.md) -- these are two generic UI glyphs, not map categories, so they have no
-// generated PNG to live in data/icons/. Decorative inside the control: the accessible name is
-// the aria-label on the control itself, and the title gives sighted pointer users the same words.
-const SHARE_ICON_SVG = '<svg class="detail-map-icon-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const MAP_PIN_ICON_SVG = '<svg class="detail-map-icon-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+// Icon-only actions for the inspector's top row. These use the same blue two-tone PNG family as
+// the walk UI. Decorative inside the control: the accessible name is the aria-label on the
+// control itself, and the title gives sighted pointer users the same words.
+const SHARE_ICON_SVG = '<img class="detail-map-icon-glyph" src="data/icons/walk-share.png" width="18" height="18" alt="" aria-hidden="true">';
+const MAP_PIN_ICON_SVG = '<img class="detail-map-icon-glyph" src="data/icons/walk-open-in-maps.png" width="18" height="18" alt="" aria-hidden="true">';
 
 function openInMapsHtml(lat, lon, name) {
   if (lat == null || lon == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return "";
@@ -2471,7 +3082,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   const nameAttr = name ? ` data-name="${escapeHtml(name)}"` : "";
   // The count covers every category, the same set the card browses -- "342 locations within 30 min
   // walk of The Foresters" -- so the number matches what the Nearby list shows once it is opened.
-  const { within } = countNearbyEntries(Array.from(ALL_OVERVIEW_FILTER_KEYS), Number(lat), Number(lon));
+  const { within } = countNearbyEntries(everythingFilterKeys(), Number(lat), Number(lon));
   if (within === 0) return "";
   // A view of every category: the reader's saved filters are not changed by it. With no location fix the
   // view is not shown (focusNearbyWithinWalkMinutes asks for a location), so the copy says so instead.
@@ -2479,11 +3090,13 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   const copy = state.userLocation
     ? `${where}. A view of every category; your saved filters stay as they are`
     : `${where}. Use your location to list them`;
-  return `<li><button class="nearest-item" type="button" data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}>` +
-    `<span class="nearest-icon" aria-hidden="true">${appIconHtml("walking")}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">Everything</span></div>` +
-    `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div></div>` +
-    `</button></li>`;
+  return `<li>${nearestTileHtml({
+    attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
+    classes: "nearest-item--everything",
+    iconHtml: appIconHtml("walking"),
+    name: "Everything",
+    metaParts: [escapeHtml(copy)],
+  })}</li>`;
 }
 
 
@@ -2492,7 +3105,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
 // same .nearest-item card the Nearby list itself uses, rather than mixing that card style with
 // the unrelated .detail-map-link pill the way an earlier version of this did: one visual
 // language, not two. Food/locations places only (findSlug) -- the same scope the static
-// /find/<slug>/ page's own "Nearby"/"Part of" content already covers before JS boots; this is
+// /find/<slug>/ page's own "Nearby" and town content already covers before JS boots; this is
 // that content's live continuation once the business is actually selected on screen, using the
 // app's own real nearest-neighbour distance (nearestTreeTo/nearestCowTo, js/app.js) rather than a
 // second approximation of "how far" the static page had no way to compute at build time -- no
@@ -2554,31 +3167,29 @@ function nearbyCountCopy(noun, { within, beyond = 0 }, placeName) {
 // offering only "Everything".
 // The places within 1 km (straight line) of a /find/ business, as links to their own pages, so the
 // live panel lists the same neighbours the static page does (generate-business-pages.js). Only
-// places with a findSlug qualify, and the business itself is left out.
+// places with their own page (a /find/ business or a /plaques/ plaque) qualify, and the place itself is left out.
 const NEARBY_PLACES_RADIUS_METRES = 1000;
 const NEARBY_PLACES_MAX = 6;
-function nearbyPlacesSectionHtml(latitude, longitude, findSlug) {
+function nearbyPlacesSectionHtml(latitude, longitude, pagePath) {
   const places = state.landmarks
-    .filter((place) => place.findSlug && place.findSlug !== findSlug && place.latitude != null && place.longitude != null)
+    .filter((place) => placePagePath(place) && placePagePath(place) !== pagePath && place.latitude != null && place.longitude != null)
     .map((place) => ({ place, metres: distanceMetres(latitude, longitude, place.latitude, place.longitude) }))
     .filter(({ metres }) => metres <= NEARBY_PLACES_RADIUS_METRES)
     .sort((a, b) => a.metres - b.metres)
     .slice(0, NEARBY_PLACES_MAX);
   if (!places.length) return "";
+  // Real entries, drawn by the same tile as the Nearby rows (nearestEntryTileHtml, js/app.js): icon, community state, walk chip from this
+  // place, category, direction arrow. An anchor, so a neighbour opens in place with no location fix, as it always did.
   const cards = places
     .map(({ place, metres }) => {
-      const subfilter = FILTER_SUBFILTERS_BY_KEY.get(placeLabelFilterKey(place));
-      const icon = subfilter ? appIconHtml(subfilter.icon) : "";
-      return `<li><a class="nearest-item nearby-link" href="/find/${escapeHtml(place.findSlug)}/">` +
-        `<span class="nearest-icon" aria-hidden="true">${icon}</span>` +
-        `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(place.name || "Local place")}</span></div>` +
-        `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(formatDistance(Math.round(metres)))} away</span></div></div></a></li>`;
+      const entry = { type: "landmark", kind: placeLabelFilterKey(place), item: place, metres };
+      return `<li>${nearestEntryTileHtml(entry, { href: placePagePath(place), cues: false })}</li>`;
     })
     .join("");
   return `<h3 class="detail-section-heading">Places close by</h3><ul class="nearest-list related-cards">${cards}</ul>`;
 }
 
-function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, findSlug = null }) {
+function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = null, pagePath = null }) {
   if (latitude == null || longitude == null) return "";
   const placeName = name || "this spot";
 
@@ -2587,12 +3198,9 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
   // <button data-overview-type> it's usually paired with, which is safe (every handler keyed to
   // that class also requires the data-overview-type attribute in its own selector, per js/nav.js)
   // and gets the same hover lift and arrow-key list navigation for free.
-  const cardHtml = (href, icon, cardName, copy) =>
-    `<li><a class="nearest-item nearby-link" href="${escapeHtml(href)}">` +
-    `<span class="nearest-icon" aria-hidden="true">${appIconHtml(icon)}</span>` +
-    `<div class="nearest-content"><div class="nearest-header"><span class="nearest-name">${escapeHtml(cardName)}</span></div>` +
-    (copy ? `<div class="nearest-footer"><span class="nearest-meta">${escapeHtml(copy)}</span></div>` : "") +
-    `</div></a></li>`;
+  const cardHtml = (href, icon, cardName, copy) => `<li>${nearestTileHtml({
+    tag: "a", href, classes: "nearby-link", iconHtml: appIconHtml(icon), name: cardName, metaParts: copy ? [escapeHtml(copy)] : [],
+  })}</li>`;
 
   // Links carry this point's own position as the target page's existing "near=<lat>,<lon>" anchor
   // route (nearbyAnchorRouteValue, js/app.js), plus its name so the target can say whose
@@ -2653,7 +3261,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
     ? `<h3 class="detail-section-heading">Related</h3><ul class="nearest-list related-cards">${relatedCards.join("")}</ul>`
     : "";
 
-  const placesHtml = findSlug ? nearbyPlacesSectionHtml(latitude, longitude, findSlug) : "";
+  const placesHtml = pagePath ? nearbyPlacesSectionHtml(latitude, longitude, pagePath) : "";
   return placesHtml + nearestSectionHtml + relatedSectionHtml;
 }
 
@@ -2702,6 +3310,7 @@ function detailsHtml(rows, { labels = true } = {}) {
   return `<dl>${visibleRows.map(([label, value, liveKey]) => {
     const shown = displayValue(value);
     const liveAttr = liveKey ? ` data-live-field="${escapeHtml(liveKey)}"` : "";
+    const icon = detailFieldIconHtml(label);
     let ddContent;
     if (typeof value === "string" && (value.startsWith("http://") || value.startsWith("https://"))) {
       ddContent = externalLinkHtml(value, linkLabel(value));
@@ -2713,8 +3322,8 @@ function detailsHtml(rows, { labels = true } = {}) {
     } else {
       ddContent = escapeHtml(shown);
     }
-    if (!labels) return `<div class="row row--value-only"><dd${liveAttr}>${ddContent}</dd></div>`;
-    return `<div class="row"><dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
+    if (!labels) return `<div class="row row--value-only${icon ? " row--with-icon" : ""}">${icon}<dd${liveAttr}>${ddContent}</dd></div>`;
+    return `<div class="row${icon ? " row--with-icon" : ""}">${icon}<dt>${escapeHtml(label)}</dt><dd${liveAttr}>${ddContent}</dd></div>`;
   }).join("")}</dl>`;
 }
 
@@ -2727,9 +3336,6 @@ function namedTreeDetailsHtml(tree) {
     const story = storyName ? state.namedTreeStoriesByName.get(normalizeStoryName(storyName)) : null;
     const folklore = Array.isArray(story && story.historicalSignificance)
       ? story.historicalSignificance
-      : [];
-    const sources = Array.isArray(story && story.sources)
-      ? story.sources
       : [];
     const aliases = Array.isArray(story && story.alternateNames)
       ? story.alternateNames
@@ -2749,19 +3355,23 @@ function namedTreeDetailsHtml(tree) {
       ? `<p class="source-note"><strong>Folklore & history</strong></p><ul class="story-list">${folklore.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
       : "";
 
-    const sourcesHtml = sources.length
-      ? `<p class="source-note"><strong>Sources</strong></p><ul class="story-list">${sources.map((source) => {
-        const title = source && source.title ? String(source.title) : "Source";
-        const url = source && source.url ? String(source.url) : "";
-        if (!url) return `<li>${escapeHtml(title)}</li>`;
-        return `<li>${externalLinkHtml(url, title)}</li>`;
-      }).join("")}</ul>`
-      : "";
-
-    return `<section class="named-tree">${detailsHtml(detailRows)}${folkloreHtml}${sourcesHtml}</section>`;
+    return `<section class="named-tree">${detailsHtml(detailRows)}${folkloreHtml}</section>`;
   });
 
   return `<h3 class="detail-section-heading">Named tree &amp; folklore</h3>${sections.join("")}`;
+}
+
+function namedTreeSourcesHtml(tree) {
+  const matches = Array.isArray(tree.namedTreeMatches) ? tree.namedTreeMatches : [];
+  return matches.map((match) => {
+    const storyName = match.historicalNamedTreeEnrichmentName || match.name;
+    const story = storyName ? state.namedTreeStoriesByName.get(normalizeStoryName(storyName)) : null;
+    const sources = Array.isArray(story && story.sources) ? story.sources : [];
+    return sourcesSectionHtml(sources.map((source) => ({
+      url: source && source.url,
+      title: (source && source.title) || "Source",
+    })));
+  }).join("");
 }
 
 function buildNamedTreeStoryIndex(historicalNamedTreeEnrichment) {
@@ -2837,18 +3447,20 @@ function placeTitle(place) {
 function folkloreNote(place, options = {}) {
   const includeSummary = options.includeSummary !== false;
   const summary = includeSummary && place.folkloreSummary ? `<p class="source-note">${escapeHtml(place.folkloreSummary)}</p>` : "";
-  const linkList = (heading, links) => {
-    const items = (Array.isArray(links) ? links : []).map((link) => {
-      const entry = typeof link === "string" ? { url: link, title: null } : link;
-      const url = entry && entry.url ? String(entry.url) : "";
-      return /^https?:\/\//i.test(url) ? `<li>${externalLinkHtml(url, linkLabel(url, entry.title))}</li>` : "";
-    }).filter(Boolean);
-    return items.length ? `<p class="source-note"><strong>${heading}</strong></p><ul class="story-list">${items.join("")}</ul>` : "";
-  };
-  const sourceList = linkList("Sources", place.sourceLinks);
-  const externalList = linkList("External links", place.externalLinks);
+  return `${summary}${options.includeSources === false ? "" : folkloreSourceSectionsHtml(place)}`;
+}
 
-  return `${summary}${sourceList}${externalList}`;
+function folkloreSourceSectionsHtml(place, extraSources = []) {
+  const linkList = (heading, links, kind) => sourcesSectionHtml((Array.isArray(links) ? links : []).map((link) => {
+    const entry = typeof link === "string" ? { url: link, title: null } : link || {};
+    return { url: entry.url, title: linkLabel(String(entry.url || ""), entry.title) };
+  }).filter((entry) => /^https?:\/\//i.test(String(entry.url || ""))), { heading, kind });
+  const seen = new Set((Array.isArray(place.sourceLinks) ? place.sourceLinks : []).map((link) => String(typeof link === "string" ? link : link && link.url)));
+  const extras = extraSources.filter((item) => !seen.has(String(item.url)));
+  const sourceList = linkList("Sources", [...(Array.isArray(place.sourceLinks) ? place.sourceLinks : []), ...extras], "sources");
+  const externalList = linkList("External links", place.externalLinks, "links");
+
+  return `${sourceList}${externalList}`;
 }
 
 function isFolklorePlace(place) {

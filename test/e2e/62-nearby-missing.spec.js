@@ -1,7 +1,7 @@
 // @ts-check
 // BDD: a walker beside something that is not on the Nearby list can say so from the list itself.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, waitForNearbyListStable } = require("./helpers");
 
 const HERE = { latitude: 51.66512345678, longitude: 0.04512345678, accuracy: 10 };
 const toggle = (page) => page.getByRole("button", { name: "Something missing from here?" });
@@ -241,6 +241,7 @@ test.describe("Nearby: something missing from here", () => {
 
   test("the footer control is a comfortable touch target", async ({ page }) => {
     await setup(page);
+    await expect(toggle(page)).toBeVisible();
     const box = await toggle(page).boundingBox();
     expect(box && box.height).toBeGreaterThanOrEqual(44);
   });
@@ -544,6 +545,8 @@ async function openNearbyList(page, { located = true } = {}) {
   // Without a fix there is no walking-distance list yet, only the footer control to wait on.
   if (located) await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   else await expect(toggle(page)).toBeVisible();
+  // Late dataset arrivals rebuild the list (and the footer toggle); wait for that to finish before touching it.
+  await waitForNearbyListStable(page);
 }
 
 test.describe("Nearby missing snapshots", () => {
@@ -552,6 +555,8 @@ test.describe("Nearby missing snapshots", () => {
   test("snapshot: nearby list footer, something missing", async ({ page }) => {
     await captureReports(page);
     await openNearbyList(page);
+    // Let the list finish re-rendering (hydration, ordering) before scrolling: the toggle is rebuilt with it.
+    await settle(page);
     await toggle(page).scrollIntoViewIfNeeded();
     await expect(toggle(page)).toBeVisible();
     await settle(page);

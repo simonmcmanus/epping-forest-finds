@@ -219,14 +219,10 @@ test.describe("Beta sign-in page", () => {
     await expect.poll(bg).not.toBe(before);
   });
 
-  test("signed out, the invite explains what the beta adds, which account to use and what is kept", async ({ page }) => {
+  test("signed out, the invite explains what the beta adds and links to the privacy details", async ({ page }) => {
     await mockMe(page, false);
     await page.goto("/beta/a234e");
-    await expect(page.getByText("The beta adds Community: check the trees and places you come across, add anything that’s missing and earn stars as you explore the forest.")).toBeVisible();
-    await expect(page.getByText("Use the same account every time.")).toBeVisible();
-    await expect(page.getByText("We keep a scrambled version of your account ID, and your display name and picture while you’re signed in, to link your stars and points across devices.")).toBeVisible();
-    await expect(page.getByText("We never see your password or email address.")).toBeVisible();
-    await expect(page.getByText("You’ll go to our sign-in page (Auth0) and come straight back here.")).toBeVisible();
+    await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy details" })).toHaveAttribute("href", "/terms.html");
     await expect(page.getByText("You’re invited")).toBeVisible();
   });
@@ -236,7 +232,7 @@ test.describe("Beta sign-in page", () => {
     trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
     await page.goto("/beta/a234e");
     await expect(page.getByRole("status")).toContainText("withdrawn");
-    await expect(page.getByText("The beta adds Community")).toBeHidden();
+    await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeHidden();
   });
 
   test("the 'You're invited' line is hidden on every error state", async ({ page }) => {
@@ -287,5 +283,181 @@ test.describe("Beta sign-in page", () => {
     await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
     await expect(page.getByText("You’re invited")).toBeHidden();
     expect(new URL(page.url()).search).toBe("");
+  });
+});
+
+// On a phone, a fresh join stops on a choice between the map and the app, but only when /app-links.json holds a
+// valid https link for that phone's platform. Anything else keeps today's instant redirect.
+const UA = {
+  iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+  android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+  desktop: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+};
+const TESTFLIGHT = "https://testflight.apple.com/join/abc123";
+const PLAY = "https://play.google.com/apps/internaltest/abc123";
+async function mockLinks(page, body, status = 200) {
+  const calls = [];
+  await page.route("**/app-links.json", (route) => {
+    calls.push(route.request().headers()["cache-control"] || "");
+    if (body === "fail") return route.abort();
+    return route.fulfill({ status, contentType: "application/json", body: typeof body === "string" ? body : JSON.stringify(body) });
+  });
+  return calls;
+}
+async function join(page, links) {
+  await mockMe(page, true);
+  await mockNearby(page);
+  const redeem = trackRedeem(page, 200, { ok: true });
+  const calls = await mockLinks(page, links);
+  await page.goto("/beta/a234e");
+  return { redeem, calls };
+}
+
+test.describe("Beta page: get the app choice on phones", () => {
+  test.describe("iPhone", () => {
+    test.use({ userAgent: UA.iphone });
+
+    test("with a TestFlight link, a fresh join stops on a choice and sets the welcome only when the map is opened", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT, android: PLAY });
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      const get = page.getByRole("link", { name: "Get the app on TestFlight" });
+      await expect(get).toHaveAttribute("href", TESTFLIGHT);
+      await expect(page.getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
+      expect(new URL(page.url()).pathname).toBe("/beta/a234e");
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBeNull();
+      for (const l of [get, page.getByRole("link", { name: "Open the map" })]) {
+        expect((await l.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      }
+      await page.getByRole("link", { name: "Open the map" }).click();
+      await page.waitForURL("**/nearby");
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
+    });
+
+    test("an Android-only file gives an iPhone no choice and the redirect still sets the welcome", async ({ page }) => {
+      await join(page, { ios: "", android: PLAY });
+      await page.waitForURL("**/nearby");
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
+    });
+
+    test("an already-a-member 409 goes straight to Nearby with no choice and no welcome flag", async ({ page }) => {
+      await mockMe(page, true);
+      await mockNearby(page);
+      trackRedeem(page, 409, { error: "That beta link has already been used.", member: true });
+      await mockLinks(page, { ios: TESTFLIGHT });
+      await page.goto("/beta/a234e");
+      await page.waitForURL("**/nearby");
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBeNull();
+    });
+
+    test("the links request is issued while the redeem is still pending, and is never cached", async ({ page }) => {
+      await mockMe(page, true);
+      await page.addInitScript(() => {
+        const orig = window.fetch;
+        window.__linkCache = null;
+        window.fetch = function (url, init) {
+          if (String(url).includes("app-links.json")) window.__linkCache = init && init.cache;
+          return orig.apply(this, arguments);
+        };
+      });
+      let release;
+      const held = new Promise((r) => { release = r; });
+      let linksSeen = false;
+      let linksSeenBeforeRedeemAnswered = false;
+      await page.route("**/api/beta/redeem", async (route) => {
+        await held;
+        linksSeenBeforeRedeemAnswered = linksSeen;
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+      });
+      await page.route("**/app-links.json", (route) => {
+        linksSeen = true;
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ios: TESTFLIGHT }) });
+      });
+      await page.goto("/beta/a234e");
+      await expect.poll(() => linksSeen).toBe(true);
+      release();
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      expect(linksSeenBeforeRedeemAnswered).toBe(true);
+      expect(await page.evaluate(() => window.__linkCache)).toBe("no-store");
+    });
+
+    test("the choice does not move focus off the live message, which is the only copy of it, and Get the app leaves the welcome unset", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT });
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).not.toBe("message");
+      await expect(page.getByText("You’re in the beta")).toHaveCount(1);
+      await page.route("https://testflight.apple.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>TestFlight</p>" }));
+      await page.getByRole("link", { name: "Get the app on TestFlight" }).click();
+      await page.waitForURL("https://testflight.apple.com/**");
+      await page.goBack();
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBeNull();
+    });
+
+    test("a non-https link, a bad file or a failing fetch keeps the instant redirect", async ({ page }) => {
+      for (const links of [{ ios: "http://testflight.apple.com/join/x" }, { ios: "javascript:alert(1)" }, { ios: 5 }, "not json", "fail"]) {
+        await page.unroute("**/app-links.json").catch(() => {});
+        await page.unroute("**/api/beta/redeem").catch(() => {});
+        await page.unroute("**/nearby").catch(() => {});
+        await join(page, links);
+        await page.waitForURL("**/nearby");
+      }
+    });
+
+    test("a links file that never answers falls back to the redirect after a short wait", async ({ page }) => {
+      await mockMe(page, true);
+      await mockNearby(page);
+      trackRedeem(page, 200, { ok: true });
+      await page.route("**/app-links.json", () => new Promise(() => {}));
+      await page.goto("/beta/a234e");
+      await page.waitForURL("**/nearby", { timeout: 6000 });
+    });
+  });
+
+  test.describe("iPad asking for the desktop site", () => {
+    test.use({ userAgent: UA.desktop.replace("X11; Linux x86_64", "Macintosh; Intel Mac OS X 10_15_7"), hasTouch: true });
+
+    test("is treated as iOS", async ({ page }) => {
+      await page.addInitScript(() => Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 }));
+      await join(page, { ios: TESTFLIGHT, android: PLAY });
+      await expect(page.getByRole("link", { name: "Get the app on TestFlight" })).toBeVisible();
+    });
+  });
+
+  test.describe("Android", () => {
+    test.use({ userAgent: UA.android });
+
+    test("with a Google Play link, the choice offers it", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT, android: PLAY });
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      await expect(page.getByRole("link", { name: "Get the app on Google Play" })).toHaveAttribute("href", PLAY);
+      await expect(page.getByRole("link", { name: "Open the map" })).toBeVisible();
+    });
+
+    test("an iOS-only file gives an Android phone no choice", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT, android: "" });
+      await page.waitForURL("**/nearby");
+    });
+  });
+
+  test.describe("high contrast", () => {
+    test.use({ userAgent: UA.android, forcedColors: "active" });
+
+    test("Get the app keeps a visible edge in forced colours", async ({ page }) => {
+      await join(page, { android: PLAY });
+      const get = page.getByRole("link", { name: "Get the app on Google Play" });
+      await expect(get).toBeVisible();
+      const w = await get.evaluate((el) => { const c = getComputedStyle(el); return c.borderTopStyle === "none" ? 0 : parseFloat(c.borderTopWidth); });
+      expect(w).toBeGreaterThan(0);
+    });
+  });
+
+  test.describe("desktop", () => {
+    test.use({ userAgent: UA.desktop });
+
+    test("never fetches the links and keeps the instant redirect", async ({ page }) => {
+      const { calls } = await join(page, { ios: TESTFLIGHT, android: PLAY });
+      await page.waitForURL("**/nearby");
+      expect(calls).toHaveLength(0);
+      expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
+    });
   });
 });

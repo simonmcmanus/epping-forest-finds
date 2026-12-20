@@ -1843,8 +1843,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.056235,
-          51.6526439
+          0.057725,
+          51.651385
         ]
       },
       "properties": {
@@ -1866,7 +1866,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 43.6,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1880,8 +1880,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562509,
-          51.6526357
+          0.0577787,
+          51.6513983
         ]
       },
       "properties": {
@@ -1903,7 +1903,7 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.0,
+        "distanceToForestBoundaryMetres": 45.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "memorial": "blue_plaque",
         "aliasIds": [
@@ -1917,8 +1917,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0562179,
-          51.6526527
+          0.0576713,
+          51.6513717
         ]
       },
       "properties": {
@@ -1927,7 +1927,7 @@
         "osmId": 13049742874,
         "name": "Edward Manley Cummings",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1940,9 +1940,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 461.1,
+        "distanceToForestBoundaryMetres": 42.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-156"
+        ]
       }
     },
     {
@@ -1951,8 +1954,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          0.0563263,
-          51.6526299
+          0.057685,
+          51.651404
         ]
       },
       "properties": {
@@ -1961,7 +1964,7 @@
         "osmId": 13049742875,
         "name": "Christopher Cutchey",
         "category": "plaque",
-        "categoryLabel": "Plaque",
+        "categoryLabel": "Blue plaque",
         "amenity": null,
         "shop": null,
         "highway": null,
@@ -1974,9 +1977,12 @@
         "website": null,
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 458.1,
+        "distanceToForestBoundaryMetres": 40.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
-        "memorial": "plaque"
+        "memorial": "blue_plaque",
+        "aliasIds": [
+          "folklore-157"
+        ]
       }
     },
     {
@@ -2244,6 +2250,1051 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 460.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/purlieu-bank",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0974,
+          51.6826
+        ]
+      },
+      "properties": {
+        "id": "manual/purlieu-bank",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Purlieu Bank",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1427620",
+        "description": "Two surviving stretches of a 13th-century bank and ditch, at Theydon Bois golf course and Epping Lower Forest, that marked the edge of the medieval Forest of Essex.",
+        "phone": null,
+        "address": null,
+        "area": "Between Theydon Bois and Epping, Essex",
+        "distanceToForestBoundaryMetres": 4.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roman-villa-south-of-hill-farm",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1278,
+          51.6583
+        ]
+      },
+      "properties": {
+        "id": "manual/roman-villa-south-of-hill-farm",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roman villa south of Hill Farm",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008893",
+        "description": "Buried remains of a Roman villa on a south-facing slope above the River Roding at Abridge, with masonry buildings, heated floors and tessellated pavements, occupied until the fourth century.",
+        "phone": null,
+        "address": null,
+        "area": "Abridge, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 2336.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roman-villa-300m-south-of-long-shaw",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.094,
+          51.6561
+        ]
+      },
+      "properties": {
+        "id": "manual/roman-villa-300m-south-of-long-shaw",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roman villa 300m south of Long Shaw",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008896",
+        "description": "Buried Roman villa in Loughton, found in 1976, where fieldwalking turned up roof tile, pottery and quern fragments; remains are largely undisturbed below the ploughsoil.",
+        "phone": null,
+        "address": null,
+        "area": "Loughton, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1013.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/theydon-hall",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1135,
+          51.661
+        ]
+      },
+      "properties": {
+        "id": "manual/theydon-hall",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Theydon Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1111129",
+        "description": "A small late 18th-century mansion on Abridge Road, Theydon Bois, built of pale gault brick with a slate roof; it is a Grade II listed building.",
+        "phone": null,
+        "address": "Abridge Road, Theydon Bois, Essex",
+        "distanceToForestBoundaryMetres": 1367.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/coopersale-hall",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.118,
+          51.6831
+        ]
+      },
+      "properties": {
+        "id": "manual/coopersale-hall",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coopersale Hall",
+        "category": "historic",
+        "categoryLabel": "Historic Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1169643",
+        "description": "A Grade II listed hall on Stewards Green Road, recorded on the National Heritage List for England.",
+        "phone": null,
+        "address": "Stewards Green Road",
+        "distanceToForestBoundaryMetres": 981.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/latton-priory",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.12225,
+          51.73853
+        ]
+      },
+      "properties": {
+        "id": "manual/latton-priory",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Latton Priory",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017386",
+        "description": "Site of a probably late 12th-century Augustinian priory; the crossing of the priory church still stands, with buried remains, a moated inner precinct and a fishpond.",
+        "phone": null,
+        "address": null,
+        "area": "Latton, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1365.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/obelisk-325m-nw-of-cobbin-pond",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03264,
+          51.6994
+        ]
+      },
+      "properties": {
+        "id": "manual/obelisk-325m-nw-of-cobbin-pond",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Obelisk 325m NW of Cobbin Pond",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002158",
+        "description": "A scheduled obelisk in the parish of Waltham Abbey, about 325 metres north-west of Cobbin Pond, protected as a monument of national importance.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 802.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/moated-site-known-as-marshalls",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.13359,
+          51.71865
+        ]
+      },
+      "properties": {
+        "id": "manual/moated-site-known-as-marshalls",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Moated site known as Marshalls, 290m south of Weald Place",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017249",
+        "description": "A medieval moated site near Thornwood in North Weald Bassett, with a water-filled moat around a small island, thought to be the manor of the Mareschal family, who held land in North Weald in 1280.",
+        "phone": null,
+        "address": null,
+        "area": "North Weald Bassett, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 104.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/world-war-ii-bombing-decoy-nazeing",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.05118,
+          51.73248
+        ]
+      },
+      "properties": {
+        "id": "manual/world-war-ii-bombing-decoy-nazeing",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "World War II bombing decoy Nazeing",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1020391",
+        "description": "A Second World War decoy airfield at Nazeing, designed to draw bombers away from RAF North Weald, where two brick and concrete night shelters survive.",
+        "phone": null,
+        "address": null,
+        "area": "Nazeing, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 985.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-royal-gunpowder-factory",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01058,
+          51.69764
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-royal-gunpowder-factory",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey Royal Gunpowder Factory",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1016618",
+        "description": "The former Royal Gunpowder Factory beside the River Lea, where gunpowder and later explosives were made; remains of the powder works, canals and mills survive in the Royal Gunpowder Mills site.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/lippitts-hill-heavy-anti-aircraft-gunsite",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01701,
+          51.65504
+        ]
+      },
+      "properties": {
+        "id": "manual/lippitts-hill-heavy-anti-aircraft-gunsite",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Heavy Anti-aircraft gunsite including Anti-Tank Blocks on Lippitts Hill",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1019487",
+        "description": "A Second World War heavy anti-aircraft battery on Lippitts Hill, with surviving gun emplacements, a command post, an underground magazine and anti-tank blocks at the entrance.",
+        "phone": null,
+        "address": "Metropolitan Police Cadet Training Centre, Lippitts Hill, Loughton, Essex, IG10 4AL",
+        "distanceToForestBoundaryMetres": 196.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-gatehouse-and-stoney-bridge",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00282,
+          51.68946
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-gatehouse-and-stoney-bridge",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey, including gatehouse and Stoney Bridge",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002181",
+        "description": "The scheduled remains of Waltham Abbey’s gatehouse and Stoney Bridge, part of the abbey precinct in Waltham Abbey.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1207.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/moated-site-350m-south-of-dorrington-farm",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.10366,
+          51.73965
+        ]
+      },
+      "properties": {
+        "id": "manual/moated-site-350m-south-of-dorrington-farm",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Moated site 350m south of Dorrington Farm",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1016799",
+        "description": "A medieval moated site on Rye Hill Common in North Weald Bassett, with a raised island, a surviving moat on three sides and a probable fishpond.",
+        "phone": null,
+        "address": null,
+        "area": "North Weald Bassett and Epping Upland, Essex",
+        "distanceToForestBoundaryMetres": 491.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/cheshunt-bofors-anti-aircraft-gun-platform",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01899,
+          51.70201
+        ]
+      },
+      "properties": {
+        "id": "manual/cheshunt-bofors-anti-aircraft-gun-platform",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "World War II Bofors Anti-aircraft gun platform 340m south east of Cheshunt railway station",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1021000",
+        "description": "A Second World War Bofors anti-aircraft gun platform near Cheshunt, with two towers overlooking the Lee Valley, one of only a few of its type to survive in the country.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 801.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/eleanor-cross-waltham-cross",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.03298,
+          51.68583
+        ]
+      },
+      "properties": {
+        "id": "manual/eleanor-cross-waltham-cross",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Eleanor Cross, Waltham Cross",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017471",
+        "description": "A Grade I listed medieval cross on Waltham Cross High Street, raised by Edward I in 1291 to mark a resting place of Queen Eleanor's funeral procession; one of only three survivors.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Cross, Broxbourne, Hertfordshire",
+        "distanceToForestBoundaryMetres": 2737.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/valentines-park",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.06978,
+          51.56974
+        ]
+      },
+      "properties": {
+        "id": "manual/valentines-park",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Valentines Park",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000843",
+        "description": "A Grade II registered public park in Ilford, laid out from older estate gardens and opened between 1899 and 1913, with a 1690s mansion, a long canal, grottoes, lakes and gardens.",
+        "phone": null,
+        "address": null,
+        "area": "Ilford, London Borough of Redbridge",
+        "distanceToForestBoundaryMetres": 1287.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/coopersale-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.13067,
+          51.69717
+        ]
+      },
+      "properties": {
+        "id": "manual/coopersale-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coopersale House",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1001485",
+        "description": "A Grade II registered park and garden near Epping around a late-17th and 18th-century house, with a lake, a walled kitchen garden planned in 1758 and 18th-century landscaping.",
+        "phone": null,
+        "address": null,
+        "area": "Epping, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 953.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/wanstead-park",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0329,
+          51.56784
+        ]
+      },
+      "properties": {
+        "id": "manual/wanstead-park",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Wanstead Park",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000194",
+        "description": "A Grade II* registered park on the site of a 16th-century deer park, with the Ornamental Water, a grotto, a temple and woodland; part has been public since 1882 as part of Epping Forest.",
+        "phone": null,
+        "address": null,
+        "area": "Wanstead, Redbridge and Waltham Forest, London",
+        "distanceToForestBoundaryMetres": 75.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/dr-barnardos-memorial",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08435,
+          51.58602
+        ]
+      },
+      "properties": {
+        "id": "manual/dr-barnardos-memorial",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Dr Barnardo\u2019s Memorial at Barnardo\u2019s",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081001",
+        "description": "Grade II* memorial on Tanners Lane, Barkingside, erected in 1908 to honour Thomas Barnardo, whose ashes were interred here in 1905.",
+        "phone": null,
+        "address": null,
+        "area": "Tanners Lane, Barkingside, Redbridge, London",
+        "distanceToForestBoundaryMetres": 2971.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/valentines-mansion",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.06637,
+          51.57212
+        ]
+      },
+      "properties": {
+        "id": "manual/valentines-mansion",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Valentines Mansion",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081014",
+        "description": "Grade II* listed mansion in Valentines Park, built in the late 17th century by James Chadwick and reconstructed around 1769, with a distinctive columned porte cochere and a Venetian staircase window.",
+        "phone": null,
+        "address": null,
+        "area": "Valentines Park, Ilford, Redbridge, London",
+        "distanceToForestBoundaryMetres": 1115.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/abbey-gateway",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00379,
+          51.68842
+        ]
+      },
+      "properties": {
+        "id": "manual/abbey-gateway",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Abbey Gateway",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1124156",
+        "description": "Mid-14th-century stone and brick gatehouse to the Abbey of the Holy Cross at Waltham Abbey, with a pointed archway, listed Grade II* as part of the abbey group.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1303.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/raikes-mausoleum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01978,
+          51.59809
+        ]
+      },
+      "properties": {
+        "id": "manual/raikes-mausoleum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Raikes Mausoleum in St Mary\u2019s Churchyard",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1183475",
+        "description": "Portland stone mausoleum of about 1797 in St Mary's churchyard, topped with a carved sarcophagus and bearing an epitaph for Martha Pelly, wife of Bank of England director William Raikes.",
+        "phone": null,
+        "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
+        "distanceToForestBoundaryMetres": 450.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/godfrey-monument",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01986,
+          51.59778
+        ]
+      },
+      "properties": {
+        "id": "manual/godfrey-monument",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Godfrey Monument in St Mary\u2019s Churchyard",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357983",
+        "description": "Tall Corinthian column monument of about 1742 in St Mary's churchyard, designed by Sir Robert Taylor to commemorate his early patron Edward Godfrey.",
+        "phone": null,
+        "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
+        "distanceToForestBoundaryMetres": 458.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00862,
+          51.69237
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l157-group-c-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L157 (Group C, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1140098",
+        "description": "Grade I building of 1861 at the Royal Gunpowder Factory, Waltham Abbey, a steam-powered gunpowder incorporating mill described as the first such mill to survive on the site and probably in the world.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1060.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-buildings-a201-and-a202",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00942,
+          51.69041
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-buildings-a201-and-a202",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Buildings A201 and A202",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251016",
+        "description": "Grade II* mixing house and saltpetre mill built between 1787 and 1800 at the Royal Gunpowder Factory, Waltham Abbey; a rare survival of the late 18th-century industry.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1271.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l168-engine-house-and-mechanics-shop",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00894,
+          51.69132
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l168-engine-house-and-mechanics-shop",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L168 (engine house and mechanics' shop)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251159",
+        "description": "A listed engine house and mechanics’ shop at the Royal Gunpowder Mills, built in the mid-19th century to power the site’s steam-driven mills.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1168.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l149-group-e-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00848,
+          51.69346
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l149-group-e-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L149 (Group E, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251161",
+        "description": "Grade II* building at the Royal Gunpowder Factory, Waltham Abbey, begun about 1869 as pellet powder buildings and converted in 1877-8 to gunpowder incorporating mills.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 958.0,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l153-group-d-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00898,
+          51.69296
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l153-group-d-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L153 (Group D, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251162",
+        "description": "Grade II* yellow-brick incorporating mill of 1867-8 at the Royal Gunpowder Factory, Waltham Abbey, where steam-driven edge runners mixed gunpowder ingredients; later converted for cordite.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1022.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-building-l148-group-g-incorporating-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00927,
+          51.69343
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-building-l148-group-g-incorporating-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Building L148 (Group G, incorporating mills)",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1262902",
+        "description": "Grade II* gunpowder incorporating mill of 1888-9 at the Royal Gunpowder Factory, Waltham Abbey, later adapted for cordite and repaired after an explosion in 1902.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 995.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills-buildings-l176-boiler-house-and-l177",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00872,
+          51.6911
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills-buildings-l176-boiler-house-and-l177",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills: Buildings L176 (boiler house) and L177",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1329390",
+        "description": "Grade II* boiler house of 1857 at the Royal Gunpowder Factory, Waltham Abbey, which powered the site's earliest steam-driven incorporating mill, with a dynamo house (L177) added in 1902.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "distanceToForestBoundaryMetres": 1181.5,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     }

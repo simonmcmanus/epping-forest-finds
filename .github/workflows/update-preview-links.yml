@@ -95,6 +95,7 @@ jobs:
               ["/admin", "data/icons/settings.png"], ["/reports/", "📄"],
               ["/terms.html", "📄"], ["/app", "↪️"],
               ["/find/events/", "📅"],
+              ["/settings?fakeTree=1", "🌳"],
             ];
             // Paired two-per-row; .length % 2 === 0 isn't guaranteed (routes grows one at a time),
             // so the trailing odd item gets an empty second cell rather than throwing on a missing pair.

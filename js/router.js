@@ -103,6 +103,15 @@ function initRouter() {
 // plain anchor (no `cluster`), the cheapest entry that still describes the view; if that fails
 // too the write is dropped and the app state, which is what the screen shows, stays correct.
 // `url` is omitted for a write that keeps the entry's current URL.
+// The history depth the app last drew, so a traversal can tell Back (shallower) from the browser's Forward (deeper).
+let lastNavDepth = null;
+function popstateDirection() {
+  const depth = navDepth();
+  const forward = lastNavDepth !== null && depth > lastNavDepth;
+  lastNavDepth = depth;
+  return forward ? "forward" : "back";
+}
+
 function writeHistoryEntry(method, entry, url) {
   const write = (value) => {
     if (url === undefined) history[method](value, "");
@@ -110,6 +119,7 @@ function writeHistoryEntry(method, entry, url) {
   };
   try {
     write(entry);
+    lastNavDepth = navDepth();
     return true;
   } catch {
     const anchor = entry && entry[NEARBY_ANCHOR_KEY];
@@ -117,6 +127,7 @@ function writeHistoryEntry(method, entry, url) {
     const { cluster, ...plainAnchor } = anchor;
     try {
       write({ ...entry, [NEARBY_ANCHOR_KEY]: plainAnchor });
+      lastNavDepth = navDepth();
       return true;
     } catch {
       return false;
@@ -168,6 +179,16 @@ function currentScreenRoute() {
   if (selection.type === "settings") return ROUTE_SETTINGS;
   if (selection.type === "report") return ROUTE_REPORT;
   if (selection.type === "community") return ROUTE_COMMUNITY;
+  // A walk is a screen with no map item of its own: its address is /walks/<id>, whichever view of it is open.
+  // A stop or the finish card adds to that value (stop=<n>, 1-based, or complete=1), which the address writes as #stop-<n> / #complete.
+  if (selection.type === "walk") {
+    if (!selection.walkId) return "";
+    const params = new URLSearchParams();
+    params.set("walk", selection.walkId);
+    if (selection.complete) params.set("complete", "1");
+    else if (Number.isInteger(selection.stopIndex)) params.set("stop", String(selection.stopIndex + 1));
+    return params.toString();
+  }
   if (!selection.item) return "";
   const route = SELECTION_ROUTES.find((entry) => entry.type === selection.type);
   if (!route) return "";
@@ -183,6 +204,8 @@ function urlMatchesCurrentScreen(raw) {
   // (Back/Forward restoring it, restoreNearbyAnchorFromHistory): that is the same screen.
   if (state.clusterExpanded && !historyEntryDescribesExpandedCluster()) return false;
   const current = currentScreenRoute();
+  // The forest-wide places view (/places/) and Nearby are both the overview screen (route ""): the address says which one is showing.
+  if (raw === "" && current === "" && typeof onTownsPage === "function" && onTownsPage() !== Boolean(state.townChoosing)) return false;
   if (raw === current) return true;
   // #report=<text> is the Report screen carrying a pre-fill, not a different screen.
   return current === ROUTE_REPORT && routeName(raw) === ROUTE_REPORT;
@@ -207,11 +230,32 @@ function urlPartsForRouteValue(value) {
   // would land on, so copying the address bar, sharing it, or search-engine indexing are all one
   // and the same link. Anything else selectable (a tree, a cow, a bus stop, a historic site) has
   // no such page and keeps the existing hash-on-/nearby form unchanged.
+  if (name === "walk") {
+    const walkId = new URLSearchParams(value).get("walk");
+    if (walkId) {
+      const params = new URLSearchParams(value);
+      const stop = Number.parseInt(params.get("stop"), 10);
+      const hash = params.get("complete") ? "#complete" : Number.isInteger(stop) && stop > 0 ? `#stop-${stop}` : "";
+      return { pathname: walkPagePathFor(walkId), hash };
+    }
+  }
   if (name === "place") {
     const item = findPlaceByHashKey(new URLSearchParams(value).get("place"));
-    if (item && item.findSlug) return { pathname: `/find/${item.findSlug}/`, hash: "" };
+    const pagePath = item && placePagePath(item);
+    if (pagePath) return { pathname: pagePath, hash: "" };
   }
-  return { pathname: NEARBY_PATH, hash: value ? `#${value}` : "" };
+  // Nearby itself with a town on the sheet is the town sheet's own address; a selection (a place, a tree) stays on /nearby.
+  return { pathname: value ? NEARBY_PATH : nearbyOverviewPath(), hash: value ? `#${value}` : "" };
+}
+
+// Where the Nearby overview lives: /places/<slug>/walks/ while a town is on the sheet (a known town, once the towns
+// have arrived or while its arrival is pending), else /nearby.
+function nearbyOverviewPath() {
+  // The forest-wide places list (the town picker, js/app.js) is /places/.
+  if (state.townChoosing) return "/places/";
+  if (!state.townSlug) return state.walksPage && railSelection().length === 1 && railSelection()[0] === WALKS_FILTER_KEY ? WALKS_PAGE_PATH : NEARBY_PATH;
+  // The town page's three tabs each have their own address (About is the town's own).
+  return townTabPathFor(state.townSlug, state.townTab);
 }
 
 // The live, shareable description of exactly what's showing, as the query string for
@@ -222,7 +266,10 @@ function urlPartsForRouteValue(value) {
 // built by hand rather than with URLSearchParams so a multi-value "show" keeps its plain commas
 // instead of being percent-encoded. Every other path never carries any of this.
 function searchStringForPath(pathname) {
+  const onTownSheet = Boolean(townWalksRoute(pathname));
   const onNearbyFamily = pathname === NEARBY_PATH
+    || pathname === WALKS_PAGE_PATH
+    || onTownSheet
     || pathname === ROUTE_PATHS[ROUTE_FILTERS]
     || pathname === ROUTE_PATHS[ROUTE_SEARCH];
   const parts = [];
@@ -237,6 +284,8 @@ function searchStringForPath(pathname) {
   if (onNearbyFamily && realRadius !== DEFAULT_WALKING_DISTANCE_MINUTES) {
     parts.push(`radius=${realRadius}`);
   }
+  // A town's default view is the Walks chip alone: the address names the town, not the chip, so it carries no ?show=.
+  const townWalksView = Boolean(state.townSlug) && state.overviewFilters.length === 1 && state.overviewFilters[0] === "walks";
   // A shared /nearby?show= link is an ephemeral landing lens just like /nearby/<slug>.
   // Keep its query visible while that lens is active; otherwise the first selectOverview() during
   // a cold/nuke refresh rewrites the URL to bare /nearby before the caller can verify the refresh.
@@ -245,7 +294,8 @@ function searchStringForPath(pathname) {
   if (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && railSelection().length === 0) {
     parts.push("filters=false");
   } else if ((pathname === ROUTE_PATHS[ROUTE_FILTERS]
-    || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral)) && state.overviewFilters.length) {
+    || (pathname === NEARBY_PATH && state.overviewFiltersEphemeral && !townWalksView)
+    || (onTownSheet && !townWalksView && railSelection().length > 0)) && state.overviewFilters.length) {
     parts.push(`show=${state.overviewFilters.join(",")}`);
   }
   if (pathname === ROUTE_PATHS[ROUTE_SEARCH] && state.searchSpecies) {
@@ -256,10 +306,36 @@ function searchStringForPath(pathname) {
   return parts.length ? `?${parts.join("&")}` : "";
 }
 
-// The business a /find/<slug>/ landing names, or null for any other path ("events" is not a place).
+// A place's own crawlable page: /plaques/<slug>/ for a plaque (plaqueSlug), /find/<slug>/ for a food or
+// locations place (findSlug), or null when it has none. Attached at load time (js/loader.js).
+function placePagePath(place) {
+  if (place && place.plaqueSlug) return `/plaques/${place.plaqueSlug}/`;
+  if (place && place.findSlug) return `/find/${place.findSlug}/`;
+  return null;
+}
+
+// The place page a path names: { section: "find" | "plaques", slug }, or null ("events" is not a place).
+function placePageFromPath(pathname) {
+  const match = /^\/(find|plaques)\/([a-z0-9-]+)\/?$/.exec(pathname);
+  return match && !(match[1] === "find" && match[2] === "events") ? { section: match[1], slug: match[2] } : null;
+}
+
+// The place whose own page is /<section>/<slug>/.
+function findPlaceByPageSlug(section, slug) {
+  const probe = String(slug).trim().toLowerCase();
+  const field = section === "plaques" ? "plaqueSlug" : "findSlug";
+  return state.landmarks.find((place) => place[field] && place[field].toLowerCase() === probe) || null;
+}
+
+// The business whose own page is /find/<slug>/ (the reverse lookup the e2e specs and older callers use).
+function findPlaceByFindSlug(slug) {
+  return findPlaceByPageSlug("find", slug);
+}
+
+// The slug a /find/<slug>/ or /plaques/<slug>/ landing names, or null for any other path.
 function findLandingSlug() {
-  const match = /^\/find\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
-  return match && match[1] !== "events" ? match[1] : null;
+  const page = placePageFromPath(window.location.pathname);
+  return page ? page.slug : null;
 }
 
 // True while a /find/<slug>/ landing has not yet shown its place: the place is selected only once it
@@ -267,14 +343,15 @@ function findLandingSlug() {
 // that. Until then the Nearby list must not paint over the server-rendered panel. Once the data has
 // loaded without the place, the landing has nothing to wait for and falls back to the Nearby list.
 function findLandingAwaitingPlace() {
-  const slug = findLandingSlug();
-  // A /find/ landing is protected only while its initial route is pending. Once that detail view
+  const page = placePageFromPath(window.location.pathname);
+  const slug = page && page.slug;
+  // A /find/ or /plaques/ landing is protected only while its initial route is pending. Once that detail view
   // has been shown, a tap on Nearby is an explicit request to render the overview even though the
   // address bar may still be /find/<slug>/ until goToInitialView() writes the new route. Without
   // the lifecycle flag, the first tap refit the map but left old details in the inspector; the
   // second tap finally rendered Nearby.
   return Boolean(slug) && findLandingSelectionPending && !state.selected
-    && (!state.dataLoaded || Boolean(findPlaceByFindSlug(slug)));
+    && (!state.dataLoaded || Boolean(findPlaceByPageSlug(page.section, slug)));
 }
 
 // Whether data arriving now should still (re)apply the launch URL's screen. A /find/<slug>/ landing is
@@ -300,11 +377,22 @@ function routeValueFromLocation() {
   // never runs this, since boot() hasn't happened yet) re-selects the same place through the
   // ordinary "landmark" SELECTION_ROUTES entry, exactly as if #place=<hashKey> had named it.
   // "events" is the one /find/ path that isn't a place (scripts/generate-business-pages.js's own
-  // RESERVED_SLUGS) and never reaches findPlaceByFindSlug.
-  const findMatch = /^\/find\/([a-z0-9-]+)\/?$/.exec(pathname);
-  if (findMatch && findMatch[1] !== "events") {
-    const item = findPlaceByFindSlug(findMatch[1]);
+  // RESERVED_SLUGS) and never reaches findPlaceByPageSlug.
+  const placePage = placePageFromPath(pathname);
+  if (placePage) {
+    const item = findPlaceByPageSlug(placePage.section, placePage.slug);
     if (item) return routeParam("place", placeHashKey(item));
+  }
+  // /walks/<id> is a walk's own page (the old #walk=<id> hash form below still reads, see migrateLegacyWalkHash).
+  const walkId = walkIdFromPath(pathname);
+  if (walkId) {
+    const params = new URLSearchParams();
+    params.set("walk", walkId);
+    const hash = window.location.hash.replace(/^#/, "").trim();
+    const stop = /^stop-(\d+)$/.exec(hash);
+    if (stop && Number(stop[1]) > 0) params.set("stop", stop[1]);
+    else if (hash === "complete") params.set("complete", "1");
+    return params.toString();
   }
   return window.location.hash.replace(/^#/, "").trim();
 }
@@ -356,6 +444,8 @@ function setHashFromSelection(value, { force = false } = {}) {
     }
     return;
   }
+  // The /places/ map is a view of its own address: a render under it must not push /nearby over the entry Back should leave from.
+  if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -363,11 +453,39 @@ function setHashFromSelection(value, { force = false } = {}) {
   // Only a real route change touches the stored place: a re-render of the screen already showing must
   // not clobber what another tab stored.
   trackLastPlaceForRoute(value);
+  // The same screen gaining only its radius (a town tab just opened at its bare address) is not a new screen: it fills the
+  // entry in, so Back leaves the screen on the first press rather than landing on the same page without the radius.
+  // A forced push (a group with no address of its own) always adds its entry.
+  if (!force && window.location.pathname === pathname && window.location.hash === hash && sameUrlExceptRadius(window.location.search, searchStringForPath(pathname))) {
+    writeHistoryEntry("replaceState", history.state, nextUrl);
+    return;
+  }
   writeHistoryEntry(
     "pushState",
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
     nextUrl
   );
+}
+
+// True when two query strings differ only in their radius parameter (present in one, absent or different in the other).
+function sameUrlExceptRadius(a, b) {
+  const rest = (search) => {
+    const params = new URLSearchParams(search);
+    params.delete("radius");
+    return params.toString();
+  };
+  return rest(a) === rest(b);
+}
+
+// Rewrites the address bar to the screen now showing, in place (no history entry), also while the router is still
+// booting. For a screen the app left by itself (a place that turned out to be off the map), so Back does not
+// return to it.
+function replaceUrlWithCurrentScreenRoute() {
+  const { pathname, hash } = urlPartsForRouteValue(currentScreenRoute());
+  const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (currentUrl === nextUrl) return;
+  writeHistoryEntry("replaceState", history.state, nextUrl);
 }
 
 // Called after every Nearby browse move (a cluster tap, a tap on open ground, or clearing the
@@ -427,42 +545,67 @@ function syncLiveQueryStringForScreen() {
 // too, when the fragment differs), and a hand-edited fragment fires hashchange alone.
 // Re-applying a route the app is already on is the same as doing nothing, so the shared
 // entry point simply checks first.
-function applyRouteFromUrl() {
+// The way the reader is moving while a route is applied: "forward" into a page they opened (a link tapped), "back" along
+// history (the browser button, the device gesture, the header arrow). Screens that swap during the apply read it
+// (selectOverview) so a town, a place and a list all slide the one way. Null for a route nobody navigated to (boot).
+let routeNavDirection = null;
+
+// The slide direction for a screen drawn outside selectOverview: Back while retracing history, otherwise forward.
+function routeScreenDirection() {
+  return routeNavDirection === "back" && routeApplyDepth > 0 ? "back" : "forward";
+}
+
+function applyRouteFromUrl(direction = null) {
+  const outer = routeNavDirection;
+  routeNavDirection = direction;
+  try { return applyRouteFromUrlNow(); } finally { routeNavDirection = outer; }
+}
+
+// The slide count when this route pass began: a slide already running from an earlier move is not this pass's own.
+let routePassSlideSeq = null;
+
+function applyRouteFromUrlNow() {
   // A ?show= on whichever path was just navigated to (back/forward, or a hand-typed URL) is
   // applied before the route itself, the same way boot() applies it once up front -- so e.g.
   // routing to /nearby?show=pubs,cafes or /filter?show=pubs lands with the right filters on.
   // Guarded the same way applyRoute() guards its own screen change: the compatibility route's
   // staged filters are applied before the modal opens, so the current Nearby view remains the
   // source of truth while the route is being resolved.
-  routeApplyDepth += 1;
-  let raw;
-  filterRefitDeferred = false;
+  const outerSlideSeq = routePassSlideSeq;
+  routePassSlideSeq = typeof screenSlideSeq === "function" ? screenSlideSeq() : null;
   try {
-    // A real route change should derive the rail level from its new path. A rail tap uses
-    // replaceState only, so it never comes through here and can retain its displayed level.
-    resetRailVisit();
-    routeDefersFilterRefit = true;
+    routeApplyDepth += 1;
+    let raw;
+    filterRefitDeferred = false;
     try {
-      applyShowFilterFromQuery();
-    } finally {
-      routeDefersFilterRefit = false;
-    }
-    applySearchQueryFromQuery();
-    applyRadiusFromQuery();
-    raw = routeValueFromLocation();
-    if (urlMatchesCurrentScreen(raw)) {
-      // Only the filters changed: no route will move the camera, so frame them now.
-      if (filterRefitDeferred) {
-        filterRefitDeferred = false;
-        ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+      // A real route change should derive the rail level from its new path. A rail tap uses
+      // replaceState only, so it never comes through here and can retain its displayed level.
+      resetRailVisit();
+      routeDefersFilterRefit = true;
+      try {
+        applyShowFilterFromQuery();
+      } finally {
+        routeDefersFilterRefit = false;
       }
-      return true;
+      applySearchQueryFromQuery();
+      applyRadiusFromQuery();
+      raw = routeValueFromLocation();
+      if (urlMatchesCurrentScreen(raw)) {
+        // Only the filters changed: no route will move the camera, so frame them now.
+        if (filterRefitDeferred) {
+          filterRefitDeferred = false;
+          ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+        }
+        return true;
+      }
+    } finally {
+      routeApplyDepth -= 1;
     }
+    filterRefitDeferred = false;
+    return applyRoute(raw, false);
   } finally {
-    routeApplyDepth -= 1;
+    routePassSlideSeq = outerSlideSeq;
   }
-  filterRefitDeferred = false;
-  return applyRoute(raw, false);
 }
 
 // A click on a plain <a href="/..."> generated into the inspector (nearbySectionsHtml's
@@ -474,7 +617,7 @@ function applyRouteFromUrl() {
 // new history entry in the same shape, then run it through applyRouteFromUrl -- the same entry
 // point the back/forward buttons and a hand-edited hash already use -- so an intercepted link
 // behaves exactly like landing on that URL any other way.
-function navigateInApp(href) {
+function navigateInApp(href, direction = "forward") {
   // Every href this reaches is already a root-relative internal path (every generator above
   // builds one, never a full URL), so this is plain string splitting -- same approach
   // searchStringForPath/urlPartsForRouteValue already use -- rather than the URL class.
@@ -493,7 +636,13 @@ function navigateInApp(href) {
     { [NAV_DEPTH_KEY]: navDepth() + 1, [NEARBY_ANCHOR_KEY]: nearbyAnchorSnapshot() },
     targetUrl
   );
-  applyRouteFromUrl();
+  // Moving to another Nearby view (a town's sibling category) leaves the page's own server-rendered list behind.
+  _serverRenderedNearbyList = false;
+  applyRouteFromUrl(direction);
+  // Following a link is arriving somewhere new: the panel starts at its top, even when the new view is patched into the one
+  // that was open (a town's About into its Pubs page keeps the Nearby rail and would otherwise stay part-way down).
+  // Back/forward go through the popstate path instead, which restores where the reader was.
+  resetInspectorScrollPosition();
 }
 
 // Applies the route named in the URL at load time. Unlike applyRouteFromUrl this leaves an
@@ -505,9 +654,18 @@ function applySelectionFromHash(announceMissing = true) {
   return applyRoute(raw, announceMissing);
 }
 
+// An old shared link, /nearby#walk=<id>, becomes the walk's own address, /walks/<id>, in place (no extra history entry).
+function migrateLegacyWalkHash() {
+  if (walkIdFromPath(window.location.pathname)) return;
+  const walkId = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("walk");
+  if (!walkId) return;
+  try { window.history.replaceState(window.history.state, "", walkPagePathFor(walkId)); } catch {}
+}
+
 // Puts the app on the screen `raw` names. Nothing in here writes the URL -- the URL is where
 // `raw` came from.
 function applyRoute(raw, announceMissing = false) {
+  migrateLegacyWalkHash();
   routeApplyDepth += 1;
   try {
     return applyRouteToScreen(raw, announceMissing);
@@ -535,7 +693,17 @@ function applyRouteToScreen(raw, announceMissing) {
     // Back, a link or Forward arriving at Nearby is the reader leaving the place. (Boot never gets
     // here: applySelectionFromHash returns early on an empty route.)
     if (!routerBooting) rememberLastPlace(null);
-    goToInitialView(false);
+    const leavingWalk = typeof walkScreen === "function" ? walkScreen() : null;
+    // /places/ is the towns map: open it when the address names it, close it when the address names anything else.
+    if (typeof syncTownsPageWithAddress === "function") syncTownsPageWithAddress();
+    // The filter pass above already drew the list and started its slide for this Back: drawing it again would cancel that slide
+    // (one render, one continuous move). Ephemeral filters (outside the walks list, where they are the view's own) still need goToInitialView's restore and render.
+    const walksList = state.walksPage || (Boolean(state.townSlug) && Boolean(townWalksRoute(window.location.pathname)));
+    const placesMapOpen = typeof townsPageMapShowing === "function" && townsPageMapShowing();
+    const slideStarted = (!state.overviewFiltersEphemeral || walksList || placesMapOpen) && typeof screenSlideRunning === "function" && screenSlideRunning()
+      && (routePassSlideSeq === null || screenSlideSeq() !== routePassSlideSeq);
+    goToInitialView(false, { render: !slideStarted });
+    if (leavingWalk) focusAfterWalk(leavingWalk.walkId);
     return true;
   }
   if (value === ROUTE_FILTERS) {
@@ -570,11 +738,40 @@ function applyRouteToScreen(raw, announceMissing) {
     return true;
   }
 
+  // `/walks/<id>` (or the old `#walk=<id>`): a walk's screen. While the walks file is still arriving the link waits (the arrival re-applies the launch route);
+  // once it has settled, a walk it does not know falls through to "not found" below.
+  if (params.has("walk")) {
+    if (loadedWalkById(params.get("walk"))) {
+      const stop = Number.parseInt(params.get("stop"), 10) - 1;
+      const view = { stopIndex: Number.isInteger(stop) ? stop : null, complete: params.get("complete") === "1" };
+      const open = typeof walkScreen === "function" ? walkScreen() : null;
+      // Back or Forward between the stops of the walk already open is a move inside it, not a fresh open.
+      if (open && open.walkId === params.get("walk")) setWalkView(view);
+      else openWalk(params.get("walk"), view);
+      return true;
+    }
+    // A first visit does not know yet whether the beta is on: the link waits for the answer (applyFeatureGates re-applies it).
+    if (!communityFeaturesKnown()) {
+      scheduleWalkLinkFallback(params.get("walk"));
+      return true;
+    }
+    if (walksEnabled() && !walksRegistry.settled) return true;
+    // Walks are on but could not be loaded (offline, a failed fetch): the shared link keeps its address and the walks page shows the
+    // couldn't-load notice with Retry; a successful retry re-applies this route and opens the walk.
+    if (walksEnabled() && !loadedWalks()) {
+      openWalksPage({ keepUrl: true });
+      return true;
+    }
+  }
+
   for (const route of SELECTION_ROUTES) {
     if (!params.has(route.param)) continue;
     const item = route.find(params.get(route.param));
     if (item) {
       showRoutedSelection(route, item);
+      // An old shared /nearby#place=<key> link to a plaque moves to the plaque's own page in place (no extra history
+      // entry), so the link in the address bar is the canonical one. Businesses keep their launch URL.
+      if (route.type === "landmark" && item.plaqueSlug && window.location.pathname === NEARBY_PATH) replaceHashInPlace(value);
       return true;
     }
     // A stored place the data no longer knows must not be tried again on every launch -- unless a place
@@ -600,7 +797,7 @@ function applyRouteToScreen(raw, announceMissing) {
     }
   }
 
-  if (announceMissing) setStatus("Linked location was not found in this dataset.");
+  if (announceMissing) setStatus(params.has("walk") ? "That walk isn't available right now." : "Linked location was not found in this dataset.");
   // The URL names something this dataset has no answer for (a stale share link, an item
   // dropped by a data update). Leaving it in the address bar would leave the app on a screen
   // its URL does not describe -- and so make the next back press unpredictable -- so fall
@@ -608,6 +805,23 @@ function applyRouteToScreen(raw, announceMissing) {
   goToInitialView(false);
   replaceHashInPlace("");
   return false;
+}
+
+// How long a shared /walks/<id> link waits for the feature answer (/api/features) before giving up. The request has its own 6 s
+// bound and the retries after it take longer still, so offline or with the endpoint failing the answer may never come.
+const WALK_LINK_FEATURES_WAIT_MS = 8000;
+let walkLinkFallbackTimer = 0;
+function scheduleWalkLinkFallback(walkId) {
+  if (walkLinkFallbackTimer) return;
+  walkLinkFallbackTimer = window.setTimeout(() => {
+    walkLinkFallbackTimer = 0;
+    // The answer came in (applyFeatureGates re-applied the link), or the reader has gone elsewhere: nothing to do.
+    if (communityFeaturesKnown() || state.selected || !launchRouteStillToApply()) return;
+    if (new URLSearchParams(routeValueFromLocation()).get("walk") !== walkId) return;
+    // Still no answer: the reader must not be left on a blank wait. Nearby, with the address saying so (replaced, so Back is unchanged).
+    goToInitialView(false);
+    replaceHashInPlace("");
+  }, WALK_LINK_FEATURES_WAIT_MS);
 }
 
 function showRoutedSelection(route, item) {
@@ -795,6 +1009,9 @@ function clusterSnapshotsMatch(a, b) {
 // this falls through to [] for /nearby/filter and /nearby/search exactly as it should --
 // those two are screens in their own right, not categories.
 function filterKeysFromFindPath(pathname) {
+  // /places/<town>/<category>/ is the same kind of landing, scoped to one town (townCategoryContext, js/app.js).
+  const townRoute = townCategoryRoute(pathname);
+  if (townRoute) return townCategoryFilterKeys(townRoute.def, FILTER_GROUPS).filter((k) => ALL_OVERVIEW_FILTER_KEYS.has(k));
   const match = /^\/nearby\/([a-z0-9-]+)\/?$/.exec(String(pathname || ""));
   if (!match) return [];
   const key = match[1].replace(/-/g, "_");
@@ -802,6 +1019,32 @@ function filterKeysFromFindPath(pathname) {
   const group = FILTER_GROUPS_BY_KEY.get(key);
   if (!group) return [];
   return group.subfilters.map((s) => s.key).filter((k) => ALL_OVERVIEW_FILTER_KEYS.has(k));
+}
+
+// The /nearby/<slug>/ page whose own category is exactly this filter set: one subfilter's page, or a whole
+// group's (every subfilter the group has). "" for any other set (several groups, part of a group, everything).
+// The reverse of filterKeysFromFindPath; the rail uses it to keep the address bar naming the set it shows.
+function nearbyLandingPathForFilters(keys) {
+  const wanted = Array.from(new Set(keys || []));
+  if (!wanted.length) return "";
+  const slugFor = (key) => `${NEARBY_PATH}/${String(key).replace(/_/g, "-")}/`;
+  if (wanted.length === 1 && FILTER_SUBFILTERS_BY_KEY.has(wanted[0])) return slugFor(wanted[0]);
+  const group = FILTER_GROUPS.find((candidate) => {
+    const members = candidate.subfilters.map((subfilter) => subfilter.key);
+    return members.length === wanted.length && members.every((key) => wanted.includes(key));
+  });
+  return group ? slugFor(group.key) : "";
+}
+
+// A rail pick on a category landing is that page's own lens: it stays a view (not saved) and the address bar
+// follows it -- the page for the set when one exists, otherwise /nearby?show= (written by
+// searchStringForPath as the filters change). One history entry per pick, so Back steps through the sets.
+function pushRailLensUrl(nextKeys) {
+  if (routeApplyDepth > 0 || routerBooting) return;
+  const target = nearbyLandingPathForFilters(nextKeys) || NEARBY_PATH;
+  const url = `${target}${window.location.hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` === url) return;
+  writeHistoryEntry("pushState", history.state, url);
 }
 
 // ?show=pubs,cafes -- /filter's own live query string (searchStringForPath) writes exactly
@@ -838,38 +1081,92 @@ function isNearbyCategoryLandingPath() {
 // own exact business -- picked for them; the first-run setup wizard (pick what to see, enable
 // location) doesn't fit that arrival and is saved for a first visit to the plain Nearby screen.
 // "events" is the one /find/ path that isn't a business of its own (same carve-out
-// routeValueFromLocation's own findMatch makes) and falls through to the ordinary first-run check.
+// routeValueFromLocation's own placePageFromPath makes) and falls through to the ordinary first-run check.
 function isLandingPageArrival() {
-  const findMatch = /^\/find\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
+  const placePage = placePageFromPath(window.location.pathname);
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const hasSelectionHash = SELECTION_ROUTES.some((route) => hashParams.has(route.param));
   return filterKeysFromFindPath(window.location.pathname).length > 0
     || filterKeysFromQuery(window.location.search).length > 0
     || hasSelectionHash
-    || (findMatch != null && findMatch[1] !== "events");
+    || placePage != null;
 }
 
-// True once this load is a dedicated app launch rather than an ordinary browser tab -- an
-// installed home-screen PWA (display-mode: standalone, or iOS's older navigator.standalone) or
-// a Capacitor native wrapper (spec-native.md; js/native.js doesn't exist yet, so this checks
-// window.Capacitor directly rather than depending on it). Only this context gets the full-screen
-// #loadingOverlay boot() has always shown: a deliberate app open, usually served from the service
-// worker's own caches, where a branded step-by-step wait reads as a splash screen rather than
-// something hiding content the visitor already has. Every ordinary browser tab -- including
-// every /nearby/<slug> and /find/<slug> SEO landing page -- never shows it: #loadingOverlay
-// starts `hidden` in app.html, so a no-JS visitor or a crawler sees the server-rendered content
-// immediately (spec-marketing.md §6.6/6.7), and boot() below only ever shows a thin, non-blocking
-// top progress bar (the same element, styled via the "inline" class in css/loading.css) while
-// the same data loads behind the map and static content, which stay visible and interactive the
-// whole time.
+// Boot never blocks the page: every launch (browser tab, installed PWA, native wrapper, and every
+// /nearby/<slug> and /find/<slug> landing page) shows only the thin top progress bar from
+// css/loading.css while data loads behind the interactive map and static content.
+// The category filters a town tab opens with. The Walks and Nearby tabs share one filter set: categories picked on
+// Walks carry over to Nearby (where they list), and Walks keeps the categories on the map. A walks-only set (or
+// Everything) opens each tab as it always has: Walks lists walks alone, Nearby lists every place.
+function townTabFilterSet(tab, current) {
+  const points = (Array.isArray(current) ? current : []).filter((key) => !WALK_FILTER_KEYS.has(key));
+  const everything = points.length === 0 || points.length >= everythingFilterKeys().length;
+  if (tab === "walks") return everything ? [WALKS_FILTER_KEY] : [WALKS_FILTER_KEY, ...points];
+  return everything ? everythingFilterKeys() : points;
+}
+
 function applyShowFilterFromQuery({ render = true } = {}) {
+  // /places/<slug>/walks/ names the town sheet's town. A town that is new to this entry is an arrival: its default view (the
+  // Walks chip) is applied once the towns are known (settleTownArrival), unless the link names its own ?show=. Re-applying
+  // the town already in force (a retraced entry on the same town) changes nothing. Plain Nearby and its map-setup screen
+  // name no town, so arriving at one clears it; every other path (a place, Search, Settings) leaves the town in force
+  // (the frame follows the screen: townSheetFrameTown, js/app.js).
+  const pathname = window.location.pathname;
+  const walksRoute = townWalksRoute(pathname);
+  // /walks: every walk. Without the beta (once the feature answer is known) it is plain Nearby, and the address says so.
+  state.walksPage = pathname === WALKS_PAGE_PATH && (walksEnabled() || !communityFeaturesKnown());
+  if (pathname === WALKS_PAGE_PATH && !state.walksPage) {
+    // The query is dropped: while the walks chip was the only filter, its removal had the address write "?filters=false", which is not
+    // something the reader asked for (the reader's own filters come back below).
+    try { window.history.replaceState(window.history.state, "", `${NEARBY_PATH}${window.location.hash}`); } catch {}
+  }
+  if (state.walksPage) {
+    state.townSlug = null;
+    state.townTab = "about";
+    state.townArrivalPending = false;
+    setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+    if (render) selectOverview();
+    return;
+  }
+  // Without the walks beta /places/<town>/walks/ is the town page: the address says so too (replaced, so Back is unchanged).
+  if (walksRoute && walksRoute.tab === "about" && /\/walks\/?$/.test(pathname) && typeof townPagePathFor === "function") {
+    try { window.history.replaceState(window.history.state, "", `${townPagePathFor(walksRoute.townSlug)}${window.location.search}${window.location.hash}`); } catch {}
+  }
+  if (walksRoute) {
+    const tabChanged = walksRoute.tab !== state.townTab;
+    state.townTab = walksRoute.tab;
+    if (walksRoute.townSlug !== state.townSlug) {
+      state.townSlug = walksRoute.townSlug;
+      state.townCameraMovedFor = null;
+      state.townArrivalPending = filterKeysFromQuery(window.location.search).length === 0 && !showsEverythingFromQuery(window.location.search);
+    } else if (tabChanged && !state.townArrivalPending && loadedTowns()) {
+      // Another tab of the town already on screen: the tab's own view (Walks lists walks alone, the others every place).
+      setOverviewFilters(townTabFilterSet(walksRoute.tab, state.overviewFilters), { persist: false, render: false });
+      if (render) selectOverview();
+      return;
+    }
+    if (state.townArrivalPending && loadedTowns()) {
+      settleTownArrival();
+      if (state.townSlug) {
+        if (render) selectOverview();
+        return;
+      }
+    }
+  } else if ((pathname === NEARBY_PATH || pathname === ROUTE_PATHS[ROUTE_FILTERS] || pathname.replace(/\/+$/, "") === "/places") && state.townSlug) {
+    state.townSlug = null;
+    state.townTab = "about";
+    state.townArrivalPending = false;
+  } else if (townCategoryRoute(pathname)) {
+    // A category page is the Nearby tab with one category chosen: no tab of its own is open, so a tab link always moves.
+    state.townTab = null;
+  }
   if (showsEverythingFromQuery(window.location.search)) {
-    setOverviewFilters(Array.from(ALL_OVERVIEW_FILTER_KEYS), { persist: false, render });
+    setOverviewFilters(everythingFilterKeys(), { persist: false, render, pinTransition: false });
     return;
   }
   const fromPath = filterKeysFromFindPath(window.location.pathname);
   if (fromPath.length) {
-    setOverviewFilters(fromPath, { persist: false, render });
+    setOverviewFilters(fromPath, { persist: false, render, pinTransition: false });
     return;
   }
   // /nearby/filter's own ?show= (searchStringForPath) is a live mirror of whatever is already
@@ -885,7 +1182,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS] && routeApplyDepth > 0) return;
   const fromQuery = filterKeysFromQuery(window.location.search);
   if (fromQuery.length) {
-    setOverviewFilters(fromQuery, { persist: false, render });
+    setOverviewFilters(fromQuery, { persist: false, render, pinTransition: false });
     return;
   }
   // Landing on the bare Nearby path with nothing selected (no hash -- a tree/cow/landmark
@@ -899,7 +1196,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // urlMatchesCurrentScreen() reads it as no change and applyRouteFromUrl() returns before
   // applyRoute()/goToInitialView() ever run.
   if (window.location.pathname === NEARBY_PATH && !window.location.hash && state.overviewFiltersEphemeral) {
-    setOverviewFilters(loadStoredOverviewFilters(), { render });
+    setOverviewFilters(loadStoredOverviewFilters(), { render, pinTransition: false });
   }
 }
 

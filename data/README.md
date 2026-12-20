@@ -8,6 +8,8 @@ This folder stores local GeoJSON files used by the PWA when offline.
 
 A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a link only after checking the physical object and address against a source; a shared subject, building or approximate location alone is insufficient. Keep distinct plaques at the same address separate.
 
+`landmark-corrections.json` also has a `mergedDuplicates` map: OSM ids that mark the same place as another record (`mergedInto`, with source, date and reason). Both landmark regeneration commands skip them so a merge is not undone by the next Overpass refresh. Remove the OSM feature from the split file when adding one, and add a `/find/` redirect in `netlify.toml` if its page existed.
+
 ## Sources
 
 - `trees/index.json` and `trees/chunk-*.json`
@@ -32,6 +34,24 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Query: `local-landmarks.overpassql`
   - Contents: pubs, bars, cafés/tea huts, transport links (train/bus/taxi), access infrastructure (gates, entrances, parking, toilets, cycle parking, benches), and historic/tourism landmarks around the Epping Forest tree dataset extent.
   - Licence: OpenStreetMap data is available under the Open Data Commons Open Database License (ODbL). Attribute OpenStreetMap contributors when using this layer.
+
+- `towns.json`
+  - Source: hand-curated (see "Towns (build-time)" in `spec/spec-data-fetching.md`). Borders marked `osm_polygon` are OpenStreetMap administrative boundaries (ODbL, attribute OpenStreetMap contributors), rounded to 6 decimal places and otherwise unsimplified; `approximate` borders are hand-built shapes to be replaced by official ONS boundaries.
+  - Read at build time by `scripts/lib/towns.js`; never holds counts or place facts.
+
+- `walks.json`
+  - Source: hand-edited (see "Walks (data)" in `spec/spec-data-fetching.md`). One file holds every walk: id, title, town, tag, icon, start, stops, coins, and the route and length computed from the road and path files.
+  - Edit stops, titles and coins freely; every stop must be a real place in `data/**` (`ref` is a landmark id, `folkloreId` a folklore record). Then run `node scripts/compute-walk-routes.js` to rebuild `route` and `km` (`--check` only reports whether they are current). `scripts/lib/walks.js` rejects a bad file; `npm test` runs it through `test/walks.test.js`.
+  - Coins are for the app only; public pages read walks through `publicWalk()`, which removes them.
+
+- `walks-trails.json`
+  - What it is: the trail walks that are not stop-by-stop quests (38 walks: 10 official routes, 4 OpenStreetMap routes and 24 start markers). They open the same walk screen as `walks.json`, carry no coins, and are a beta feature fetched only where Community is on (see "Walks beta" in `spec/spec.md` and "Walks (data)" in `spec/spec-data-fetching.md`). Validated by `loadTrails` / `validateWalks(doc, { trails: true })` in `scripts/lib/walks.js`.
+  - Sources: the 10 official route geometries come from the public COMPASS_Epping GIS layer (City of London Corporation, simplified to about 6 m and rounded to 5 decimals). The 24 start markers come from Visit Epping Forest and other publishers' pages and are drawn as a start point only ("Route approximate / see source"). The 4 OpenStreetMap routes are OSM relations (ODbL, attribute OpenStreetMap contributors). Publisher leaflets, guides and GPX files are linked only, never copied.
+  - Reuse terms: UNCONFIRMED. Whether the COMPASS_Epping geometry and the publishers' start markers may be reused in this app has not been confirmed with the publishers; the owner needs to confirm the terms before the beta opens to everyone. Until then treat the data as link-and-credit only and keep the attribution on every walk.
+  - Not reproducible from this repo alone: `scripts/import-osm-walk-routes.js` takes its inputs (the OSM routes GeoJSON and the source-assets file) from the owner's walk-data branch, so the file cannot be regenerated from what is committed. Edit `data/walks-trails.json` directly for small corrections and keep the import inputs with the owner.
+
+- `walk-checkpoints.json`
+  - Source: hand-reviewed checkpoint candidates (2026-12-15), then generated: `node scripts/name-walk-checkpoints.js` adds register trees within 40 m of a route where checkpoints are more than 1500 m apart (route lines and existing checkpoints are never changed), renumbers in walking order and names the corners from the register trees (`data/trees`, `named-trees.json`), `local-landmarks-*.geojson`, `local-roads.geojson` and `local-paths.geojson` (`--check` reports whether they are current).
 
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.

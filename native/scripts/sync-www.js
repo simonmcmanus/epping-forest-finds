@@ -29,6 +29,8 @@ const INCLUDE = [
   /^css\/[^/]+\.css$/,
   // Images the app shell references from CSS and markup.
   /^css\/img\/[^/]+\.(png|svg|jpg|webp)$/,
+  // The self-hosted heading font (precached by sw.js); the other files in assets/fonts are not app assets.
+  /^assets\/fonts\/RobotoSlab-latin-var\.woff2$/,
   /^data\/.+\.(json|geojson|png|svg|jpg|webp)$/,
 ];
 
@@ -43,7 +45,7 @@ const EXCLUDE = [
 
 // Never in a binary, whatever the allowlist above comes to match. Checked after selection so a
 // widened pattern fails the sync loudly instead of shipping one of these.
-const FORBIDDEN = [/^admin\.html$/, /admin\.js$/, /^netlify\//, /^server\.js$/, /^scripts\//, /^test\//, /^spec\//, /^index\.html$/];
+const FORBIDDEN = [/^admin\.html$/, /admin\.js$/, /^netlify\//, /^server\.js$/, /^scripts\//, /^test\//, /^spec\//, /^index\.html$/, /^app-links\.json$/];
 
 // ~11cm. Far finer than a phone's GPS fix or anything this renderer can draw.
 const COORDINATE_DECIMALS = 6;
@@ -127,4 +129,4 @@ if (require.main === module) {
   console.log(`[sync-www] ${result.files} files, ${(result.bytes / 1024 / 1024).toFixed(1)} MB -> ${path.relative(process.cwd(), result.out) || "."}`);
 }
 
-module.exports = { sync, selectFiles, compactJson };
+module.exports = { sync, selectFiles, compactJson, FORBIDDEN };

@@ -17,6 +17,18 @@ exports.handler = async (event) => {
   const betaReturn = auth.safeReturnPath(event.queryStringParameters?.return);
   if (!config && betaReturn.startsWith("/beta/")) return { statusCode: 302, headers: { Location: `${betaReturn.split(/[?#]/)[0]}?signin=unavailable`, "Cache-Control": "no-store" }, body: "" };
   if (!config) return { statusCode: 503, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "Sign-in isn't set up yet." };
+  const query = event.queryStringParameters || {};
+  // ?native=1 is the iOS/Android app's sign-in (see spec/spec-native.md "Native sign-in (server)"). The app sends the
+  // SHA-256 of its secret verifier (`challenge`) and its own opaque `nstate`, both sealed into the signed state cookie.
+  // The callback then hands a one-time code to the app's custom scheme. Both values are charset-checked so neither can
+  // carry `&` or `#` into that redirect, and no user-supplied address is ever used as a redirect target.
+  if (query.native !== undefined) {
+    const valid = query.native === "1" && query.admin === undefined && query.merge === undefined
+      && typeof query.challenge === "string" && /^[A-Za-z0-9_-]{43}$/.test(query.challenge)
+      && typeof query.nstate === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(query.nstate);
+    if (!valid) return { statusCode: 400, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }, body: "Invalid native sign-in request." };
+  }
+  const native = query.native === "1" ? { native: true, challenge: query.challenge, nstate: query.nstate } : null;
   const state = crypto.randomBytes(16).toString("base64url");
   // ?admin=1 is the dashboard's sign-in: the return path is forced to /admin, the provider is told to ask for a
   // fresh login (prompt=login, max_age=0), and `admin` is sealed into the signed state cookie so the callback
@@ -43,7 +55,7 @@ exports.handler = async (event) => {
   return {
     statusCode: 302,
     headers: { Location: url.toString(), "Cache-Control": "no-store" },
-    multiValueHeaders: { "Set-Cookie": [auth.stateCookie({ state, ret: returnTo, ...(admin ? { admin: true } : {}), ...(merge ? { merge } : {}) }, config.secret, auth.isSecureRequest(event))] },
+    multiValueHeaders: { "Set-Cookie": [auth.stateCookie({ state, ret: returnTo, ...(native || {}), ...(admin ? { admin: true } : {}), ...(merge ? { merge } : {}) }, config.secret, auth.isSecureRequest(event))] },
     body: "",
   };
 };

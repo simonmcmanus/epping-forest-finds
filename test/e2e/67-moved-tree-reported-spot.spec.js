@@ -1,6 +1,6 @@
 // @ts-check
 // A tree people say has moved: the tree's page shows where they say it is beside the official record, a walker at
-// that spot can verify it there (+10 stars), and the Nearby list offers it where people say it is. The overlay and the
+// that spot can verify it there (+10 coins), and the Nearby list offers it where people say it is. The overlay and the
 // report endpoint are mocked at the network boundary; the walker's position is moved with the browser's geolocation.
 // Baselines for the "snapshot:" tests are written by CI, never by hand.
 const { test, expect } = require("@playwright/test");
@@ -116,7 +116,7 @@ test.describe("A tree people say has moved", () => {
     await expect(page.getByText("Reported here")).toHaveCount(0);
   });
 
-  test("the Nearby list offers it where people say it is, with Reported here and the +10 stars", async ({ page, context }) => {
+  test("the Nearby list offers it where people say it is, with Reported here and the +10 coins", async ({ page, context }) => {
     await setup(page, "/nearby");
     const spots = await movedSpots(page);
     await walkTo(page, context, spots.reported);
@@ -125,7 +125,7 @@ test.describe("A tree people say has moved", () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText("Reported here");
     await expect(row).toContainText("+10");
-    await expect(row.getByRole("img", { name: "10 stars" })).toBeVisible();
+    await expect(row.getByRole("img", { name: "earn 10 coins" })).toBeVisible();
   });
 
   test("beyond 10 m the Nearby row only says how far the reported spot is, with no prize", async ({ page, context }) => {
@@ -139,7 +139,7 @@ test.describe("A tree people say has moved", () => {
     await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
   });
 
-  test("when two confirmations have already counted the block drops the stars but still lets a walker confirm", async ({ page, context }) => {
+  test("when two confirmations have already counted the block drops the coins but still lets a walker confirm", async ({ page, context }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     const spots = await movedSpots(page);
     await walkTo(page, context, spots.reported);
@@ -150,7 +150,7 @@ test.describe("A tree people say has moved", () => {
     await expect(verify).toBeVisible();
     await expect(verify).not.toHaveAttribute("aria-disabled", "true");
     await expect(verify).not.toContainText("+10");
-    await expect(block).toContainText("The first places for stars are taken. Your check still helps.");
+    await expect(block).toContainText("The first places for coins are taken. Your check still helps.");
   });
 
   test("snapshot: tree page, moved by the community, walker far from the reported spot", async ({ page, context }) => {
@@ -229,21 +229,21 @@ test.describe("A moved tree: more states", () => {
     await expect(page).toHaveScreenshot("nearby-moved-neutral.png", { fullPage: false });
   });
 
-  test("snapshot: tree page, moved by the community, stars already taken", async ({ page, context }) => {
+  test("snapshot: tree page, moved by the community, coins already taken", async ({ page, context }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     const spots = await movedSpots(page);
     await walkTo(page, context, spots.reported);
     await pushMoved(page, spots, { mv: 2 });
-    await expect(page.locator(".community-moved-taken")).toContainText("The first places for stars are taken. Your check still helps.");
+    await expect(page.locator(".community-moved-taken")).toContainText("The first places for coins are taken. Your check still helps.");
     const button = page.locator(".community-moved-verify-btn");
     await expect(button).not.toContainText("+10");
     await expect(button).not.toHaveAttribute("aria-disabled", "true");
     await page.locator(".community-moved").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await settle(page);
-    await expect(page).toHaveScreenshot("tree-moved-stars-taken.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("tree-moved-coins-taken.png", { fullPage: false });
   });
 
-  test("snapshot: nearby, standing on a reported spot whose stars are taken", async ({ page, context }) => {
+  test("snapshot: nearby, standing on a reported spot whose coins are taken", async ({ page, context }) => {
     await setup(page, "/nearby");
     const spots = await movedSpots(page);
     await walkTo(page, context, northOf(spots.reported, 5));
@@ -254,10 +254,10 @@ test.describe("A moved tree: more states", () => {
     await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
     await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     await settle(page);
-    await expect(page).toHaveScreenshot("nearby-moved-stars-taken.png", { fullPage: false });
+    await expect(page).toHaveScreenshot("nearby-moved-coins-taken.png", { fullPage: false });
   });
 
-  test("snapshot: community screen, Your Finds row for a confirmation counted without stars", async ({ page }) => {
+  test("snapshot: community screen, Your Finds row for a confirmation counted without coins", async ({ page }) => {
     const local = confirmedLocal();
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(local)]);
     await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
@@ -267,16 +267,16 @@ test.describe("A moved tree: more states", () => {
     await setup(page, "/community");
     const row = page.locator(".community-log-item");
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText("Counted, no stars");
+    await expect(row).toContainText("Counted, no coins");
     await row.locator(".community-find-toggle").click();
-    await expect(row).toContainText("Counted. The first places for stars were already taken, so no stars.");
+    await expect(row).toContainText("Counted. The first places for coins were already taken, so no coins.");
     await expect(row).not.toContainText("+10");
     await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     await settle(page);
     await expect(page).toHaveScreenshot("community-moved-counted-row.png", { fullPage: false });
   });
 
-  test("Your Finds says a confirmation was counted without stars, and why", async ({ page }) => {
+  test("Your Finds says a confirmation was counted without coins, and why", async ({ page }) => {
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [LOCAL_KEY, JSON.stringify(confirmedLocal())]);
     await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
     await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list")
@@ -285,9 +285,9 @@ test.describe("A moved tree: more states", () => {
     await setup(page, "/community");
     const row = page.locator(".community-log-item");
     await expect(row).toHaveCount(1);
-    await expect(row.locator(".community-pill")).toHaveText("Counted, no stars");
+    await expect(row.locator(".community-pill")).toHaveText("Counted, no coins");
     await row.locator(".community-find-toggle").click();
-    await expect(row).toContainText("Counted. The first places for stars were already taken, so no stars.");
+    await expect(row).toContainText("Counted. The first places for coins were already taken, so no coins.");
     await expect(row).not.toContainText("+10");
   });
 

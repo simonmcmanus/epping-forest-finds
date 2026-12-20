@@ -68,6 +68,10 @@ function openStore(event) {
         } while (cursor);
         return keys;
       },
+      // The same keys one page at a time, so a caller that stops early never pulls the rest.
+      async *pages(prefix) {
+        for await (const page of store.list({ prefix, paginate: true })) yield page.blobs.map((b) => b.key);
+      },
     };
   }
   const localDir = communityLocalDir();
@@ -115,6 +119,7 @@ function openStore(event) {
       }
       return names.filter((n) => n.startsWith(p)).map((n) => n.replace(/\.json$/, ""));
     },
+    async *pages(prefix) { yield await this.list(prefix); },
   };
 }
 

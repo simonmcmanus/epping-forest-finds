@@ -31,7 +31,7 @@
      | Before | After |
      | --- | --- |
      | ![before](https://raw.githubusercontent.com/<owner>/<repo>/<before-sha>/test/e2e/__screenshots__/<name>.png) | ![after](https://raw.githubusercontent.com/<owner>/<repo>/<after-sha>/test/e2e/__screenshots__/<name>.png) |
-     CI fills this section automatically. Delete it only if nothing visual changed. -->
+     CI fills this section automatically, and every push clears it until CI finishes on the new commit (draft pushes run no CI until the PR is marked ready). Delete it only if nothing visual changed. -->
 
 ## Verification
 
@@ -41,6 +41,7 @@
 - [ ] Unit tests passed (`npm run test:unit`)
 - [ ] Relevant browser coverage passed
 - [ ] Spec updated, or this is implementation/data-only
+- [ ] Uses only design-system components/tokens (new shared ones added to /design-system/)
 
 ## Follow-ups
 
@@ -59,10 +60,12 @@
 | reviewer (correctness, tests) | not run | | |
 | accessibility-reviewer | not selected | | |
 | design-reviewer | not selected | | |
+| history-reviewer | not selected | | |
 | offline-reviewer | not selected | | |
 | performance-reviewer | not selected | | |
 | progressive-enhancement-reviewer | not selected | | |
 | security-reviewer | not selected | | |
+| seo-reviewer | not selected | | |
 | snapshot-reviewer | not selected | | |
 | transition-reviewer | not selected | | |
 | ux-reviewer | not selected | | |

@@ -31,7 +31,7 @@ test.describe("beta welcome", () => {
     await open(page);
     const dialog = page.getByRole("dialog", { name: "You’re in the beta" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn stars as you explore.");
+    await expect(dialog).toContainText("Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn coins as you explore.");
     await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
     expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe("shown");
     await page.getByRole("button", { name: "Got it" }).click();

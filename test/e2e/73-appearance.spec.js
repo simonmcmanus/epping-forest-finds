@@ -3,7 +3,7 @@
 // persists, and that Auto follows the phone live. The dark snapshots at the end cover each screen state that
 // reads differently in dark; the map canvas follows the theme too (see "Map canvas appearance").
 const { test, expect } = require("@playwright/test");
-const { setup, openMapSetup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { expectDimmedPinHeads, setup, openMapSetup, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
 
 const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
 const panelBackground = (page) => page.evaluate(() => getComputedStyle(document.getElementById("inspector")).backgroundColor);
@@ -189,6 +189,51 @@ test.describe("Map canvas appearance", () => {
   });
 });
 
+// The pin every marker sits in: white in light, dimmed white (#cfd4da) in dark, with the same dark outline. Painted on an
+// offscreen canvas and read back as pixels, so this is what a person sees, and it follows the theme at runtime.
+test.describe("Map pin head appearance", () => {
+  const paintPins = (page) => page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 300;
+    const ctx = canvas.getContext("2d");
+    drawMapPinShape(ctx, 100, 200, 100);
+    // Head centre is (100, 200 - R - R*0.3) with R = 32.
+    const head = Array.from(ctx.getImageData(100, 158, 1, 1).data);
+    const fills = [];
+    const rec = document.createElement("canvas").getContext("2d");
+    rec.fill = () => fills.push(rec.fillStyle);
+    rec.stroke = () => {};
+    rec.fillText = () => {};
+    drawClusterMarker(rec, 100, 100, 12, [iconPath("tree")], 1);
+    const probe = document.createElement("canvas").getContext("2d");
+    probe.fillStyle = "#cfd4da";
+    const dimmed = probe.fillStyle;
+    probe.fillStyle = "white";
+    return { head, clusterFace: fills[0], dimmed, white: probe.fillStyle };
+  });
+
+  test("dark draws the pin head dimmed white, and light restores white", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await setup(page);
+    await settleMapIconsAndDraw(page);
+
+    const light = await paintPins(page);
+    expect(light.head.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(light.clusterFace).toBe(light.white);
+
+    await page.evaluate(() => window.ForestFindsTheme.set("dark"));
+    const dark = await paintPins(page);
+    expect(dark.head.slice(0, 3), "the head is dimmed white").toEqual([207, 212, 218]);
+    expect(dark.clusterFace, "a group marker's face is dimmed white too").toBe(dark.dimmed);
+
+    await page.evaluate(() => window.ForestFindsTheme.set("light"));
+    const back = await paintPins(page);
+    expect(back.head.slice(0, 3)).toEqual([255, 255, 255]);
+    expect(back.clusterFace).toBe(back.white);
+  });
+});
+
 // The installed app restarting with no network: theme.js is part of the cached shell, so a saved Dark choice must still apply.
 test.describe("Appearance offline", () => {
   test.use({ serviceWorkers: "allow" });
@@ -239,6 +284,9 @@ test.describe("Dark appearance snapshots", () => {
     await mockCowApi(page);
     await setup(page);
     await settle(page);
+    // This is the zoomed-out overview with no location: no pins are drawn (measured: 0 dimmed head pixels on mobile and desktop).
+    // Dark pins are covered by "dark, Nearby list" and "dark, place inspector" here, and by the dark scenes in
+    // 38-screen-snapshots, 65-high-value-trees and 35-community-snapshots.
     await expect(page).toHaveScreenshot("dark-map-ready.png", { fullPage: false });
   });
 
@@ -247,6 +295,7 @@ test.describe("Dark appearance snapshots", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
     await settle(page);
+    await expectDimmedPinHeads(page, "the selected tree's pin is drawn on the dark map");
     await expect(page).toHaveScreenshot("dark-tree-detail.png", { fullPage: false });
   });
 
@@ -325,6 +374,7 @@ test.describe("Dark appearance snapshot, Nearby with a location", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     expect(await theme(page), "the dark theme is applied").toBe("dark");
+    await expectDimmedPinHeads(page, "pins with dimmed-white heads are on the dark map");
     await expect(page).toHaveScreenshot("dark-nearby.png", { fullPage: false });
   });
 });

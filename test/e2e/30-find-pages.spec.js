@@ -4,6 +4,7 @@
  */
 
 const path = require("node:path");
+const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
 
 const {
@@ -50,6 +51,43 @@ const EXAMPLE_WITH_HOURS = businessIndex.entries.find(
   (e) => e.openingHours && e.phone && e.lat != null
 );
 
+const ROYAL_PUB = businessIndex.entries.find((e) => e.key === "pubs" && e.royal && e.lat != null);
+
+test("a pub royal history uses the shared monarch box and portrait before and after boot", async ({ browser, baseURL, page }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const staticPage = await context.newPage();
+  await staticPage.goto("/find/" + ROYAL_PUB.slug + "/");
+  const staticRoyal = staticPage.locator("#inspectorBody [data-town-royal]");
+  await expect(staticRoyal).toContainText(ROYAL_PUB.royal.fact);
+  await expect(staticRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  const staticSources = staticPage.locator("#inspectorBody .sources-block");
+  await expect(staticPage.locator("#inspectorBody .sources-heading")).toHaveText("Sources");
+  for (const source of ROYAL_PUB.royal.sources) {
+    const link = staticSources.getByRole("link", { name: new RegExp(source.label) });
+    await expect(link).toHaveAttribute("href", source.url);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
+  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\.png$"));
+  await context.close();
+
+  await skipOnboarding(page);
+  await gotoAndWaitForMap(page, "/find/" + ROYAL_PUB.slug + "/");
+  await expect.poll(() => page.evaluate(() => state.selected != null)).toBe(true);
+  const liveRoyal = page.locator("#inspectorBody [data-town-royal]");
+  await expect(liveRoyal).toContainText(ROYAL_PUB.royal.fact);
+  await expect(liveRoyal.locator(".town-royal-year")).toHaveText(ROYAL_PUB.royal.figure);
+  await expect(liveRoyal.locator(".tree-history-badge")).toBeVisible();
+  const liveSources = page.locator("#inspectorBody .sources-block");
+  await expect(page.locator("#inspectorBody .sources-heading")).toHaveText("Sources");
+  expect(await liveSources.evaluate((el) => el === el.parentElement.lastElementChild), "Sources is the last section of the page").toBe(true);
+  for (const source of ROYAL_PUB.royal.sources) {
+    const link = liveSources.getByRole("link", { name: new RegExp(source.label) });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", source.url);
+    await expect(link).toHaveAttribute("rel", /noopener/);
+  }
+});
 test.describe("generated find/nearby pages", () => {
   // The category and business pages are gitignored build output, written once by global-setup.js.
 
@@ -92,6 +130,10 @@ test.describe("generated find/nearby pages", () => {
         await context.close();
         expect(staticRender.cards.length).toBeGreaterThan(0);
 
+        // The generated page is the page for someone without the walks beta (the beta answer is per person, so it cannot know), so the live
+        // screen it is compared with has the beta off too.
+        await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+        await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
         await gotoAndWaitForMap(page, landing);
         await expect.poll(() => page.evaluate(() => state.userLocation && state.userLocation.isDefault === true)).toBe(true);
         // The landing keeps its server-rendered list until a real fix (_serverRenderedNearbyList),
@@ -192,8 +234,11 @@ test.describe("generated find/nearby pages", () => {
 
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby</h2>');
-      expect(staticHtml).toContain("Nearest selected filters within 30 min walk of High Beach");
+      // Forest-wide top-level screens share one fixed header title, the same one the live app shows.
+      expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest Finds<\/h[12]>/);
+      expect(staticHtml).toContain('<p class="source-note nearby-summary">Nearest selected filters around High Beach</p>');
+      // No walking-radius chip exists: the header's action slot ships empty.
+      expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
 
@@ -262,19 +307,19 @@ test.describe("generated find/nearby pages", () => {
       await context.close();
     });
 
-    test("a category page's \"Nearby <Category>\" heading, its type line, and the consent banner's lead phrase are server-rendered and match what JS shows once it boots -- no generic placeholder title, no separate generic lead sentence or \"Showing things near High Beach\" paragraph", async ({ page, request }) => {
+    test("a category page's category heading, its type line, and the consent banner's lead phrase are server-rendered and match what JS shows once it boots -- no generic placeholder title, no separate generic lead sentence or \"Showing things near High Beach\" paragraph", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby/pubs/")).text();
       expect(staticHtml).not.toContain(">Epping Forest Finds</h2>");
       // The generic lead sentence survives only in the SEO <meta name="description">, not as a
       // second, redundant paragraph in the visible body -- pubs already has a real itemized list.
       expect(staticHtml).not.toMatch(/<p>Find all [\d,]+ pubs/);
       expect(staticHtml).not.toContain("Showing things near High Beach");
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Nearby Pubs &amp; bars</h2>');
+      expect(staticHtml).toContain('<h1 id="inspectorTitle">Pubs &amp; bars</h1>');
       expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
-      expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
+      expect(staticHtml).toMatch(/<img class="app-icon title-icon title-sign" src="data\/icons\/epping-forest-sign\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
-      expect(staticTypeMatch[1]).toMatch(/^\d+ Pubs and bars within 30 min walk of High Beach$/);
+      expect(staticTypeMatch[1]).toBe("Nearest Pubs and bars around High Beach");
       expect(staticHtml).toContain(
         "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
       );
@@ -282,7 +327,7 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
       await expect(page).toHaveTitle("Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
-      await expect(page.locator("#inspectorTitle")).toHaveText("Nearby Pubs & bars");
+      await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
       await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
     });
@@ -380,6 +425,21 @@ test.describe("generated find/nearby pages", () => {
         navigator.geolocation.getCurrentPosition = () => {};
         locateUser({ initial: false });
       });
+      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    });
+
+    test("a late data refresh does not replace the requesting state with the list while the location request is pending", async ({ page }) => {
+      await gotoAndWaitForMap(page, "/nearby/pubs/");
+      await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
+      await page.evaluate(() => {
+        navigator.geolocation.getCurrentPosition = () => {};
+        locateUser({ initial: false });
+      });
+      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      // What a dataset or tree chunk arriving late does: ask Nearby to draw itself again.
+      await page.evaluate(() => { selectOverview(); });
+      await page.waitForTimeout(700);
       await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
       await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
     });
@@ -482,7 +542,12 @@ test.describe("generated find/nearby pages", () => {
       const body = page.locator("#inspectorBody");
       await expect(body.locator('h3.detail-section-heading:has-text("Nearest")')).toHaveCount(0);
       await expect(body.locator('h3.detail-section-heading:has-text("Related")')).toHaveCount(0);
-      await expect(body.locator("a.nearest-item")).toHaveCount(0);
+      // The one link left is the "Located in" town row, a separate section that does not depend on
+      // anything being within the walking radius (the place's own town is always listed).
+      await expect(body.locator('h3.detail-section-heading:has-text("Located in")')).toHaveCount(1);
+      await expect(body.locator("a.nearest-item")).toHaveCount(1);
+      await expect(body.locator("a.nearest-item")).toHaveClass(/town-row/);
+      await expect(body.locator("a.nearest-item")).toHaveAttribute("href", /^\/places\/[^/]+\/$/);
       await expect(body.locator("button.nearest-item")).toHaveCount(0);
     });
     test("/find/<slug>/ boots without JS errors", async ({ page }) => {
@@ -812,9 +877,9 @@ test.describe("generated find/nearby pages", () => {
       await expect(body.getByRole("heading", { name: "Pubs & bars nearby" })).toBeVisible();
       await page.evaluate(() => { window.__noReloadMarker = "still-here"; });
       await body.locator('[data-rail-sub="cafes"]').click();
-      // A rail tap saves the set the landing shows plus the tapped category, and moves the URL to plain
-      // /nearby (no ?show= link). The rail stays on the Food subcategories, now with Pubs and Cafes pressed.
-      await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+      // A rail tap saves the set the landing shows plus the tapped category, and the URL names that set
+      // (Pubs and Cafes is no page's own category, so /nearby?show=). The rail stays on the Food subcategories.
+      await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,cafes$/);
       await expect(body.locator('[data-rail-sub="pubs"][aria-pressed="true"]')).toHaveCount(1);
       await expect(body.locator('[data-rail-sub="cafes"][aria-pressed="true"]')).toHaveCount(1);
       await expect(body.locator('[data-rail-sub="restaurants"][aria-pressed="false"]')).toHaveCount(1);
@@ -873,3 +938,24 @@ test.describe("bare /nearby static rail handoff", () => {
   });
 });
 
+
+// Every plaque on the map has its own crawlable /plaques/<slug>/ page. Its in-app routing (phone and desktop) is in 30-plaque-pages.spec.js.
+
+test.describe("plaque pages", () => {
+  test("a plaque page shows its inscription, address and sources with JavaScript off", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+    const page = await context.newPage();
+    await page.goto("/plaques/ken-campbell/");
+    await expect(page).toHaveTitle("Ken Campbell blue plaque, Loughton | Epping Forest Finds");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://www.eppingforestfinds.uk/plaques/ken-campbell/");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
+    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+    const body = page.locator("#inspectorBody");
+    await expect(body).toContainText("Actor, director and playwright Ken Campbell lived here.");
+    await expect(body).toContainText("40 Baldwins Hill, Loughton IG10 1SF");
+    await expect(body.locator(".sources-heading")).toHaveText("Sources");
+    await expect(body.locator('a[href="/nearby/plaques/"]')).toBeVisible();
+    await expect(body.locator('a[href="/nearby/history/"]')).toBeVisible();
+    await context.close();
+  });
+});

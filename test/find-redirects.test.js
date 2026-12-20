@@ -50,3 +50,15 @@ test("no /find/ redirect hides a place page that is still live", () => {
     assert.ok(!bySlug.has(from), `${from} is redirected but still has its own page`);
   }
 });
+
+test("a place beyond the map's reach, which the build gives no page, has its old address sent to Nearby", () => {
+  const { loadBusinessIndex } = require("../scripts/generate-business-pages.js");
+  const built = new Set(loadBusinessIndex().map((e) => e.slug));
+  const toNearby = new Set(blocks
+    .filter((block) => /to\s*=\s*"\/nearby\/"/.test(block) && /status\s*=\s*301/.test(block))
+    .map((block) => (/from\s*=\s*"\/find\/([^"]+)\/"/.exec(block) || [])[1])
+    .filter(Boolean));
+  const unbuilt = entries.filter((e) => !built.has(e.slug)).map((e) => e.slug);
+  assert.ok(unbuilt.length > 0, "the data has a place beyond the reach");
+  for (const slug of unbuilt) assert.ok(toNearby.has(slug), `${slug} has no page and no redirect to /nearby/`);
+});

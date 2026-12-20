@@ -22,7 +22,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { FIT_LIMIT, pngContentRadius, chromiumExecutable } = require("./lib/icon-fit");
+const { FIT_LIMIT, pngContentRadius, pngPixels, chromiumExecutable } = require("./lib/icon-fit");
 
 const APP_ROOT = path.join(__dirname, "..");
 const SRC_DIR = path.join(APP_ROOT, "data/icons/src");
@@ -31,10 +31,39 @@ const SIZE = 256;
 // Illustrated masters are fitted consistently while preserving their proportions.
 const RASTER_RADIUS = 0.48;
 
+// Every town badge file is this many px wide (the masters are the same width); its height follows its artwork.
+const BADGE_WIDTH = 160;
+
+function isTownBadgeSource(file) {
+  return /^town-(?!epping-forest)[a-z-]+-sign-no-post\.png$/.test(file);
+}
+
+// A town's landmark picture (town-<slug>.png) is the About figure, not a map icon: its master is already the trimmed, non-square file that is served, and js/towns.js TOWN_FIGURE_SIZES gives its display size.
+function isTownLandmarkPicture(file) {
+  return /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|high-beach)\.png$/.test(file);
+}
+
+function contentBox(data, width, height) {
+  const box = { left: width, right: -1, top: height, bottom: -1 };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] < 32) continue;
+      if (x < box.left) box.left = x;
+      if (x > box.right) box.right = x;
+      if (y < box.top) box.top = y;
+      if (y > box.bottom) box.bottom = y;
+    }
+  }
+  return box;
+}
+
 async function main() {
   const filter = process.argv.slice(2).filter((a) => !a.startsWith("-"));
   const sources = fs.readdirSync(SRC_DIR, { recursive: true })
     .filter((f) => /\.(svg|png)$/.test(f))
+    // The monarch portrait masters (1024px, 768px or 384px) are served as 192px files in data/icons/monarchs/; they are not circular map icons.
+    .filter((f) => !f.split(path.sep).includes("monarchs"))
+    .filter((f) => !isTownLandmarkPicture(path.basename(f)))
     .filter((f) => !filter.length || filter.some((needle) => f.includes(needle)))
     .sort();
 
@@ -57,21 +86,43 @@ async function main() {
     deviceScaleFactor: 1,
   });
 
+  // Each town's no-post sign also yields a "-badge": the same artwork at a common width (no pin
+  // padding), for lists, headers, buttons and tiles. It is UI-only (see UI_ONLY_ICONS), never drawn in a pin.
+  const jobs = sources.flatMap((file) => {
+    const list = [{ file, badge: false }];
+    if (isTownBadgeSource(file)) list.push({ file, badge: true });
+    return list;
+  });
+
   const failures = [];
-  for (const file of sources) {
+  for (const { file, badge } of jobs) {
     const source = fs.readFileSync(path.join(SRC_DIR, file));
     const raster = file.endsWith(".png");
     let artwork;
+    let badgeSize = null;
     if (raster) {
       const sourceRadius = pngContentRadius(source);
       if (!sourceRadius) throw new Error(`${file} has no visible artwork`);
-      const side = SIZE * RASTER_RADIUS / sourceRadius;
-      const offset = (SIZE - side) / 2;
+      const { width: srcWidth, height: srcHeight, data } = pngPixels(source);
+      let width = SIZE * RASTER_RADIUS / sourceRadius;
+      let left = (SIZE - width) / 2;
+      let top = (SIZE - width * srcHeight / srcWidth) / 2;
+      if (badge) {
+        // Every town badge has the same pixel width (BADGE_WIDTH), trimmed tight to its artwork, height by aspect.
+        const box = contentBox(data, srcWidth, srcHeight);
+        const scale = BADGE_WIDTH / (box.right - box.left + 1);
+        width = srcWidth * scale;
+        left = -box.left * scale;
+        top = -box.top * scale;
+        badgeSize = { width: BADGE_WIDTH, height: Math.ceil((box.bottom - box.top + 1) * scale) };
+      }
+      const height = width * srcHeight / srcWidth;
       artwork = `<img src="data:image/png;base64,${source.toString("base64")}" ` +
-        `style="position:absolute;left:${offset}px;top:${offset}px;width:${side}px;height:${side}px">`;
+        `style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px">`;
     } else {
       artwork = source.toString("utf8");
     }
+    await page.setViewportSize(badgeSize || { width: SIZE, height: SIZE });
     await page.setContent(
       `<!DOCTYPE html><style>html,body{margin:0;padding:0;background:transparent}` +
       `svg{display:block;width:${SIZE}px;height:${SIZE}px}</style>${artwork}`
@@ -79,8 +130,8 @@ async function main() {
     if (raster) await page.locator("img").evaluate((img) => img.decode());
     const png = await page.screenshot({ omitBackground: true });
     const radius = pngContentRadius(png);
-    const name = file.replace(/\.(svg|png)$/, "");
-    const spills = radius > FIT_LIMIT;
+    const name = badge ? file.replace(/-sign-no-post\.png$/, "-badge") : file.replace(/\.(svg|png)$/, "");
+    const spills = !badge && radius > FIT_LIMIT;
     if (spills) failures.push({ name, radius });
     else {
       const output = path.join(OUT_DIR, `${name}.png`);

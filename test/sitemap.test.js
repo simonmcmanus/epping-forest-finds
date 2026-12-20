@@ -73,6 +73,7 @@ test("robots.txt points crawlers at the sitemap and keeps them out of the dashbo
   assert.ok(robots.includes(`Sitemap: ${SITE_ORIGIN}/${SITEMAP_FILE_NAME}`));
   assert.ok(robots.includes("Disallow: /admin.html"));
   assert.ok(robots.includes("Disallow: /api/"));
+  assert.ok(robots.includes("Disallow: /walks$") && robots.includes("Disallow: /walks/") && robots.includes("Disallow: /places/*/walks/"), "the beta walks pages, including each walk, are kept out of search");
   assert.ok(robots.includes("Allow: /"));
 });
 
@@ -124,4 +125,30 @@ test("robots.txt's /nearby disallow never swallows a /nearby/<slug> category pag
   // in DISALLOWED_PATHS is what keeps the gated screen and the public category pages apart.
   const robots = buildRobotsTxt();
   assert.ok(!/^Disallow: \/nearby$/m.test(robots), "the /nearby disallow line must be end-anchored");
+});
+
+test("the sitemap leaves out the design system page even when the site has it", () => {
+  const dir = makeSite();
+  fs.mkdirSync(path.join(dir, "design-system"));
+  fs.writeFileSync(path.join(dir, "design-system", "index.html"), "<html></html>");
+  const xml = buildSitemapXml(collectUrls(dir));
+  assert.ok(!xml.includes("design-system"));
+});
+
+test("a /find/ page's sitemap lastmod is its record's verified date; a page with no record date keeps the build date", () => {
+  const dir = makeSite();
+  for (const [dirName, slug] of [["find", "the-forresters"], ["find", "no-date-cafe"], ["plaques", "ken-campbell"]]) {
+    fs.mkdirSync(path.join(dir, dirName, slug), { recursive: true });
+    fs.writeFileSync(path.join(dir, dirName, slug, "index.html"), "<!doctype html>");
+  }
+  fs.mkdirSync(path.join(dir, "data"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "data", "business-slugs.json"), JSON.stringify({ entries: [
+    { slug: "the-forresters", verifiedAt: "2026-10-16" },
+    { slug: "no-date-cafe", verifiedAt: null },
+  ] }));
+  const now = Date.UTC(2026, 11, 20);
+  const byLoc = new Map(collectUrls(dir, now).map((url) => [url.loc, url.lastmod]));
+  assert.equal(byLoc.get("/find/the-forresters/"), "2026-10-16");
+  assert.equal(byLoc.get("/find/no-date-cafe/"), "2026-12-20");
+  assert.equal(byLoc.get("/plaques/ken-campbell/"), "2026-12-20");
 });

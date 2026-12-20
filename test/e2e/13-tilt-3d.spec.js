@@ -59,6 +59,39 @@ async function tiltToSettled(page, beta) {
   await expect.poll(() => page.evaluate(() => state.canvasMotion.capped)).toBe(false);
 }
 
+/**
+ * Freeze the page's clock so a test steps time itself. The camera's zoom reads elapsed time (a recorded fit pitch
+ * counts as the phone still moving for HEADING_UP_SCALE_TILT_FIT_FRESH_MS, the pitch spring and the zoom ease
+ * integrate per frame), so a test that measures the zoom through a lift gets a different answer on a machine slow
+ * enough to stretch a frame or a step, and that is load, not behaviour.
+ */
+async function freezeClock(page) {
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+}
+
+/**
+ * One degree of a lift on the frozen clock: the phone is at `beta` with the compass live, the camera is fitted for it
+ * (forced, as tiltToSettled does, so the scale is the fit's and not a part-way ease), and 50 fake milliseconds pass
+ * before the next degree, as they would while someone lifts a phone steadily. Needs freezeClock first.
+ */
+async function liftStepOnClock(page, beta) {
+  await page.evaluate((b) => {
+    state.compassHeadingTarget = 0;
+    state.compassHeading = 0;
+    state.renderedNavigationHeading = 0;
+    state.compassLastEventAt = performance.now();
+    state.tiltBetaTarget = b;
+    state.tiltBetaSmoothed = b;
+    stopViewportAnimation();
+    for (let i = 0; i < 4; i += 1) {
+      alignHeadingUpNavigationViewport({ force: i > 0 });
+      draw();
+    }
+  }, beta);
+  await page.clock.runFor(50);
+}
+
 test.describe("3D tilt view", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
@@ -66,6 +99,12 @@ test.describe("3D tilt view", () => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
+    // Boot hands its one-shot fix over to a location watch, and the watch's first callback lands a moment later:
+    // it replaces the user's location and starts its own 200ms refit. A test that sets up its own location or
+    // camera while that is still pending has it rewritten mid-measurement (the entry tests read a pitch that was
+    // already eased in; the lift tests read a refit as a zoom change). Wait for it, and for its refit to land.
+    await page.waitForFunction(() => state.lastLocationUpdateAt != null);
+    await page.waitForFunction(() => state.viewportAnimationFrame == null);
     // Full 3D is never offered to users, so this file switches its code path on directly.
     await page.evaluate(() => {
       state.map3dEnabled = true;
@@ -168,11 +207,12 @@ test.describe("3D tilt view", () => {
   test("raising the phone one degree at a time through the ease-out of flat never zooms the map back out", async ({ page }) => {
     // Lifting the phone out of flat eases the tilt in gently; the zoom that comes with it must keep
     // up, or the map zooms out a little just past the threshold before zooming in.
-    await tiltToSettled(page, 10);
+    await freezeClock(page);
+    await liftStepOnClock(page, 10);
     let previous = (await page.evaluate(() => state.viewport.scale));
     const ratios = [];
     for (let beta = 11; beta <= 30; beta += 1) {
-      await tiltToSettled(page, beta);
+      await liftStepOnClock(page, beta);
       const scale = await page.evaluate(() => state.viewport.scale);
       ratios.push(`${beta}:${(scale / previous).toFixed(4)}`);
       expect(scale, `beta=${beta}: zoom must not fall as the phone rises (${ratios.join(" ")})`).toBeGreaterThanOrEqual(previous * 0.999);
@@ -216,23 +256,32 @@ test.describe("3D tilt view", () => {
     // The 13% hold that guards a walking heading against jitter must not govern a phone that is actually being
     // lifted: with the compass events arriving, the zoom follows the pitch in small steps and never zooms out.
     await tiltToSettled(page, 10);
-    const frames = await page.evaluate(async () => {
+    // The lift is stepped on a fake clock, one 33ms frame per step, so every run sees identical frames. On the real
+    // clock a loaded machine stretches frames to 40-400ms; the pitch spring and the zoom ease each integrate a
+    // clamped step per frame, so they fall behind a lift timed in real seconds by different amounts, and the zoom
+    // measured at 25 degrees (the thing asserted) shifted with how slow the frames were, not with the behaviour.
+    await freezeClock(page);
+    const FRAME_MS = 33;
+    await page.evaluate(() => {
       state.compassHeadingTarget = 40;
       state.compassHeading = 40;
       state.renderedNavigationHeading = 40;
-      const out = [];
-      const started = performance.now();
-      for (let i = 0; i < 150; i += 1) {
-        const seconds = (performance.now() - started) / 1000;
-        state.compassLastEventAt = performance.now();
-        state.tiltBetaTarget = Math.min(40, 10 + 20 * seconds); // a 1.5 second lift from 10 to 40 degrees
-        startCompassSmoothing();
-        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-        out.push({ t: seconds, beta: state.tiltBetaSmoothed, scale: state.viewport.scale });
-        if (seconds > 3.5) break;
-      }
-      return out;
     });
+    // One round trip per frame: each call reads the frame the previous step painted, then sets the next input.
+    const FRAME_COUNT = 60;
+    const readAndLift = (seconds) => page.evaluate((s) => {
+      const seen = { beta: state.tiltBetaSmoothed, scale: state.viewport.scale };
+      state.compassLastEventAt = performance.now();
+      state.tiltBetaTarget = Math.min(40, 10 + 20 * s); // a 1.5 second lift from 10 to 40 degrees
+      startCompassSmoothing();
+      return seen;
+    }, seconds);
+    const frames = [];
+    for (let i = 0; i <= FRAME_COUNT; i += 1) {
+      const seen = await readAndLift((i * FRAME_MS) / 1000);
+      if (i > 0) frames.push(seen);
+      await page.clock.runFor(FRAME_MS);
+    }
     const start = frames[0].scale;
     const end = frames[frames.length - 1].scale;
     const at = (beta) => frames.find((frame) => frame.beta >= beta)?.scale ?? end;
@@ -245,8 +294,7 @@ test.describe("3D tilt view", () => {
     const label = [20, 25, 30, 35].map((beta) => `${beta}:${(at(beta) / start).toFixed(3)}`).join(" ");
     expect(falls, `the zoom never falls during the lift (${label})`).toBe(0);
     expect(at(25) / start, `zoom has already started following by beta 25 (${label})`).toBeGreaterThan(1.03);
-    // Frame length varies with machine load (the lift is timed in real seconds), so this is a loose backstop against a
-    // frame-sized jump, not the smoothness measure: that is the gain by 25 degrees above.
+    // A loose backstop against a frame-sized jump, not the smoothness measure: that is the gain by 25 degrees above.
     expect(worstStep, "no single frame steps the zoom by a large jump").toBeLessThan(0.06);
     expect(end, "and the lift does zoom in").toBeGreaterThan(start * 1.1);
   });
@@ -255,10 +303,11 @@ test.describe("3D tilt view", () => {
     // The zoom used to sit still inside a 2% settle tolerance and then jump across it, so it moved 0%, 0%, then
     // 2% to 4% in one degree as the phone rose. It now follows the lift: no one degree changes it by much more than
     // the degree before did, and no one degree moves it by more than the steepest the fit itself climbs.
-    await tiltToSettled(page, 10);
+    await freezeClock(page);
+    await liftStepOnClock(page, 10);
     const scales = [await page.evaluate(() => state.viewport.scale)];
     for (let beta = 11; beta <= 30; beta += 1) {
-      await tiltToSettled(page, beta);
+      await liftStepOnClock(page, beta);
       scales.push(await page.evaluate(() => state.viewport.scale));
     }
     const steps = scales.slice(1).map((scale, i) => scale / scales[i] - 1);
@@ -570,6 +619,144 @@ test.describe("3D tilt view", () => {
       previous = ratio;
     }
     expect(previous, "at max tilt the edge should be strongly foreshortened").toBeLessThan(0.45);
+  });
+
+  test("the veteran tree adventure highlight lies on the ground in tilt: foreshortened like the map, round when flat", async ({ page }) => {
+    // The gold disc used to stay a flat screen-space circle in tilt while the pins and the "You" dot
+    // followed the tilt. Measured on the overlay canvas: below the pin tip (the pin body covers the
+    // disc above it) how far the gold reaches down against how far it reaches sideways.
+    // The overlay paints the highlight over a few frames on a starved runner: re-read every PAINT_POLL_MS for up to
+    // PAINT_WAIT_MS until the disc reaches the width the caller asserts (minHalf), instead of trusting one draw.
+    const PAINT_WAIT_MS = 5000;
+    const PAINT_POLL_MS = 50;
+    const measure = async (minHalf) => page.evaluate(async ({ minHalf, PAINT_WAIT_MS, PAINT_POLL_MS }) => {
+      const toScreen = tiltRotateXDeg() > 0 ? worldToScreenForOverlayTilted : worldToScreen;
+      const dpr = pixelRatio();
+      const inView = (p) => p.x > 60 * dpr && p.x < state.canvasLogicalWidth - 60 * dpr
+        && p.y > 80 * dpr && p.y < state.canvasLogicalHeight - 80 * dpr;
+      // A tagged tree (alone or grouped) clear of the edges, kept for the next measurement so both name the same one.
+      if (!window.__highlightTree) {
+        const markers = () => mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0);
+        const lone = () => markers().find((m) => m.items.length === 1 && m.itemType === "tree" && inView(m.screenPt)
+          && tiltPinScale(m.worldPt) > 0.9 && m.items[0].point && treeAdventureTag(m.items[0]));
+        let found = lone();
+        if (!found) {
+          // Pointers merge only where they overlap, and the tilt crowds the far ground together, so the tagged trees in
+          // view may all sit inside groups: take the most isolated tagged tree among the 40 nearest the walker that the tilt
+          // draws at full size (one with the widest gap to any other tree, so it parts from its group at the least zoom
+          // whatever the face metrics of the machine), hold it a little up the map, and zoom in on it, step by step as a user
+          // pinching would, until it stands alone.
+          const origin = cameraOriginPoint();
+          const near = [];
+          for (const tree of state.trees) {
+            if (!tree.point || !treeAdventureTag(tree) || !(tiltPinScale(tree.point) > 0.95)) continue;
+            near.push({ tree, d: Math.hypot(tree.point.x - origin.x, tree.point.y - origin.y) });
+          }
+          near.sort((x, y) => x.d - y.d);
+          let target = null;
+          let widest = -1;
+          for (const { tree } of near.slice(0, 40)) {
+            let gap = Infinity;
+            for (const other of state.trees) {
+              if (other === tree || !other.point) continue;
+              const g = Math.hypot(other.point.x - tree.point.x, other.point.y - tree.point.y);
+              if (g < gap) gap = g;
+            }
+            if (gap > widest) { widest = gap; target = tree; }
+          }
+          const spot = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight * 0.4 };
+          for (let step = 0; step < 40 && target && !found; step++) {
+            stopViewportAnimation();
+            if (step) state.viewport.scale *= 1.2;
+            for (let i = 0; i < 5; i++) {
+              const now = toScreen(target.point);
+              state.viewport.tx += spot.x - now.x;
+              state.viewport.ty += spot.y - now.y;
+            }
+            state.emojiScaleAnimated = zoomEmojiScaleTarget();
+            // Grouping is rebuilt at most once per MARKER_REBUILD_MIN_MS, and this loop runs faster than that on a quick machine
+            // (and remembers the last grouping): forget it each step so every zoom is grouped afresh, whatever the machine's speed.
+            resetMarkerGroupMemory();
+            settleClusterJoinAnimations();
+            draw();
+            found = lone();
+            if (found && found.items[0] !== target) found = null;
+          }
+        }
+        if (!found) return null;
+        window.__highlightTree = found.items[0];
+      }
+      const tree = window.__highlightTree;
+      treeAdventureTargetItem = tree;
+      treeAdventureHighlightStart();
+      draw();
+      // A map the camera has just been moved on is drawn at a reduced bitmap size until it settles: read the full-size one.
+      for (let wait = 0; wait < 100 && state.canvasMotion && state.canvasMotion.scale !== 1; wait++) await new Promise((resolve) => setTimeout(resolve, 50));
+      // The highlight is painted over a few frames on a starved runner, so a single draw and read can land on an
+      // overlay that has not shown the disc yet: read again, frame by frame, until it is painted or time runs out.
+      const sample = async () => {
+        draw();
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        const marker = mapMarkersToPaint(toScreen, tiltRotateXDeg() > 0)
+          .find((m) => m.items && m.items.includes(tree));
+        const tip = marker ? marker.screenPt : toScreen(tree.point);
+        const c = els.overlayCanvas;
+        const { width, height } = c;
+        const data = c.getContext("2d").getImageData(0, 0, width, height).data;
+        const gold = (x, y) => {
+          if (x < 0 || y < 0 || x >= width || y >= height) return false;
+          const i = (y * width + x) * 4;
+          return data[i + 3] > 200 && data[i] > data[i + 2] + 60 && data[i + 1] > data[i + 2] + 40;
+        };
+        const cx = Math.round(tip.x);
+        const cy = Math.round(tip.y);
+        const reach = Math.round(40 * dpr);
+        // Contiguous run of gold from the tip outward, so neighbouring warm pixels beyond a gap cannot
+        // inflate the measurement. The pin and the disc's own rim leave hairline gaps of a pixel or
+        // two, so a gap under 2 CSS px does not end the run; a few leading pixels may be unpainted.
+        const lead = Math.round(3 * dpr);
+        const gap = Math.round(2 * dpr);
+        const run = (dx, dy, x0, y0) => {
+          let started = false;
+          let len = 0;
+          for (let k = 0; k < reach; k += 1) {
+            if (gold(x0 + dx * k, y0 + dy * k)) { started = true; len = k; }
+            else if (started ? k - len > gap : k >= lead) break;
+          }
+          return len;
+        };
+        const down = run(0, 1, cx, cy);
+        const row = cy + Math.round(2 * dpr);
+        const left = run(-1, 0, cx, row);
+        const right = run(1, 0, cx, row);
+        return { down, half: (left + right) / 2, tilt: tiltRotateXDeg() };
+      };
+      const deadline = performance.now() + PAINT_WAIT_MS;
+      let result = await sample();
+      while (result.half <= minHalf && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, PAINT_POLL_MS));
+        result = await sample();
+      }
+      return result;
+    }, { minHalf, PAINT_WAIT_MS, PAINT_POLL_MS });
+
+    await expect.poll(() => page.evaluate(() => Boolean(treeAdventureTarget())), { message: "a veteran tree to name" }).toBe(true);
+    // Tilted first: that is where a tree must be well inside the view to be named, and the flat
+    // measurement then names the same one.
+    await tiltToSettled(page, 60);
+    const TILTED_MIN_HALF = 3;
+    const tilted = await measure(TILTED_MIN_HALF);
+    expect(tilted, "a veteran tree in view at tilt to name").not.toBeNull();
+    expect(tilted.tilt, "sanity: the map is tilted").toBeGreaterThan(20);
+    expect(tilted.half, "the tilted disc is painted").toBeGreaterThan(TILTED_MIN_HALF);
+    expect(tilted.down / tilted.half, "tilted, the disc lies on the ground, flatter than it is wide").toBeLessThan(0.75);
+
+    await tiltToSettled(page, 0);
+    const FLAT_MIN_HALF = 5;
+    const flat = await measure(FLAT_MIN_HALF);
+    expect(flat.tilt).toBe(0);
+    expect(flat.half, "the flat disc is painted").toBeGreaterThan(FLAT_MIN_HALF);
+    expect(flat.down / flat.half, "flat, the disc is round").toBeGreaterThan(0.85);
   });
 
   for (const noticeOpen of [false, true]) {

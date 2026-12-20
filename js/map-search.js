@@ -150,6 +150,7 @@ function searchLandmarkFields(place) {
     place.heritage,
     place.address,
     place.folkloreCategory,
+    place.folkloreCategory === "history" ? "folklore" : null,
     ...(place.folkloreTopics || []),
     place.type,
     place.area,
@@ -431,22 +432,17 @@ function searchExamplesHtml() {
 function searchResultItemsHtml(results) {
   return results.map((result) => {
     const position = searchResultLatLon(result.type, result.item);
-    const walkChip = walkInfoHtml(result.metres);
+    const walkInfo = nearestWalkInfoHtml(result.metres);
     const typeLabel = searchResultTypeLabel(result.type, result.item);
     const treeTag = result.type === "tree" ? treeTagLabel(result.item) : null;
     const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    return `<li><button class="nearest-item" type="button" data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}">
-      <span class="nearest-icon" aria-hidden="true">${searchResultIconHtml(result.type, result.item)}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(searchResultName(result.type, result.item))}</span>
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${searchResultOffMap(result) ? "Off the map · " : ""}${walkChip ? `${walkChip} · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${position ? position.latitude : ""}" data-item-lon="${position ? position.longitude : ""}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>
-      </div>
-    </button></li>`;
+    return `<li>${nearestTileHtml({
+      attrs: `data-search-type="${escapeHtml(result.type)}" data-search-key="${escapeHtml(result.key)}"`,
+      iconHtml: searchResultIconHtml(result.type, result.item),
+      name: searchResultName(result.type, result.item),
+      metaParts: [searchResultOffMap(result) ? "Off the map" : "", walkInfo, `${escapeHtml(typeLabel)}${treeTagChip}`],
+      arrow: { lat: position ? position.latitude : "", lon: position ? position.longitude : "", hidden: isFarFromForest() },
+    })}</li>`;
   }).join("");
 }
 
@@ -506,9 +502,11 @@ function searchResultsHtml(query) {
 
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
+  const townsHtml = searchTownsHtml(needle) + searchWalksHtml(needle);
+  if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
-    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p>`;
+    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p><p class="search-browse-towns"><a href="/places/" data-explore-forest data-browse-towns>Browse by town</a></p>`;
   }
 
   const itemsHtml = searchResultItemsHtml(results);
@@ -516,7 +514,31 @@ function searchResultsHtml(query) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${loadingHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+}
+
+// Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
+// label. An in-app link (the router opens the town sheet; no page load), and Back returns to Search at its own address. Nothing
+// until data/towns.json has arrived (the results re-run then: applyTowns, js/loader.js).
+function searchTownsHtml(needle) {
+  const towns = typeof loadedTowns === "function" ? loadedTowns() : null;
+  if (!towns) return "";
+  const hits = towns.filter((town) => normalizeSearchText(town.name).includes(needle));
+  if (!hits.length) return "";
+  return `<ul class="nearest-list search-towns">${hits.map((town) =>
+    `<li class="nearest-item search-town"><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}" data-search-town="${escapeHtml(town.slug)}">` +
+    `${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${appIconHtml(townButtonIconName(town.signpost))}</span>` : ""}` +
+    `<span class="nearest-name">${escapeHtml(town.name)}</span><span class="search-town-label">Place</span></a></li>`).join("")}</ul>`;
+}
+
+// Walks whose title contains the query (case- and punctuation-insensitive), each the standard walk tile the walks list shows
+// (walkCardTileHtml, js/app.js); tapping it opens the walk like any walk card (js/nav.js). Nothing until walks.json has arrived.
+function searchWalksHtml(needle) {
+  const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+  if (!walks) return "";
+  const hits = walks.filter((walk) => normalizeSearchText(walk.title).includes(needle));
+  if (!hits.length) return "";
+  return `<ul class="walk-list search-walks">${hits.map((walk) => walkCardTileHtml(walk)).join("")}</ul>`;
 }
 
 // The "Something missing from here?" control sits in its own container after the results, outside the
@@ -530,11 +552,9 @@ function searchMissingHtml(query) {
   return searchMissingVisible(query) ? nearbyMissingToggleHtml() : "";
 }
 
-// The nav button's magnifier again, at title size. There is no search PNG in the icon
-// registry (js/categories.js) and the inspector's back arrow sets the precedent for a UI
-// glyph drawn inline; app.html carries its own copy because that file holds no logic.
-function searchIconHtml(className = "app-icon title-icon") {
-  return `<svg class="${className}" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><line x1="15" y1="15" x2="20" y2="20"/></svg>`;
+// The Search panel's title icon: a restrained monochrome UI glyph, matching Back and the forest sign.
+function searchIconHtml(className = "app-icon title-icon title-icon-sm") {
+  return headerUiIconHtml("search", className);
 }
 
 function searchScreenHtml() {
@@ -595,7 +615,14 @@ function openSearchScreen() {
   // Not auto-focused: opening the screen from the nav bar should show the field and the map
   // behind it, not summon the keyboard immediately. The field is focused when the user taps it.
   transitionInspectorBody(searchScreenHtml(), "forward", updateOverviewDirectionArrows);
+  // A sheet the reader had dragged smaller springs back to its default, taller footprint here. The camera
+  // is not otherwise touched by opening Search, so it is refitted to the clear area above the settled sheet
+  // (assumeInspectorOpen); otherwise the reader's own location ends up underneath it.
+  const sheetWasResized = state.inspectorHeightPercent !== null;
   springInspectorBack();
+  if (sheetWasResized && state.userLocation) {
+    ensureOverviewTargetsVisible({ animate: true, force: true, ringOnly: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+  }
   syncHashFromSelection();
   requestDraw();
 }

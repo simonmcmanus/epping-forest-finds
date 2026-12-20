@@ -21,7 +21,22 @@ test.describe("Named tree story", () => {
     await expect(section).toContainText("Grimston's Oak");
     await expect(section).toContainText("Cuckoo Oak");
     await expect(section).not.toContainText("Distance to source");
-    await expect(section.locator(`a[href="${SOURCE_URL}"]`)).toBeVisible();
+    // the Heritage Trust link is a row of the Sources block at the foot of the panel, after the story
+    await expect(page.locator("#inspectorBody .tree-detail .sources-block").locator(`a[href="${SOURCE_URL}"]`)).toBeVisible();
+  });
+
+  test("a tree inside a town links to that town's page, and a tree outside every town has no link", async ({ page }) => {
+    await setup(page, "/nearby#tree=r18753");
+    await expect(page.locator("#inspectorBody .tree-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
+    const link = page.locator("#inspectorBody .tree-detail").getByRole("link", { name: /Loughton/ });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/places/loughton/");
+    await link.click();
+    await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
+    await expect(page.locator("#inspectorBody article.tree-detail")).toHaveCount(0); // the town page's royal card also wears .tree-detail, so the tree itself is the article
+    await setup(page, "/nearby#tree=r17397");
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Located in" })).toHaveCount(0);
   });
 
   test("a tree with no story has no named tree section", async ({ page }) => {
@@ -65,6 +80,14 @@ test.describe("Named tree story", () => {
       await expect(page.locator("#inspectorBody .named-tree")).toHaveCount(0);
     });
   }
+
+  test("snapshot: tree details, located in town", async ({ page }) => {
+    await setup(page, "/nearby#tree=r18753");
+    await expect(page.locator("#inspectorBody .tree-detail").getByRole("heading", { name: "Located in" })).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-located-in-town.png", { fullPage: false });
+  });
 
   test("snapshot: tree details, named tree story", async ({ page }) => {
     await setup(page, `/nearby#tree=${BEDFORDS_OAK_HASH}`);

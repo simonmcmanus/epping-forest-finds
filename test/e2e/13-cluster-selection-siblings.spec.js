@@ -12,26 +12,24 @@ test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, pe
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.__itemKey = (item) => (item == null ? undefined
-      : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name);
+      : item.recordNumber != null && item.recordNumber !== "" ? `tree-${item.recordNumber}` : item.id ?? item.name
+        // A place with neither (a cow) goes by the key its own route gives it.
+        ?? SELECTION_ROUTES.map((route) => { try { return route.toKey(item); } catch { return undefined; } }).find((key) => key != null));
   });
 });
 
 const FIND_SMALL_GROUP = `(() => {
+  // Pointers merge only where they overlap, so the default view is one big cluster. Zoom in about the
+  // centre, step by step, to a camera where a small group is on screen. Its members may not separate
+  // within the zoom ceiling: a tap then narrows to them with the ordinary fit.
+  const scan = () => {
   const dpr = pixelRatio();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen).sort((a, b) => a.items.length - b.items.length);
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
-    // A group's members are only a footprint apart, so the smallest ones can be a few metres apart:
-    // fitting the camera to them stops at its zoom ceiling (state.baseFitScale * 220) with the
-    // members still touching, and a sibling could not be tapped apart from the selected pin. The
-    // Nearby list also shows at most state.nearestItemsCount rows, which these tests count against
-    // the group. Take the smallest group within that cap whose members, at the ceiling, stand at
-    // least __MIN_APART__ of a face width apart (about a pin's width, so their pins are separate
-    // targets). Tests that tap a sibling ask for a wider spread and no row cap (spread: true).
-    if (marker.items.length > __MAX_ROWS__) continue;
-    const xs = marker.items.map((item) => item.point.x), ys = marker.items.map((item) => item.point.y);
-    const apart = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * state.baseFitScale * 220;
-    if (apart < __MIN_APART__ * markerCollisionBox(dpr).width) continue;
+    // The Nearby list also shows at most state.nearestItemsCount rows, which these tests count against
+    // the group, so take the smallest group within that cap.
+    if (marker.items.length > state.nearestItemsCount) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it covers,
     // so look for one no pin reaches.
@@ -47,17 +45,32 @@ const FIND_SMALL_GROUP = `(() => {
     if (point) return { point, count: marker.items.length };
   }
   return null;
+  };
+  for (let step = 0; step < 14; step++) {
+    const found = scan();
+    if (found) return found;
+    const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+    const world = screenToWorld(centre.x, centre.y);
+    state.viewport.scale *= 1.3;
+    for (let i = 0; i < 2; i++) {
+      const now = worldToScreen(world);
+      state.viewport.tx += centre.x - now.x;
+      state.viewport.ty += centre.y - now.y;
+    }
+    state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    settleClusterJoinAnimations();
+    draw();
+  }
+  return null;
 })()`;
 
-async function expandSmallGroup(page, { largest = false, spread = false } = {}) {
+async function expandSmallGroup(page, { largest = false } = {}) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
-  let find = FIND_SMALL_GROUP
-    .replace("__MAX_ROWS__", spread ? "Infinity" : "state.nearestItemsCount")
-    .replaceAll("__MIN_APART__", spread ? "1.1" : "0.7");
+  let find = FIND_SMALL_GROUP;
   if (largest) find = find.replace("a.items.length - b.items.length", "b.items.length - a.items.length");
   const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${find}; })()`);
-  expect(target, "a group badge is on screen at the default view").not.toBeNull();
+  expect(target, "a group badge small enough to tap apart is on screen at the default view or after zooming in").not.toBeNull();
   await tapCanvasPoint(page, target.point);
   await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
   await waitForUiToSettle(page);
@@ -82,6 +95,7 @@ async function startTrace(page, { control = true } = {}) {
   await page.evaluate(() => {
     window.__moves = [];
     window.__pins = [];
+    window.__faces = [];
     window.__draws = 0;
     if (window.__traceInstalled) return;
     window.__traceInstalled = true;
@@ -100,13 +114,18 @@ async function startTrace(page, { control = true } = {}) {
       window.__pins.push({ id: __itemKey(item), alpha: ctx.globalAlpha });
       return draw.apply(this, arguments);
     };
+    const drawFace = window.drawClusterMarker;
+    window.drawClusterMarker = function (ctx) {
+      window.__faces.push({ alpha: ctx.globalAlpha });
+      return drawFace.apply(this, arguments);
+    };
   });
   // Positive control: on this state pins are visible, so a forced draw must reach the hook. An empty
   // trace later then means nothing drew, not that the app paints through a reference the hook missed.
   if (!control) return;
   await page.evaluate(() => requestDraw());
-  await expect.poll(() => page.evaluate(() => window.__pins.length), "the pin trace records a known draw").toBeGreaterThan(0);
-  await page.evaluate(() => { window.__moves = []; window.__pins = []; window.__draws = 0; });
+  await expect.poll(() => page.evaluate(() => window.__pins.length + window.__faces.length), "the pin trace records a known draw").toBeGreaterThan(0);
+  await page.evaluate(() => { window.__moves = []; window.__pins = []; window.__faces = []; window.__draws = 0; });
 }
 
 
@@ -124,7 +143,9 @@ test.describe("A place picked from an expanded group", () => {
       return { moves: window.__moves.length, pending: state.selectionTransition.mapHeld };
     });
     expect(outside, "a place picked from the plain list waits for the exit fade").toEqual({ moves: 0, pending: true });
-    await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld)).toBe(false);
+    // The hold lasts until the camera tween lands, which can be a full zoom journey from the Nearby ring.
+    const holdBudgetMs = 5000 + await page.evaluate(() => ZOOM_JOURNEY_MAX_MS);
+    await expect.poll(() => page.evaluate(() => state.selectionTransition.mapHeld), { timeout: holdBudgetMs }).toBe(false);
     await waitForUiToSettle(page);
     await page.locator("#inspectorBack").click();
     await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
@@ -432,8 +453,9 @@ test.describe("Back onto a group that changed", () => {
     expect(end).toEqual({ expanded: false, record: null, anchored: true, plain: true });
     await startTrace(page);
     await page.evaluate(() => requestDraw());
-    await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);
-    for (const pin of await page.evaluate(() => window.__pins)) expect(pin.alpha, "no stale dimming").toBeGreaterThan(0.45);
+    // Pointers merge only where they overlap, so the plain view can be all group faces and no lone pin.
+    await expect.poll(() => page.evaluate(() => window.__pins.length + window.__faces.length)).toBeGreaterThan(0);
+    for (const pin of await page.evaluate(() => [...window.__pins, ...window.__faces])) expect(pin.alpha, "no stale dimming").toBeGreaterThan(0.45);
     expect(errors).toEqual([]);
   });
 });

@@ -3,7 +3,7 @@
   padding: 0;
   list-style: none;
   display: grid;
-  gap: var(--tile-gap);
+  gap: var(--list-gap);
 }
 
 .nearest-item {
@@ -126,6 +126,19 @@ a.nearest-item {
   object-fit: contain;
 }
 
+/* The walking artwork fills only ~34% x 46% of its square (the tree and category art fill ~85%), so on the
+   Everything tile the image is drawn larger than the icon box, centred on the figure, to read as big as its neighbours. */
+.nearest-item--everything .nearest-icon { overflow: visible; }
+.nearest-item--everything .nearest-icon .app-icon,
+.inspector.nearby-overview .nearest-item--everything .nearest-icon .app-icon {
+  width: 220%;
+  height: 220%;
+  max-width: none;
+  flex: none;
+  position: relative;
+  top: -10%; /* the figure sits a little below the centre of its square */
+}
+
 .nearest-name {
   flex: 1;
   min-width: 0;
@@ -145,7 +158,7 @@ a.nearest-item {
 }
 
 /* Wraps rather than truncating: a count sentence ("10 ponds & streams within 30 min walk of
-   Onestop...") is information the reader needs in full, and a short distance chip still sits on
+   Onestop...") is information the reader needs in full, and short walking metadata still sits on
    one line because it never reaches the card's edge. */
 .nearest-meta {
   flex: 1;
@@ -218,6 +231,18 @@ a.nearest-item {
   letter-spacing: 0.02em;
 }
 
+/* The last row of a long town list: it adds the next stretch of places (loadMoreTownListRows, js/app.js). */
+.nearest-more-btn {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--tile-border);
+  border-radius: var(--tile-radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+
 .nearest-kind {
   display: inline-flex;
   align-items: center;
@@ -246,15 +271,22 @@ a.nearest-item {
 }
 
 .walk-icon {
-  width: calc(18px * var(--icon-scale));
-  height: calc(18px * var(--icon-scale));
+  width: calc(var(--walker-size) * var(--icon-scale));
+  height: calc(var(--walker-size) * var(--icon-scale));
+  transform: translateY(-0.5px); /* the artwork sits a little low in its square */
 }
 
 .nearest-walk {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  color: var(--nearest-walk-ink);
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.nearest-walk .walk-icon {
+  flex: 0 0 auto;
 }
 
 @media (min-width: 761px) {
@@ -280,10 +312,8 @@ a.nearest-item {
     left: 10px;
     right: 10px;
     bottom: calc(10px + var(--safe-bottom));
-    border-radius: 20px;
-    /* 20px less the 1px border and 7px padding, so the tabs nest in the rounder phone bar. */
-    --nav-tab-radius: 12px;
     width: auto;
+    box-shadow: var(--nav-bar-shadow);
   }
 
   .inspector {
@@ -303,13 +333,9 @@ a.nearest-item {
 
   .inspector-drag-handle { display: flex; }
 
-  /* While the first-run permission card is up it sits over the top of the map, so the Nearby sheet
-     starts lower (a third of the screen) and the first view shows the map between the two. */
-  body:has(#consentBanner:not([hidden])) .inspector:not(.minimized) {
-    height: min(var(--inspector-height, 34%), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom)));
-  }
-
-  body.consent-card-revealing .inspector { transition: none; }
+  /* No screen or state has its own height: Nearby, Search, Settings, Community, the Places choosing view and
+     anything under the first-run card all rest at the rule above, so moving between them never animates the
+     sheet's height. Only a drag (--inspector-height) changes it, until the next screen change. */
 
   /* Reserve the grip's 20px strip on every screen that can be resized (desktop has no grip, so
      no strip). It takes the heading box's own colour, so it reads as that box's top edge. */
@@ -502,6 +528,60 @@ a.nearest-item {
   display: none;
 }
 
+/* On a walk whose map the reader has moved: "Back to the walk" (js/app.js syncWalkBackButton), the gold pill of the browse
+   banner's "Use my location" (.nearby-anchor-bar .walk-chip-btn), in the recentre button's corner. */
+.walk-back-button {
+  position: absolute;
+  bottom: calc(24px + var(--safe-bottom));
+  left: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cta);
+  box-shadow: 0 4px 10px var(--cta-shadow);
+  color: var(--cta-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+}
+
+.walk-back-button[hidden] {
+  display: none;
+}
+
+.walk-back-button:hover {
+  filter: brightness(1.07);
+}
+
+.walk-back-button:active {
+  transform: scale(0.97);
+  box-shadow: 0 1px 4px rgba(20, 36, 28, 0.25);
+}
+
+.walk-back-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.walk-back-button .recentre-map-icon {
+  width: 18px;
+  height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walk-back-button {
+    transition: none;
+  }
+}
+
 .recentre-map-button:hover {
   background: var(--hover-surface);
 }
@@ -513,7 +593,8 @@ a.nearest-item {
 
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
 (max-width: 760px) {
-  .recentre-map-button {
+  .recentre-map-button,
+  .walk-back-button {
     top: calc(14px + var(--safe-top));
     right: 14px;
     bottom: auto;
@@ -536,3 +617,19 @@ a.nearest-item {
 :root[data-theme="dark"] .nearest-item.out-of-radius { border-color: rgba(255, 255, 255, 0.06); }
 :root[data-theme="dark"] .nearest-item.out-of-radius:hover { border-color: rgba(255, 255, 255, 0.12); }
 :root[data-theme="dark"] :is(.compass-calibration-banner-dismiss:hover, .compass-calibration-banner-dismiss:active) { background: rgba(255, 255, 255, 0.1); }
+
+/* Where the reader is, when a town's frame leaves them outside it: a marker on the map edge pointing their way. */
+.town-user-arrow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  color: #1d6fb8;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+.town-user-arrow[hidden] { display: none; }
+

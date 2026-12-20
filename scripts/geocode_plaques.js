@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const https = require('https');
+const placeGeo = require('./lib/place-geo.js');
 
 const DATA_PATH = '/Users/simonmcmanus/node/trees/data/epping_forest_folklore_locations_v14_external_links.json';
 
@@ -83,6 +84,8 @@ async function main() {
   console.log(`Total blue plaques: ${plaques.length}`);
   console.log(`Removing ${REMOVE_NAMES.size} entries upfront.\n`);
 
+  const reviewList = [];
+  const geoContext = placeGeo.loadGeoContext();
   const kept = [];
   const removed = [];
   const updated = [];
@@ -100,6 +103,15 @@ async function main() {
     // Step 2: Apply OpenPlaques authoritative coords
     if (OPENPLAQUES_COORDS[name]) {
       const [lat, lon, src] = OPENPLAQUES_COORDS[name];
+      // Even an OpenPlaques point must agree with the street named in the address; otherwise it
+      // goes to the review list and the plaque keeps its existing coordinates.
+      const opDecision = placeGeo.decideGeocodeCandidate({ address: plaque.address, candidates: [{ lat, lon, source: src }], roadIndex: geoContext.roadIndex, footprints: geoContext.footprints });
+      if (opDecision.status !== 'accept' && placeGeo.streetCandidatesFromAddress(plaque.address).length) {
+        reviewList.push(placeGeo.reviewRecord(plaque, opDecision));
+        kept.push(plaque);
+        failed.push({ name, reason: 'openplaques point sent to review: ' + opDecision.reasons.join('; ') });
+        continue;
+      }
       plaque.coordinates = {
         latitude: lat,
         longitude: lon,
@@ -129,7 +141,15 @@ async function main() {
     await sleep(1100); // Nominatim rate limit: 1 req/sec
     const geo = await nominatimGeocode(addr);
 
-    if (geo && inArea(geo.lat, geo.lon)) {
+    const decision = geo && inArea(geo.lat, geo.lon)
+      ? placeGeo.decideGeocodeCandidate({ address: addr, candidates: [{ lat: geo.lat, lon: geo.lon, source: 'nominatim.openstreetmap.org' }], roadIndex: geoContext.roadIndex, footprints: geoContext.footprints })
+      : null;
+    if (decision && decision.status !== 'accept') {
+      // Does not agree with the named street/building: keep existing coordinates, list for review.
+      reviewList.push(placeGeo.reviewRecord(plaque, decision));
+      kept.push(plaque);
+      failed.push({ name, reason: 'nominatim candidate sent to review: ' + decision.reasons.join('; ') });
+    } else if (geo && inArea(geo.lat, geo.lon)) {
       plaque.coordinates = {
         latitude: Math.round(geo.lat * 1e6) / 1e6,
         longitude: Math.round(geo.lon * 1e6) / 1e6,
@@ -152,6 +172,7 @@ async function main() {
   data.locations = [...nonPlaques, ...kept];
 
   fs.writeFileSync(DATA_PATH, JSON.stringify(data, null, 2));
+  if (reviewList.length) console.log(`Review list (${reviewList.length}) written to ${placeGeo.writeReviewList(reviewList)}`);
 
   console.log('\n=== RESULTS ===');
   console.log(`\nKept and updated (${updated.length}):`);
@@ -166,4 +187,4 @@ async function main() {
   console.log(`\nFinal: ${kept.length} blue plaques, ${removed.length} removed`);
 }
 
-main().catch(console.error);
+if (require.main === module) main().catch(console.error);

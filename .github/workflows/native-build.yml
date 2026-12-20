@@ -1,59 +1,31 @@
-name: Native build
+name: Native build (manual)
 
 # Builds the native apps (native/, spec/spec-native.md) with the current client in them, and keeps
 # the results as downloadable artifacts for testing: an Android debug APK that installs on any phone,
-# and an iOS Simulator app. Unsigned builds only: nothing here signs, uploads to a store or
-# publishes. Pull requests and merges to main both build whenever anything the binaries are made from
-# changes, so every client or data change gets a fresh pair to test.
+# and an iOS Simulator app. Manual only: start it from Actions > Run workflow and pick a platform.
+# It never runs on pull requests or merges. Unsigned builds only: no signing secrets are used and
+# nothing here signs, uploads to a store or publishes.
 
 on:
-  # Both lists cover every file native/scripts/sync-www.js can put in the binary, plus what builds
-  # it; test/native.test.js fails if a bundled file stops matching either one.
-  pull_request:
-    paths:
-      - "native/**"
-      - "app.html"
-      - "terms.html"
-      - "cookie-consent.js"
-      - "manifest.webmanifest"
-      - "tree-icon.svg"
-      - "js/**"
-      - "css/**"
-      - "data/**"
-      - "scripts/lib/data-manifest.js"
-      - "netlify/edge-functions/native-cors.js"
-      - ".github/workflows/native-build.yml"
-  push:
-    branches: [main]
-    paths:
-      - "native/**"
-      - "app.html"
-      - "terms.html"
-      - "cookie-consent.js"
-      - "manifest.webmanifest"
-      - "tree-icon.svg"
-      - "js/**"
-      - "css/**"
-      - "data/**"
-      - "scripts/lib/data-manifest.js"
-      - "netlify/edge-functions/native-cors.js"
-      - ".github/workflows/native-build.yml"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which app to build
+        type: choice
+        options: [both, android, ios]
+        default: both
 
 permissions:
   contents: read
 
 concurrency:
-  group: native-build-${{ github.ref }}
+  group: native-build-${{ github.ref }}-${{ inputs.platform }}
   cancel-in-progress: true
 
 jobs:
   android:
     name: Android debug build
-    # Disabled for now: native builds are not being tested, and their runner minutes were
-    # blocking CI on the account's Actions budget. Runs only on a manual "Run workflow".
-    # Remove this condition to re-enable the automatic builds.
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.platform == 'both' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -94,8 +66,7 @@ jobs:
 
   ios:
     name: iOS simulator build
-    # Disabled for now, as above: manual "Run workflow" only.
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.platform == 'both' || inputs.platform == 'ios'
     runs-on: macos-15
     timeout-minutes: 45
     steps:

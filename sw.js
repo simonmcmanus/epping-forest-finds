@@ -39,6 +39,7 @@ const APP_SHELL = [
   "./css/map-ui.css",
   "./css/onboarding.css",
   "./css/tracking.css",
+  "./assets/fonts/RobotoSlab-latin-var.woff2",
   "./js/theme.js",
   "./js/native.js",
   "./js/shared.js",
@@ -47,6 +48,11 @@ const APP_SHELL = [
   "./js/data-cache-version.js",
   "./js/normalize.js",
   "./js/router-rules.js",
+  "./js/section-tabs.js",
+  "./js/towns.js",
+  "./js/walks.js",
+  "./js/walk-progress.js",
+  "./js/walk-checkpoints.js",
   "./js/dom-elements.js",
   "./js/filter-state.js",
   "./js/loader.js",
@@ -73,7 +79,10 @@ const APP_SHELL = [
   "./js/haptics.js",
   "./js/community.js",
   "./js/points-hud.js",
+  "./js/collections.js",
+  "./js/badge-moment.js",
   "./js/arrival.js",
+  "./js/sunset.js",
   "./js/adventure.js",
   "./js/app.js",
 ];
@@ -81,6 +90,7 @@ const APP_SHELL = [
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
   "./data/trees/index.json",
+  "./data/forest-outline.json",
   "./data/epping-forest-land.geojson",
   "./data/epping-buffer-land.geojson",
   "./data/local-landmarks-food.geojson",
@@ -92,35 +102,152 @@ const DATA_SHELL = [
   "./data/local-landmarks-misc.geojson",
   "./data/epping_forest_folklore_locations.json",
   "./data/business-slugs.json",
+  "./data/plaque-slugs.json",
   "./data/named-trees.json",
+  "./data/towns.json",
   "./data/events.json",
   "./data/local-paths.geojson",
   "./data/local-environment.geojson",
   "./data/local-environment-buildings.geojson",
 ];
 
-// Species guide photos (js/tree-guide.js), 14 small WebP files. Fetched ahead of everything else when missing (see syncData).
+// Species guide photos (js/tree-guide.js), 21 small WebP files. Fetched ahead of everything else when missing (see syncData).
 const GUIDE_PHOTO_URLS = [
   "./data/trees/guide/beech-bark.webp",
   "./data/trees/guide/beech-leaf.webp",
+  "./data/trees/guide/beech-fruit.webp",
   "./data/trees/guide/oak-bark.webp",
   "./data/trees/guide/oak-leaf.webp",
+  "./data/trees/guide/oak-fruit.webp",
   "./data/trees/guide/hornbeam-bark.webp",
   "./data/trees/guide/hornbeam-leaf.webp",
+  "./data/trees/guide/hornbeam-fruit.webp",
   "./data/trees/guide/holly-bark.webp",
   "./data/trees/guide/holly-leaf.webp",
+  "./data/trees/guide/holly-fruit.webp",
   "./data/trees/guide/wild-service-bark.webp",
   "./data/trees/guide/wild-service-leaf.webp",
+  "./data/trees/guide/wild-service-fruit.webp",
   "./data/trees/guide/field-maple-bark.webp",
   "./data/trees/guide/field-maple-leaf.webp",
+  "./data/trees/guide/field-maple-fruit.webp",
   "./data/trees/guide/ash-bark.webp",
   "./data/trees/guide/ash-leaf.webp",
+  "./data/trees/guide/ash-fruit.webp",
 ];
+
+// Walk stop waymarks are small, optional assets: cache them after boot so offline walk screens keep their markers without blocking install.
+const WALK_STOP_BADGE_URLS = [
+  "./data/icons/walk-stops/round-waymark.png",
+  "./data/icons/walk-stops/waymark-ground-grass.png",
+  "./data/icons/walk-stops/blank.png",
+  "./data/icons/walk-stops/stop-01.png",
+  "./data/icons/walk-stops/stop-02.png",
+  "./data/icons/walk-stops/stop-03.png",
+  "./data/icons/walk-stops/stop-04.png",
+  "./data/icons/walk-stops/stop-05.png",
+  "./data/icons/walk-stops/stop-06.png",
+  "./data/icons/walk-stops/stop-07.png",
+  "./data/icons/walk-stops/stop-08.png",
+  "./data/icons/walk-stops/stop-09.png",
+  "./data/icons/walk-stops/stop-10.png",
+  "./data/icons/walk-stops/stop-11.png",
+  "./data/icons/walk-stops/stop-12.png",
+  "./data/icons/walk-stops/stop-13.png",
+  "./data/icons/walk-stops/stop-14.png",
+  "./data/icons/walk-stops/stop-15.png",
+  "./data/icons/walk-stops/stop-16.png",
+  "./data/icons/walk-stops/stop-17.png",
+  "./data/icons/walk-stops/stop-18.png",
+  "./data/icons/walk-stops/stop-19.png",
+  "./data/icons/walk-stops/stop-20.png",
+];
+
+// Walk badges are shown at 28–88 CSS pixels. Keep three responsive copies so a small
+// list row never downloads the 512px artwork used by the largest title treatment.
+const WALK_BADGE_SIZES = [96, 192, 384];
+const WALK_BADGE_IDS = [
+  "save-the-forest",
+  "royal-hunting-forest",
+  "turpins-trail",
+  "haunted-forest",
+  "boudica-and-the-hillforts",
+  "forest-at-war",
+  "loughton-pub-crawl",
+  "epping-pub-crawl",
+  "buckhurst-hill-pub-crawl",
+  "chingford-pub-crawl",
+  "loughton-pub-trail",
+  "pollard-trees-trail",
+  "lodge-and-connaught-water",
+  "forest-edge-ponds",
+  "chingford-cafe-stroll",
+  "turpin-in-the-suburbs",
+  "wanstead-flats-at-war",
+  "golden-hill-trail",
+  "warlies-park-trail",
+  "chestnut-trail",
+  "gifford-wood-trail",
+  "holly-trail",
+  "hornbeam-trail",
+  "lime-trail",
+  "oak-trail",
+  "rowan-trail",
+  "willow-trail",
+  "nazeing-country-walk",
+  "roydon-country-walk",
+  "sheering-country-walk",
+  "moreton-magdalen-laver-country-walk",
+  "ongar-to-moreton-country-walk",
+  "discovering-britain-chingford-plain-walk",
+  "green-link-walk-section-1",
+  "trxo-epping-forest-from-chingford",
+  "epping-forest-big-walk",
+  "big-walk-section-1",
+  "big-walk-section-2",
+  "big-walk-section-3",
+  "big-walk-section-4",
+  "big-walk-section-5",
+  "london-loop-section-19",
+  "london-loop-section-20",
+  "epping-theydon-country-walk",
+  "theydon-bois-country-walk",
+  "chigwell-country-walk",
+  "abridge-country-walk",
+  "lambourne-country-walk",
+  "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
+  "lee-valley-wild-fowl-walk",
+  "brambly-hedge-trail",
+  "greensted-country-walk",
+  "essex-way-epping-start",
+  "forest-way",
+  "beech-trail-legacy",
+];
+const WALK_BADGE_URLS = WALK_BADGE_IDS.flatMap((id) =>
+  WALK_BADGE_SIZES.map((size) => `./data/icons/walk-badges/${id}-${size}.png`)
+);
+const TOWN_BADGE_IDS = [
+  "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
+  "loughton", "theydon-bois", "wanstead", "woodford",
+];
+const TOWN_BADGE_URLS = TOWN_BADGE_IDS.flatMap((id) =>
+  WALK_BADGE_SIZES.map((size) => `./data/icons/town-${id}-badge-${size}.png`)
+);
+// Smallest sizes first: the install fetch and the data sync work through this list in order, so a visitor who taps Walks soon after
+// install finds every badge at its 96 and 192 px size (a few KB each) cached long before the 240 KB 384 px copies finish.
+const RESPONSIVE_BADGE_URLS = [...WALK_BADGE_SIZES].sort((a, b) => a - b).flatMap((size) =>
+  [...WALK_BADGE_URLS, ...TOWN_BADGE_URLS].filter((url) => url.endsWith(`-${size}.png`))
+);
+// Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
+// fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
+// (./data/walks.json, ./data/walks-trails.json and ./data/walk-checkpoints.json: only walk cards and screens read the last)
 
 // Additional data files — cached opportunistically; individual failures do not break install
 const DATA_CACHE_OPPORTUNISTIC = [
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
+  ...WALK_STOP_BADGE_URLS,
+  ...RESPONSIVE_BADGE_URLS,
 
   // Large GeoJSON data
   "./data/local-roads.geojson",
@@ -189,17 +316,152 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/art.png",
   "./data/icons/beer.png",
   "./data/icons/blue-plaques.png",
+  "./data/icons/boudica-hillforts.png",
   "./data/icons/bus.png",
   "./data/icons/cafe.png",
   "./data/icons/campsite.png",
   "./data/icons/celebreties.png",
   "./data/icons/church.png",
+  "./data/icons/badges/epping-plaque-hunter-96.png",
+  "./data/icons/detail/access-v1.png",
+  "./data/icons/detail/address-v1.png",
+  "./data/icons/detail/distance-v1.png",
+  "./data/icons/detail/hours-v1.png",
+  "./data/icons/detail/phone-professional.png",
+  "./data/icons/detail/railway-v1.png",
+  "./data/icons/detail/record-v1.png",
+  "./data/icons/detail/register-match-v1.png",
+  "./data/icons/detail/source-v1.png",
+  "./data/icons/detail/surface-v1.png",
+  "./data/icons/detail/type-v1.png",
+  "./data/icons/detail/website-v1.png",
+  "./data/icons/badges/epping-plaque-hunter-192.png",
+  "./data/icons/badges/epping-plaque-hunter-384.png",
+  "./data/icons/badges/fifty-checks-96.png",
+  "./data/icons/badges/fifty-checks-192.png",
+  "./data/icons/badges/fifty-checks-384.png",
+  "./data/icons/badges/first-check-96.png",
+  "./data/icons/badges/first-check-192.png",
+  "./data/icons/badges/first-check-384.png",
+  "./data/icons/badges/loughton-plaque-hunter-96.png",
+  "./data/icons/badges/loughton-plaque-hunter-192.png",
+  "./data/icons/badges/loughton-plaque-hunter-384.png",
+  "./data/icons/badges/place-spotter-96.png",
+  "./data/icons/badges/place-spotter-192.png",
+  "./data/icons/badges/place-spotter-384.png",
+  "./data/icons/badges/plaque-completist-96.png",
+  "./data/icons/badges/plaque-completist-192.png",
+  "./data/icons/badges/plaque-completist-384.png",
+  "./data/icons/badges/second-opinion-96.png",
+  "./data/icons/badges/second-opinion-192.png",
+  "./data/icons/badges/second-opinion-384.png",
+  "./data/icons/badges/ten-checks-96.png",
+  "./data/icons/badges/ten-checks-192.png",
+  "./data/icons/badges/ten-checks-384.png",
+  "./data/icons/badges/tree-finder-96.png",
+  "./data/icons/badges/tree-finder-192.png",
+  "./data/icons/badges/tree-finder-384.png",
+  "./data/icons/badges/week-streak-96.png",
+  "./data/icons/badges/week-streak-192.png",
+  "./data/icons/badges/week-streak-384.png",
+  "./data/icons/coin/coin-back-16.png",
+  "./data/icons/coin/coin-back-32.png",
+  "./data/icons/coin/coin-back-64.png",
+  "./data/icons/coin/coin-back-128.png",
+  "./data/icons/coin/coin-front-16.png",
+  "./data/icons/coin/coin-front-32.png",
+  "./data/icons/coin/coin-front-64.png",
+  "./data/icons/coin/coin-front-128.png",
+  "./data/icons/coin/coin-front-shimmer-16.png",
+  "./data/icons/coin/coin-front-shimmer-32.png",
+  "./data/icons/coin/coin-front-shimmer-64.png",
+  "./data/icons/coin/coin-front-shimmer-128.png",
+  "./data/icons/coin/coin-simple-32.png",
+  "./data/icons/coin/coin-simple-64.png",
+  "./data/icons/coin/coin-simple-96.png",
+  "./data/icons/coin/coin-simple-128.png",
+  "./data/icons/coin/levels/seedling-front-16.png",
+  "./data/icons/coin/levels/seedling-front-32.png",
+  "./data/icons/coin/levels/seedling-front-64.png",
+  "./data/icons/coin/levels/seedling-front-128.png",
+  "./data/icons/coin/levels/seedling-front-256.png",
+  "./data/icons/coin/levels/sapling-front-16.png",
+  "./data/icons/coin/levels/sapling-front-32.png",
+  "./data/icons/coin/levels/sapling-front-64.png",
+  "./data/icons/coin/levels/sapling-front-128.png",
+  "./data/icons/coin/levels/sapling-front-256.png",
+  "./data/icons/coin/levels/woodward-front-16.png",
+  "./data/icons/coin/levels/woodward-front-32.png",
+  "./data/icons/coin/levels/woodward-front-64.png",
+  "./data/icons/coin/levels/woodward-front-128.png",
+  "./data/icons/coin/levels/woodward-front-256.png",
+  "./data/icons/coin/levels/warden-front-16.png",
+  "./data/icons/coin/levels/warden-front-32.png",
+  "./data/icons/coin/levels/warden-front-64.png",
+  "./data/icons/coin/levels/warden-front-128.png",
+  "./data/icons/coin/levels/warden-front-256.png",
+  "./data/icons/coin/levels/verderer-front-16.png",
+  "./data/icons/coin/levels/verderer-front-32.png",
+  "./data/icons/coin/levels/verderer-front-64.png",
+  "./data/icons/coin/levels/verderer-front-128.png",
+  "./data/icons/coin/levels/verderer-front-256.png",
+  "./data/icons/coin/levels/conservator-front-16.png",
+  "./data/icons/coin/levels/conservator-front-32.png",
+  "./data/icons/coin/levels/conservator-front-64.png",
+  "./data/icons/coin/levels/conservator-front-128.png",
+  "./data/icons/coin/levels/conservator-front-256.png",
+  "./data/icons/coin/levels/master-of-the-forest-front-16.png",
+  "./data/icons/coin/levels/master-of-the-forest-front-32.png",
+  "./data/icons/coin/levels/master-of-the-forest-front-64.png",
+  "./data/icons/coin/levels/master-of-the-forest-front-128.png",
+  "./data/icons/coin/levels/master-of-the-forest-front-256.png",
   "./data/icons/compass.png",
   "./data/icons/cow.png",
   "./data/icons/crown.png",
   "./data/icons/distance.png",
   "./data/icons/tree.png",
   "./data/icons/tree-dead.png",
+  "./data/icons/monarchs/william-i.png",
+  "./data/icons/monarchs/edward-the-confessor.png",
+  "./data/icons/monarchs/henry-viii.png",
+  "./data/icons/monarchs/elizabeth-i.png",
+  "./data/icons/monarchs/charles-i.png",
+  "./data/icons/monarchs/oliver-cromwell.png",
+  "./data/icons/monarchs/charles-ii.png",
+  "./data/icons/monarchs/george-iii.png",
+  "./data/icons/monarchs/queen-victoria.png",
+  "./data/icons/monarchs/edward-vii.png",
+  "./data/icons/monarchs/george-v.png",
+  "./data/icons/monarchs/elizabeth-ii.png",
+  "./data/icons/monarchs/charles-iii.png",
+  "./data/icons/monarchs/william-ii.png",
+  "./data/icons/monarchs/henry-i.png",
+  "./data/icons/monarchs/henry-ii.png",
+  "./data/icons/monarchs/henry-iii.png",
+  "./data/icons/monarchs/henry-iv.png",
+  "./data/icons/monarchs/henry-v.png",
+  "./data/icons/monarchs/henry-vi.png",
+  "./data/icons/monarchs/henry-vii.png",
+  "./data/icons/monarchs/stephen.png",
+  "./data/icons/monarchs/richard-i.png",
+  "./data/icons/monarchs/richard-ii.png",
+  "./data/icons/monarchs/richard-iii.png",
+  "./data/icons/monarchs/king-john.png",
+  "./data/icons/monarchs/edward-i.png",
+  "./data/icons/monarchs/edward-ii.png",
+  "./data/icons/monarchs/edward-iii.png",
+  "./data/icons/monarchs/edward-iv.png",
+  "./data/icons/monarchs/edward-vi.png",
+  "./data/icons/monarchs/george-i.png",
+  "./data/icons/monarchs/george-ii.png",
+  "./data/icons/monarchs/george-iv.png",
+  "./data/icons/monarchs/george-vi.png",
+  "./data/icons/monarchs/william-iv.png",
+  "./data/icons/monarchs/james-i.png",
+  "./data/icons/monarchs/james-ii.png",
+  "./data/icons/monarchs/william-iii-mary-ii.png",
+  "./data/icons/monarchs/anne.png",
+  "./data/icons/monarchs/mary-i.png",
   "./data/icons/education.png",
   "./data/icons/favicon.png",
   "./data/icons/feedback.png",
@@ -242,9 +504,12 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/oak.png",
   "./data/icons/pin.png",
   "./data/icons/plaques.png",
+  "./data/icons/pub-crawl.png",
   "./data/icons/politics.png",
   "./data/icons/ponds.png",
   "./data/icons/restaurant.png",
+  "./data/icons/royal-hunting-forest.png",
+  "./data/icons/save-forest.png",
   "./data/icons/science.png",
   "./data/icons/settings.png",
   "./data/icons/shop.png",
@@ -253,6 +518,47 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/stories.png",
   "./data/icons/theatre.png",
   "./data/icons/tick.png",
+  "./data/icons/town-buckhurst-hill-sign.png",
+  "./data/icons/town-buckhurst-hill-sign-no-post.png",
+  "./data/icons/town-buckhurst-hill-badge.png",
+  "./data/icons/town-buckhurst-hill.png",
+  "./data/icons/town-chingford-sign.png",
+  "./data/icons/town-chingford-sign-no-post.png",
+  "./data/icons/town-chingford-badge.png",
+  "./data/icons/town-chingford.png",
+  "./data/icons/town-epping-forest-sign.png",
+  "./data/icons/town-epping-sign.png",
+  "./data/icons/town-epping-sign-no-post.png",
+  "./data/icons/town-epping-badge.png",
+  "./data/icons/town-epping.png",
+  "./data/icons/town-high-beach-sign.png",
+  "./data/icons/town-high-beach-sign-no-post.png",
+  "./data/icons/town-high-beach-badge.png",
+  "./data/icons/town-high-beach.png",
+  "./data/icons/town-leytonstone-sign.png",
+  "./data/icons/town-leytonstone-sign-no-post.png",
+  "./data/icons/town-leytonstone-badge.png",
+  "./data/icons/town-leytonstone.png",
+  "./data/icons/epping-forest-sign.png",
+  "./data/icons/ui-search.png",
+  "./data/icons/ui-community.png",
+  "./data/icons/ui-settings-heritage.png",
+  "./data/icons/town-loughton-sign.png",
+  "./data/icons/town-loughton-sign-no-post.png",
+  "./data/icons/town-loughton-badge.png",
+  "./data/icons/town-loughton.png",
+  "./data/icons/town-theydon-bois-sign.png",
+  "./data/icons/town-theydon-bois-sign-no-post.png",
+  "./data/icons/town-theydon-bois-badge.png",
+  "./data/icons/town-theydon-bois.png",
+  "./data/icons/town-wanstead-sign.png",
+  "./data/icons/town-wanstead-sign-no-post.png",
+  "./data/icons/town-wanstead-badge.png",
+  "./data/icons/town-wanstead.png",
+  "./data/icons/town-woodford-sign.png",
+  "./data/icons/town-woodford-sign-no-post.png",
+  "./data/icons/town-woodford-badge.png",
+  "./data/icons/town-woodford.png",
   "./data/icons/trees/ash.png",
   "./data/icons/trees/beach.png",
   "./data/icons/trees/holly.png",
@@ -260,8 +566,21 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/trees/logo.png",
   "./data/icons/trees/oak.png",
   "./data/icons/trees/wild.png",
+  "./data/icons/turpins-trail.png",
   "./data/icons/underground.png",
   "./data/icons/walking.png",
+  "./data/icons/walking-small.png",
+  "./data/icons/walking-large.png",
+  "./data/icons/walks-walking.png",
+  "./data/icons/walk-start-large.png",
+  "./data/icons/walks-waymarked.png",
+  "./data/icons/map-you-are-here.png",
+  "./data/icons/external-link.png",
+  "./data/icons/difficulty-mountain.png",
+  "./data/icons/walk-stat-stops.png",
+  "./data/icons/walk-stat-distance.png",
+  "./data/icons/walk-stat-time.png",
+  "./data/icons/did-you-know.png",
   "./data/icons/waymarked.png",
   "./data/icons/wwII.png",
 ];
@@ -287,8 +606,11 @@ function isStableAppShellPath(pathname) {
   return APP_SCREEN_PATHS.has(pathname) || pathname === "/app.html" || pathname.endsWith("/app.html");
 }
 
-// /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages) and /find/<slug>/
-// (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/)
+// /nearby/<slug>/ (scripts/generate-find-pages.js -- ~29 category pages), /find/<slug>/
+// (scripts/generate-business-pages.js -- ~1,500 business/location pages, plus /find/events/), /plaques/<slug>/
+// (the same script -- one page per plaque, the same shell treatment as /find/<slug>/),
+// /places/<town>/ (scripts/generate-find-pages.js -- the app page itself, with the town as static markup) and
+// /places/<town>/<category>/ (the app page itself, pre-filtered to a town category)
 // are a different case: each one returns its OWN distinct HTML (a different <title>, JSON-LD and
 // initial inspector body), templated off app.html at build time but not identical to it or to
 // each other. Writing any single one of them into the shared "./app.html" cache slot the way the
@@ -297,9 +619,46 @@ function isStableAppShellPath(pathname) {
 // would then see that wrong page's title and JSON-LD. So these are never written to that cache
 // slot; they're read from it only as a last-resort offline fallback (see the navigate
 // branch below), keeping it exactly as generic as it already is for the five stable paths above.
-const FIND_PAGE_PATTERN = /^\/(nearby|find)\/[a-z0-9-]+\/?$/;
+const FIND_PAGE_PATTERN = /^\/(?:walks(?:\/[a-z0-9-]+)?|(?:nearby|find|plaques)\/[a-z0-9-]+|places(?:\/[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)\/?$/;
 function isGeneratedPageNavigation(pathname) {
   return FIND_PAGE_PATTERN.test(pathname);
+}
+
+// How long a /walks, /places/ or /find/ page may wait on the network before the cached shell is
+// shown. Longer than a healthy mobile round trip, shorter than the app's own 4 s towns.json bound.
+const GENERATED_PAGE_TIMEOUT_MS = 3000;
+
+function generatedPageResponse(request, cachedShell) {
+  const network = fetch(request);
+  // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
+  network.catch(() => {});
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const timer = setTimeout(async () => {
+      const shell = await cachedShell().catch(() => undefined);
+      if (shell) settle(shell);
+    }, GENERATED_PAGE_TIMEOUT_MS);
+    network.then(
+      async (response) => {
+        clearTimeout(timer);
+        // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
+        const shell = response.status >= 500 ? await cachedShell().catch(() => undefined) : undefined;
+        settle(shell || response);
+      },
+      async () => {
+        clearTimeout(timer);
+        const shell = await cachedShell().catch(() => undefined);
+        // Offline with no shell cached: surface the network's own failure, as before.
+        if (shell) settle(shell);
+        else settle(network);
+      }
+    );
+  });
 }
 
 function isAppNavigation(pathname) {
@@ -417,6 +776,10 @@ self.addEventListener("install", (event) => {
     .open(DATA_CACHE_NAME)
     .then(async (cache) => {
       await adoptPreviousDataCache(cache);
+      // Walk and town badge derivatives (RESPONSIVE_BADGE_URLS) are ~20 MB and optional (town badges are for
+      // every visitor, walk badges are used when walks are on). They are in DATA_CACHE_OPPORTUNISTIC, fired
+      // un-awaited after install's shell work, and syncData prioritises them, so a slow network or one
+      // missing image cannot fail or stall install.
       // A visitor's very first install (no older worker in this registration) has nothing to adopt, and
       // the page that registered this worker is already downloading the same map files itself
       // (js/loader.js hands each one to this cache as it lands). Fetching them here as well downloaded
@@ -427,7 +790,8 @@ self.addEventListener("install", (event) => {
       const missing = await missingFromCache(cache, DATA_SHELL);
       if (missing.length > 0) await cache.addAll(missing);
 
-      // Pre-cache optional data in the background, again only what is missing
+      // Pre-cache optional data in the background, again only what is missing. These files are not
+      // part of install's critical path because the app can render without them.
       missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC).then((optional) => {
         optional.forEach((url) => cache.add(url).catch(() => {}));
       });
@@ -501,10 +865,14 @@ async function syncData({ force = false } = {}) {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
-    // Missing guide photos first (14 small files a walker needs offline), then revalidate what is cached, then
+    // Missing guide photos first (21 small files a walker needs offline), then revalidate what is cached, then
     // fill in the other missing files, which include the large map data.
-    const isGuidePhoto = (url) => GUIDE_PHOTO_URLS.includes(url);
-    const requests = [...missingUrls.filter(isGuidePhoto), ...cachedRequests, ...missingUrls.filter((url) => !isGuidePhoto(url))];
+    const isPriorityImage = (url) => GUIDE_PHOTO_URLS.includes(url) || RESPONSIVE_BADGE_URLS.includes(url);
+    const requests = [
+      ...missingUrls.filter(isPriorityImage),
+      ...cachedRequests,
+      ...missingUrls.filter((url) => !isPriorityImage(url)),
+    ];
     let next = 0;
     let changed = 0;
     let failed = 0;
@@ -734,13 +1102,19 @@ self.addEventListener("fetch", (event) => {
     // This worker's own release's shell only -- never a waiting release's page beside these scripts.
     const cachedShell = () => caches.open(APP_CACHE_NAME).then((cache) => cache.match("./app.html"));
 
-    // A /nearby/<slug>/ or /find/<slug>/ page's own HTML is never written into the shared
+    // A /nearby/<slug>/, /find/<slug>/ or /plaques/<slug>/ page's own HTML is never written into the shared
     // "./app.html" cache slot (see isGeneratedPageNavigation's comment above) -- it's fetched
     // network-first instead, so an online visitor always gets that page's real, specific content
     // rather than whatever happened to be cached, and only falls back to the generic shell if the
     // network truly isn't available.
+    //
+    // A network that neither answers nor fails (a captive portal, one bar of signal) would leave
+    // that fetch pending, so a visitor with a warm cache would see nothing at all. The fetch is
+    // raced against GENERATED_PAGE_TIMEOUT_MS: past it the cached shell is shown (the app reads the
+    // address and opens the right screen), and the slow request is left to finish unused. With no
+    // cached shell there is nothing to show instead, so the network is still waited for.
     if (isGeneratedPageNavigation(requestUrl.pathname)) {
-      event.respondWith(fetch(event.request).catch(cachedShell));
+      event.respondWith(generatedPageResponse(event.request, cachedShell));
       return;
     }
 
@@ -798,7 +1172,13 @@ self.addEventListener("fetch", (event) => {
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
-        if (response.ok) {
+        // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
+        // path would leave the icon blank on every later visit.
+        const type = response.headers.get("content-type") || "";
+        const badIcon = /\/data\/icons\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
+        // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
+        const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
+        if (response.ok && !badIcon && !badData) {
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }

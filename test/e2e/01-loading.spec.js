@@ -36,6 +36,59 @@ test.describe("Loading experience", () => {
     releasePlaces();
   });
 
+  test("while data loads the progress bar never covers the map or nav, and tapping still works", async ({ page }) => {
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    const overlay = page.locator("#loadingOverlay");
+    await expect(overlay).toBeVisible();
+    const box = await overlay.boundingBox();
+    expect(box.height).toBeLessThanOrEqual(4);
+    await expect(overlay).toHaveCSS("pointer-events", "none");
+    const covered = await page.evaluate(() => {
+      const overlayEl = document.getElementById("loadingOverlay");
+      const nav = document.getElementById("settingsToggle");
+      const navRect = nav.getBoundingClientRect();
+      const points = [
+        [innerWidth / 2, innerHeight / 2],
+        [navRect.left + navRect.width / 2, navRect.top + navRect.height / 2]
+      ];
+      return points.map(([x, y]) => overlayEl.contains(document.elementFromPoint(x, y)));
+    });
+    expect(covered).toEqual([false, false]);
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/settings/);
+    releasePlaces();
+  });
+
+  test("in an installed or native launch the progress bar still never covers the map or nav", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "android" };
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query) => (/display-mode:\s*standalone/.test(query)
+        ? { ...original("all"), matches: true, media: query }
+        : original(query));
+    });
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    const overlay = page.locator("#loadingOverlay");
+    await expect(overlay).toBeVisible();
+    expect((await overlay.boundingBox()).height).toBeLessThanOrEqual(4);
+    await expect(overlay).toHaveCSS("pointer-events", "none");
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/settings/);
+    releasePlaces();
+  });
+
   test("allows browser zoom: the viewport does not disable pinch-zoom, and the map keeps its own touch gestures", async ({ page }) => {
     await page.goto("/nearby");
     const viewport = page.locator('meta[name="viewport"]');
@@ -140,7 +193,7 @@ test.describe("Loading experience", () => {
     await expect(page.locator("[data-step-count='cows']")).toContainText("2");
   });
 
-  test("installs as Epping Forest Finds with the homepage's oak as its logo", async ({ page, request }) => {
+  test("installs as Forest Finds with the trees logo on the loading screen", async ({ page, request }) => {
     await page.goto("/nearby");
     await expect(page.locator(".loading-logo")).toBeVisible();
 
@@ -148,9 +201,9 @@ test.describe("Loading experience", () => {
     // Android, the apple-mobile-web-app-title meta on iOS.
     const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
     const manifest = await (await request.get(new URL(manifestHref, page.url()).href)).json();
-    expect(manifest.name).toBe("Epping Forest Finds");
-    expect(manifest.short_name).toBe("Epping Forest Finds");
-    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Epping Forest Finds");
+    expect(manifest.name).toBe("Forest Finds");
+    expect(manifest.short_name).toBe("Forest Finds");
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "Forest Finds");
 
     // Every home screen icon loads at the size it declares.
     for (const icon of manifest.icons) {
@@ -163,12 +216,52 @@ test.describe("Loading experience", () => {
       expect(size).toBe(icon.sizes);
     }
 
-    // The app's logo is the same oak the homepage shows top left.
-    const bytesOf = async (src) => (await request.get(new URL(src, page.url()).href)).body();
-    const appLogo = await bytesOf(await page.locator(".loading-logo").getAttribute("src"));
-    await page.goto("/");
-    const homepageMark = await bytesOf(await page.locator(".brand-mark").getAttribute("src"));
-    expect(appLogo.equals(homepageMark)).toBe(true);
+    // The loading logo is the app's own trees logo (the homepage keeps its own oak; the two surfaces are independent).
+    const logoSize = await page.locator(".loading-logo").evaluate(async (img) => {
+      await img.decode();
+      return img.naturalWidth > 0 && img.naturalHeight > 0;
+    });
+    expect(logoSize).toBe(true);
+  });
+
+  test("snapshot: boot loading state, inline progress over the map shell", async ({ page }) => {
+    // Hold a data file so the overlay stays in its inline boot state for the screenshot.
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.clock.setFixedTime(new Date("2026-06-15T10:00:00Z"));
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await page.goto("/nearby");
+    await expect(page.locator("#loadingOverlay")).toBeVisible();
+    await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
+    await expect(page.locator("#mapCanvas")).toBeVisible();
+    await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
+    // Wait for exactly the steps that can finish while places is held. Forest also waits on the
+    // place sources, so it stays pending with places; every other step must be done or failed.
+    await page.waitForFunction(() => {
+      const steps = [...document.querySelectorAll("[data-load-step]")];
+      const rest = steps.filter((el) => !["places", "forest"].includes(el.dataset.loadStep));
+      if (!rest.length || !rest.every((el) => /\b(done|error)\b/.test(el.className))) return false;
+      const expected = Math.round((rest.length / steps.length) * 100);
+      return document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected);
+    }, null, { timeout: 30_000 });
+    await expect(page.locator('[data-load-step="places"]')).not.toHaveClass(/done/);
+    await expect(page.locator('[data-load-step="forest"]')).not.toHaveClass(/done/);
+    // Then confirm the strip has rested (unchanged across 30 frames) before the capture.
+    await page.waitForFunction(() => {
+      const now = document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow");
+      const same = now === window.__bootProgress;
+      window.__bootProgress = now;
+      window.__bootProgressFrames = same ? (window.__bootProgressFrames || 0) + 1 : 0;
+      return window.__bootProgressFrames >= 30;
+    }, null, { polling: "raf" });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#loadingOverlay")).toHaveClass(/inline/);
+    await expect(page).toHaveScreenshot("boot-loading-inline.png", { fullPage: false });
+    releasePlaces();
   });
 
   test("snapshot: map ready state", async ({ page }) => {

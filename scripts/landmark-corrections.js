@@ -9,10 +9,28 @@ function loadCorrections(dataDir) {
   const file = path.join(dataDir, 'landmark-corrections.json');
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).corrections : {};
 }
+// OSM objects that duplicate another place already on the map, listed by id with the id (or folklore
+// id) they were merged into. A refresh from Overpass drops them so a merge is not undone.
+function loadMergedDuplicates(dataDir) {
+  const file = path.join(dataDir, 'landmark-corrections.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).mergedDuplicates || {} : {};
+}
 function correctedProperties(properties, tags, corrections) {
   const result = { ...properties };
   for (const key of ['memorial', 'memorial:type', 'colour']) if (tags[key] != null) result[key] = tags[key];
   Object.assign(result, corrections[properties.id]?.properties || {});
   return { ...result, ...osmPlaqueProperties(result) };
 }
-module.exports = { loadCorrections, correctedProperties };
+const MAX_OVERRIDE_METRES = 2000;
+// An override must be a finite [lon, lat] in range and within 2 km of the OSM point it replaces;
+// anything else (strings, NaN, a swapped pair, a wrong object) keeps the OSM position.
+function correctedCoordinates(id, coordinates, corrections) {
+  const override = corrections[id]?.coordinates;
+  if (!Array.isArray(override) || override.length !== 2 || !override.every(v => typeof v === 'number' && Number.isFinite(v))) return coordinates;
+  const [lon, lat] = override;
+  if (lon < -180 || lon > 180 || lat < -90 || lat > 90) return coordinates;
+  const dx = (lon - coordinates[0]) * 111320 * Math.cos(coordinates[1] * Math.PI / 180);
+  const dy = (lat - coordinates[1]) * 110574;
+  return Math.hypot(dx, dy) <= MAX_OVERRIDE_METRES ? [lon, lat] : coordinates;
+}
+module.exports = { loadCorrections, loadMergedDuplicates, correctedProperties, correctedCoordinates };

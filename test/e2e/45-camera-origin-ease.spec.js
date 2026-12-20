@@ -88,10 +88,14 @@ const TRIGGERS = {
     // A selected place shows only its own pin, so no group badge is drawn under the finger. The
     // hit-test is pointed at a real group of the Nearby set instead; everything after it (the
     // selection clear, the anchor move, the camera) is the real tap path.
+    // Pointers merge only where they overlap, so the layout can leave no drawn group far from the reader. The
+    // group is the farthest tree in the Nearby set with its nearest neighbour: what a tap on such a badge hands over.
     const u = state.userLocation.point;
-    const group = buildMapMarkers(buildNearbyIconLookup(), worldToScreen).filter((c) => c.items.length >= 2)
-      .sort((a, b) => Math.hypot(b.worldPt.x - u.x, b.worldPt.y - u.y) - Math.hypot(a.worldPt.x - u.x, a.worldPt.y - u.y))[0];
-    if (!group) throw new Error("no group in the Nearby set");
+    const trees = [...buildNearbyIconLookup().tree].sort((a, b) => Math.hypot(b.point.x - u.x, b.point.y - u.y) - Math.hypot(a.point.x - u.x, a.point.y - u.y));
+    const first = trees[0];
+    const items = trees.slice(0, 40).sort((a, b) => Math.hypot(a.point.x - first.point.x, a.point.y - first.point.y) - Math.hypot(b.point.x - first.point.x, b.point.y - first.point.y)).slice(0, 12);
+    if (!first || items.length < 2) throw new Error("no group in the Nearby set");
+    const group = { items, itemsByType: { tree: items }, itemType: "tree", worldPt: first.point, screenPt: worldToScreen(first.point) };
     window.findClusterHit = () => group;
     handleMapClick({ clientX: 10, clientY: 10 });
   } },
@@ -105,10 +109,14 @@ const TRIGGERS = {
 };
 
 const GROUP_TAP = () => {
+  // Pointers merge only where they overlap, so the layout can leave no drawn group far from the reader. The
+  // group is the farthest tree in the Nearby set with its nearest neighbour: what a tap on such a badge hands over.
   const u = state.userLocation.point;
-  const group = buildMapMarkers(buildNearbyIconLookup(), worldToScreen).filter((c) => c.items.length >= 2)
-    .sort((a, b) => Math.hypot(b.worldPt.x - u.x, b.worldPt.y - u.y) - Math.hypot(a.worldPt.x - u.x, a.worldPt.y - u.y))[0];
-  if (!group) throw new Error("no group in the Nearby set");
+  const trees = [...buildNearbyIconLookup().tree].sort((a, b) => Math.hypot(b.point.x - u.x, b.point.y - u.y) - Math.hypot(a.point.x - u.x, a.point.y - u.y));
+  const first = trees[0];
+  const items = trees.slice(0, 40).sort((a, b) => Math.hypot(a.point.x - first.point.x, a.point.y - first.point.y) - Math.hypot(b.point.x - first.point.x, b.point.y - first.point.y)).slice(0, 12);
+  if (!first || items.length < 2) throw new Error("no group in the Nearby set");
+  const group = { items, itemsByType: { tree: items }, itemType: "tree", worldPt: first.point, screenPt: worldToScreen(first.point) };
   window.findClusterHit = () => group;
   handleMapClick({ clientX: 10, clientY: 10 });
 };

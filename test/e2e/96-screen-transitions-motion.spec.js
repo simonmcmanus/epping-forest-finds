@@ -1,0 +1,515 @@
+/**
+ * Screen transitions: every move between screens is seen to move (not just to end in the right place),
+ * and the forest tabs, the walk Back and the phone sheet glide behave as designed.
+ * design-system "Motion" section; spec/spec-data-rendering.md "Place page tabs".
+ */
+
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleCamera } = require("./helpers");
+
+test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+async function open(page, urlPath) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript(() => { try { localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })); } catch {} });
+  await gotoAndWaitForMap(page, urlPath);
+  await page.waitForFunction(() => loadedTowns() && loadedWalks());
+  await waitForUiToSettle(page);
+  await page.evaluate(() => { const c = document.getElementById("consentBanner"); if (c) c.hidden = true; });
+}
+
+/**
+ * Arm a per-frame recorder. `target` picks what to sample: "screen" is the incoming .inspector-screen,
+ * "content" is the tab content layer. Samples transform/opacity, the sheet top, and counts ghosts and
+ * which elements were animated.
+ */
+async function arm(page, ms = 1600) {
+  await page.evaluate((duration) => {
+    const rec = { samples: [], ghosts: 0, animated: [], done: false };
+    window.__motion = rec;
+    const describe = (el) => ({
+      header: !!el.closest(".inspector-title-section"),
+      strip: !!el.closest(".town-tabs") || el.classList.contains("town-tabs"),
+      screen: el.classList.contains("inspector-screen"),
+      layer: el.hasAttribute("data-tab-slide-layer"),
+      // The panel under the strip: the moved old content (the layer) or the incoming nodes after the strip, never the strip itself.
+      content: !el.closest(".town-tabs") && !el.closest(".inspector-title-section") && (el.hasAttribute("data-tab-slide-layer") || !!el.closest("[data-tab-slide-layer]") || (!!el.closest("#inspectorBody") && !!document.querySelector("#inspectorBody .town-tabs") && !!(document.querySelector("#inspectorBody .town-tabs").compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))),
+    });
+    const original = Element.prototype.animate;
+    Element.prototype.animate = function (...args) { if (!(args[1] && args[1].pseudoElement)) rec.animated.push(describe(this)); return original.apply(this, args); };
+    new MutationObserver((records) => {
+      for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains("inspector-screen-ghost") || n.querySelector(".inspector-screen-ghost"))) rec.ghosts += 1;
+    }).observe(document.querySelector(".inspector-scroll") || document.body, { childList: true, subtree: true });
+    const t0 = performance.now();
+    const tick = () => {
+      const incoming = document.querySelector(".inspector-screen:not(.inspector-screen-ghost)");
+      const layer = document.querySelector("[data-tab-slide-layer]");
+      const sheet = document.getElementById("inspector");
+      const sample = { top: sheet ? Math.round(sheet.getBoundingClientRect().top) : 0 };
+      for (const [key, el] of [["screen", incoming], ["layer", layer]]) {
+        if (!el) continue;
+        const cs = getComputedStyle(el);
+        const m = cs.transform === "none" ? null : new DOMMatrixReadOnly(cs.transform);
+        sample[key] = { transform: cs.transform, x: m ? m.m41 : 0, y: m ? m.m42 : 0, opacity: +cs.opacity };
+      }
+      rec.samples.push(sample);
+      if (performance.now() - t0 < duration) requestAnimationFrame(tick); else rec.done = true;
+    };
+    requestAnimationFrame(tick);
+  }, ms);
+}
+
+async function collect(page) {
+  await page.waitForFunction(() => window.__motion && window.__motion.done, null, { timeout: 15000 });
+  return page.evaluate(() => window.__motion);
+}
+
+// Observable end of a slide: no ghost screen left and nothing animating inside the panel.
+async function waitForSlidesDone(page) {
+  await page.waitForFunction(() => !document.querySelector(".inspector-screen-ghost") && !document.querySelector("#inspector").getAnimations({ subtree: true }).some((a) => a.playState === "running"));
+  await waitForUiToSettle(page);
+}
+
+const moved = (s) => s && (s.transform !== "none" || (s.opacity > 0 && s.opacity < 1));
+const framesOf = (rec, key) => rec.samples.map((s) => s[key]).filter(Boolean);
+
+async function expectSlid(page, rec, key) {
+  const frames = framesOf(rec, key);
+  expect(frames.some(moved), `${key} is seen mid-move in at least one frame`).toBe(true);
+  const settled = await page.evaluate(() => {
+    const el = document.querySelector(".inspector-screen:not(.inspector-screen-ghost)");
+    const cs = getComputedStyle(el);
+    return { transform: cs.transform, opacity: +cs.opacity };
+  });
+  expect(settled.transform).toBe("none");
+  expect(settled.opacity).toBe(1);
+}
+
+test.describe("screen transitions are seen to move", () => {
+  test("opening a town from the forest Places page slides the whole screen once", async ({ page }) => {
+    await open(page, "/places/");
+    await arm(page);
+    await page.locator("[data-forest-town='loughton']").first().click();
+    const rec = await collect(page);
+    expect(rec.ghosts, "one outgoing ghost screen").toBe(1);
+    await expectSlid(page, rec, "screen");
+    expect(rec.animated.some((a) => a.screen), "the whole screen moves").toBe(true);
+  });
+
+  test("opening a town's category and coming Back slide the whole screen, Back from the left", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await arm(page);
+    await page.locator(".town-stat[href='/places/loughton/pubs/']").first().click();
+    const forward = await collect(page);
+    expect(forward.ghosts, "one outgoing ghost screen").toBe(1);
+    await expectSlid(page, forward, "screen");
+
+    await waitForUiToSettle(page);
+    await waitForSlidesDone(page);
+    await arm(page);
+    await page.locator("#inspectorBack").click();
+    const back = await collect(page);
+    expect(back.ghosts, "Back adds one ghost").toBe(1);
+    await expectSlid(page, back, "screen");
+    const first = framesOf(back, "screen").find((s) => s.transform !== "none");
+    expect(first && first.x, "Back comes in from the left").toBeLessThan(0);
+  });
+
+  for (const [from, tabHref, label] of [["/places/", "/nearby", "Nearby"], ["/nearby", "/walks", "Walks"]]) {
+    test(`tapping ${label} on the forest tabs slides only the content: no ghost, the header and strip stay still`, async ({ page }) => {
+      await open(page, from);
+      await arm(page);
+      await page.locator(`#inspectorBody .town-tab[href='${tabHref}']`).click();
+      const rec = await collect(page);
+      expect(rec.ghosts, "no ghost screen").toBe(0);
+      expect(rec.animated.filter((a) => a.header), "header never animates").toHaveLength(0);
+      expect(rec.animated.filter((a) => a.screen), "the screen itself never slides").toHaveLength(0);
+      expect(rec.animated.filter((a) => a.layer).length, "the outgoing content layer slides").toBeGreaterThan(0);
+      expect(rec.animated.filter((a) => a.content && !a.layer).length, "the incoming content slides").toBeGreaterThan(0);
+      expect(framesOf(rec, "layer").some(moved), "the content layer is seen mid-move").toBe(true);
+      await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText(label);
+    });
+  }
+
+  test("going Back from a walk to the Walks list slides the whole screen in from the left", async ({ page }) => {
+    await open(page, "/walks");
+    await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
+    await waitForUiToSettle(page);
+    await waitForSlidesDone(page);
+    await arm(page);
+    await page.locator("#inspectorBack").click();
+    const rec = await collect(page);
+    expect(rec.ghosts, "Back adds one ghost").toBe(1);
+    await expectSlid(page, rec, "screen");
+    const first = framesOf(rec, "screen").find((s) => s.transform !== "none");
+    expect(first && first.x, "Back comes in from the left").toBeLessThan(0);
+  });
+
+  test("pressing Back while a place is still sliding in returns to the Nearby list, not the place", async ({ page }) => {
+    await open(page, "/nearby");
+    const item = page.locator("#inspectorBody a.nearest-item").first();
+    await expect(item).toBeVisible();
+    const seen = await page.evaluate(() => new Promise((resolve) => {
+      document.querySelector("#inspectorBody a.nearest-item").click();
+      // The forward slide is running when Back is pressed.
+      setTimeout(() => { resolve(Boolean(document.querySelector(".inspector-screen-ghost"))); history.back(); }, 60);
+    }));
+    expect(seen, "the forward slide was still running when Back was pressed").toBe(true);
+    await expect(page).toHaveURL(/\/nearby$/);
+    await waitForSlidesDone(page);
+    await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorBody")).not.toContainText("Tag number");
+  });
+
+  test("on a phone the sheet keeps its height going to a walk's stop and back: it never jumps or resizes", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) > 760, "the sheet only exists on phones");
+    // spec/spec-data-rendering.md "At a stop": the walk never resizes the sheet.
+    await open(page, "/walks/save-the-forest");
+    const restTop = await page.evaluate(() => Math.round(document.getElementById("inspector").getBoundingClientRect().top));
+    await arm(page, 1600);
+    await page.locator("[data-walk-start]").click();
+    const down = await collect(page);
+    const tops = (r) => [...new Set(r.samples.map((s) => s.top))];
+    expect(tops(down), "sheet top holds still going to the stop").toEqual([restTop]);
+
+    await waitForUiToSettle(page);
+    await waitForSlidesDone(page);
+    await arm(page, 1600);
+    await page.locator("#inspectorBack").click();
+    const up = await collect(page);
+    expect(tops(up), "sheet top holds still coming back").toEqual([restTop]);
+  });
+
+  test("under reduced motion nothing slides or fades and the destination is shown at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/");
+    await arm(page);
+    await page.locator("[data-forest-town='loughton']").first().click();
+    const rec = await collect(page);
+    expect(rec.ghosts).toBe(0);
+    expect(framesOf(rec, "screen").some(moved), "never seen mid-move").toBe(false);
+    await expect(page).toHaveURL(/\/places\/loughton\/$/);
+    await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("About");
+    const running = await page.evaluate(() => document.getAnimations().filter((a) => {
+      const t = a.effect && a.effect.target;
+      if (!t || !t.closest || !t.closest("#inspector") || a.playState !== "running") return false;
+      return a.effect.getKeyframes().some((k) => "transform" in k || "opacity" in k);
+    }).length);
+    expect(running, "no transform/opacity animation running in the inspector").toBe(0);
+  });
+});
+
+test.describe("town About tab entrance", () => {
+  const aboutRunning = () => document.getAnimations().filter((a) => {
+    return a.playState === "running" && /^town-about-/.test(a.animationName || "");
+  });
+
+  test("the About tiles stagger in once, settle quickly and do not replay after a tab change", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // Record the entrance from the first frame the tiles exist (it is over within a second of the page opening).
+    await page.addInitScript(() => {
+      window.__about = { delays: [], first: 0, last: 0, plays: 0, span: 0 };
+      const seen = new Map();
+      const tick = () => {
+        const running = document.getAnimations().filter((a) => a.playState === "running" && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".town-about"));
+        const now = performance.now();
+        if (running.length) {
+          if (!window.__about.first) window.__about.first = now;
+          window.__about.last = now;
+          for (const a of running) { if (!seen.has(a)) { seen.set(a, now); window.__about.plays += 1; } if (!a.effect.target.matches(".town-about.town-enter, .town-stats-list > li, .free-text, .town-royal")) continue; const ct = a.effect.getComputedTiming(); window.__about.longest = Math.max(window.__about.longest || 0, ct.delay + ct.duration); }
+          for (const a of running) if (a.effect.target.matches(".town-stats-list > li")) window.__about.delays.push(a.effect.getComputedTiming().delay);
+          if (!window.__about.order) {
+            const tiles = [...document.querySelectorAll(".town-stats-list > li")];
+            const byTile = tiles.map((li) => { const a = running.find((r) => r.effect.target === li); return a ? a.effect.getComputedTiming().delay : null; });
+            if (byTile.length > 2 && byTile.every((d) => d !== null)) window.__about.order = byTile;
+          }
+        }
+        const timer = document.getAnimations().find((a) => a.animationName === "town-about-timer" && a.playState === "running");
+        if (timer && !window.__about.timerEnd) { const ct = timer.effect.getComputedTiming(); window.__about.timerEnd = ct.delay + ct.duration; }
+        if (timer) { if (!window.__about.t0) window.__about.t0 = now; window.__about.t1 = now; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
+    await page.waitForFunction(() => window.__about.plays > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    const rec = await page.evaluate(() => window.__about);
+    expect(new Set(rec.delays).size, "tiles start staggered").toBeGreaterThan(2);
+    // Tiles start in DOM order, each no earlier than the one before.
+    expect(rec.order, "every tile was seen entering").toBeTruthy();
+    for (let i = 1; i < rec.order.length; i += 1) expect(rec.order[i], `tile ${i} starts after tile ${i - 1}`).toBeGreaterThanOrEqual(rec.order[i - 1]);
+    // The sequence is declared as a quick entrance (read from the animation's own timing, not frame-sampled wall clock).
+    expect(rec.timerEnd, "the whole entrance is declared as roughly 600ms").toBeGreaterThan(450);
+    expect(rec.timerEnd, "the whole entrance is declared as well within a second").toBeLessThan(900);
+    expect(rec.t1 - rec.t0, "the entrance does not finish instantly").toBeGreaterThan(150);
+    expect(rec.t1 - rec.t0, "the entrance ends in good time").toBeLessThan(1500);
+    const tile = await page.locator(".town-stats-list > li").first().evaluate((el) => { const cs = getComputedStyle(el); return { opacity: +cs.opacity, transform: cs.transform }; });
+    expect(tile.opacity).toBe(1);
+    expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(tile.transform);
+
+    await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+    await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.evaluate(aboutRunning).then((r) => r.length), "no About animation on the second visit").toBe(0);
+  });
+
+  test("an About render replaced mid-sequence replays the whole sequence, and only the section's end marks it played", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      window.__timers = new Set();
+      window.__timerEnds = 0;
+      document.addEventListener("animationend", (event) => { if (event.animationName === "town-about-timer") window.__timerEnds += 1; }, true);
+      const tick = () => {
+        for (const a of document.getAnimations()) if (a.animationName === "town-about-timer") window.__timers.add(a);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      // At the first tile's end (the section's timer is still running) the reader leaves About and comes straight back.
+      let done = false;
+      document.addEventListener("animationend", (event) => {
+        if (done || !event.target.matches || !event.target.matches(".town-stats-list > li")) return;
+        done = true;
+        window.__tileEnded = true;
+        // Hold the section's timer so the round trip cannot be outrun by it ending (the slide between tabs takes a while on a phone).
+        for (const a of document.getAnimations()) if (a.animationName === "town-about-timer") a.pause();
+        const tab = (name) => [...document.querySelectorAll("#inspectorBody .town-tab")].find((el) => el.textContent.trim() === name);
+        tab("Nearby").click();
+        const back = () => { const nearby = tab("Nearby"); const about = tab("About"); if (nearby && about && nearby.getAttribute("aria-current") === "page") about.click(); else requestAnimationFrame(back); };
+        requestAnimationFrame(back);
+      }, true);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__tileEnded);
+    await page.waitForFunction(() => window.__timers.size >= 2);
+    // The replayed section is a new one and its timer runs to its end.
+    await page.waitForFunction(() => window.__timerEnds >= 1);
+  });
+
+  test("the About pictures keep their nodes once the entrance has played and a location fix redraws the tab", async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The pictures as they are the moment the entrance ends (before any later render can replace them).
+    await page.addInitScript(() => {
+      window.__removed = 0;
+      document.addEventListener("animationend", (event) => {
+        if (event.animationName !== "town-about-timer" || window.__imgs) return;
+        window.__imgs = [...document.querySelectorAll("#inspectorBody .town-about img")];
+        new MutationObserver((records) => { for (const rec of records) for (const n of rec.removedNodes) if (n.nodeType === 1 && (n.matches("img") || n.querySelector("img"))) window.__removed += 1; }).observe(document.getElementById("inspector"), { childList: true, subtree: true });
+      }, true);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__imgs);
+    for (const step of [1, 2, 3]) {
+      await context.setGeolocation({ latitude: 51.6415 + 0.0007 * step, longitude: 0.0780, accuracy: 10 });
+      await settleCamera(page);
+    }
+    await page.evaluate(() => { syncTownTabsStrip(); applyFeatureGates(); });
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => window.__imgs.length), "the About has pictures").toBeGreaterThan(0);
+    expect(await page.evaluate(() => ({ removed: window.__removed, same: window.__imgs.every((img) => img.isConnected) }))).toEqual({ removed: 0, same: true });
+  });
+
+  test("the About count tiles pop into place in turn and rest settled", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      window.__pop = { names: new Set(), delays: new Set(), count: 0 };
+      const seen = new Set();
+      const tick = () => {
+        for (const a of document.getAnimations()) {
+          if (seen.has(a) || !a.effect || !a.effect.target || !a.effect.target.matches || !a.effect.target.matches(".town-stats-list > li")) continue;
+          seen.add(a); window.__pop.count += 1; window.__pop.names.add(a.animationName); window.__pop.delays.add(a.effect.getComputedTiming().delay);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__pop.count > 0 && !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    const rec = await page.evaluate(() => ({ names: [...window.__pop.names], delays: window.__pop.delays.size, count: window.__pop.count }));
+    expect(rec.names).toEqual(["town-about-pop"]);
+    expect(rec.delays, "each tile starts later than the one before").toBeGreaterThan(2);
+    const tiles = await page.locator(".town-stats-list > li").evaluateAll((els) => els.map((el) => { const cs = getComputedStyle(el); return { opacity: +cs.opacity, transform: cs.transform }; }));
+    for (const t of tiles) { expect(t.opacity).toBe(1); expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(t.transform); }
+  });
+
+  test("the monarch portrait replays its animation once when scrolled into view and never again", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
+    const shimmers = () => page.evaluate(() => window.__shimmerStarts);
+    // Park the card well below the fold of its scroller (a tall spacer is added after the card), then check it has not shimmered.
+    const offscreen = await page.evaluate(() => {
+      const card = document.querySelector("#inspectorBody .town-royal");
+      if (!card) return false;
+            const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer";
+      card.parentNode.insertBefore(spacer, card);
+      return card.getBoundingClientRect().top > innerHeight;
+    });
+    expect(offscreen, "the card starts below the fold").toBe(true);
+    expect(await shimmers(), "no replay before it is seen").toBe(0);
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => window.__shimmerStarts > 0);
+    expect(await shimmers(), "the badge animation plays exactly once more").toBe(1);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState === "running"));
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === "town-royal-shimmer").length), "the box itself never shimmers").toBe(0);
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .town-royal").className.includes("replay") || document.querySelector("#inspectorBody .town-royal .tree-history-badge").hasAttribute("style")), "no class or inline style left behind").toBe(false);
+    // Away and back: no replay.
+    await page.evaluate(() => { for (let el = document.querySelector("#ff-test-spacer"); el; el = el.parentElement) el.scrollTop = 0; });
+    await page.waitForFunction(() => document.querySelector("#inspectorBody .town-royal").getBoundingClientRect().top > innerHeight);
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await shimmers(), "no replay when it is seen again").toBe(1);
+    // A redraw of the tab (tab change and back) does not play it again for this town.
+    await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+    await expect(page.locator("#inspectorBody .town-royal")).toBeVisible();
+    // The redrawn card plays the badge's ordinary load animation; let it finish, then scrolling in must add nothing.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    const afterRedraw = await shimmers();
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await shimmers(), "no replay after a redraw").toBe(afterRedraw);
+  });
+
+  test("the monarch portrait faces the text on every frame of its load animation, its replay and after", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    // Sample the portrait's effective horizontal scale (transform matrix times the independent `scale` property) on every frame from first paint.
+    await page.addInitScript(() => {
+      window.__flip = { samples: 0, animatedSamples: 0, wrong: [] };
+      const tick = () => {
+        const img = document.querySelector(".town-royal-aside .tree-history-portrait");
+        if (img) {
+          const cs = getComputedStyle(img);
+          const m = new DOMMatrix(cs.transform === "none" ? undefined : cs.transform);
+          const sx = cs.scale === "none" ? 1 : parseFloat(cs.scale.split(" ")[0]);
+          const x = m.a * sx;
+          window.__flip.samples += 1;
+          if (document.getAnimations().some((a) => a.effect && a.effect.target === img && a.playState === "running")) window.__flip.animatedSamples += 1;
+          if (!(x < 0)) window.__flip.wrong.push(x);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^(town-about|tree-history)-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-head-rise" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
+    await page.evaluate(() => {
+      const card = document.querySelector("#inspectorBody .town-royal");
+      const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer";
+      card.parentNode.insertBefore(spacer, card);
+    });
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => window.__shimmerStarts > 0);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const flip = await page.evaluate(() => window.__flip);
+    expect(flip.animatedSamples, "frames sampled while the head was animating (load and replay)").toBeGreaterThan(5);
+    expect(flip.wrong, "the monarch never shows the wrong way round, not for one frame").toEqual([]);
+  });
+
+  test("re-rendering About while the monarch card is unseen keeps one watcher and one replay", async ({ page }) => {
+    await page.addInitScript(() => {
+      const Real = window.IntersectionObserver; window.__io = [];
+      window.IntersectionObserver = class extends Real {
+        constructor(...a) { super(...a); this.__targets = new Set(); window.__io.push(this); }
+        observe(t) { this.__targets.add(t); return super.observe(t); }
+        unobserve(t) { this.__targets.delete(t); return super.unobserve(t); }
+        disconnect() { this.__targets.clear(); return super.disconnect(); }
+      };
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 390, height: 500 });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && /^town-about-/.test(a.animationName || "")));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
+    await page.evaluate(() => { const card = document.querySelector("#inspectorBody .town-royal"); const spacer = document.createElement("div"); spacer.style.height = "2000px"; spacer.id = "ff-test-spacer"; card.parentNode.insertBefore(spacer, card); });
+    for (let i = 0; i < 3; i++) {
+      await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+      await waitForUiToSettle(page);
+      await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+      await expect(page.locator("#inspectorBody .town-royal")).toBeAttached();
+      await page.evaluate(() => { const card = document.querySelector("#inspectorBody .town-royal"); if (!document.getElementById("ff-test-spacer")) { const sp = document.createElement("div"); sp.style.height = "2000px"; sp.id = "ff-test-spacer"; card.parentNode.insertBefore(sp, card); } });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    const live = () => page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal") && t.isConnected)).length);
+    expect(await live(), "one live watcher on the card in the page").toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal"))).length), "earlier watchers were disconnected").toBeLessThanOrEqual(1);
+    // A freshly drawn card plays the badge's ordinary load animation (0.38s delay), which the counter also sees: let it finish, then count only what scrolling in adds.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    const before = await page.evaluate(() => window.__shimmerStarts);
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.waitForFunction((n) => window.__shimmerStarts > n, before);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    expect(await page.evaluate((n) => window.__shimmerStarts - n, before), "one replay on scrolling in").toBe(1);
+  });
+
+  test("the monarch portrait replays on a short viewport where 60% of it can never show", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 360, height: 300 });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => window.__shimmerStarts === 1, null, { timeout: 8000 });
+  });
+
+  test("under reduced motion the count tiles and monarch card show at once with no pop or replay", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/loughton/");
+    await page.locator("#inspectorBody .town-royal").scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => /^(town-(about|royal)|tree-history)-/.test(a.animationName || "")).length), "the portrait does not replay either").toBe(0);
+    expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+    expect(await page.locator("#inspectorBody .town-royal").evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+  });
+
+  test("under reduced motion the About tab shows at once with no animation", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "/places/loughton/");
+    await expect(page.locator(".town-stats-list > li").first()).toBeVisible();
+    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.target.closest && a.effect.target.closest(".town-about")).length)).toBe(0);
+    expect(await page.locator(".town-stats-list > li").first().evaluate((el) => +getComputedStyle(el).opacity)).toBe(1);
+  });
+
+  test("with motion on the same page does animate the About tab", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      window.__sawAbout = false;
+      const tick = () => { if (document.getAnimations().some((a) => /^town-about-/.test(a.animationName || ""))) window.__sawAbout = true; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__sawAbout);
+  });
+});

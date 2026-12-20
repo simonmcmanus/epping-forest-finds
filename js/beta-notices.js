@@ -7,6 +7,7 @@
 //  2. "Sign-in didn't work": /api/auth/callback sets the short-lived cookie ff_signin_result=failed and
 //     redirects back to the screen the person was on; the app reads and clears it on boot and says so.
 //
+// A third, native-app-only card (the first-launch sign-in invitation) lives at the end of this file: see below.
 // A classic script loaded before js/app.js (see app.html). Declarations only: nothing runs until
 // app.js boot() calls betaNoticesBoot(). See spec/spec-community.md "Beta hand-off notices".
 
@@ -84,7 +85,7 @@ function showBetaWelcome({ community }) {
   title.textContent = "You’re in the beta";
   const body = betaNoticeEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
   body.textContent = community
-    ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn stars as you explore."
+    ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn coins as you explore."
     : "Thanks for helping test Epping Forest Finds. New features will turn on for you as they are ready.";
   const actions = betaNoticeEl("div", "beta-welcome-actions");
   const gotIt = betaNoticeEl("button", community ? "onboarding-skip-btn" : "button", { id: "betaWelcomeGotIt", type: "button" });
@@ -110,8 +111,8 @@ function showBetaWelcome({ community }) {
     overlay.removeEventListener("keydown", onKeydown);
     document.removeEventListener("focusin", onFocusIn);
     overlay.remove();
-    // The 3D offer was held back while the welcome was up; the slot is free now.
-    if (typeof showMotionPrompt === "function") showMotionPrompt();
+    // The sign-in card and the 3D offer were held back while the welcome was up; the slot is free now (sign-in first).
+    nativeSigninCardOffer(() => { if (typeof showMotionPrompt === "function") showMotionPrompt(); });
   };
   const dismiss = () => {
     teardown();
@@ -175,6 +176,141 @@ async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   betaWelcomeSetState("shown");
   showBetaWelcome({ community: communityEnabled() });
   return true;
+}
+
+// --- First-launch sign-in card (native app only) -------------------------------------------------------
+// One invitation, once per install, for someone who is already in the beta: "Sign in" starts Native.auth,
+// "Not now" is remembered. It borrows the floating #consentBanner slot like the 3D offer, so it never stacks on
+// another ask, and it waits for map setup, the beta welcome and any other card to be gone. The app cannot know
+// whether the person signed in on the website, so the copy only asks. See spec/spec-native.md "First-launch sign-in card".
+const NATIVE_SIGNIN_CARD_KEY = "ff-native-signin-card-v1";
+const NATIVE_SIGNIN_CARD_COPY = {
+  title: "Already in the beta?",
+  body: "Sign in to continue as you.",
+  signIn: "Sign in",
+  notNow: "Not now",
+  signingIn: "Signing in…",
+  cancel: "Cancel",
+  tryAgain: "Try again",
+  failed: "Sign-in didn’t work. Please try again.",
+};
+let nativeSigninCardDone = false; // answered or dismissed on this page (in memory, for storage that cannot be written)
+
+function nativeSigninCardAnswered() {
+  if (nativeSigninCardDone) return true;
+  try { return localStorage.getItem(NATIVE_SIGNIN_CARD_KEY) !== null; } catch { return false; }
+}
+
+function nativeSigninCardRemember() {
+  nativeSigninCardDone = true;
+  try { localStorage.setItem(NATIVE_SIGNIN_CARD_KEY, "1"); } catch {}
+}
+
+// No other first-run ask or card holds the slot: setup finished, welcome closed, no consent, invite or OK card up.
+function nativeSigninCardSlotFree() {
+  const banner = els.consentBanner;
+  if (!banner || !banner.hidden) return false;
+  if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return false;
+  if (betaOnboardingPending || betaWelcomeBlocksCards()) return false;
+  const setup = document.getElementById("onboardingOverlay");
+  return !(setup && (!setup.hidden || setup._onboardingActive));
+}
+
+// Called wherever the card slot may have just come free (boot's end, the end of first-run setup, a card leaving).
+// Shows the card only when it is due and the slot is free now. `next` (the 3D offer, which wants the same slot)
+// runs once afterwards: at once when there is nothing to wait for, so the web path stays synchronous.
+function nativeSigninCardOffer(next = null) {
+  const done = () => { if (typeof next === "function") next(); };
+  if (typeof Native === "undefined" || !Native.auth || nativeSigninCardAnswered()) { done(); return; }
+  Promise.resolve(Native.auth.ready).catch(() => {}).then(() => {
+    if (!nativeSigninCardAnswered() && Native.auth.status === "signedOut" && nativeSigninCardSlotFree()) showNativeSigninCard();
+  }).catch((error) => console.error(error)).then(done);
+}
+
+function showNativeSigninCard() {
+  const banner = els.consentBanner;
+  const accept = els.consentBannerAccept;
+  const decline = els.consentBannerDecline;
+  const copy = NATIVE_SIGNIN_CARD_COPY;
+  const auth = Native.auth;
+  const opener = document.activeElement;
+  tearDownConsentCard();
+
+  const render = () => {
+    const progress = auth.status === "inProgress";
+    const failed = auth.status === "failed";
+    banner.setAttribute("aria-label", copy.title);
+    if (els.consentBannerTitle) els.consentBannerTitle.textContent = copy.title;
+    if (els.consentBannerText) {
+      const note = failed && typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
+      els.consentBannerText.textContent = failed ? (note || copy.failed) : copy.body;
+    }
+    accept.hidden = false;
+    accept.disabled = progress;
+    accept.textContent = progress ? copy.signingIn : failed ? copy.tryAgain : copy.signIn;
+    decline.hidden = progress && auth.exchanging; // once the link is back there is nothing left to cancel
+    decline.textContent = progress ? copy.cancel : copy.notNow;
+    decline.removeAttribute("aria-label");
+    decline.removeAttribute("title");
+  };
+  // Focus never falls to <body> while the card is up: the tapped primary is disabled while the browser is open and
+  // Cancel goes once the code is being traded, so it moves to Cancel, else the primary, else the card itself.
+  const keepFocus = () => {
+    const at = document.activeElement;
+    const usable = (el) => el === at && !el.hidden && !el.disabled;
+    if (banner.contains(at) && (at === banner || usable(accept) || usable(decline))) return;
+    if (!decline.hidden && auth.status === "inProgress") decline.focus();
+    else if (!accept.disabled) accept.focus();
+    else banner.focus();
+  };
+  const cleanup = () => {
+    unsubscribe();
+    accept.removeEventListener("click", onAccept);
+    decline.removeEventListener("click", onDecline);
+    banner.removeEventListener("keydown", onKeydown);
+    accept.disabled = false;
+    decline.hidden = false;
+    for (const el of [accept, decline]) el.removeAttribute("aria-describedby");
+    banner.removeAttribute("tabindex");
+    consentCardTeardown = null;
+  };
+  const close = () => {
+    cleanup();
+    hideNoticeCard(banner);
+    const usable = opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener);
+    const target = usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
+    if (target && typeof target.focus === "function") target.focus();
+  };
+  function onAccept() {
+    nativeSigninCardRemember();
+    auth.start();
+  }
+  function onDecline() {
+    if (auth.status === "inProgress") { auth.cancel(); return; }
+    nativeSigninCardRemember();
+    close();
+  }
+  function onKeydown(event) {
+    if (event.key === "Escape") { event.preventDefault(); onDecline(); }
+  }
+  const unsubscribe = auth.onChange((event) => {
+    if (event.status === "signedIn") { nativeSigninCardRemember(); close(); return; }
+    render();
+    if (event.status === "failed") accept.focus(); // "Try again" is where the person's hands already were
+    else keepFocus();
+  });
+
+  consentCardTeardown = cleanup; // another card taking the slot (an OK notice) clears this one without answering it
+  accept.addEventListener("click", onAccept);
+  decline.addEventListener("click", onDecline);
+  banner.addEventListener("keydown", onKeydown);
+  banner.classList.remove("fading-out");
+  // The card's words are read with whichever button holds focus (the banner is not a live region: it is shared).
+  for (const el of [accept, decline]) el.setAttribute("aria-describedby", "consentBannerText");
+  banner.setAttribute("tabindex", "-1");
+  render();
+  banner.hidden = false;
+  accept.focus();
 }
 
 function betaNoticesBoot(mapReady, { onboardingPending = false } = {}) {

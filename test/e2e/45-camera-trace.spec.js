@@ -5,42 +5,12 @@
 // This is the net for refactoring the camera code: a regression shows up as an extra move, a
 // restarted move or an un-animated write, not as a flaky pixel diff.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle } = require("./helpers");
+const { setup, waitForUiToSettle, startCameraTrace, cameraMoves } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
 
 // The eased zoom and the fade-and-hold choreography these traces read are skipped under reduced motion (the suite default).
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
-
-/** Starts recording camera moves and direct viewport writes from now on. */
-async function startCameraTrace(page) {
-  await page.evaluate(() => {
-    window.__cameraTrace = [];
-    const t0 = performance.now();
-    const log = (entry) => window.__cameraTrace.push({ t: Math.round(performance.now() - t0), ...entry });
-    const origTween = window.moveCamera;
-    window.moveCamera = function (target, ms, cb, opts) {
-      const entry = { kind: "tween", fromScale: state.viewport.scale, toScale: target.scale, ms,
-        restarting: state.viewportAnimationTo != null };
-      const outcome = origTween.apply(this, arguments);
-      // The duration the move was actually given: a big zoom is stretched beyond the requested ms.
-      if (state.viewportAnimationTo != null) entry.ms = state.viewportAnimationDuration;
-      log(entry);
-      return outcome;
-    };
-    const vp = state.viewport;
-    let current = vp.scale;
-    Object.defineProperty(vp, "scale", {
-      configurable: true,
-      get() { return current; },
-      set(next) {
-        // A write outside any tween is an un-animated camera jump.
-        if (next !== current && state.viewportAnimationTo == null) log({ kind: "direct", to: next });
-        current = next;
-      },
-    });
-  });
-}
 
 /**
  * Lists the Nearby items that are not cows. A cow can sit at the user's own position (0 m), where
@@ -64,11 +34,6 @@ async function pickPlaces(page, count) {
 async function expectZoomedInFrom(page, ringScale) {
   await expect.poll(() => page.evaluate(() => state.viewport.scale),
     { message: `opening a place must zoom in beyond the Nearby ring scale ${ringScale}` }).toBeGreaterThan(ringScale * 1.5);
-}
-
-/** Camera moves recorded since startCameraTrace, without the raw timestamps. */
-async function cameraMoves(page) {
-  return page.evaluate(() => window.__cameraTrace.map(({ t, ...rest }) => rest));
 }
 
 test.describe("Camera framing with the phone held up (heading-up)", () => {
@@ -248,6 +213,9 @@ test.describe("Camera trace of user transitions", () => {
     const last = tweens[tweens.length - 1];
     expect(last.fromScale / last.toScale, "this is a large zoom out").toBeGreaterThan(3);
     expect(last.ms, "so it is given extra time").toBeGreaterThan(550);
-    expect(last.ms).toBeLessThanOrEqual(1200);
+    // ...and no more than the journey for that zoom ratio (or the zoom-aware length, whichever is longer).
+    const journey = await page.evaluate((ratio) => ({ ms: zoomJourneyDurationMs(ratio), max: ZOOM_JOURNEY_MAX_MS }), last.fromScale / last.toScale);
+    expect(last.ms, "at least the journey length for this zoom").toBeGreaterThanOrEqual(journey.ms);
+    expect(last.ms, "never beyond the longest journey").toBeLessThanOrEqual(Math.max(journey.max, 1200));
   });
 });

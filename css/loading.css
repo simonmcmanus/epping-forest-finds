@@ -1,13 +1,16 @@
+/* The loading state is only ever a thin, non-blocking progress bar docked to the very top edge of
+   the viewport (3px, the one strip nothing else occupies). The element has no full-screen box,
+   backdrop or card in any context (ordinary tab, installed app or native launch), so nothing is
+   ever layered over the map, nav or page content while data loads. The brand line, intro copy and
+   step checklist stay in the DOM (moved off-screen, not removed) because tests and assistive
+   readers still read them. The `.inline` class js/app.js adds is kept as a harmless hook. */
 .loading-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(237, 242, 234, 0.88);
-  backdrop-filter: blur(14px);
-  padding: 24px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  pointer-events: none;
   transition: opacity 0.32s ease;
 }
 
@@ -17,57 +20,28 @@
 
 .loading-overlay.fading-out {
   opacity: 0;
-  pointer-events: none;
 }
 
-/* Non-blocking variant -- an ordinary browser tab (see isInstalledAppContext(), js/app.js), which
-   is every /nearby/<slug> and /find/<slug> SEO landing page and every other plain visit that
-   isn't an installed/native app launch. Same element, same setLoadStep()-driven progress wiring,
-   but rendered as a thin top-edge progress bar rather than a full-screen card over a dimmed
-   backdrop: the brand line, intro copy and step checklist stay in the DOM (so they keep working
-   exactly as before for anything that reads them, e.g. the artwork test in test/e2e/01-loading.spec.js)
-   but are moved off-screen rather than removed, since this variant has no room to show them and
-   the map and the page's own static content need to stay fully visible and interactive the whole
-   time it's up. Fixed to the viewport, not .map-stage, and docked to the very top edge -- the one
-   strip of screen nothing else (nav bar, inspector, legend, banners) ever occupies, on every
-   layout this app has, including the mobile bottom-sheet inspector. */
-.loading-overlay.inline {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  align-items: flex-start;
-  background: none;
-  backdrop-filter: none;
-  padding: 0;
-  pointer-events: none;
-}
-
-.loading-overlay.inline .loading-card {
+.loading-overlay .loading-card {
   width: 100%;
-  max-width: none;
-  background: none;
-  border: none;
-  box-shadow: none;
-  border-radius: 0;
-  padding: 0;
 }
 
-.loading-overlay.inline .loading-brand,
-.loading-overlay.inline .loading-intro,
-.loading-overlay.inline .loading-steps {
+.loading-overlay .loading-brand,
+.loading-overlay .loading-intro,
+.loading-overlay .loading-steps {
   position: absolute;
   left: -9999px;
   top: -9999px;
 }
 
-.loading-overlay.inline .loading-progress {
+.loading-overlay .loading-progress {
   height: 3px;
   margin: 0;
   border-radius: 0;
   background: rgba(47, 111, 78, 0.18);
 }
 
-.loading-overlay.inline .loading-progress-bar {
+.loading-overlay .loading-progress-bar {
   border-radius: 0;
 }
 
@@ -266,16 +240,6 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   line-height: 1.2;
 }
 
-.loading-card {
-  width: 100%;
-  max-width: 380px;
-  background: var(--panel);
-  border: 1px solid var(--edge-hairline);
-  box-shadow: var(--shadow);
-  border-radius: 20px;
-  padding: 26px 24px 24px;
-}
-
 .loading-brand {
   font-size: 1.35rem;
   font-weight: 900;
@@ -404,8 +368,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 }
 
 /* Dark theme (tokens in css/base.css). */
-:root[data-theme="dark"] .loading-overlay { background: rgba(17, 20, 23, 0.88); }
-:root[data-theme="dark"] .loading-overlay.inline .loading-progress { background: rgba(96, 184, 129, 0.22); }
+:root[data-theme="dark"] .loading-overlay .loading-progress { background: rgba(96, 184, 129, 0.22); }
 :root[data-theme="dark"] .loading-progress { background: rgba(96, 184, 129, 0.2); }
 :root[data-theme="dark"] .loading-step.error .step-icon { background: #b95838; border-color: #b95838; }
 :root[data-theme="dark"] .consent-banner { box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35); }

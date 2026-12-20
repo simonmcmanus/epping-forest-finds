@@ -56,7 +56,7 @@ test.describe("Secondary screens preserve a consistent map view", () => {
     const before = await readViewport(page);
     await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await expect(page.locator("#inspectorTitle")).toContainText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toContainText("Epping Forest");
     const during = await readViewport(page);
     expect(Math.abs(during.scale - before.scale)).toBeLessThan(0.5);
     expect(Math.abs(during.tx - before.tx)).toBeLessThan(0.5);
@@ -254,6 +254,14 @@ for (const [label, location, inForest] of [
       await waitForCameraIdle(page);
       await waitForUiToSettle(page);
       await waitForCameraIdle(page);
+      if (!inForest) {
+        // Far from the forest the visitor is taken to their nearest town's screen (with the far-away notice over it):
+        // these tests are about Community opened from Nearby, so go there first.
+        await expect(page).toHaveURL(/\/places\//);
+        await page.click("#nearbyToggle");
+        await waitForUiToSettle(page);
+        await waitForCameraIdle(page);
+      }
       nearbyFit = await readZoom(page);
       await page.click("#reportToggle");
       await waitForUiToSettle(page);

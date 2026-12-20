@@ -433,11 +433,17 @@ function normalizeFolkloreLocations(data) {
         categoryTags: buildFolkloreCategoryTags(item),
         folkloreCategory,
         folkloreTopics,
-        categoryLabel: `Folklore · ${folkloreCategory.charAt(0).toUpperCase()}${folkloreCategory.slice(1)}`,
+        categoryLabel: folkloreCategory === "legend" ? "Folklore" : folkloreCategory === "plaque" ? "Plaque" : "History",
         type: item.type || null,
         area: item.area || item.location_description || null,
-        confidence: item.confidence || null,
+        ...(folkloreCategory === "plaque" ? {} : { confidence: item.confidence || null }),
         address: item.address || null,
+        // A plaque in the dataset: what the plaque collections are built from (js/collections.js).
+        ...(item.plaque ? { folklorePlaque: true, plaqueDetails: {
+          subject: item.plaque.subject || null,
+          scheme: item.plaque.scheme_or_authority || null,
+          inscription: item.plaque.inscription_or_summary || null,
+        } } : {}),
         latitude: coords.latitude,
         longitude: coords.longitude,
         point: projectLonLat(coords.longitude, coords.latitude),
@@ -465,6 +471,7 @@ function reconcileLinkedLandmarks(places) {
     seen.add(id);
     const osm = byId.get(id);
     const merged = { ...curated, ...(osm || {}), id, linkedOsmId: id };
+    if (isPlaqueCategory(curated)) delete merged.confidence;
     return [{
       ...merged,
       aliasIds: Array.from(new Set([curated.id, ...(curated.aliasIds || [])])).filter((alias) => alias !== id),
@@ -472,6 +479,7 @@ function reconcileLinkedLandmarks(places) {
       categoryLabel: isBluePlaqueCategory(curated) ? "Blue plaque" : curated.categoryLabel,
       categoryTags: Array.from(new Set([...(merged.categoryTags || []), ...(curated.categoryTags || [])])),
       findSlug: osm?.findSlug || curated.findSlug || null,
+      ...(curated.plaqueSlug ? { plaqueSlug: curated.plaqueSlug } : {}),
       verifiedAt: osm?.verifiedAt || curated.verifiedAt || null,
       folkloreTopics: curated.folkloreTopics,
       folkloreSummary: curated.folkloreSummary,

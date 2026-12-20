@@ -82,7 +82,7 @@ test.describe("URL navigation", () => {
 
       await page.goBack();
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
       );
       await expect(page).toHaveURL(/\/nearby$/);
     });
@@ -160,7 +160,7 @@ test.describe("URL navigation", () => {
       await page.evaluate(() => { window.location.hash = ""; });
       // transitionInspectorBody() briefly creates two #inspectorTitle elements; use waitForFunction
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
       );
     });
 
@@ -277,9 +277,9 @@ test.describe("Main navigation screen-reader semantics", () => {
     await expect(page.locator("#inspectorStatus")).toHaveAttribute("role", "status");
     await expect(page.locator("#inspector [aria-live]")).toHaveCount(0);
   });
-  test("re-rendering Nearby with the same title does not rewrite the status for screen readers", async ({ page }) => {
+  test("re-rendering Nearby with the same forest-wide title does not rewrite the status for screen readers", async ({ page }) => {
     await setup(page);
-    await expect(page.locator("#inspectorStatus")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorStatus")).toHaveText("Epping Forest Finds");
     await page.evaluate(() => {
       window.__statusLog = [];
       new MutationObserver(() => { window.__statusLog.push(document.getElementById("inspectorStatus").textContent); })

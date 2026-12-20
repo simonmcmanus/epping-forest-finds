@@ -68,9 +68,15 @@
   }
 
   let rawFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
+  // Set below once the sign-in module exists; the wrapper reads it per request.
+  let signIn = null;
   if (isNative && rawFetch) {
     const nativeFetch = rawFetch;
-    window.fetch = (input, init) => nativeFetch(resolveDataUrl(remoteUrl(input)), init);
+    window.fetch = (input, init) => {
+      const url = remoteUrl(input);
+      if (signIn && signIn.wantsBearer(url)) return signIn.fetchWithBearer(nativeFetch, url, init);
+      return nativeFetch(resolveDataUrl(url), init);
+    };
   }
 
   async function sha256Hex(bytes) {
@@ -350,6 +356,365 @@
   }
   routeWebsiteLinks();
 
+  // --- Sign-in (spec/spec-native.md "Native sign-in (client)") ---
+  // The page cannot take a cookie session from the provider redirect, so sign-in runs in the system
+  // browser and comes back as eppingforestfinds://auth?code=..&state=.. . The code is traded, with the
+  // PKCE verifier that never leaves this file's memory, for a bearer token held in the Keychain / Keystore.
+  const AUTH_SESSION_KEY = "ff-native-session-v1";
+  // Tokens signed out while the server could not be reached: [{token, expiresAt}], in the same secure store as the session,
+  // revoked on reconnect and at launch, then forgotten. Once a token has expired there is nothing left to revoke.
+  const AUTH_REVOKE_KEY = "ff-native-revoke-v1";
+  const AUTH_REVOKE_MAX = 5;
+  const AUTH_LINK_HOST = "auth";
+  const AUTH_LINK_PROTOCOL = "eppingforestfinds:";
+  // The only requests that carry the token: the endpoints the server's CORS grant lets send an Authorization
+  // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
+  // token, needs none.
+  const BEARER_PATHS = [
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
+  ];
+  // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.
+  const AUTH_RESTORE_TIMEOUT_MS = 4000;
+  // After the browser reports it closed, a link that is already on its way (Android reports the tab
+  // closing before it delivers the intent) still counts for this long.
+  const AUTH_CANCEL_GRACE_MS = 800;
+  const AUTH_SHEET_TIMEOUT_MS = 5 * 60 * 1000; // a system sign-in sheet nobody finishes (the app was backgrounded) is a failed attempt
+  const AUTH_REQUEST_TIMEOUT_MS = 8000;
+  const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+  function base64url(bytes) {
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      out += B64URL[(n >> 18) & 63] + B64URL[(n >> 12) & 63];
+      if (i + 1 < bytes.length) out += B64URL[(n >> 6) & 63];
+      if (i + 2 < bytes.length) out += B64URL[n & 63];
+    }
+    return out;
+  }
+
+  const randomToken = (byteLength) => base64url(crypto.getRandomValues(new Uint8Array(byteLength)));
+
+  async function challengeFor(verifier) {
+    return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  }
+
+  function timeoutSignal(ms) {
+    return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined;
+  }
+
+  function withHeader(headers, name, value) {
+    const copy = {};
+    if (Array.isArray(headers)) headers.forEach(([k, v]) => { copy[k] = v; });
+    else if (headers && typeof headers.forEach === "function") headers.forEach((v, k) => { copy[k] = v; });
+    else Object.assign(copy, headers || {});
+    copy[name] = value;
+    return copy;
+  }
+
+  function nativeSignIn({ Browser, App, SecureStorage, ForestAuthSession }) {
+    // iOS: the in-app plugin runs ASWebAuthenticationSession (shares Safari's Auth0 session) and hands back the callback URL.
+    // Elsewhere (Android Custom Tabs, older builds) the system browser plus the appUrlOpen deep link do the same job.
+    const authSession = ForestAuthSession && typeof ForestAuthSession.open === "function" ? ForestAuthSession : null;
+    let session = null;
+    let pending = null; // { verifier, state }: in memory only, single use
+    let status = "signedOut"; // "signedOut" | "inProgress" | "failed" | "signedIn"
+    let failure = null; // "failed" | "offline", while status is "failed"
+    let exchanging = false; // the link came back and the code is being traded: nothing left to cancel
+    let ended = false; // a stored sign-in was rejected or had expired; told once, until the next attempt
+    const listeners = new Set();
+
+    function set(next, why = null, sessionChanged = false) {
+      status = next;
+      failure = next === "failed" ? why : null;
+      listeners.forEach((fn) => { try { fn({ status, failure, session: sessionChanged }); } catch {} });
+    }
+    const idle = () => (session ? "signedIn" : "signedOut");
+
+    function validSession(value) {
+      return Boolean(value) && typeof value === "object" && typeof value.token === "string" && value.token !== ""
+        && typeof value.name === "string" && typeof value.account === "string" && Number.isFinite(value.expiresAt);
+    }
+
+    async function forget() {
+      try { await SecureStorage.internalRemoveItem({ prefixedKey: AUTH_SESSION_KEY }); } catch {}
+    }
+
+    function discard(byServer = false) {
+      if (!session) return Promise.resolve();
+      session = null;
+      if (byServer) ended = true;
+      set(pending ? "inProgress" : "signedOut", null, true);
+      return forget();
+    }
+
+    async function adopt(value) {
+      session = { token: value.token, name: value.name, account: value.account, expiresAt: value.expiresAt, ...(typeof value.picture === "string" && value.picture ? { picture: value.picture } : {}) };
+      set("signedIn", null, true);
+      // Not stored (a storage failure) still signs in for this launch; the next launch asks again.
+      try { await SecureStorage.internalSetItem({ prefixedKey: AUTH_SESSION_KEY, data: JSON.stringify(session) }); } catch {}
+    }
+
+    // The revoke queue (see AUTH_REVOKE_KEY). Every change goes through one chain so two never interleave.
+    let revokeChain = Promise.resolve();
+    const revokeLocked = (task) => { const run = revokeChain.then(task, task); revokeChain = run.catch(() => {}); return run; };
+    // null when the keystore cannot be read (an error, or no answer within the same 4 s bound as the stored session): callers then
+    // write nothing, so an unreadable queue is never replaced by a shorter one. A stored value that is not a list (corrupt) counts
+    // as an empty queue, so the next write replaces it instead of the queue staying disabled for good.
+    // Every keystore call on the queue (read, write, remove) gets the same bound, so one that hangs never stalls the chain.
+    const KEYSTORE_NO_ANSWER = Symbol("no answer");
+    async function revokeBounded(call) {
+      let timer;
+      // The call starts synchronously, so the bound's timer is always created after it.
+      let pending;
+      try { pending = Promise.resolve(call()); } catch (e) { pending = Promise.reject(e); }
+      pending.catch(() => {});
+      try {
+        return await Promise.race([pending, new Promise((resolve) => { timer = setTimeout(() => resolve(KEYSTORE_NO_ANSWER), AUTH_RESTORE_TIMEOUT_MS); })]);
+      } finally { clearTimeout(timer); }
+    }
+    async function revokeRead() {
+      let stored;
+      try { stored = await revokeBounded(() => SecureStorage.internalGetItem({ prefixedKey: AUTH_REVOKE_KEY })); } catch { return null; }
+      if (stored === KEYSTORE_NO_ANSWER) return null;
+      let list = [];
+      try { list = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : []; } catch { list = []; }
+      return Array.isArray(list) ? list.filter((e) => e && typeof e.token === "string" && e.token && Number.isFinite(e.expiresAt) && e.expiresAt > Date.now()) : [];
+    }
+    // false when the write fails or gets no answer within the bound.
+    async function revokeWrite(list) {
+      try {
+        const done = await revokeBounded(() => (list.length
+          ? SecureStorage.internalSetItem({ prefixedKey: AUTH_REVOKE_KEY, data: JSON.stringify(list) })
+          : SecureStorage.internalRemoveItem({ prefixedKey: AUTH_REVOKE_KEY })));
+        return done !== KEYSTORE_NO_ANSWER;
+      } catch { return false; }
+    }
+    const revokeOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+    // True when the token needs no further attempt: revoked, or refused for good (already revoked, invalid or expired: 4xx other than
+    // 404/408/429). False on a network failure, a 5xx, 404 (more likely a bad deploy or routing than a refused token), 408 or 429.
+    async function revokeSend(token) {
+      try {
+        const response = await rawFetch(`${apiBase}/api/auth/native-logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS) });
+        return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 404 && response.status !== 408 && response.status !== 429);
+      } catch { return false; }
+    }
+    // The lock is held only for short read-modify-write steps on the queue, never across a network request, so a sign-out
+    // can always record its token at once. Tokens being sent right now are in `sending`, so none is ever sent twice at once.
+    const sending = new Set();
+    async function revokeSendOnce(token) {
+      if (sending.has(token)) return false;
+      sending.add(token);
+      try { return await revokeSend(token); } finally { sending.delete(token); }
+    }
+    // Takes the resolved tokens out of the queue as it is now (anything added meanwhile stays).
+    const revokeForget = (tokens) => revokeLocked(async () => {
+      const after = await revokeRead();
+      if (after && after.some((e) => tokens.includes(e.token))) await revokeWrite(after.filter((e) => !tokens.includes(e.token)));
+    });
+    // One request per queued token; the entry leaves the queue when revokeSend says it is done. Repeated calls (several
+    // `online` events) share the flush already running; one call made meanwhile asks for one more pass afterwards (so a token
+    // queued after the running pass read its list is still sent), however many calls arrive.
+    let flushing = null;
+    let flushAgain = false;
+    const revokeFlushPass = async () => {
+      if (revokeOffline()) return;
+      const list = await revokeLocked(revokeRead);
+      if (!list || !list.length) return;
+      const done = [];
+      for (const entry of list) if (!sending.has(entry.token) && (await revokeSendOnce(entry.token))) done.push(entry.token);
+      if (done.length) await revokeForget(done);
+    };
+    const revokeFlush = () => {
+      if (flushing) { flushAgain = true; return flushing; }
+      const run = (async () => {
+        do { flushAgain = false; await revokeFlushPass(); } while (flushAgain);
+      })();
+      flushing = run.finally(() => { flushing = null; });
+      return flushing;
+    };
+    // Signing out: the token is queued at once (kept across a kill or an unreachable server, even while a flush is sending
+    // other tokens), then its own revoke is tried from memory, even when the queue could not be written, unless the device
+    // knows it is offline. Other queued tokens wait for the next launch or `online` event rather than holding this sign-out up.
+    const revokeOwn = async (entry) => {
+      await revokeLocked(async () => {
+        const list = await revokeRead();
+        if (list) await revokeWrite([...list.filter((e) => e.token !== entry.token), entry].slice(-AUTH_REVOKE_MAX));
+      });
+      if (revokeOffline()) return;
+      if (await revokeSendOnce(entry.token)) await revokeForget([entry.token]);
+    };
+
+    const restore = (async () => {
+      try {
+        const stored = await SecureStorage.internalGetItem({ prefixedKey: AUTH_SESSION_KEY });
+        const value = stored && typeof stored.data === "string" ? JSON.parse(stored.data) : null;
+        if (!value) return;
+        if (!validSession(value) || value.expiresAt <= Date.now()) {
+          ended = true;
+          // A late keystore answer must not clobber a sign-in the person has since started.
+          if (!pending && !exchanging) set(idle());
+          // A sign-in finished meanwhile has stored its own record: only a launch with no session clears the old one.
+          if (!session) await forget();
+          return;
+        }
+        if (!session) await adopt(value);
+      } catch {}
+    })();
+    restore.then(() => revokeFlush());
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("online", () => {
+        // Back online: a "you're offline" note has done its job. Nothing is started for the person.
+        if (status === "failed" && failure === "offline") set(idle());
+        revokeFlush();
+      });
+    }
+    // A slow keystore only costs this launch its sign-in until the read lands (it still adopts a late answer); nothing stored is discarded.
+    const ready = Promise.race([restore, new Promise((resolve) => setTimeout(resolve, AUTH_RESTORE_TIMEOUT_MS))]);
+
+    async function exchange(attempt, code) {
+      exchanging = true;
+      set("inProgress");
+      try {
+        const response = await rawFetch(`${apiBase}/api/auth/native-token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, verifier: attempt.verifier }),
+          signal: timeoutSignal(AUTH_REQUEST_TIMEOUT_MS),
+        });
+        const body = response.ok ? await response.json() : null;
+        if (!validSession(body)) { set("failed", "failed"); return; }
+        await adopt(body);
+      } catch {
+        set("failed", "failed");
+      } finally {
+        exchanging = false;
+      }
+    }
+
+    function closeSheet() {
+      try { Promise.resolve(authSession ? authSession.cancel && authSession.cancel() : Browser.close()).catch(() => {}); } catch {}
+    }
+
+    function handleLink(raw) {
+      let url;
+      try { url = new URL(String(raw)); } catch { return undefined; }
+      // Anything that is not exactly our own link, or arrives with no attempt under way, is not ours to act on.
+      if (url.protocol !== AUTH_LINK_PROTOCOL || url.hostname !== AUTH_LINK_HOST || url.port || url.username || url.password) return undefined;
+      if (url.pathname !== "" && url.pathname !== "/") return undefined;
+      if (!pending || url.searchParams.get("state") !== pending.state) return undefined;
+      const attempt = pending;
+      pending = null;
+      closeSheet();
+      const code = url.searchParams.get("code");
+      if (url.searchParams.get("error") || !code || code.length > 2048) { set("failed", "failed"); return undefined; }
+      return exchange(attempt, code);
+    }
+
+    function cancel() {
+      if (!pending) return;
+      pending = null;
+      closeSheet();
+      set(idle());
+    }
+
+    const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
+    listen(App, "appUrlOpen", (event) => handleLink(event && event.url));
+    listen(Browser, "browserFinished", () => {
+      const attempt = pending;
+      if (!attempt) return;
+      setTimeout(() => { if (pending === attempt) cancel(); }, AUTH_CANCEL_GRACE_MS);
+    });
+
+    const pathOf = (url) => url.slice(apiBase.length).split(/[?#]/)[0];
+    const api = {
+      get status() { return status; },
+      get failure() { return failure; },
+      get exchanging() { return exchanging; },
+      get endedNotice() { return ended; },
+      // What /api/auth/me would say: null until someone is signed in.
+      get account() { return session ? { signedIn: true, name: session.name, account: session.account, ...(session.picture ? { picture: session.picture } : {}) } : null; },
+      token: () => (session ? session.token : null),
+      ready,
+      challengeFor,
+      onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+      async start() {
+        ended = false;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) { pending = null; set("failed", "offline"); return; }
+        const attempt = { verifier: randomToken(32), state: randomToken(24) };
+        pending = attempt;
+        set("inProgress");
+        try {
+          const challenge = await challengeFor(attempt.verifier);
+          if (pending !== attempt) return;
+          const params = new URLSearchParams({ native: "1", challenge, nstate: attempt.state });
+          const url = `${apiBase}/api/auth/login?${params}`;
+          if (authSession) {
+            // Resolves only when the system sheet ends: with the callback link, or by rejecting (cancelled, or an error).
+            // Bounded per attempt: if the same attempt is still pending after 5 minutes the sheet is dismissed and the attempt fails.
+            const bound = setTimeout(() => {
+              if (pending !== attempt) return;
+              pending = null;
+              closeSheet();
+              set("failed", "failed");
+            }, AUTH_SHEET_TIMEOUT_MS);
+            authSession.open({ url, callbackScheme: AUTH_LINK_PROTOCOL.replace(/:$/, "") }).then(
+              (result) => {
+                clearTimeout(bound);
+                if (pending !== attempt) return;
+                handleLink(result && result.url);
+                // The sheet has closed: a callback that is not this attempt's own is a failed attempt, not one left pending.
+                if (pending === attempt) { pending = null; set("failed", "failed"); }
+              },
+              (error) => {
+                clearTimeout(bound);
+                if (pending !== attempt) return;
+                pending = null;
+                if (error && error.code === "cancelled") set(idle());
+                else set("failed", "failed");
+              },
+            );
+            return;
+          }
+          await Browser.open({ url });
+        } catch {
+          if (pending === attempt) { pending = null; set("failed", "failed"); }
+        }
+      },
+      cancel() { if (!exchanging) cancel(); },
+      // Forgotten here at once; revoked on the server when it can be reached.
+      async signOut() {
+        const old = session;
+        if (!old) return;
+        await discard();
+        await revokeOwn({ token: old.token, expiresAt: old.expiresAt });
+      },
+    };
+    return {
+      api,
+      wantsBearer: (url) => typeof url === "string" && Boolean(apiBase) && url.startsWith(apiBase) && BEARER_PATHS.includes(pathOf(url)),
+      async fetchWithBearer(send, url, init) {
+        await ready;
+        const sent = session && session.token;
+        const response = await send(url, sent ? { ...(init || {}), headers: withHeader(init && init.headers, "Authorization", `Bearer ${sent}`) } : init);
+        // The server no longer knows this token (revoked, expired, or its store says signed out): drop it.
+        if (sent && session && session.token === sent) {
+          if (response.status === 401) await discard(true);
+          else if (pathOf(url) === "/api/auth/me" && response.ok && typeof response.clone === "function") {
+            const body = await response.clone().json().catch(() => null);
+            if (body && body.signedIn === false) await discard(true);
+          }
+        }
+        return response;
+      },
+    };
+  }
+
+  const signInReady = isNative && plugins.Browser && plugins.App && plugins.SecureStorage
+    && globalThis.crypto && crypto.subtle && typeof crypto.getRandomValues === "function";
+  signIn = signInReady ? nativeSignIn(plugins) : null;
+
   // { version, build } from the store build, or null on the web.
   async function appInfo() {
     if (!isNative || !plugins.App) return null;
@@ -382,9 +747,14 @@
     share,
     canShare,
     websiteUrl,
+    // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
+    productionOrigin: PRODUCTION_ORIGIN,
     appInfo,
     // null on the web, where the service worker keeps data fresh instead.
     data,
+    // null on the web and wherever the shell lacks the browser, deep-link or secure-storage plugin;
+    // the client then keeps the signed-out behaviour it had before sign-in existed.
+    auth: signIn ? signIn.api : null,
   };
   window.Native = api;
   globalThis.Native = api;

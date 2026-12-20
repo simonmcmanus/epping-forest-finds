@@ -123,7 +123,7 @@ test.describe("first-run onboarding", () => {
       const sheetTop = document.querySelector(".inspector").getBoundingClientRect().top;
       return sheetTop - cardBottom;
     });
-    await expect.poll(gap).toBeGreaterThan(200);
+    await expect.poll(gap, { message: "map visible between the card and the half-height sheet" }).toBeGreaterThan(100);
   });
 
   test("the Nearby sheet can still be resized with the grip while the first-run card is up", async ({ page }) => {
@@ -137,7 +137,7 @@ test.describe("first-run onboarding", () => {
     await expect(page.locator("#consentBanner")).toBeVisible();
     const panel = page.locator("#inspector");
     const grip = page.locator("#inspectorDragHandle");
-    await expect.poll(async () => (await panel.boundingBox()).height).toBeLessThan(330);
+    await expect.poll(async () => Math.round((await panel.boundingBox()).height / 844 * 100), { message: "the sheet rests at about half the screen under the card" }).toBeGreaterThanOrEqual(45);
     const before = (await panel.boundingBox()).height;
     await grip.focus();
     await page.keyboard.press("End");
@@ -650,6 +650,18 @@ test.describe("3D view for a returning visitor on iPhone", () => {
     expect(await page.evaluate(() => window.__compassRequests)).toBe(1);
   });
 
+  test("with the Settings 3D view switch off, the 3D card is not offered; with it on, it is", async ({ page }) => {
+    await setStored(page, { "ff-3d-off-v1": "1" });
+    await gotoAndWaitForMap(page);
+    await waitForFrames(page, 60);
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    expect(await page.evaluate(() => window.__compassRequests)).toBe(0);
+    await page.evaluate(() => localStorage.removeItem("ff-3d-off-v1"));
+    await page.reload();
+    await gotoAndWaitForMap(page);
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
+  });
+
   test("after motion access is refused, the 3D card is not offered on the next visit", async ({ page }) => {
     await setStored(page, { "forest-finds-compass-permission-v1": "denied" });
     await gotoAndWaitForMap(page);
@@ -821,9 +833,8 @@ test.describe("touch targets on the permission cards", () => {
   }
 });
 
-// While the first-run card is up the Nearby sheet is shorter (css/map-ui.css), so the rings are framed
-// for that short sheet. When the card goes and the sheet grows back, the rings are framed again for
-// the taller sheet instead of the outer ones sitting behind it.
+// The Nearby sheet rests at the same height with or without the first-run card (css/map-ui.css), so
+// closing the card leaves the sheet alone and the rings stay framed for it, with no extra camera move.
 test.describe("Nearby framing when the first-run card closes", () => {
   test.beforeEach(async ({ page }) => {
     await withoutMotionPermission(page);
@@ -849,46 +860,49 @@ test.describe("Nearby framing when the first-run card closes", () => {
     return scale;
   });
 
-  async function expectFramedForTheSheet(page) {
-    // The sheet grows once no card is up.
-    await expect.poll(async () => (await camera(page)).sheetHeight, { message: "the sheet is back at its full height" }).toBeGreaterThan(330);
+  async function expectFramedForTheSheet(page, heightWithCard) {
+    // Closing the card does not change the sheet height.
     await waitForUiToSettle(page);
+    expect((await camera(page)).sheetHeight, "the sheet keeps its height when the card closes").toBe(heightWithCard);
     const shown = await camera(page);
     const fresh = await freshFitScale(page);
-    expect(Math.abs(shown.scale / fresh - 1), "the rings are framed for the taller sheet").toBeLessThan(0.02);
+    expect(Math.abs(shown.scale / fresh - 1), "the rings stay framed for the sheet").toBeLessThan(0.02);
   }
 
-  test("'Not now' then OK leaves the rings framed for the taller sheet", async ({ page }) => {
+  test("'Not now' then OK leaves the rings framed for the sheet", async ({ page }) => {
     await stubLocation(page, { answer: "deny" });
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await expect(card).toBeVisible();
     await waitForUiToSettle(page);
-    expect((await camera(page)).sheetHeight, "the card keeps the sheet short").toBeLessThan(330);
+    const heightWithCard = (await camera(page)).sheetHeight;
+    expect(heightWithCard / 844, "the sheet is about half the screen under the card").toBeGreaterThan(0.45);
     await card.getByRole("button", { name: "Not now" }).click();
     await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
-    await expectFramedForTheSheet(page);
+    await expectFramedForTheSheet(page, heightWithCard);
   });
 
-  test("Enable location that is refused leaves the rings framed for the taller sheet", async ({ page }) => {
+  test("Enable location that is refused leaves the rings framed for the sheet", async ({ page }) => {
     await stubLocation(page, { answer: "deny" });
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await expect(card).toBeVisible();
     await waitForUiToSettle(page);
+    const heightWithCard = (await camera(page)).sheetHeight;
     await card.getByRole("button", { name: "Enable location & cookies" }).click();
     await expect(card).toContainText("Location is off");
     await card.getByRole("button", { name: "OK" }).click();
-    await expectFramedForTheSheet(page);
+    await expectFramedForTheSheet(page, heightWithCard);
   });
 
-  test("Enable location that is granted frames the rings for the taller sheet in one camera move", async ({ page }) => {
+  test("Enable location that is granted keeps the rings framed for the sheet in one camera move", async ({ page }) => {
     await stubLocation(page, { answer: "grant" });
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await expect(card).toBeVisible();
     await waitForUiToSettle(page);
+    const heightWithCard = (await camera(page)).sheetHeight;
     // Count the camera tweens that actually start from the tap on.
     await page.evaluate(() => {
       window.__cameraMoves = 0;
@@ -901,20 +915,21 @@ test.describe("Nearby framing when the first-run card closes", () => {
     });
     await card.getByRole("button", { name: "Enable location & cookies" }).click();
     await expect(card).toBeHidden();
-    await expectFramedForTheSheet(page);
+    await expectFramedForTheSheet(page, heightWithCard);
     expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in one move").toBeLessThanOrEqual(1);
   });
 
   // A returning visitor whose location is already allowed has boot's own request in flight when the
   // analytics-only card is answered. However that request ends, the map ends framed for the grown sheet.
   for (const outcome of ["grant", "timeout", "error"]) {
-    test(`'No thanks' while the boot location request is out, then ${outcome}, frames the rings for the taller sheet in at most one camera move`, async ({ page }) => {
+    test(`'No thanks' while the boot location request is out, then ${outcome}, keeps the rings framed for the sheet in at most one camera move`, async ({ page }) => {
       await stubLocation(page, { permission: "granted", answer: "hold" });
       await page.goto("/nearby");
       const card = page.locator("#consentBanner");
       await expect(card).toContainText("Help improve the map?");
       await waitForUiToSettle(page);
-      expect((await camera(page)).sheetHeight, "the card keeps the sheet short").toBeLessThan(330);
+      const heightWithCard = (await camera(page)).sheetHeight;
+      expect(heightWithCard / 844, "the sheet is about half the screen under the card").toBeGreaterThan(0.45);
       await page.evaluate(() => {
         window.__cameraMoves = 0;
         const original = window.moveCamera;
@@ -926,9 +941,8 @@ test.describe("Nearby framing when the first-run card closes", () => {
       });
       await card.getByRole("button", { name: "No thanks" }).click();
       await expect(card).toBeHidden();
-      await expect.poll(async () => (await camera(page)).sheetHeight).toBeGreaterThan(330);
       await answerHeldLocation(page, outcome);
-      await expectFramedForTheSheet(page);
+      await expectFramedForTheSheet(page, heightWithCard);
       expect(await page.evaluate(() => window.__cameraMoves), "the camera reaches the framing in at most one move").toBeLessThanOrEqual(1);
     });
   }
@@ -978,14 +992,15 @@ test.describe("Nearby framing when the first-run card closes", () => {
     expect(await page.evaluate(() => window.__offerShown), "the 3D offer is shown once").toBe(1);
   });
 
-  test("answering only the usage-data ask leaves the rings framed for the taller sheet", async ({ page }) => {
+  test("answering only the usage-data ask leaves the rings framed for the sheet", async ({ page }) => {
     await stubLocation(page, { permission: "denied" });
     await page.goto("/nearby");
     const card = page.locator("#consentBanner");
     await expect(card).toContainText("Help improve the map?");
     await waitForUiToSettle(page);
+    const heightWithCard = (await camera(page)).sheetHeight;
     await card.getByRole("button", { name: "No thanks" }).click();
-    await expectFramedForTheSheet(page);
+    await expectFramedForTheSheet(page, heightWithCard);
   });
 });
 
@@ -1098,7 +1113,7 @@ test.describe("permission card copy and the way back from a decline", () => {
     await gotoAndWaitForMap(page, "/nearby/search");
     await expect(page.locator("#consentBanner")).toBeHidden();
     await page.locator("#settingsToggle").click();
-    await expect(page.locator("#settingsMotionRow")).toContainText("Tilt your phone up to see the forest in 3D.");
+    await expect(page.locator("#settingsMotionRow")).toContainText("Allow it so tilting your phone shows the forest in 3D.");
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     expect(await stored(page, "ff-motion-v1")).toBeNull();
@@ -1144,6 +1159,35 @@ test.describe("permission card copy and the way back from a decline", () => {
     await page.getByRole("button", { name: "Turn on 3D view" }).click();
     await expect.poll(() => page.evaluate(() => window.__compassRequests)).toBe(1);
     await expect(page.locator("#settingsMotionStatus")).toContainText("3D view is on.");
+  });
+
+  const motionRowPage = async (page, stored) => {
+    await skipOnboarding(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-cookie-consent": "denied", "ff-motion-v1": "declined", ...stored });
+    await page.addInitScript(() => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
+    });
+    await gotoAndWaitForMap(page, "/nearby/search");
+    await page.locator("#settingsToggle").click();
+  };
+
+  test("on iPhone with the 3D view switch off, Settings hides the motion row from the start", async ({ page }) => {
+    await motionRowPage(page, { "ff-3d-off-v1": "1" });
+    await expect(page.getByRole("checkbox", { name: /3D view/ })).not.toBeChecked();
+    await expect(page.locator("#settingsMotionRow")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeHidden();
+  });
+
+  test("on iPhone, flipping the 3D view switch hides and shows the motion row", async ({ page }) => {
+    await motionRowPage(page, {});
+    const row = page.locator("#settingsMotionRow");
+    await expect(row).toBeVisible();
+    await page.getByRole("checkbox", { name: /3D view/ }).uncheck();
+    await expect(row).toBeHidden();
+    await page.getByRole("checkbox", { name: /3D view/ }).check();
+    await expect(row).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toBeVisible();
   });
 
   test("where motion access cannot be asked for, Settings has no 3D view row", async ({ page }) => {

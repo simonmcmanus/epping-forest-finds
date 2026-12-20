@@ -153,7 +153,7 @@ textarea#css-output {
     { title: "Tint channels (R, G, B)", tokens: [
       ["--forest-rgb", "Forest tints"], ["--accent-rgb", "Accent tints"] ] },
     { title: "Nav active tab", tokens: [
-      ["--nav-active-lo", "Active tab fill"], ["--nav-active-edge", "Active tab edge"],
+      ["--nav-active-fill", "Active tab fill"], ["--nav-active-ring", "Active tab edge"],
       ["--nav-active-ink", "Active tab text"] ] }
   ];
 
@@ -170,7 +170,7 @@ textarea#css-output {
     "--hover-surface": "#f3f2ef",
     "--cta-hi": "#e4cc85", "--cta": "#e4cc85", "--cta-ink": "#000000",
     "--cta-shadow": "rgba(20, 20, 20, 0.2)", "--cta-shadow-hover": "rgba(20, 20, 20, 0.24)",
-    "--nav-active-lo": "#d6dae0", "--nav-active-edge": "rgba(46, 58, 70, 0.3)",
+    "--nav-active-fill": "#d6dae0", "--nav-active-ring": "rgba(46, 58, 70, 0.3)",
     "--nav-active-ink": "#1f2830",
     "--accent-rgb": "46, 58, 70", "--forest-rgb": "46, 58, 70", "--action-solid": "#2e3a46"
   };
@@ -187,7 +187,7 @@ textarea#css-output {
     "--accent": "#2f7953", "--accent-ink": "#245d3e", "--accent-soft": "#eaf4ec",
     "--hover-surface": "#f2f6f1",
     "--cta-hi": "#39845d", "--cta": "#2f7953",
-    "--nav-active-lo": "#f7edd2", "--nav-active-edge": "rgba(182, 145, 49, 0.14)",
+    "--nav-active-fill": "#f7edd2", "--nav-active-ring": "rgba(182, 145, 49, 0.14)",
     "--nav-active-ink": "#806100",
     "--accent-rgb": "47, 121, 83", "--forest-rgb": "47, 111, 78", "--action-solid": "#2f6f4e",
     "--cta-shadow": "rgba(20, 58, 38, 0.2)", "--cta-shadow-hover": "rgba(20, 58, 38, 0.23)",
@@ -209,8 +209,8 @@ textarea#css-output {
       "--accent-rgb": rgb, "--forest-rgb": rgb, "--action-solid": accent,
       "--cta": accent, "--cta-hi": accent, "--cta-ink": relativeLuminance(accent) > 0.3 ? "#1f2226" : "#ffffff",
       "--cta-shadow": `rgba(${rgb}, 0.2)`, "--cta-shadow-hover": `rgba(${rgb}, 0.24)`,
-      "--nav-active-lo": mixWhite(accent, 0.84),
-      "--nav-active-edge": `rgba(${rgb}, 0.22)`,
+      "--nav-active-fill": mixWhite(accent, 0.84),
+      "--nav-active-ring": `rgba(${rgb}, 0.22)`,
       "--nav-active-ink": accentInk
     };
   }

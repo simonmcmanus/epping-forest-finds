@@ -26,5 +26,45 @@
   {
     "name": "compass",
     "prompt": "Use case: stylized-concept. One professional illustrated UI icon for Epping Forest Finds. Match reference STYLE ONLY: dark forest-green contours, warm cream highlights, muted sage, small warm golden accents, gentle dimensional shading. Single subject readable at 24px. Centered square canvas with 80% coverage. True transparent alpha background, no ground shadow, backdrop, checkerboard or text. A single round pocket compass, dark forest-green case, warm golden bevelled rim, cream face with one bold green-and-terracotta direction needle. Only four short broad cardinal marks, no letters or tiny ticks. No chain, lid or extra props. Straight-on view."
+  },
+  {
+    "name": "detail-address",
+    "prompt": "Use case: stylized-concept. Create one polished compact location/address pin icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: simple upright map pin with rounded head, small circular centre opening and clean pointed tail. No words, map, landscape, extra pins, drop shadow, backdrop or checkerboard."
+  },
+  {
+    "name": "detail-website",
+    "prompt": "Use case: stylized-concept. Create one polished compact website icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: simple round globe with clean outer rim, one horizontal latitude band and one curved longitude band. No text, browser window, cursor, backdrop, cast shadow or extra props."
+  },
+  {
+    "name": "detail-record",
+    "prompt": "Use case: stylized-concept. Create one polished compact archival record-number icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue paper face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: single upright paper record card with slightly raised top sheet, three short blank horizontal entry lines and one circular punch mark. No readable letters or numbers, clipboard, books, backdrop, cast shadow or extra papers."
+  },
+  {
+    "name": "detail-register-match",
+    "prompt": "Use case: stylized-concept. Create one polished compact register-match verification icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: simple round archival seal with a bold clean check mark cut into its face, not a button and not a shield. No text, ribbon, hand, action-button treatment, backdrop, cast shadow or extra symbols."
+  },
+  {
+    "name": "detail-source",
+    "prompt": "Use case: stylized-concept. Create one polished compact source-organisation icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: small dignified civic archive building, front-facing, with simple pediment, two broad columns and low base. No text, flag, people, landscape, backdrop, cast shadow or extra buildings."
+  },
+  {
+    "name": "detail-type",
+    "prompt": "Use case: stylized-concept. Create one polished compact metadata type icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: simple upright label tag with one rounded corner, clean circular hole and one short blank inset line. No readable text, price tag, category illustration, glow, cast shadow, backdrop or extra props."
+  },
+  {
+    "name": "detail-access",
+    "prompt": "Use case: stylized-concept. Create one polished compact pedestrian-access icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: a single clear walking-person pictogram in side view mid-stride, round head, simple torso, two arms and two separated legs. No road sign, arrows, scenery, text, glow, cast shadow, backdrop or extra props."
+  },
+  {
+    "name": "detail-surface",
+    "prompt": "Use case: stylized-concept. Create one production app icon for a small detail row. Subject: a simple horizontal footpath cross-section, a single compact ribbon with two clean undulating bands and four small slate-blue gravel marks. Style: flat, crisp, restrained two-tone artwork only; slate-blue contour and pale-blue face, matching a premium illustrated UI icon. Hard-edge silhouette, no atmospheric effects. Centered on a 256px square with transparent alpha, about 70% coverage, readable at 24px. Absolutely no glow, bloom, halo, aura, light spill, soft outer edge, cast shadow, backdrop, checkerboard, text, road, vehicle, scenery or extra objects."
+  },
+  {
+    "name": "detail-railway",
+    "prompt": "Use case: stylized-concept. Create one polished compact railway/station icon for a small Story-led detail row. Match the approved phone and clock references: crisp two-tone slate-blue outer form, pale-blue inner face, subtle shading, centered isolated artwork, genuine transparent alpha, broad silhouette readable at 24–28px. Subject: simple front-facing station canopy over two parallel rails with four broad sleepers, joined into one tidy silhouette. No glow, train, landscape, sign, text, cast shadow, backdrop or extra objects."
+  },
+  {
+    "name": "detail-distance",
+    "prompt": "Use case: stylized-concept. Create one production app icon for a small detail row. Subject: a simple horizontal measuring line with a round endpoint at each side and a broad double-headed arrow in the middle. Style: flat, crisp, restrained two-tone artwork only; slate-blue contour and pale-blue face, matching a premium illustrated UI icon. Hard-edge silhouette, no atmospheric effects. Centered on a 256px square with transparent alpha, about 70% coverage, readable at 24px. Absolutely no glow, bloom, halo, aura, light spill, soft outer edge, cast shadow, backdrop, checkerboard, map pins, numbers, text or extra objects."
   }
 ]

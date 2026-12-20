@@ -52,8 +52,9 @@ enough to act on: a restaurant that closed in 2024 and a pub that closed in
 2023 were both still drawn on the map two years later. The detection now has
 memory and an outcome.
 
-**One open ledger PR at a time.** Auto-merge is
-disabled, so a previous run's `weekly-data-report/*` PR can still be open
+**One open ledger PR at a time.** The ledger job never merges; `ledger-merge.yml`
+merges a `weekly-data-report/*` PR only once CI is green on its exact head
+(`scripts/ready-gate.js`), so a previous run's `weekly-data-report/*` PR can still be open
 when the next run starts. Branching fresh from `main` every run would let
 two open PRs edit the same data files independently, so whichever merged
 second would conflict with the first. Instead, the HOUSEKEEPING step in the
@@ -251,8 +252,8 @@ source this project doesn't check at all.
 When a real, repeating pattern turns up, the fix for it never rides the
 `weekly-data-report/*` branch, which stays data and the report only. A
 concrete, scoped code or script fix gets its own `weekly-data-quality/*`
-branch and its own pull request, opened and left open the same way as the
-data PR (no auto-merge). Something that needs a person's judgement instead
+branch and its own pull request, opened the same way as the
+data PR but never merged by `ledger-merge.yml`, so it waits for a person. Something that needs a person's judgement instead
 becomes a plain GitHub issue — never guessed at as code just to have
 something to push. Either way, the data-update PR's body carries only a
 one-line pointer to what was opened, not the change itself. Finding nothing
@@ -380,10 +381,23 @@ entry — the script folds them into `"road"`, which the report already titles
 broadly as "Road closures & access".
 
 `scripts/report/tfl_transit_status.py` adds a fourth source that needs none
-of this upkeep, because it checks Transport for London's own live status
-rather than a hand-researched file: the Central line (Epping, Theydon Bois,
-Debden, Loughton) and the Weaver line, London Overground's name for the
-Chingford branch, plus bus stop disruptions around the coverage settlements.
+of this upkeep, because it asks Transport for London's own feed rather than a
+hand-researched file: the Central line (Epping, Theydon Bois, Debden,
+Loughton) and the Weaver line, London Overground's name for the Chingford
+branch, plus bus stop disruptions around the coverage settlements. For the two
+rail lines it does not read the live status board, which changes by the minute
+and would be wrong by the time anyone opens the published page. It asks TfL's
+date-range status for the next 60 days and reports only planned engineering
+works and strikes, each with its dates ("Dates: 9 Jan 2027 to 10 Jan 2027;
+16 Jan 2027."; adjacent days merge, long lists end "and N more"). Strikes carry
+the status label "Strike" (only "strike action", "industrial action" or a
+walk-out counts, so a bird strike is not one). Dates are London calendar days;
+a period with no end date, already over, or beyond the 60 days is left out,
+and a status left with no dated period is not reported at all (an undated entry
+is not something a reader can plan around). Live delays, signal
+failures and suspensions are left out unless TfL's text says planned works or
+strike action, and TfL wording relative to the day it was written ("from
+tomorrow") is replaced by the dates.
 Findings carry `line` (an icon beside the card title: Central, Elizabeth,
 Weaver or bus; the script does not monitor the Elizabeth line, but
 hand-written findings may use it) and `points` (the affected stops' numeric
@@ -438,8 +452,8 @@ Business detection (see "Keeping the map's businesses current" above):
   "Road closures, events and standing notices" above)
 - `scripts/report/structured_findings.py` — turns the three files above into
   report-data.json findings that are still within their own recorded dates
-- `scripts/report/tfl_transit_status.py` — live Central line / Weaver line
-  and bus stop disruption check; no file of its own, `TFL_APP_KEY` optional but recommended
+- `scripts/report/tfl_transit_status.py` — upcoming Central line / Weaver line
+  planned works and strikes (with dates) plus a bus stop disruption check; no file of its own, `TFL_APP_KEY` optional but recommended
 - `scripts/test_*.py` for each of the above — unit tests
 
 Handy while working: `npm run audit:quality` and `npm run audit:duplicates`.

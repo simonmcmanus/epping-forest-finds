@@ -49,6 +49,24 @@
   path = "/api/*"
   excludedPath = ["/api/admin/*", "/api/auth/*", "/api/community/rebuild", "/api/community/validate"]
 
+# The native sign-in's token calls (bearer token in an Authorization header) are the only /api/auth paths opened.
+# login, callback and logout stay browser-navigated and are never CORS-enabled.
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/native-token"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/native-logout"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/me"
+
+[[edge_functions]]
+  function = "native-cors"
+  path = "/api/auth/link"
+
 [[edge_functions]]
   function = "native-cors"
   path = "/.netlify/functions/report-missing-data"
@@ -87,6 +105,66 @@
   to = "/nearby-index.html"
   status = 200
 
+# The old /towns URLs now live under /places (a 301 applies whatever files exist; /towns has none).
+[[redirects]]
+  from = "/towns/*"
+  to = "/places/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/towns"
+  to = "/places/"
+  status = 301
+
+# /places is the generated towns page (scripts/generate-find-pages.js, generateTownsIndexPage).
+[[redirects]]
+  from = "/places"
+  to = "/places/index.html"
+  status = 200
+
+# A town category with no place in the town has no generated page (scripts/generate-find-pages.js writes only the
+# ones with places); the app itself answers it with its empty state. Netlify applies a non-forced rewrite only when
+# no file exists, so every generated /places/<town>/<category>/ page is still served as the file. The category slugs
+# are js/towns.js TOWN_CATEGORY_DEFS.
+[[redirects]]
+  from = "/places/:town/pubs/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/cafes/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/restaurants/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/shops/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/history/"
+  to = "/app.html"
+  status = 200
+
+# /places/<town>/walks/ is the app page itself (walks are a beta feature: no generated page). With the beta it is the town's
+# Walks tab; without it the app shows the town page.
+[[redirects]]
+  from = "/places/:town/walks/"
+  to = "/app.html"
+  status = 200
+
+# /places/<town>/nearby/ is the town page's Nearby tab, a generated page (scripts/generate-find-pages.js, generateTownNearbyPages). Netlify applies
+# this non-forced rewrite only when no file exists, so the generated file is served and the app shell is only the fallback.
+[[redirects]]
+  from = "/places/:town/nearby/"
+  to = "/app.html"
+  status = 200
+
 [[redirects]]
   from = "/nearby/search"
   to = "/app.html"
@@ -111,6 +189,50 @@
   from = "/community"
   to = "/app.html"
   status = 200
+
+# /walks is the app page itself, the list of every walk (a beta feature: without it the app shows Nearby).
+[[redirects]]
+  from = "/walks"
+  to = "/app.html"
+  status = 200
+
+# /walks/<id>/ is the app page itself: walks are a beta feature, so no static page is generated and none is public. Without the beta
+# the app shows the same fallback as /walks. Never indexed (see the X-Robots-Tag header below).
+[[redirects]]
+  from = "/walks/:id"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/walks/:id/"
+  to = "/app.html"
+  status = 200
+
+# /plaques/<slug>/ is a plaque's own page, generated (scripts/generate-business-pages.js) from the app page with the plaque as static
+# markup. Netlify applies these non-forced rewrites only when no file exists, so the generated file is served and the app shell is only
+# the fallback for a plaque with no generated page. Public like /find/**: never on the alpha gate's path list, never noindex.
+[[redirects]]
+  from = "/plaques/:slug"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/plaques/:slug/"
+  to = "/app.html"
+  status = 200
+
+# Bare /plaques is not a page: the plaques list is the Nearby category page.
+[[redirects]]
+  from = "/plaques"
+  to = "/nearby/plaques/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/plaques/"
+  to = "/nearby/plaques/"
+  status = 301
+  force = true
 
 # The beta sign-in page: a standalone page outside the app (beta.html imports no app CSS or JS),
 # deliberately not on the alpha gate's path list. It redeems the code, then sends the person to /nearby.
@@ -212,6 +334,10 @@
 [functions."community-validate-scheduled"]
   schedule = "@daily"
 
+# Deletes expired native sign-in code and revocation records (netlify/functions/auth-native-prune-scheduled.js).
+[functions."auth-native-prune-scheduled"]
+  schedule = "@daily"
+
 # Folds usage-tracking batches into one file per day (netlify/functions/track-compact-scheduled.js).
 [functions."track-compact-scheduled"]
   schedule = "*/10 * * * *"
@@ -243,6 +369,18 @@
 [[redirects]]
   from = "/api/auth/link"
   to = "/.netlify/functions/auth-link"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/native-token"
+  to = "/.netlify/functions/auth-native-token"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/native-logout"
+  to = "/.netlify/functions/auth-native-logout"
   status = 200
   force = true
 
@@ -293,6 +431,22 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# The walks list, a walk's own URL and a town's walks tab are the app shell: never indexed, in step with robots.txt's Disallow lines.
+[[headers]]
+  for = "/walks"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/walks/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/places/*/walks/"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
 # The native app (whose pages are served from the app bundle, not this site) downloads changed
 # datasets from here, so the public data is readable cross-origin. The manifest that lists what
 # changed must never be served stale. See spec/spec-native.md "Delta updates".
@@ -306,6 +460,23 @@
   [headers.values]
     Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache"
+
+# A place beyond the map's reach (3.5 km from the forest outline) is off the map and gets no page, so its old
+# /find/<slug>/ address goes to Nearby. test/find-redirects.test.js checks every such place has one.
+[[redirects]]
+  from = "/find/greensted-church-chipping-ongar/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/high-laver-and-the-favourite-connection/"
+  to = "/nearby/"
+  status = 301
+
+[[redirects]]
+  from = "/find/john-locke-at-high-laver/"
+  to = "/nearby/"
+  status = 301
 
 # Places merged as duplicates or renamed: their old /find/<slug>/ pages move to the
 # record's current page. Permanent, so search results and bookmarks follow the record.
@@ -335,6 +506,12 @@
   to = "/find/almasara/"
   status = 301
 
+# was manual/arfan-supermarket at 51.576147,-0.014453
+[[redirects]]
+  from = "/find/arfan-supermarket/"
+  to = "/find/afran-supermarket/"
+  status = 301
+
 # was manual/billet-road-post-office-convenience-store at 51.599742,-0.028227
 [[redirects]]
   from = "/find/billet-road-post-office-and-convenience-store/"
@@ -351,6 +528,30 @@
 [[redirects]]
   from = "/find/cafe-chicchi-trading-as-sensei-burgers-n-zalad-maki-kazzo/"
   to = "/find/cafe-chicchi/"
+  status = 301
+
+# was node/6604554006 at 51.647541,0.055559
+[[redirects]]
+  from = "/find/caff-nero-554006/"
+  to = "/find/caff-nero-ig10/"
+  status = 301
+
+# was manual/caffe-nero at 51.700897,0.113469
+[[redirects]]
+  from = "/find/caffe-nero-cm16/"
+  to = "/find/caffe-nero/"
+  status = 301
+
+# was manual/caffe-nero at 51.631580,0.004944
+[[redirects]]
+  from = "/find/caffe-nero-e4/"
+  to = "/find/caff-nero-e4/"
+  status = 301
+
+# was manual/caffe-nero at 51.647530,0.055546
+[[redirects]]
+  from = "/find/caffe-nero-ig10/"
+  to = "/find/caff-nero-ig10/"
   status = 301
 
 # was manual/co-op at 51.591793,0.028230
@@ -371,10 +572,22 @@
   to = "/find/eatwell-restaurant/"
   status = 301
 
+# was manual/epping-sandwhich-bar-bakery at 51.698735,0.111366
+[[redirects]]
+  from = "/find/epping-sandwhich-bar-and-bakery/"
+  to = "/find/epping-sandwich-bar-and-bakery/"
+  status = 301
+
 # was manual/exceline at 51.560151,0.007645
 [[redirects]]
   from = "/find/exceline/"
   to = "/find/exceline-pan-african-cuisine/"
+  status = 301
+
+# was manual/frred-and-dougs at 51.698452,0.111107
+[[redirects]]
+  from = "/find/frred-and-dougs/"
+  to = "/find/fred-and-doug-s/"
   status = 301
 
 # was manual/gail-s-bakery-wanstead at 51.578365,0.026102
@@ -393,6 +606,12 @@
 [[redirects]]
   from = "/find/gandhi-tandoori/"
   to = "/find/the-gandhi/"
+  status = 301
+
+# was manual/glade-food-wines at 51.574681,0.002512
+[[redirects]]
+  from = "/find/glade-food-and-wines/"
+  to = "/find/glade-food-and-wine-ltd/"
   status = 301
 
 # was manual/good-friend-chinese-restaurant at 51.606730,-0.001220
@@ -455,6 +674,18 @@
   to = "/find/hokkaido/"
   status = 301
 
+# was way/1071350971 at 51.569021,0.012032
+[[redirects]]
+  from = "/find/homies-on-donkies/"
+  to = "/find/homies-on-donkeys/"
+  status = 301
+
+# was manual/hugs-with-mugs-store at 51.603380,-0.015231
+[[redirects]]
+  from = "/find/hugs-with-mugs-store/"
+  to = "/find/hugs-w-mugs-store/"
+  status = 301
+
 # was node/2091367234 at 51.591574,0.028378
 [[redirects]]
   from = "/find/jaipur-367234/"
@@ -465,6 +696,12 @@
 [[redirects]]
   from = "/find/jaipur-ig8/"
   to = "/find/jaipur-of-chigwell/"
+  status = 301
+
+# was manual/johnstons-cafe at 51.575527,-0.012344
+[[redirects]]
+  from = "/find/johnstons-cafe/"
+  to = "/find/johnston-s-cafe/"
   status = 301
 
 # was manual/kaspas-desserts at 51.649239,0.057112
@@ -501,6 +738,18 @@
 [[redirects]]
   from = "/find/leytonstone-tavern-tavern-events/"
   to = "/find/leytonstone-tavern/"
+  status = 301
+
+# was way/685459484 at 51.605533,-0.016350
+[[redirects]]
+  from = "/find/local-express/"
+  to = "/find/rk-local-express/"
+  status = 301
+
+# was manual/magazin-romanesc at 51.606819,0.055628
+[[redirects]]
+  from = "/find/magazin-romanesc/"
+  to = "/find/magazin-rom-nesc/"
   status = 301
 
 # was manual/marlos-brasserie at 51.700501,0.112950
@@ -623,6 +872,12 @@
   to = "/find/sushi-monster/"
   status = 301
 
+# was manual/tariq-halal-meat at 51.574383,-0.010633
+[[redirects]]
+  from = "/find/tariq-halal-meat/"
+  to = "/find/tariq-halal-meats/"
+  status = 301
+
 # was manual/tesco at 51.560952,0.008156
 [[redirects]]
   from = "/find/tesco/"
@@ -659,6 +914,12 @@
   to = "/find/the-bull-cm16/"
   status = 301
 
+# was way/595097794 at 51.575357,0.026775
+[[redirects]]
+  from = "/find/the-corriander/"
+  to = "/find/the-coriander-e11/"
+  status = 301
+
 # was manual/the-sunflower at 51.566916,0.010150
 [[redirects]]
   from = "/find/the-sunflower/"
@@ -669,6 +930,18 @@
 [[redirects]]
   from = "/find/toby-carvery-eagle/"
   to = "/find/toby-carvery-e11/"
+  status = 301
+
+# was manual/triobite at 51.569527,-0.008479
+[[redirects]]
+  from = "/find/triobite/"
+  to = "/find/trilobyte/"
+  status = 301
+
+# was manual/uffizzi-pizzeria-and-pasta-bar at 51.579478,-0.005129
+[[redirects]]
+  from = "/find/uffizzi-pizzeria-and-pasta-bar/"
+  to = "/find/uffizi-pizzeria-and-pasta-bar/"
   status = 301
 
 # was manual/warren-wood-kitchen at 51.633865,0.031590

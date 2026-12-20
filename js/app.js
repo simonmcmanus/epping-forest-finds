@@ -16,10 +16,17 @@ const LANDMARK_URLS = [
 ];
 const FOLKLORE_URL = "data/epping_forest_folklore_locations.json";
 const BUSINESS_SLUGS_URL = "data/business-slugs.json";
+const PLAQUE_SLUGS_URL = "data/plaque-slugs.json";
 const NAMED_TREES_URL = "data/named-trees.json";
+const TOWNS_URL = "data/towns.json";
+const WALKS_URL = "data/walks.json";
+const WALK_TRAILS_URL = "data/walks-trails.json";
+const WALK_CHECKPOINTS_URL = "data/walk-checkpoints.json";
+const WALKS_FILTER_KEY = "walks";
 const EVENTS_URL = "data/events.json";
 const PATHS_URL = "data/local-paths.geojson";
 const ROADS_URL = "data/local-roads.geojson";
+const FOREST_OUTLINE_URL = "data/forest-outline.json";
 const ENVIRONMENT_URL = "data/local-environment.geojson";
 const BUILDINGS_URL = "data/local-environment-buildings.geojson";
 const COW_PROXY_URL_BASE = "/api/cows?center=";
@@ -160,9 +167,12 @@ function cappedDevicePixelRatio() {
   return Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO);
 }
 const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion loads from caches.keys() (see setupPwa in nav.js).
+// The town badge is updated by the first boot draw, before the function declaration below is reached.
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
+// "1" once the person has turned the Settings "3D view" switch off (map3dPreferenceOn, js/tilt.js); absent means on.
+const MAP_3D_OFF_KEY = "ff-3d-off-v1";
 // The person's own answer to the in-app location ask (storedLocationChoice). Up here because boot()
 // reads it, and boot() runs before the rest of this file's declarations have.
 const LOCATION_CHOICE_KEY = "ff-location-v1";
@@ -257,6 +267,7 @@ const state = {
   viewport: { scale: 1, tx: 0, ty: 0 },
   selected: null,
   userLocation: null,
+  userLabelVisible: false,
   // Browse override for the Nearby view: set by tapping open map ground -- anywhere, at
   // any distance (see focusNearbyOnMapPoint in js/nav.js). Never touches the real
   // GPS fix (userLocation) -- the "You" dot, compass bearings, and real navigation-to-a-
@@ -283,6 +294,9 @@ const state = {
   // than held as a flag so picking a different location hands the camera straight back,
   // with nothing to remember to reset.
   manualCameraOverrideFor: null,
+  surveyCameraMovedFor: null,
+  // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
+  townCameraMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -312,6 +326,16 @@ const state = {
   overviewFilters: loadStoredOverviewFilters(),
   // Set by setOverviewFilters(persist:false) -- see its comment -- never true on first load.
   overviewFiltersEphemeral: false,
+  // The town the reader is looking at from /places/<slug>/walks/ (the town sheet), or null. The slug is validated against the loaded
+  // towns only when they arrive (settleTownArrival); townArrivalPending says that has not happened yet for this arrival.
+  townSlug: null,
+  // Which tab of the town page is open: "about" (the town's own address), "nearby" or "walks".
+  // On the /walks page: every walk, listed under each town it passes through (a beta feature, like every walks surface).
+  walksPage: false,
+  // True while a touch long-press on a walk's map line is fading the other walks (js/nav.js); the tap that ends it opens nothing.
+  walkLongPressed: false,
+  townTab: "about",
+  townArrivalPending: false,
   // The rail level is normally derived from the current /nearby/<slug> path. A rail tap keeps
   // the level it was displayed at, in memory only: a reload starts the rail at its top level.
   nearbyRailGroupKey: undefined,
@@ -344,6 +368,7 @@ const state = {
   farNoticeShown: false,
   farNoticeOpen: false,
   farNoticeWaiting: false,
+  farTownPending: false,
   // A real fix more than FAR_FROM_FOREST_METRES from the forest boundary (updateFarFromForest):
   // Nearby is centred on High Beach and no directions are offered.
   farFromForest: false,
@@ -377,14 +402,23 @@ const state = {
   // The live two-finger (or Safari gesture) zoom of a free-panned map: {kind, baseScale, baseDistance, world, offset}.
   freePanPinch: null,
   panReach: null,
+  // The visible map (panVisibleRect) the pan-reach scan was made for: a different one re-settles it.
+  panReachRectKey: null,
+  // The view as the pan limit last left it, so a visible map that changes mid-gesture is judged against where the view was.
+  panLimitPrevious: null,
   // The pan ({dx, dy}) the current press has applied to the viewport so far (js/nav.js).
   dragApplied: null,
+  panOutsideAllowance: null,
   // The map-scale wheel zoom in flight (zoomAt): { target, screenPoint, world, frame, last }.
   zoomChase: null,
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
   // like the two-finger pinch does -- see startNearbyRadiusGesture, js/nav.js.
   gestureRadiusBaseMinutes: null,
   showAllOutsideRadius: false,
+  townChoosing: false,
+  forestOutline: null,
+  townHover: null,
+  townNotFound: false,
   compassHeading: null,
   compassHeadingTarget: null,
   compassTargetMovedAt: 0,
@@ -461,6 +495,7 @@ const state = {
   // a phone that was actually carried somewhere from one that was simply put down --
   // see hasMovedSinceBackgrounding().
   backgroundedUserLocation: null,
+  tiltBetaSensor: 0, // the phone's own pitch (deadbanded); tiltBetaTarget follows it while the 3D view switch is on and is held at 0 while off
   tiltBetaTarget: 0,
   tiltBetaSmoothed: 0,
   tiltTuning: {}, // developer `?tilt=` overrides of the tilt constants, read once at boot; empty (shipped values) otherwise
@@ -481,6 +516,7 @@ const state = {
     outgoingStartOpacity: 1,
   },
   selectionMapTransitionToken: null,
+  // The walks list's "More walks to explore" (start-point-only walks) is open: only then do their pins draw on the map.
   viewportAnimationFrame: null,
   viewportAnimationFrom: null,
   viewportAnimationTo: null,
@@ -536,6 +572,7 @@ const state = {
 // Per-frame cache for the non-assume-open overlap rect. undefined = uncached;
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
+let _panVisibleRectMemo = null;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
@@ -685,7 +722,12 @@ const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
 
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
+// Declared above the top-level boot() call: boot draws synchronously and reads this.
 let watchFirstFixMotionSetupDone = false;
+// { town, def, filterKeys } for the current path, or null: not a town category path, an unknown town, or the
+// towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
+// until the path or the loaded towns change.
+let _townContext = null;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
@@ -705,7 +747,9 @@ async function revealMapCenteredOnUser() {
   // thing the Nearby view frames once it is live (see nearbyCameraFitPoints), so the reveal
   // eases from a slightly wider version of the final view rather than starting on a tight fit
   // of whichever items happened to be nearest and then pulling back out to the circle.
-  {
+  // The forest-wide places map (/places/) never starts on the reader: its first frame is every town, which the
+  // final fit below (or the loader, once the towns arrive) makes, so there is no snap here and no zoom-out after it.
+  if (!state.townChoosing && !onTownsPage()) {
     const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
     const startFrame = bottomEdgeRadiusFrame(focusRect, 0.82);
     const origin = nearbyOrigin();
@@ -746,7 +790,7 @@ async function revealMapCenteredOnUser() {
   // The loading strip stays visible while the remaining datasets arrive; boot hides it once the
   // background promise has settled, so the user can see that locations and map layers are still
   // being added without blocking the map they are already using.
-  _serverRenderedNearbyList = (isNearbyCategoryLandingPath() || _staticNearbyIndex)
+  _serverRenderedNearbyList = (landingListIsServerRendered() || _staticNearbyIndex)
     && serverRenderedNearbyListStillValid();
 }
 
@@ -764,7 +808,11 @@ function nukeIfRequested() {
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
   // its caches before returning to the requested route.
   const recovery = new URL("/nuke.html", window.location.origin);
-  recovery.search = url.search;
+  // The recovery page lives at its own path, so the opened path travels in a dedicated parameter
+  // (stripped by nuke.html) and the reader's own query parameters stay untouched.
+  const params = new URLSearchParams(url.search);
+  params.set("nukeReturnPath", url.pathname);
+  recovery.search = params.toString();
   recovery.hash = url.hash;
   window.location.replace(recovery.href);
   return true;
@@ -778,7 +826,15 @@ async function boot() {
   // A /nearby/<slug>/ landing already shows its server-rendered list (see
   // _serverRenderedNearbyList, js/inspector.js); keep it there until a real fix or the reveal.
   _staticNearbyIndex = Boolean(document.querySelector("[data-server-rendered-nearby]"));
-  _serverRenderedNearbyList = isNearbyCategoryLandingPath() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // A generated town hub or walks page: its content stays until the town sheet can render (townSheetReadyToRender), and the
+  // walk cards it carries stand in for the walks panel until walks.json arrives (walksSectionHtml).
+  const serverTown = document.querySelector("[data-server-rendered-town]");
+  _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
+  _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
+  _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
+  _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
+    && !document.querySelector("#inspectorBody .nearest-list li");
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
@@ -789,7 +845,8 @@ async function boot() {
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
-  if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath()) {
+  if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -855,8 +912,9 @@ async function boot() {
   }
   // The nav's points total and Community face paint from what is stored (below, with the gates), then follow it.
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
+  try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
-  communityRefreshFeatures();
+  communityEnsureFeatures();
 
   // Start data loading immediately so it runs in parallel with location and onboarding
   const hasCachedCowData = applyCachedCowData();
@@ -966,10 +1024,15 @@ async function boot() {
     }
 
     state.bounds = calculateBounds();
+    refreshPanLimitAfterBoundsChange();
     // A fix that landed before the bounds existed was judged off the map; judge it again now.
     if (hasRealLocation()) updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
     fitToBounds();
     state.dataLoaded = true;
+    // A direct /places/ load opened the forest-wide map before data existed; frame the towns now.
+    if (state.townChoosing) {
+      try { ensureOverviewTargetsVisible({ animate: false }); } catch { /* later top-level consts not ready */ }
+    }
     // The map must not wait for a first-run location prompt or a GPS timeout. Those are useful
     // for centring the later reveal, but the forest outline is already drawable now and should
     // be visible immediately on a cold load as well as on a refresh.
@@ -1026,6 +1089,8 @@ async function boot() {
       // first so a quick fix still transitions from the same stable High Beach starting view.
       const locResult = await withBootLocationTimeout(locationPromise);
       await fallbackRevealPromise;
+      // The survey list needs no fix: it lists the whole category from High Beach and re-sorts when the fix lands.
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
 
       if (locResult.ok) {
         // Read before applyLocationFix(), which ends the landing's pending state itself.
@@ -1114,16 +1179,22 @@ async function boot() {
       // tap on the landing card has already started a request of its own.
       if (!locationRequestPending && !hasRealLocation()) setLoadStep("location", "error");
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
+      if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
-    // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
-    // reorder the list, so give them a short bound before the one real render replaces the skeleton.
-    Promise.race([
-      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
-    ]).then(() => releaseNearbySkeleton());
+    // Position is settled (a fix, a refusal or no request). The places decide which rows exist, so the hold waits for
+    // them; the nearest trees arrive in chunks that reorder the list, so they get a short bound after that.
+    // The 8 s hold bound (NEARBY_SKELETON_MAX_MS) is the backstop.
+    Promise.resolve(mapData.placesPromise).catch(() => {})
+      .then(() => Promise.race([
+        Promise.resolve(mapData.treePromise).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
+      ]))
+      .then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
-    if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt();
+    // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
+    const offerMotion = () => { if (compassPermissionCanBeRequested() && state.compassPermission !== "granted") showMotionPrompt(); };
+    if (typeof nativeSigninCardOffer === "function") nativeSigninCardOffer(offerMotion); else offerMotion();
 
     // Everything above was served from the service worker's caches on a return visit, which
     // is what makes the reload instant — but also means nothing here ever noticed newer data
@@ -1137,6 +1208,7 @@ async function boot() {
     console.error(error);
     hideWithFade(els.loadingOverlay);
     endNearbyHold();
+    restoreLandingBlurb();
     // A landing page already carries real, working server-rendered content: a failed boot must not
     // replace it with an error (progressive enhancement). Only an otherwise empty panel gets the message.
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
@@ -1160,6 +1232,30 @@ async function boot() {
 // read (ensureSearchIndex, settingsFloorMinutes), so a screen opened later still shows current values.
 // One run at a time. A call that arrives mid-run (a dataset finished after the first pass began) asks for one more
 // pass when the queue drains; the passes are cheap when nothing changed, since each step only re-reads its cache.
+// Builds the Walks page's cards ahead of the tap (the card markup is memoised per walk, and the map backdrops behind each are
+// projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
+// images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
+let _warmedWalkImages = [];
+function warmWalksPage() {
+  if (typeof walksEnabled !== "function" || !walksEnabled() || typeof loadedWalks !== "function") return;
+  const walks = loadedWalks();
+  if (!walks || !walks.length || typeof document === "undefined") return;
+  const template = document.createElement("template");
+  template.innerHTML = walksPageGroupsHtml(walks);
+  const images = [];
+  template.content.querySelectorAll("img").forEach((img) => {
+    const src = img.getAttribute("src");
+    if (!src) return;
+    const warm = new Image();
+    if (img.getAttribute("sizes")) warm.sizes = img.getAttribute("sizes");
+    if (img.getAttribute("srcset")) warm.srcset = img.getAttribute("srcset");
+    warm.src = src;
+    if (typeof warm.decode === "function") warm.decode().catch(() => {});
+    images.push(warm);
+  });
+  _warmedWalkImages = images;
+}
+
 let _navScreensPrepareQueued = false;
 let _navScreensPrepareRerun = false;
 function prepareNavScreensWhenIdle() {
@@ -1169,6 +1265,7 @@ function prepareNavScreensWhenIdle() {
   const steps = [
     () => { if (state.dataLoaded) ensureSearchIndex(); },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
+    () => { if (state.dataLoaded) warmWalksPage(); },
   ];
   const next = () => {
     const step = steps.shift();
@@ -1261,6 +1358,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   const enteringTilt = !hasRealLocation();
   const previousPoint = state.userLocation && state.userLocation.point;
   state.userLocation = ingestLocationFix(latitude, longitude, accuracy, performance.now(), speed);
+  tickOpenWalkCheckpoints(latitude, longitude);
   if (enteringTilt) {
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
@@ -1269,6 +1367,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     state.headingUpScaleFitBeta = null;
     startCompassSmoothing();
   }
+  refreshWalkReachZone();
   const point = state.userLocation.point;
   state.userInMapArea = pointOnMap(point);
   const nearestTrees = nearestTreesTo(latitude, longitude, state.nearestItemsCount);
@@ -1281,11 +1380,11 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   if (typeof adventureMaybeShow === "function") window.setTimeout(adventureMaybeShow, 250);
   // A cold load of /community has already opened its screen (boot); a fix must not wipe it. Nor
   // must Settings or Feedback: their own location actions answer in place, on the screen that
-  // asked.
+  // asked. An open walk stays too: a fix at a stop is how I'm here appears.
   // A selected destination can also opt in to staying open while a real fix replaces the
   // High Beach stand-in, so the route can be drawn from the newly shared position.
   if (!preserveSelection && !communityScreenOpen()
-      && !["settings", "report"].includes(state.selected?.type)) {
+      && !["settings", "report", "walk"].includes(state.selected?.type)) {
     state.selected = null;
     clearSelectionClusterRecord();
   }
@@ -1397,6 +1496,7 @@ function locateUser({ initial, preserveSelection = false }) {
           keepOverviewCenteredOnUser(previousPoint);
         }
       }
+      refitFramesIfOff();
       if (!initial) {
         const nearestTreeText = state.nearestTree
           ? formatDistance(state.nearestTree.metres)
@@ -1524,6 +1624,33 @@ function showFarFromForestNotice() {
     recordsChoice: false,
     onClose: () => { state.farNoticeOpen = false; },
   });
+  openNearestTownWhenFar();
+}
+
+// Far from the forest the visitor is taken to the screen of the town whose centre is nearest their real fix, so they can look
+// around (the notice above stays over it). Only from the plain Nearby overview: a town, a place, a category or any other
+// screen the visitor is already on is theirs and stays. The towns can arrive after the fix, so it waits for them
+// (state.farTownPending, retried by the loader once they land) and is done once per page load with the notice.
+function nearestTownToFix(towns, latitude, longitude) {
+  let best = null;
+  let bestMetres = Infinity;
+  for (const town of towns || []) {
+    if (!town.centre) continue;
+    const metres = distanceMetres(latitude, longitude, town.centre.lat, town.centre.lon);
+    if (metres < bestMetres) { best = town; bestMetres = metres; }
+  }
+  return best;
+}
+
+function openNearestTownWhenFar() {
+  if (!state.farTownPending && !state.farNoticeOpen) return;
+  if (!isFarFromForest() || !hasRealLocation()) { state.farTownPending = false; return; }
+  const towns = loadedTowns();
+  if (!towns) { state.farTownPending = true; return; }
+  state.farTownPending = false;
+  if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
+  const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
+  if (town) chooseTown(town.slug);
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -1627,6 +1754,7 @@ function cameraPoseMoved(a, b) {
 
 function resizeCanvas() {
   _overlapRectCache = undefined;
+  _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
   const rect = (els.mapStage || els.canvas).getBoundingClientRect();
@@ -1673,6 +1801,8 @@ function resizeCanvas() {
     els.overlayCanvas.style.height = `${bitmapHeight / dpr}px`;
   }
   applyCanvasBitmapSize();
+  // A window resize or rotation changes the visible map too: a settled free pan's scan is taken again for it.
+  if (typeof rescanPanReachForVisibleRect === "function") rescanPanReachForVisibleRect();
 }
 
 // Writes the bitmap of both map canvases: the logical size scaled by the moving-camera factor. Every
@@ -1723,7 +1853,15 @@ function fitToBounds(announce = true, options = {}) {
   requestDraw();
 }
 
+// The pitch eases to flat on a walk and the towns map (tiltFlatScreenActive) rather than snapping, so the map is still drawn
+// tilted for a few frames; a fit made on such a screen is solved for the flat map it will settle on (tiltFlatFitting).
 function fitToPoints(points, announce = true, options = {}) {
+  if (!tiltFlatScreenActive()) return fitToPointsNow(points, announce, options);
+  tiltFlatFitting = true;
+  try { return fitToPointsNow(points, announce, options); } finally { tiltFlatFitting = false; }
+}
+
+function fitToPointsNow(points, announce = true, options = {}) {
   if (!points.length) return fitToBounds(announce);
   const bounds = points.reduce((next, point) => expandBounds(next, point), {
     minX: Infinity,
@@ -1773,6 +1911,11 @@ function applyBoundsToViewport(bounds, options = {}) {
   state.fitScale = Math.min((viewportWidth - padding * 2) / rangeX, (viewportHeight - padding * 2) / rangeY);
   if (options.minScale > 0) {
     state.fitScale = Math.max(state.fitScale, options.minScale);
+  }
+  // The forest-wide screens (the places map, the walks page) never zoom out past the point where the drawn
+  // extent fills the visible map: the same floor a pinch or wheel zoom-out stops at (panExtentFitScale).
+  if (options.fillScreen) {
+    state.fitScale = Math.max(state.fitScale, extentFillScale(focusRect), panExtentFitScale());
   }
   // Same ceiling the manual pinch-to-zoom gesture already enforces (state.fitScale * 220 there),
   // so a fit never asks for more zoom than a user could reach by hand -- unless the caller
@@ -1836,9 +1979,9 @@ function stopViewportAnimation({ keepMarkerPause = false } = {}) {
 const VIEWPORT_ANIMATION_SAME_TARGET_SCALE_RATIO = 0.005;
 // How far a camera tween must change the scale before marker grouping pauses for it (see
 // markerGroupingPaused, js/nav.js). Grouping is hysteretic: a group only splits once its members
-// spread beyond MARKER_SPLIT_BOX_FACTOR (1.25x) of the box that merged them, so a remembered group
-// is not split by a scale change well inside that. 1.1x (a tenth, under half the 25% tolerance)
-// leaves that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
+// spread more than MARKER_SPLIT_MARGIN_CSS_PX (6 CSS px) apart, so a remembered group
+// is not split by a small scale change. 1.1x (a tenth, about 5 CSS px on a pin's width)
+// stays inside that margin: panel minimise/expand recentres, resizes and GPS refits stay under it and keep
 // their live pins, while a deliberate zoom (a refit to a new radius, a cluster zoom, an arc) is far over.
 // Below the threshold the pins are rebuilt live as usual. That is not a guarantee nothing regroups:
 // never-grouped pins near the merge boundary can still merge mid-move (with the join animation), and
@@ -1934,6 +2077,18 @@ function deliberateMoveIsLarge(from, target, focusPoint) {
   const travelPx = Math.hypot((toCentre.x - fromCentre.x) * smaller, (toCentre.y - fromCentre.y) * smaller);
   const shorterSide = Math.min(els.canvas ? els.canvas.width : 0, els.canvas ? els.canvas.height : 0);
   return shorterSide > 0 && travelPx >= shorterSide * DELIBERATE_ARC_MIN_TRAVEL_SHARE;
+}
+
+// A move across a large zoom range (forest-wide to a street, a survey into a place) is a journey and has to
+// read as one: past ZOOM_DURATION_MIN_RATIO its length grows with the log of the zoom ratio, from
+// ZOOM_JOURNEY_MIN_MS up to ZOOM_JOURNEY_MAX_MS at ZOOM_JOURNEY_FULL_RATIO (and beyond). Smaller zooms are untouched.
+const ZOOM_JOURNEY_MIN_MS = 550;
+const ZOOM_JOURNEY_MAX_MS = 1900;
+const ZOOM_JOURNEY_FULL_RATIO = 80;
+function zoomJourneyDurationMs(zoomRatio) {
+  if (!(zoomRatio > ZOOM_DURATION_MIN_RATIO)) return 0;
+  const share = clamp(Math.log(zoomRatio / ZOOM_DURATION_MIN_RATIO) / Math.log(ZOOM_JOURNEY_FULL_RATIO / ZOOM_DURATION_MIN_RATIO), 0, 1);
+  return Math.round(ZOOM_JOURNEY_MIN_MS + (ZOOM_JOURNEY_MAX_MS - ZOOM_JOURNEY_MIN_MS) * share);
 }
 
 function zoomAwareDurationMs(baseMs, zoomRatio) {
@@ -2037,14 +2192,17 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
     && !prefersReducedMotion()
     && deliberateMoveIsLarge(from, targetViewport, focusPoint);
   const arc = cinematic || deliberateArc;
+  let journeyMs = 0;
   // Not while a browse-origin slide is running: its callers pass a duration chosen so the tween and the
   // slide land on the same frame (see nearbyRevealInProgress), and stretching one would pull them apart.
   if (!cinematic && !options.fixedDuration && !state.nearbyOriginTransition
     && from.scale > 0 && targetViewport.scale > 0) {
     const zoomRatio = Math.max(from.scale / targetViewport.scale, targetViewport.scale / from.scale);
     safeDuration = zoomAwareDurationMs(safeDuration, zoomRatio);
+    journeyMs = zoomJourneyDurationMs(zoomRatio);
+    safeDuration = Math.max(safeDuration, journeyMs);
   }
-  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, DELIBERATE_ARC_MAX_MS);
+  if (deliberateArc) safeDuration = clamp(safeDuration, DELIBERATE_ARC_MIN_MS, Math.max(DELIBERATE_ARC_MAX_MS, journeyMs));
 
   // A normal viewport tween interpolates the transform components directly. That is right for
   // small refits, but it makes a High Beach -> GPS handoff feel like a hard yank when both the
@@ -2368,8 +2526,10 @@ function zoomAt(factor, screenPoint) {
 
 function zoomAtNow(factor, screenPoint) {
   if (!state.bounds) return;
+  markSurveyCameraMoved();
   // Read before stopViewportAnimation, which ends any wheel glide already in flight.
   const priorChase = state.zoomChase;
+  if (!priorChase) beginPanLimitGesture();
   stopViewportAnimation();
   // Heading-up mode (nearby or selected-navigation) locks pan/zoom to the fitted
   // target -- see alignHeadingUpNavigationViewport() and the pointermove handler in
@@ -2406,7 +2566,7 @@ function zoomAtNow(factor, screenPoint) {
   // notch is still moving and so made the resting view depend on the frame rate.
   let anchorLatitude = NaN;
   if (freeZoom && world && Number.isFinite(world.x) && Number.isFinite(world.y)) anchorLatitude = unprojectPoint(world).latitude;
-  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : state.fitScale * 0.65, ceiling);
+  const target = clamp(heading * factor, freeZoom ? freePanScaleFloor(heading, anchorLatitude) : Math.min(Math.max(state.fitScale * 0.65, panExtentFitScale()), heading), ceiling);
   const last = priorChase ? priorChase.last : null;
   const now = performance.now();
   stopViewportAnimation();
@@ -2430,35 +2590,571 @@ function zoomChaseFraction(dtMs) {
 // below where the camera already is, so zooming in cannot shrink a framing that is past the ceiling.
 const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
-  // Scales are in device pixels and a pin box is 44 CSS pixels, so the ceiling follows the pixel ratio.
+  // Scales are in device pixels and a pin is about 50 CSS pixels wide, so the ceiling follows the pixel ratio.
   return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
 }
 
 // How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
-// farthest canvas corner of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so the pan-reach scan of a
-// settled flat view covers the whole screen. The floor does not depend on the tilt: a tilted map zooms out as
+// farthest corner of the visible map (bestVisibleCanvasRect) of a flat map is beyond PAN_REACH_MAX_METRES (js/nav.js), so
+// the pan-reach scan of a settled flat view covers the whole visible map. The floor does not depend on the tilt: a tilted map zooms out as
 // far as a flat one (the tilt follows how the phone is held, so a tilt-dependent floor made the pinch out work
 // only sometimes). The ground a tilted view draws towards the horizon is further away, and the scan follows it
 // there instead (panReachFromViewport). Never above where the camera already is, so zooming out cannot snap
 // the view in.
 // `latitude` (optional) judges the floor at that latitude instead of the screen centre's.
 function freePanScaleFloor(current, latitude) {
-  const base = state.fitScale * 0.65;
+  // Never so far out that the drawn extent (with its pan margin) stops filling the visible map: that only shows blank canvas.
+  const base = Math.max(state.fitScale * 0.65, panExtentFitScale());
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   if (!(width > 0 && height > 0)) return Math.min(base, current);
+  // The visible map (the canvas less the sheet and nav bar, or the panel), not the whole canvas: the scan covers what is
+  // visible, and what the sheet hides need not be within reach.
+  const rect = panVisibleRect();
   let lat = state.userLocation ? state.userLocation.latitude : 51.66;
   if (Number.isFinite(latitude)) {
     lat = latitude;
   } else {
-    const centre = screenToWorld(width / 2, height / 2);
+    const centre = screenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2);
     if (centre && Number.isFinite(centre.x) && Number.isFinite(centre.y)) {
       const at = unprojectPoint(centre);
       if (Number.isFinite(at.latitude)) lat = at.latitude;
     }
   }
-  const covered = (Math.hypot(width, height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
+  const covered = (Math.hypot(rect.width, rect.height) / 2) * metresPerWorldUnit(lat) / PAN_REACH_MAX_METRES;
   return Math.min(Math.max(base, covered), current);
+}
+
+// The pan limit keeps the visible map from running off the edge of what is drawn (state.bounds: the trees, places and
+// layers left after the reach prune). Per side the visible map may extend past that extent by a margin of this share
+// of its own size, so the same share of the screen is always left at any zoom. See clampViewportToPanBounds().
+const PAN_MARGIN_FRACTION = 0.08;
+// Only so a zero-sized view never divides by zero; far below anything a screen shows (world units are degrees).
+const PAN_MARGIN_FLOOR = 1e-9;
+
+// One axis of the limit, in world units. `view0..view1` is the visible range, and `ext0..ext1` the drawn extent. Returns the margin, the allowed range (lo..hi), whether the extent plus margin fits
+// inside the view (then it is centred, with no free pan on this axis) and the view's offset from that centre.
+// Pure, so the shape of the limit can be checked without a map.
+function panAxisLimits(view0, view1, ext0, ext1) {
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const margin = PAN_MARGIN_FRACTION * size;
+  const lo = ext0 - margin;
+  const hi = ext1 + margin;
+  return { margin, lo, hi, fits: hi - lo <= size, offset: (view0 + view1) / 2 - (lo + hi) / 2 };
+}
+
+// How far a gesture that begins already past the limit may stay past it: per side, how far the view's edge is beyond
+// the margin line, as a share of the view's size (so zooming out, which widens the view, does not pull it back). It is
+// never moved back, only stopped from going further out. The same two numbers are kept whether or not the extent plus
+// margin fits inside the view, so the limit stays continuous as a zoom carries the view across that threshold.
+function panAxisAllowance(view0, view1, ext0, ext1) {
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  return { lo: Math.max(0, limits.lo - view0) / size, hi: Math.max(0, view1 - limits.hi) / size };
+}
+
+// The shift (world units, added to the visible range) that satisfies the limit on one axis: 0 when it already does.
+// The start of the view may lie between `limits.lo - allowance.lo` and `limits.hi - size + allowance.hi`; when the
+// extent plus margin fits in the view (no free pan) that range is empty or tiny and the view goes to its middle, which
+// is the extent centred when there is no allowance. The centre is always reachable, so a view past the limit can
+// come back to it. Every part is continuous in the view's size, so a zoom across the fit threshold moves the allowed
+// range gradually.
+function panAxisShift(view0, view1, ext0, ext1, allowance) {
+  const allow = allowance || { lo: 0, hi: 0 };
+  const limits = panAxisLimits(view0, view1, ext0, ext1);
+  const size = Math.max(view1 - view0, PAN_MARGIN_FLOOR);
+  const low = limits.lo - Math.max(0, Number(allow.lo) || 0) * size;
+  const high = limits.hi - size + Math.max(0, Number(allow.hi) || 0) * size;
+  const centre = (limits.lo + limits.hi) / 2 - size / 2;
+  let from = low;
+  let to = high;
+  if (low > high) from = to = (low + high) / 2;
+  from = Math.min(from, centre);
+  to = Math.max(to, centre);
+  // The forest-wide screens (the places map, the all-walks page) fit the forest in the view, so the limit above would pin the
+  // narrow axis to its middle and the map would feel stuck. Here the reader may slide the forest until a share of it is still in view.
+  if (panLooseFitActive() && limits.hi - limits.lo <= size) {
+    from = Math.min(from, ext0 - size * (1 - PAN_LOOSE_KEEP_FRACTION));
+    to = Math.max(to, ext1 - size * PAN_LOOSE_KEEP_FRACTION);
+  }
+  if (view0 < from) return from - view0;
+  if (view0 > to) return to - view0;
+  return 0;
+}
+
+// How much of the view the forest keeps when it is slid across it on the forest-wide screens (see panAxisShift).
+const PAN_LOOSE_KEEP_FRACTION = 0.4;
+function panLooseFitActive() {
+  return Boolean(state.townChoosing || walksPageSurvey());
+}
+
+// A { minX, minY, maxX, maxY } box grown by `by` world units on every side.
+function growWorldBox(box, by) {
+  return { minX: box.minX - by, minY: box.minY - by, maxX: box.maxX + by, maxY: box.maxY + by };
+}
+
+// Nothing farther than this from the forest outline itself is part of the map: not drawn, not selectable, not found by
+// Search and not counted in Nearby. It keeps stray far-off data (a grazing paddock or a collar well away from the
+// forest, a mis-geocoded place, a road running on for miles) from stretching the map or turning up in results.
+// Separate from the pan margin above. The shape is the outline (every vertex and edge) grown by this distance, not its
+// bounding box, so the corners of the box, far from any forest, are not on the map. 3.5 km keeps everything shipped that
+// lies near the forest (the farthest of it, a folklore site, is about 3.1 km from the outline) and drops everything
+// 5.7 km or more away.
+const MAP_REACH_MARGIN_METRES = 3500;
+// The shape is held as a grid of cells this wide (the margin is a whole number of them): a cell is in reach when it lies
+// within the margin of a cell the outline passes through, so the edge of the reach is exact to about one cell.
+const MAP_REACH_CELL_METRES = 250;
+
+// The reach shape, from the forest outline layer alone (state.bounds also takes in every place, so it would always
+// contain them): { box, originX, originY, cell, width, height, mask }. null until that layer has loaded, when
+// nothing is judged. Built once per outline.
+let _mapReachCache = { data: null, shape: null };
+function mapReachShape() {
+  const layer = (state.layers || []).find((entry) => entry.key === "forest");
+  const data = layer && layer.data;
+  if (!data) return null;
+  if (_mapReachCache.data === data) return _mapReachCache.shape;
+  _mapReachCache = { data, shape: buildMapReachShape(data) };
+  return _mapReachCache.shape;
+}
+
+function buildMapReachShape(data) {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const lines = [];
+  const collect = (coordinates) => {
+    if (!Array.isArray(coordinates)) return;
+    if (typeof coordinates[0] === "number") return;
+    if (Array.isArray(coordinates[0]) && typeof coordinates[0][0] === "number") {
+      const line = [];
+      for (const [longitude, latitude] of coordinates) {
+        const point = projectLonLat(longitude, latitude);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+        line.push(point);
+        box.minX = Math.min(box.minX, point.x);
+        box.maxX = Math.max(box.maxX, point.x);
+        box.minY = Math.min(box.minY, point.y);
+        box.maxY = Math.max(box.maxY, point.y);
+      }
+      lines.push(line);
+      return;
+    }
+    for (const part of coordinates) collect(part);
+  };
+  for (const feature of data.features || []) collect(feature.geometry && feature.geometry.coordinates);
+  if (!Number.isFinite(box.minX)) return null;
+  const middle = unprojectPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 });
+  const cell = metresToWorldUnits(MAP_REACH_CELL_METRES, middle.latitude);
+  const radius = Math.round(MAP_REACH_MARGIN_METRES / MAP_REACH_CELL_METRES);
+  const originX = box.minX - (radius + 1) * cell;
+  const originY = box.minY - (radius + 1) * cell;
+  const width = Math.ceil((box.maxX - box.minX) / cell) + 2 * radius + 3;
+  const height = Math.ceil((box.maxY - box.minY) / cell) + 2 * radius + 3;
+  // The cells the outline passes through: each edge is sampled every half cell.
+  const marked = new Uint8Array(width * height);
+  const mark = (x, y) => { marked[Math.floor((y - originY) / cell) * width + Math.floor((x - originX) / cell)] = 1; };
+  for (const line of lines) {
+    if (line.length === 1) mark(line[0].x, line[0].y);
+    for (let i = 1; i < line.length; i += 1) {
+      const from = line[i - 1];
+      const to = line[i];
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) / (cell / 2)));
+      for (let step = 0; step <= steps; step += 1) mark(from.x + ((to.x - from.x) * step) / steps, from.y + ((to.y - from.y) * step) / steps);
+    }
+  }
+  // Grow them by the margin: each marked cell turns on a disc of cells, kept as one run per row (a difference array).
+  const half = [];
+  for (let dy = -radius; dy <= radius; dy += 1) half.push(Math.floor(Math.sqrt(radius * radius - dy * dy)));
+  const stride = width + 1;
+  const diff = new Int32Array(stride * height);
+  for (let cy = 0; cy < height; cy += 1) {
+    for (let cx = 0; cx < width; cx += 1) {
+      if (!marked[cy * width + cx]) continue;
+      for (let dy = -radius; dy <= radius; dy += 1) {
+        const row = cy + dy;
+        if (row < 0 || row >= height) continue;
+        diff[row * stride + Math.max(0, cx - half[dy + radius])] += 1;
+        diff[row * stride + Math.min(width, cx + half[dy + radius] + 1)] -= 1;
+      }
+    }
+  }
+  const mask = new Uint8Array(width * height);
+  for (let row = 0; row < height; row += 1) {
+    let open = 0;
+    for (let cx = 0; cx < width; cx += 1) {
+      open += diff[row * stride + cx];
+      if (open > 0) mask[row * width + cx] = 1;
+    }
+  }
+  return { box: growWorldBox(box, radius * cell), originX, originY, cell, width, height, mask };
+}
+
+// The outer bounds of the reach shape (the outline's box grown by the margin), or null before the outline has loaded.
+// Everything in reach lies inside it; the shape itself is much smaller at the corners.
+function mapReachBox() {
+  const shape = mapReachShape();
+  return shape ? shape.box : null;
+}
+
+// Whether a world point lies within the reach `shape` (true for no shape, or no point). The shape is resolved once by a
+// caller that judges many points (mapReachShape()), not looked up per point.
+function pointWithinReachShape(shape, point) {
+  if (!shape || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return true;
+  const column = Math.floor((point.x - shape.originX) / shape.cell);
+  const row = Math.floor((point.y - shape.originY) / shape.cell);
+  if (column < 0 || row < 0 || column >= shape.width || row >= shape.height) return false;
+  return shape.mask[row * shape.width + column] === 1;
+}
+
+// Whether a world point lies within the reach (true while the forest outline has not loaded, or for no point).
+function withinMapReach(point) {
+  return pointWithinReachShape(mapReachShape(), point);
+}
+
+// Whether any vertex of a GeoJSON geometry (a grazing paddock, a building, a river) lies within the reach: only one
+// lying wholly beyond it is dropped, so a long one that runs out of the reach is kept whole. Stops at the first vertex
+// in reach, and does not project vertices outside the shape's outer box.
+function geometryWithinMapReach(geometry, shape = mapReachShape()) {
+  if (!shape || !geometry || !geometry.coordinates) return true;
+  let seen = false;
+  const found = (value) => {
+    if (!Array.isArray(value)) return false;
+    if (typeof value[0] === "number" && typeof value[1] === "number") {
+      seen = true;
+      const point = projectLonLat(value[0], value[1]);
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+      if (point.x < shape.box.minX || point.x > shape.box.maxX || point.y < shape.box.minY || point.y > shape.box.maxY) return false;
+      return pointWithinReachShape(shape, point);
+    }
+    for (const part of value) if (found(part)) return true;
+    return false;
+  };
+  return found(geometry.coordinates) || !seen;
+}
+
+// A road or path (js/normalize.js: .segments of projected points, .bbox, and for paths .totalLength and a label anchor)
+// cut at the reach: only the runs of its points within it stay. The item itself when none is cut, null when nothing is
+// left. A road's address key is made from its bounds, so the cut copy keeps the one it had before (an old #road link
+// and a selected road still find it). Cheap enough to run on every road as it loads (one grid lookup per point).
+function clipLineItemToMapReach(item, shape = mapReachShape()) {
+  if (!item || !Array.isArray(item.segments) || !shape) return item;
+  const runs = [];
+  let cut = false;
+  for (const segment of item.segments) {
+    let run = [];
+    for (const point of segment) {
+      if (pointWithinReachShape(shape, point)) {
+        run.push(point);
+      } else {
+        cut = true;
+        if (run.length >= 2) runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length >= 2) runs.push(run);
+    else if (run.length) cut = true;
+  }
+  if (!cut) return item;
+  if (!runs.length) return null;
+  const bbox = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  let totalLength = 0;
+  for (const run of runs) {
+    for (let i = 0; i < run.length; i += 1) {
+      bbox.minX = Math.min(bbox.minX, run[i].x);
+      bbox.maxX = Math.max(bbox.maxX, run[i].x);
+      bbox.minY = Math.min(bbox.minY, run[i].y);
+      bbox.maxY = Math.max(bbox.maxY, run[i].y);
+      if (i > 0) totalLength += Math.hypot(run[i].x - run[i - 1].x, run[i].y - run[i - 1].y);
+    }
+  }
+  const next = { ...item, segments: runs, bbox };
+  if (!next.key && typeof roadHashKey === "function") next.key = roadHashKey(item);
+  if ("totalLength" in item) {
+    next.totalLength = totalLength;
+    const anchor = typeof pathLabelAnchor === "function" ? pathLabelAnchor(next) : null;
+    if (anchor) {
+      const lonLat = unprojectPoint(anchor);
+      next.point = anchor;
+      next.latitude = lonLat.latitude;
+      next.longitude = lonLat.longitude;
+    }
+  }
+  return next;
+}
+
+// A list of roads or paths cut at the reach; the same array when nothing is cut.
+function clipLineItemsToMapReach(list) {
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  let changed = false;
+  const next = [];
+  for (const item of list) {
+    const clipped = clipLineItemToMapReach(item, shape);
+    if (clipped !== item) changed = true;
+    if (clipped) next.push(clipped);
+  }
+  return changed ? next : list;
+}
+
+// A list of raw GeoJSON features (environment, buildings) without those lying wholly beyond the reach (one with any
+// vertex inside stays whole, so a long river can still draw past it); the same array when none goes.
+function clipFeaturesToMapReach(list) {
+  const shape = mapReachShape();
+  if (!Array.isArray(list) || !shape) return list;
+  const next = list.filter((feature) => geometryWithinMapReach(feature && feature.geometry, shape));
+  return next.length === list.length ? list : next;
+}
+
+// Drops what lies beyond the reach from the live data, keeping each array as it was when nothing goes (so caches
+// keyed on it stay valid). Run as each source lands and once the forest outline arrives.
+function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
+  const shape = mapReachShape();
+  if (!shape) return false;
+  let changed = false;
+  const keep = (list, keepOne) => {
+    if (!Array.isArray(list)) return list;
+    const next = list.filter(keepOne);
+    if (next.length === list.length) return list;
+    changed = true;
+    return next;
+  };
+  if (trees) state.trees = keep(state.trees, (tree) => pointWithinReachShape(shape, tree.point));
+  if (landmarks) state.landmarks = keep(state.landmarks, (place) => pointWithinReachShape(shape, place.point));
+  if (cows) {
+    state.cows = keep(state.cows, (cow) => pointWithinReachShape(shape, cow.point));
+    state.cowPastures = keep(state.cowPastures, (pasture) => geometryWithinMapReach(pasture.geometry, shape));
+    if (changed && state.userLocation) state.nearestCow = nearestCowTo(state.userLocation.latitude, state.userLocation.longitude);
+  }
+  if (lines) {
+    // Roads, paths and the rest of the drawn ground are cut at the reach too, so little is drawn beyond what the pan
+    // limit lets the view reach (a river or building with any vertex in reach stays whole). They are not counted in
+    // `changed`: a road is only ever selected by a tap. Water features are, since one can be the open selection (it
+    // has a point, like a place; leaveSelectionBeyondMapReach handles it) and then Nearby is shown instead. The caller redraws (notifyInteractiveDataChange).
+    state.roads = clipLineItemsToMapReach(state.roads);
+    state.paths = clipLineItemsToMapReach(state.paths);
+    state.waterFeatures = keep(state.waterFeatures, (water) => pointWithinReachShape(shape, water.point));
+    state.environmentFeatures = clipFeaturesToMapReach(state.environmentFeatures);
+    state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
+  }
+  if (changed) leaveSelectionBeyondMapReach();
+  return changed;
+}
+
+// A selection (and its panel and route) whose place was just dropped has nothing left to show: go back to Nearby,
+// as a link to a place that is not in the data does, rather than leave a panel for something that is off the map.
+function leaveSelectionBeyondMapReach() {
+  const selected = state.selected;
+  if (!selected || !selected.item || !selected.item.point) return;
+  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow" && selected.type !== "water") return;
+  if (withinMapReach(selected.item.point)) return;
+  if (typeof applyRoute !== "function") return;
+  if (mapSetupModalActive()) {
+    // First-run setup is open over the map: applyRoute would dismiss it, which a place going missing must not do.
+    // Clear the selection and show Nearby behind the dialog, writing no history.
+    routeApplyDepth += 1;
+    try {
+      clearSelectionForNearby();
+      state.clusterZoomed = false;
+      exitClusterExpansion();
+      selectOverview(false);
+    } finally {
+      routeApplyDepth -= 1;
+    }
+  } else {
+    // Leave as a link to Nearby does (applyRoute writes no history).
+    applyRoute("");
+  }
+  // Then rewrite the address bar in place, also while booting when the router writes nothing, so Back never returns
+  // to the place that is no longer on the map.
+  if (typeof replaceUrlWithCurrentScreenRoute === "function") replaceUrlWithCurrentScreenRoute();
+}
+
+// The visible map the limit is judged on, for all four sides: the canvas less what the inspector covers (the right of a
+// desktop screen, the foot of a phone's), the same rect the app fits to, so an edge is judged where the reader sees it
+// and not behind the panel.
+function panVisibleRect() {
+  // Read from the page's layout, not from the per-frame cache: the sheet can have been raised, lowered or
+  // minimised since the last frame (and no frame is drawn while the limit holds the map still), and a stale rect
+  // would judge the limit against the wrong part of the screen. The read (a forced layout) is shared by the limit, the
+  // floor and the fit scale of one gesture step: it is kept until the end of the current task, or until
+  // forgetPanVisibleRect() when the sheet or the canvas has just been changed (the code that changes them calls it). When it differs from what the
+  // frame cache holds, the cache and the tilt projection derived from it are dropped together (js/tilt.js).
+  if (_panVisibleRectMemo) return _panVisibleRectMemo;
+  const before = _overlapRectCache;
+  _overlapRectCache = undefined;
+  const rect = bestVisibleCanvasRect();
+  if (before !== undefined && !sameCanvasRect(before, _overlapRectCache === undefined ? null : _overlapRectCache)) {
+    _tiltProjectionCache = undefined;
+  }
+  _panVisibleRectMemo = rect;
+  Promise.resolve().then(() => { _panVisibleRectMemo = null; });
+  return rect;
+}
+
+// The sheet height, the minimised state or the canvas has just changed: the next judgement reads the layout afresh.
+function forgetPanVisibleRect() {
+  _panVisibleRectMemo = null;
+}
+
+function sameCanvasRect(a, b) {
+  if (!a || !b) return !a && !b;
+  return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5
+    && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
+}
+
+function panVisibleRectKey() {
+  const rect = panVisibleRect();
+  return [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",");
+}
+
+// The visible map's range on each axis in world units, with the drawn extent (flat map, no
+// rotation); null when it cannot be judged.
+function panLimitGeometry() {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX) || !Number.isFinite(extent.maxX)) return null;
+  if (!(state.canvasLogicalWidth > 0 && state.canvasLogicalHeight > 0) || !(state.viewport.scale > 0)) return null;
+  const rect = panVisibleRect();
+  const topLeft = rawScreenToWorld(rect.x, rect.y);
+  const bottomRight = rawScreenToWorld(rect.x + rect.width, rect.y + rect.height);
+  if (![topLeft.x, topLeft.y, bottomRight.x, bottomRight.y].every(Number.isFinite)) return null;
+  return { extent, x: [topLeft.x, bottomRight.x], y: [topLeft.y, bottomRight.y], rectKey: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",") };
+}
+
+// Called as a user gesture (drag, pinch, wheel zoom) begins: a view that is already past the limit (a fly-to, a map
+// fitted to something near the edge) may stay that far out, and the limit only stops it going further.
+function beginPanLimitGesture() {
+  state.panLimitPrevious = null;
+  const g = panLimitGeometry();
+  state.panOutsideAllowance = g
+    ? {
+      x: panAxisAllowance(g.x[0], g.x[1], g.extent.minX, g.extent.maxX),
+      y: panAxisAllowance(g.y[0], g.y[1], g.extent.minY, g.extent.maxY),
+      rectKey: g.rectKey,
+    }
+    : null;
+}
+
+// The drawn extent (state.bounds) is recomputed as sources land; a gesture in progress judged the old one, so it judges
+// the new one from where the view is now (a view the new extent leaves past the limit is not moved, only held).
+function refreshPanLimitAfterBoundsChange() {
+  if (state.dragging || state.freePanPinch || state.zoomChase) beginPanLimitGesture();
+  // The extent the fill floor is measured against has changed: a forest-wide screen already framed may now sit below it.
+  refitFramesIfOff();
+}
+
+// The scale below which the whole drawn extent, with its margin, fits in the visible map on its tighter axis: zooming
+// out further only shrinks it into blank canvas on both axes. (The other axis may show blank beyond the margin by then:
+// the extent and the screen differ in shape, and a floor that filled both would hide part of the forest.) 0 when it
+// cannot be judged.
+function panExtentFitScale() {
+  return extentFillScale(panVisibleRect());
+}
+
+// The sheet settled at a different height than the one the forest-wide fit assumed (or the window was resized): if the places map
+// or the walks page now sits zoomed out past the fill scale, fit it again. Never acts at or above the floor, so a reader's own zoom
+// and pan are left alone, and it settles in one step (the refit lands on the floor).
+function refitFillScreenIfBelowFloor() {
+  if (!state.dataLoaded || !(state.townChoosing || walksPageSurvey())) return;
+  if (state.dragging || state.freePanPinch || state.zoomChase) return;
+  // A camera move in flight is on its way somewhere else; it is not cut short, and its end is judged on the next change.
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  const floor = panExtentFitScale();
+  if (!(floor > 0) || state.viewport.scale >= floor * 0.999) return;
+  // Fit directly (not through ensureOverviewTargetsVisible, which also opens a minimised sheet and needs a location).
+  const choosing = state.townChoosing;
+  fitToPoints(choosing ? allTownsFitPoints() : walksPageFitPoints(), false, {
+    focusVisibleArea: true,
+    assumeInspectorOpen: true,
+    animate: false,
+    customFocusRect: choosing ? undefined : walksPageFocusRect(),
+    padding: choosing ? OVERVIEW_FIT_PADDING_PX : WALKS_PAGE_FIT_PADDING_PX,
+    fillScreen: true,
+  });
+}
+
+// A town's frame is the whole town in the map the sheet leaves. A late fix, heading, sheet height or toolbar change must never leave it
+// cut off or off-centre: when the town's box is not inside the visible map, fit it again (never while the reader is moving the map
+// or after they have, and never cutting a camera move short).
+function townFrameOffScreen() {
+  const scope = townFrameScope();
+  if (!scope || state.townChoosing || state.selected || walkScreen()) return false;
+  // Judged against the map as it is now (the settled sheet, measured, not predicted).
+  forgetPanVisibleRect();
+  townFocusLive = true;
+  let rect;
+  try { rect = townFocusRect(); } finally { townFocusLive = false; }
+  if (!rect || !(rect.width > 0 && rect.height > 0)) return false;
+  const points = townFitPoints(scope).map((point) => worldToScreen(point));
+  const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
+  const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
+  const slack = Math.min(rect.width, rect.height) * 0.04;
+  if (minX < rect.x - slack || maxX > rect.x + rect.width + slack || minY < rect.y - slack || maxY > rect.y + rect.height + slack) return true;
+  // Centred on the available map: the town's middle sits on the middle of that area.
+  return Math.hypot((minX + maxX) / 2 - (rect.x + rect.width / 2), (minY + maxY) / 2 - (rect.y + rect.height / 2)) > slack;
+}
+function refitTownFrameIfOff() {
+  if (!state.dataLoaded || !isOverviewScreenActive()) return;
+  if (state.dragging || state.freePanPinch || state.zoomChase || state.freePan || manualCameraOverrideActive()) return;
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  // A sheet the reader has collapsed to see the map is left collapsed (the fit below would open it).
+  if (els.inspector && els.inspector.classList.contains("minimized")) return;
+  const scope = townFrameScope();
+  // The reader has moved this town's map by hand: it stays where they left it.
+  if (scope && scope.town && state.townCameraMovedFor === scope.town.slug) return;
+  if (!townFrameOffScreen()) return;
+  townFocusLive = true;
+  try { ensureOverviewTargetsVisible({ animate: false }); } finally { townFocusLive = false; }
+}
+// A town frame is checked once its camera move and the sheet have settled (and after each fix, resize and sheet change), because the
+// sheet's height is only known for certain then.
+let townFrameCheckTimer = 0;
+function scheduleTownFrameCheck() {
+  if (townFrameCheckTimer) clearTimeout(townFrameCheckTimer);
+  townFrameCheckTimer = setTimeout(() => { townFrameCheckTimer = 0; refitTownFrameIfOff(); }, 700);
+}
+function refitFramesIfOff() {
+  refitFillScreenIfBelowFloor();
+  refitTownFrameIfOff();
+}
+
+// The scale at which the drawn extent (state.bounds, less the pan margin) just fills `rect` on its shorter axis:
+// zooming out past it only shows blank canvas. 0 when it cannot be judged.
+function extentFillScale(rect) {
+  const extent = state.bounds;
+  if (!extent || !Number.isFinite(extent.minX) || !rect) return 0;
+  const width = extent.maxX - extent.minX;
+  const height = extent.maxY - extent.minY;
+  if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return 0;
+  const share = 1 - 2 * PAN_MARGIN_FRACTION;
+  return Math.min((rect.width * share) / width, (rect.height * share) / height);
+}
+
+// Holds the visible map inside the drawn extent plus its margin, per axis (panAxisShift): the one limit that a drag, a
+// pinch and a wheel zoom all end with (after the scale is set, because a zoom moves the edges too). Called from the
+// user's own gestures only, never from a camera animation, so a fly-to or recentre is not fought. It moves the
+// translation just far enough, so a drag past it simply stops and comes back as soon as the finger does. A heading-up
+// rotation turns the map about the camera, so a translation is no longer a plain shift of the ground: that view is
+// anchored to the walker and is left to its own reach.
+function clampViewportToPanBounds() {
+  if (state.userLocation && navigationMapRotationDegrees()) return;
+  const g = panLimitGeometry();
+  if (!g) return;
+  // The visible map changed since the gesture began (the sheet was raised or lowered): the view is judged against
+  // the new rect, and what it is already past of that is allowed, as at the start of a gesture.
+  if (!state.panOutsideAllowance || state.panOutsideAllowance.rectKey !== g.rectKey) {
+    // What the view was past of the new rect is what it stood at before this step's movement: taking it from the moved
+    // view would make the step's own overshoot the allowance (as a sheet changes height every frame, a drag could walk
+    // off the data). With no earlier step the view as it is stands in.
+    const moved = { tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
+    if (state.panLimitPrevious) Object.assign(state.viewport, state.panLimitPrevious);
+    beginPanLimitGesture();
+    Object.assign(state.viewport, moved);
+  }
+  const allowance = state.panOutsideAllowance || {};
+  const dx = panAxisShift(g.x[0], g.x[1], g.extent.minX, g.extent.maxX, allowance.x);
+  const dy = panAxisShift(g.y[0], g.y[1], g.extent.minY, g.extent.maxY, allowance.y);
+  state.viewport.tx -= dx * state.viewport.scale;
+  state.viewport.ty -= dy * state.viewport.scale;
+  state.panLimitPrevious = { tx: state.viewport.tx, ty: state.viewport.ty, scale: state.viewport.scale };
 }
 
 // The pan that keeps `world` under `screenPoint` at `scale`. A held heading-up rotation turns the map
@@ -2495,6 +3191,7 @@ function stepZoomChase(dtMs) {
   const to = viewportTranslationFor(chase.world, chase.screenPoint, next);
   state.viewport.tx = to.tx;
   state.viewport.ty = to.ty;
+  clampViewportToPanBounds();
   requestDraw();
   if (done) {
     state.zoomChase = null;
@@ -2514,7 +3211,9 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false } = {}) {
+// pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
+// 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
+function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -2525,7 +3224,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // Capture the currently visible pin set before changing state so the canvas renderer can
   // animate additions and removals by item identity. Initial boot calls this with render:false;
   // that path should remain a quiet data/setup render rather than replaying a filter animation.
-  const previousPinLookup = render && filtersChanged && typeof buildNearbyIconLookup === "function"
+  const previousPinLookup = render && pinTransition && filtersChanged && typeof buildNearbyIconLookup === "function"
     ? buildNearbyIconLookup()
     : null;
   state.overviewFilters = sanitizedFilters;
@@ -2539,6 +3238,7 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
   // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
   state.overviewFiltersEphemeral = !persist;
+  if (persist) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -2587,6 +3287,17 @@ function filterMeta(filterKey) {
   return FILTER_SUBFILTERS_BY_KEY.get(filterKey) || null;
 }
 
+// A brief squash as the highlight travels to another tab (css/inspector.css .nav-squash).
+function squashNavHighlight(highlight) {
+  highlight.classList.remove("nav-squash");
+  void highlight.offsetWidth;
+  highlight.classList.add("nav-squash");
+  if (!highlight._navSquashEnd) {
+    highlight._navSquashEnd = () => highlight.classList.remove("nav-squash");
+    highlight.addEventListener("animationend", highlight._navSquashEnd);
+  }
+}
+
 function navHighlightPosition(current) {
   const nav = current?.closest(".inspector-actions");
   const highlight = nav?.querySelector(".nav-highlight");
@@ -2595,12 +3306,15 @@ function navHighlightPosition(current) {
   const navRect = nav.getBoundingClientRect();
   const currentRect = current.getBoundingClientRect();
   const nextPosition = {
-    x: currentRect.left - navRect.left,
-    y: currentRect.top - navRect.top,
+    // The highlight is absolutely positioned inside the nav's padding box, so the border is not part of its origin.
+    x: currentRect.left - navRect.left - nav.clientLeft,
+    y: currentRect.top - navRect.top - nav.clientTop,
     width: currentRect.width,
     height: currentRect.height,
   };
   const previousPosition = nav._navHighlightPosition;
+  const movedToAnotherTab = Boolean(nav._navHighlightTarget && nav._navHighlightTarget !== current);
+  if (movedToAnotherTab) squashNavHighlight(highlight);
   const positionIsUnchanged = previousPosition
     && Object.keys(nextPosition).every((key) => Math.abs(nextPosition[key] - previousPosition[key]) < 0.25);
   if (!positionIsUnchanged) {
@@ -2735,7 +3449,7 @@ const NATIVE_DATA_STATUS_TEXT = {
 };
 
 const SETTINGS_MERGE_MESSAGES = {
-  merged: "Done: the other sign-in's stars and devices are now in this account.",
+  merged: "Done: the other sign-in's coins and devices are now in this account.",
   same: "That sign-in is already part of this account, so there was nothing to merge.",
   failed: "Couldn't merge those sign-ins. Make sure you are still signed in here, then try again.",
 };
@@ -2764,6 +3478,26 @@ function applyFeatureGates() {
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
+  // The Walks chip, tab, start pins and page belong to the same beta: shown with it, gone without it.
+  const walksChanged = typeof setWalksFilterAvailable === "function" && setWalksFilterAvailable(on);
+  if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
+  const walkScreenClosed = !on && Boolean(walkScreen());
+  if (walksChanged && typeof walksFeatureChanged === "function") walksFeatureChanged();
+  // A generated town page's list stays on screen until a real fix (its tab strip drawn for the beta being off): the Walks tab joins or leaves it in place.
+  syncTownTabsStrip();
+  // The walk screen is gone with the beta: back to Nearby, with the address saying so.
+  if (walkScreenClosed) {
+    goToInitialView(false);
+    replaceHashInPlace("");
+  } else if (!on && (communityFeaturesKnown() || communityFeaturesExhausted) && state.dataLoaded && !state.selected && launchRouteStillToApply()) {
+    // (Before the data is in, boot runs this synchronously on a cached answer, ahead of the rest of this file, and the loader applies the launch link itself once the data lands.)
+    // A /walks/<id> launch link waited for this answer: without the beta (or with no answer coming) it is not found.
+    applySelectionFromHash(false);
+  }
+  // A /places/<town>/walks/ arrival waited for this answer: without the beta it is the town page.
+  if (!on && communityFeaturesKnown() && (state.townTab === "walks" || state.walksPage)) applyShowFilterFromQuery();
+  // ...and with it, the Walks tab it was waiting for shows the walks (the chip did not exist when the arrival chose its view).
+  if (on && walksChanged && (state.townTab === "walks" || state.walksPage) && !state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: true, pinTransition: false });
   const label = on ? "Community" : "Feedback";
   tab.setAttribute("href", on ? "/community" : "/feedback");
   const icon = tab.querySelector("svg");
@@ -2784,12 +3518,13 @@ function openCommunity() {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   state.selected = { type: "community", item: null };
-  setInspectorSelectionChrome({ emoji: appIconHtml("tree", "app-icon title-icon"), showBack: true, preserveNavHighlight: true });
+  setInspectorSelectionChrome({ emoji: headerUiIconHtml("community"), showBack: true, preserveNavHighlight: true });
   setNavScreenActive(els.reportToggle);
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = "Community";
   els.inspectorType.textContent = COMMUNITY_HEADER_SUBTITLE;
-  transitionInspectorBody(communityScreenHtml(), "forward");
+  communityNoteVisit();
+  transitionInspectorBody(communityScreenHtml(), routeScreenDirection());
   communityOpenContributions();
   springInspectorBack();
   updateCompassOverlay();
@@ -2820,11 +3555,14 @@ function zoomToCommunityCluster(cluster) {
   const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
   // Past the usual 220x like a free-panned map (FREE_PAN_ZOOM_CEILING_FACTOR), so marks a metre or two apart
   // still separate; never below where the camera already is, so a tap cannot zoom out.
-  const ceiling = Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), state.viewport.scale);
+  const ceiling = Math.max(clusterTapScaleCeiling(), state.viewport.scale);
   if (tiltActive() && state.userLocation) {
     zoomToCommunityClusterTilted(cluster, points, base, ceiling * COMMUNITY_CLUSTER_TILT_CEILING_FACTOR);
     return;
   }
+  // Frame every member of the group on the visible map (fitToPoints), at no less than the scale where its members stop forming
+  // one marker (clusterSplitScale) and never below the current scale. Framing keeps every mark on screen; it does not promise a
+  // full split, which a small group of marks near each other may need more zoom than framing gives.
   const split = clusterSplitScale(cluster, base, ceiling);
   fitToPoints(points, false, {
     focusVisibleArea: true,
@@ -3101,9 +3839,9 @@ function overviewItemsForActiveFilter() {
   // Pinch, js/nav.js). Reading the raw GPS fix here instead left the ring centred on the
   // browsed spot while the matches inside it were still scanned from wherever the user
   // actually stood. With no anchor set -- the usual case -- this is the GPS fix as before.
-  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds sampleSpread's
-  // capped tree sample -- a few-metre GPS wobble reordering "nearest 60" was visible as pins
-  // jumping while the phone sat still (see its own comment, js/nav.js).
+  // stableNearbyOrigin() (not the raw fix) because this candidate scan feeds the map's grouping -- a
+  // few-metre GPS wobble re-scanning it was visible as pins jumping while the phone sat still
+  // (see its own comment, js/nav.js).
   const origin = stableNearbyOrigin();
   if (!origin) return [];
   const { latitude, longitude } = origin;
@@ -3113,9 +3851,23 @@ function overviewItemsForActiveFilter() {
     return expandedClusterOverviewEntries(state.clusterExpanded, latitude, longitude);
   }
 
-  if (state.showAllOutsideRadius) {
+  if (townCategoryPending()) {
     state.overviewOutsideRadiusFallback = false;
-    return overviewItemsUnlimited(latitude, longitude);
+    return [];
+  }
+
+  if (walkingRadiusOff()) {
+    state.overviewOutsideRadiusFallback = false;
+    const townScope = townCategoryScope();
+    // "All" is every match of the active filters, nearest first -- not a per-type top-N, which showed
+    // fewer places than the radius did. A full-dataset sort per call would cost a frame (the renderer
+    // asks twice per draw), so it is memoized like the in-radius scan below.
+    const allOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+    const allKey = `all|${townScope ? townScope.town.slug : ""}|${latitude}|${longitude}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${allOffers}`;
+    if (_overviewItemsCache && _overviewItemsCache.key === allKey && overviewItemsDatasetsUnchanged(_overviewItemsCache)) {
+      return _overviewItemsCache.result;
+    }
+    return storeOverviewItemsCache(allKey, townScope ? townScopeEntries(townScope, latitude, longitude) : overviewItemsUnlimited(latitude, longitude, Infinity));
   }
 
   // The trees on offer at a reported spot are part of what the list holds (communityReportedHereEntries).
@@ -3340,49 +4092,42 @@ function syncNearbyListHeading() {
 }
 
 function overviewHeadingText() {
+  // A town category's line is its count; while the towns or places are still arriving it has none to give yet (the
+  // generated page's own line stays until the real one is known).
+  if (townCategoryLoadingText()) return townLoadingKeep(els.inspectorType.textContent, /\bin the (parish|area)$/, "Finding places…");
+  const townScope = townCategoryScope();
+  if (townScope) return townCategoryCountText(townScope);
   if (!state.userLocation) return "";
+  // The /walks page lists walks by place, not by distance from the reader: no "nearest ... around you" line.
+  if (state.walksPage) return "";
   const origin = nearbyOrigin();
   const activePointFilters = getActivePointFilterKeys();
-  // The radius is the whole premise of this list, so the heading names it rather than the
-  // vaguer "around you" -- "Trees within 5 min walk" answers "how far is this list reaching?"
-  // without the user having to go and read the walk chip. The radius chip can be toggled off
-  // (showAllOutsideRadius), in which case there is no radius to name and the heading says so.
-  const radiusLabel = state.showAllOutsideRadius
-    ? null
-    : `${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
+  // The line says what is listed and where from, not the radius (the ring on the map shows it).
   // Filter titles are stored lower case ("trees", "pubs and bars") because they read as a
   // fragment everywhere else they are used; at the head of a sentence they need a capital.
   const rawTitle = activePointFilters.length === 1
     ? (filterMeta(activePointFilters[0])?.title || "items")
     : null;
   const singleFilterTitle = rawTitle ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1) : null;
-  // "around you" would misname applyDefaultLocation()'s High Beach stand-in as the reader's
-  // own position -- only reachable with showAllOutsideRadius on, since radiusLabel otherwise
-  // always names the radius instead, but worth getting right for that case too.
-  const aroundOrigin = origin.isDefault ? "around High Beach" : "around you";
-  // Folds in the same "measuring from High Beach, not you" fact the list itself used to carry as
-  // its own separate <p class="source-note"> paragraph (overviewNearestHtml below) -- said once,
-  // here, in the one line every Nearby screen already shows, rather than twice.
-  const radiusOrigin = origin.isDefault ? " of High Beach" : "";
-  if (railSelection().length === 0) {
-    return radiusLabel
-      ? `Showing everything within ${radiusLabel}${radiusOrigin}`
-      : `Showing everything ${aroundOrigin}`;
+  // The High Beach stand-in must not be named as the reader's own position, and a browse anchor
+  // (a spot the reader moved the ring to) is not "you" either. This also folds in the "measuring
+  // from High Beach, not you" fact the list used to carry as its own paragraph.
+  const aroundOrigin = origin.isDefault ? "around High Beach" : (state.nearbyAnchor ? "around this spot" : "around you");
+  if (railSelection().length === 0) return `Showing everything ${aroundOrigin}`;
+  // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
+  // says at a glance how many the radius holds. With the radius off there is no radius to count in.
+  if (singleFilterTitle) {
+    return walkingRadiusOff()
+      ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
+      : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
-  // A single category (the common case on a /nearby/<slug> page) gets its count named too --
-  // "5 Pubs and bars within 5 min walk" says at a glance whether the radius is worth widening,
-  // which "Pubs and bars within 5 min walk" alone left the reader to count for themselves.
-  return singleFilterTitle
-    ? (radiusLabel
-        ? `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} within ${radiusLabel}${radiusOrigin}`
-        : `Nearest ${singleFilterTitle} ${aroundOrigin}`)
-    : state.overviewFilters.length > 0
-      ? (radiusLabel ? `Nearest selected filters within ${radiusLabel}${radiusOrigin}` : `Nearest selected filters ${aroundOrigin}`)
-      : (radiusLabel ? `Nearest within ${radiusLabel}${radiusOrigin}` : `Nearest ${aroundOrigin}`);
+  return state.overviewFilters.length > 0
+    ? `Nearest selected filters ${aroundOrigin}`
+    : `Nearest ${aroundOrigin}`;
 }
 
-// The category label a /nearby/<slug>/ landing page's own heading names ("Nearby Nature",
-// "Nearby Pubs & bars") in place of the generic "Nearby" the plain screen, or a reader's own
+// The category label a /nearby/<slug>/ landing page's own heading names ("Nature",
+// "Pubs & bars") in place of the generic "Nearby" the plain screen, or a reader's own
 // filter choice, keeps -- the same URL-path match used by nearbyRailGroup(), so the live rail and
 // the heading can never name different categories.
 // The category a plain Nearby view is about, as its label: exactly one subcategory picked. A whole group,
@@ -3428,6 +4173,9 @@ function updateDocumentTitle() {
       title = "Community";
     } else if (selected.type === "report") {
       title = "Feedback";
+    } else if (selected.type === "walk") {
+      const walk = loadedWalkById(selected.walkId);
+      title = walk ? `${walk.title} walk in Epping Forest` : "Walk";
     } else {
       const name = selected.type === "tree"
         ? treeDisplayName(item)
@@ -3444,9 +4192,13 @@ function updateDocumentTitle() {
     title = "Filters for Epping Forest Finds";
   } else if (state.searchScreenOpen) {
     title = "Search Epping Forest Finds";
+  } else if (townCategoryPending()) {
+    // The town is not known yet: keep the title the page was served with rather than flash "Nearby Pubs in ...".
+    return document.title;
   } else {
+    const townScope = townCategoryScope();
     const categoryLabel = nearbyCategoryLabel();
-    title = categoryLabel ? `Nearby ${categoryLabel} in Epping Forest` : "Nearby";
+    title = townScope ? townCategoryTitleText(townScope) : categoryLabel ? `Nearby ${categoryLabel} in Epping Forest` : "Nearby";
   }
 
   const nextTitle = `${title} | ${DOCUMENT_TITLE_SITE_NAME}`;
@@ -3461,6 +4213,1635 @@ function updateDocumentTitle() {
 // before a location is known, so the list asks for a location instead.
 function activeFiltersShowFullListWithoutLocation() {
   return state.overviewFiltersEphemeral;
+}
+
+
+// --- Town category context (/places/<town>/<category>/) -------------------------------------------------------
+// The generated town category pages (scripts/generate-find-pages.js) are this app page with a real list; booted,
+// the path itself names a town and a category. The town context is read from the URL in one place
+// (townCategoryContext) so every part of the app asks the same question. Pure rules live in js/towns.js; the
+// towns themselves arrive from data/towns.json (js/loader.js). A /places/<slug>/walks/ arrival (the town sheet) resolves to the
+// same { town, def, filterKeys } shape with def null.
+//
+// While the context is in force the list is every place of the category inside the town's border (the rule the
+// static list uses: townCategoryPlaces), measured from the town centre until the reader shares a real location,
+// with no walking radius, and the camera frames the town.
+
+// The loaded town named by `slug` when the sheet's frame applies right now: the Nearby overview is showing, or a place
+// open inside that town is. Anything else (Search, Settings, map setup, a place elsewhere) is outside it.
+function townSheetFrameTown(slug) {
+  const named = loadedTownBySlug(slug);
+  if (!named) return null;
+  if (isOverviewScreenActive()) return named;
+  const item = state.selected && state.selected.item;
+  const lon = item && Number(item.longitude);
+  const lat = item && Number(item.latitude);
+  return Number.isFinite(lon) && Number.isFinite(lat) && pointInTown(named, lon, lat) ? named : null;
+}
+function townCategoryContext() {
+  const pathname = window.location.pathname;
+  const towns = loadedTowns();
+  const slug = state.townSlug;
+  // The town sheet's town is in force on Nearby and while a place inside that town is open; Search, Settings and the
+  // map-setup screens leave it, so the border and the town-centre origin do not follow the reader there.
+  const sheetTown = slug ? townSheetFrameTown(slug) : null;
+  if (_townContext && _townContext.pathname === pathname && _townContext.towns === towns && _townContext.slug === slug && _townContext.sheetTown === sheetTown) return _townContext.context;
+  const route = townCategoryRoute(pathname);
+  const town = route ? loadedTownBySlug(route.townSlug) : null;
+  let context = town ? { town, def: route.def, filterKeys: townCategoryFilterKeys(route.def, FILTER_GROUPS) } : null;
+  // The town sheet: /places/<slug>/walks/ names a town with no category (def null, no category filter keys). An unknown slug is no context.
+  if (!context && !route && sheetTown) context = { town: sheetTown, def: null, filterKeys: [] };
+  _townContext = { pathname, towns, slug, sheetTown, context };
+  return context;
+}
+
+// The town sheet's context ({ town, def: null }): a town named by /places/<slug>/ or /walks/, or chosen on the map, no category on screen.
+function townSheetContext() {
+  const context = townCategoryContext();
+  if (!context) return null;
+  if (!context.def) return context;
+  // A category path whose chips the reader has changed is the town sheet from then on.
+  const scope = townCategoryScope();
+  return scope && scope.def.synthetic ? context : null;
+}
+
+// What frames the map: the town of a town category while its chips are on, and the town of the town sheet. Both measure
+// from the town centre until a real location is shared, draw the town's border and frame its bounds.
+function townFrameScope() {
+  // The frame follows the town, not the chips: changing the rail never leaves it.
+  return townCategoryContext();
+}
+
+// A reader's town choice: /places/<slug>/ or /walks/ on a fresh arrival, or the map choice. Validated against the towns when they have
+// arrived; the Walks chip is the default view of a town (an ephemeral view, like a category landing), and an unknown
+// slug is dropped, leaving the ordinary Nearby.
+function settleTownArrival() {
+  if (!state.townArrivalPending || !loadedTowns()) return;
+  state.townArrivalPending = false;
+  if (!loadedTownBySlug(state.townSlug)) {
+    state.townSlug = null;
+  state.townCameraMovedFor = null;
+    state.townNotFound = true;
+    return;
+  }
+  // /places/<slug>/walks/ opens the walks view; the town's own address opens its places (everything), the walks below them.
+  const walksView = state.townTab === "walks";
+  setOverviewFilters(walksView ? [WALKS_FILTER_KEY] : everythingFilterKeys(), { persist: false, render: false });
+}
+
+// Whether this landing's own server-rendered list is on the page to keep. Every /nearby/<slug>/ landing has one; a
+// town category with nothing in it has no generated page (the app is served instead), so there is nothing to keep
+// and the live list, with its empty state, is drawn straight away.
+function landingListIsServerRendered() {
+  if (_serverRenderedTownPage) return true;
+  if (!isNearbyCategoryLandingPath()) return false;
+  return !townCategoryRoute(window.location.pathname) || Boolean(document.querySelector(".inspector-title-section .town-crumb"));
+}
+
+// Whether the rail still shows exactly the chips of this route's category. Any other rail choice is the reader leaving
+// the category: the ordinary Nearby list takes over, and the breadcrumb and chips go with it.
+function townRouteChipsActive(route) {
+  const keys = townCategoryFilterKeys(route.def, FILTER_GROUPS);
+  const active = state.overviewFilters;
+  return active.length === keys.length && keys.every((key) => active.includes(key));
+}
+
+// A town category path whose towns file is still on its way (not arrived, not failed): the town is not known yet, so
+// the list shows a loading line rather than the unscoped category (or "No nearby pubs found.").
+function townCategoryPending() {
+  const route = townCategoryRoute(window.location.pathname);
+  return Boolean(route) && !loadedTowns() && !townsRegistry.failed && townRouteChipsActive(route);
+}
+
+// The towns have arrived but the place files have not all landed: a town's list is not its whole self yet, so it
+// shows a loading line too (never "No pubs found in <Town>." or "0 pubs").
+function townPlacesPending() {
+  return typeof loadStepStatus !== "undefined" && loadStepStatus.get("places") === "loading";
+}
+
+// The loading line a town category shows in its list area while the towns or the places are on their way, or null.
+function townCategoryLoadingText() {
+  const route = townCategoryRoute(window.location.pathname);
+  if (!route) return null;
+  if (townCategoryPending()) return `Finding ${route.def.noun}…`;
+  const scope = townCategoryScope();
+  if (scope && townPlacesPending()) return `Finding ${route.def.noun} in ${scope.town.name}…`;
+  return null;
+}
+
+// The context while the rail still shows exactly its category.
+// The town stays the scope whatever the rail says: the list is the places in the town under the active place filters
+// (the Walks chip is not one), nearest the centre first. A category path whose chips are still exactly its category is
+// that category; any other choice is the same town under a plain "Places" heading (`synthetic`), never the whole forest.
+// With only the Walks chip on there is no place list, so no scope.
+const TOWN_PLACES_DEF = { key: "places", label: "Places", noun: "places", singular: "place", synthetic: true };
+let _townScope = null;
+function townCategoryScope() {
+  const context = townCategoryContext();
+  if (!context) return null;
+  const active = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));
+  if (!active.length) return null;
+  if (context.def && active.length === context.filterKeys.length && context.filterKeys.every((key) => active.includes(key))) return context;
+  const key = `${context.town.slug}|${active.join(",")}`;
+  if (!_townScope || _townScope.key !== key || _townScope.town !== context.town) _townScope = { key, town: context.town, context: { town: context.town, def: TOWN_PLACES_DEF, filterKeys: active.slice() } };
+  return _townScope.context;
+}
+
+// Every place a town category could list, grouped by the town it is in: one border test per place, however many
+// categories ask (the chips of the sub-filter row each need their count), kept until the places or the towns change.
+// `scopes` holds each category's own list, so asking for the chip counts never evicts the active category's.
+let _townPlaceIndex = null;
+function townPlacesIndex() {
+  const towns = loadedTowns();
+  if (_townPlaceIndex && _townPlaceIndex.landmarks === state.landmarks && _townPlaceIndex.towns === towns) return _townPlaceIndex;
+  const keys = Array.from(ALL_OVERVIEW_FILTER_KEYS).filter((key) => !WALK_FILTER_KEYS.has(key));
+  _townPlaceIndex = { landmarks: state.landmarks, towns, byTown: townPlaceIndex(state.landmarks, towns, placeLabelFilterKey, keys), scopes: new Map() };
+  return _townPlaceIndex;
+}
+
+// The places of one town category, in the order the data lists them (none while the place files are still arriving).
+function townScopePlaces(context) {
+  if (townPlacesPending()) return [];
+  const index = townPlacesIndex();
+  const key = `${context.town.slug}|${context.filterKeys.join(",")}`;
+  let places = index.scopes.get(key);
+  if (!places) {
+    places = townIndexPlaces(index.byTown, context.town.slug, context.filterKeys);
+    index.scopes.set(key, places);
+  }
+  return places;
+}
+
+// The list entries for a town category from a point: every place, nearest first (ties by name), each kind the chip
+// the place is listed under, so the type label is the one the static list shows.
+function townScopeEntries(context, latitude, longitude) {
+  const places = townScopePlaces(context)
+    .map((place) => ({ kind: placeLabelFilterKey(place), type: "landmark", item: place, metres: distanceMetres(latitude, longitude, place.latitude, place.longitude) }))
+    .filter((entry) => Number.isFinite(entry.metres));
+  // The chips with no place behind them (Trees, Cows, Ponds & streams, Trails) match with the app's ordinary filter, kept to the town's area.
+  // "Everything" (every chip on, the default) stays the places list: thousands of trees are not a town overview.
+  const everything = context.filterKeys.length >= everythingFilterKeys().length;
+  const others = context.def === TOWN_PLACES_DEF && !everything && !townPlacesPending()
+    ? context.filterKeys.filter((key) => key === "trees" || key === "cows" || key === "waymarked_trails" || key === "ponds_streams")
+      .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
+      .filter((entry) => entryInTown(entry, context.town))
+    : [];
+  return places.concat(others).sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
+}
+
+// Whether a list entry of any kind lies inside a town's border (a trail counts when any vertex does).
+function entryInTown(entry, town) {
+  const item = entry.item || {};
+  if (entry.type === "path") {
+    return (item.segments || []).some((segment) => segment.some((point) => { const ll = unprojectPoint(point); return pointInTown(town, ll.longitude, ll.latitude); }));
+  }
+  return pointInTown(town, Number(item.longitude), Number(item.latitude));
+}
+
+// Per-category counts for the sub-filter chips: the places of each category in this town, the same rule again.
+function townCategoryChipEntries(context) {
+  return TOWN_CATEGORY_DEFS.map((def) => ({
+    def,
+    count: townScopePlaces({ town: context.town, filterKeys: townCategoryFilterKeys(def, FILTER_GROUPS) }).length,
+    iconHtml: appIconHtml((FILTER_SUBFILTERS_BY_KEY.get(def.key) || FILTER_GROUPS_BY_KEY.get(def.key) || {}).icon),
+  }));
+}
+
+// The breadcrumb, then (after the rail) the sub-filter chips: the two pieces of town chrome around the rail.
+function townCrumbHtml(context) {
+  return townCrumbMarkup(context.town, escapeHtml);
+}
+
+// The town page's open tab ("about", "nearby" or "walks"), or null when no town page is open. A category page (/places/<town>/pubs/)
+// is the Nearby tab with one category chosen.
+function townPageTab() {
+  const context = townCategoryContext();
+  if (!context) return null;
+  return context.def ? "nearby" : state.townTab;
+}
+
+// The tab strip along the top of a place, town or walk page: Places | Nearby | Walks, each its own address (js/towns.js sectionTabsMarkup).
+// On a town page Places is the town's own page; on the forest-wide /places/ and /walks pages it is the forest's.
+function townTabsHtml() {
+  const context = townCategoryContext();
+  if (!context) return forestSectionTabsHtml(state.townChoosing ? "places" : walksPageShowing() ? "walks" : "nearby");
+  const html = townTabsMarkup(context.town, townPageTab(), escapeHtml, { walks: walksEnabled() || walksAnswerPending() });
+  const enter = townEntranceAttrs("tabs", context.town.slug);
+  return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
+}
+
+// The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
+// animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
+// class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
+function townEntranceAttrs(part, slug, extraClass = "") {
+  if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
+  return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
+}
+document.addEventListener("animationend", (event) => {
+  const el = event.target && event.target.closest ? event.target.closest("[data-enter]") : null;
+  const mark = el && el.getAttribute("data-enter");
+  if (!mark) return;
+  const at = mark.indexOf(":");
+  // The About section's children animate in sequence: only the section's own timer animation (it ends last) counts, so a render
+  // replaced mid-sequence replays in full.
+  if (mark.startsWith("about:") && event.target !== el) return;
+  if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
+}, true);
+
+// The monarch's portrait (.tree-history-badge) replays its existing load animation once, the first time the card is scrolled into view for a
+// town (it already played on load, often off-screen). Replay = css ".town-royal--replay" switches the animations off for one reflow, then
+// comes off again so they restart; the class is added to the painted node after render, so the markup (and the keep-the-nodes comparison of
+// it) never changes. A card still arriving with the About entrance waits for that animation to end first. No IntersectionObserver or reduced
+// motion, nothing happens.
+// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
+// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
+let townRoyalObserver = null;
+function armTownRoyalShimmer(slug) {
+  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+  if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
+  requestAnimationFrame(() => {
+    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+    const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
+    if (!card || townEntered.royal.has(slug)) return;
+    const play = () => {
+      if (!card.isConnected || townEntered.royal.has(slug)) return;
+      townEntered.royal.add(slug);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      card.classList.add("town-royal--replay");
+      void card.offsetWidth; // commit the animation-less style so removing the class restarts the animations
+      card.classList.remove("town-royal--replay");
+    };
+    const seen = (entry) => {
+      if (!entry.isIntersecting) return false;
+      if (entry.intersectionRatio >= 0.6) return true;
+      const root = entry.rootBounds || { height: innerHeight };
+      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
+      if (!entries.some(seen)) return;
+      observer.disconnect();
+      if (townRoyalObserver === observer) townRoyalObserver = null;
+      const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
+      if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
+    }, { threshold: [0, 0.6, 1] });
+    townRoyalObserver = observer;
+    observer.observe(card);
+  });
+}
+
+// Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
+function syncTownTabsStrip() {
+  const strip = els.inspectorBody && els.inspectorBody.querySelector(".town-tabs");
+  if (!strip) return;
+  let html = "";
+  // The towns can arrive before the script has finished declaring its town state: nothing to redraw yet, the first render draws the strip.
+  try { html = townTabsHtml(); } catch { return; }
+  if (!html) return;
+  // Replacing the strip must not drop the reader's place: focus goes back to the same tab.
+  const focused = document.activeElement && strip.contains(document.activeElement) ? document.activeElement.getAttribute("data-town-tab") : null;
+  strip.outerHTML = html;
+  if (focused) {
+    const again = els.inspectorBody.querySelector(`.town-tabs [data-town-tab="${focused}"]`);
+    // The Walks tab can go with the beta answer: focus moves to the current tab rather than falling to the page.
+    const target = again || els.inspectorBody.querySelector(".town-tabs [aria-current]") || els.inspectorBody.querySelector(".town-tabs [data-town-tab]");
+    if (target) target.focus({ preventScroll: true });
+  }
+}
+
+// What a town is, from what the app already knows: the sourced story when the town has one, and otherwise only counts and facts drawn
+// from the map data and walks (never history we have not sourced).
+function townAboutHtml() {
+  const context = townCategoryContext();
+  if (!context) return "";
+  const town = context.town;
+  const name = escapeHtml(town.name);
+  if (townPlacesPending()) return `<section class="town-about" aria-label="About ${name}">${nearbyLoadingHtml(`Finding places in ${town.name}…`)}</section>`;
+  const parts = townCategoryChipEntries(context).filter((entry) => entry.count > 0)
+    .map((entry) => `${entry.count} ${entry.count === 1 ? entry.def.singular : entry.def.noun}`);
+  const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
+  const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
+  const stats = townStatEntries(town, townCategoryChipEntries(context));
+  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
+  const enter = townEntranceAttrs("about", town.slug);
+  armTownRoyalShimmer(town.slug);
+  return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
+}
+
+// The panel heading and its one line for a town category: "Pubs in Loughton" and "10 pubs in the parish".
+function townCategoryTitleText(context) {
+  return townCategoryHeading(context.def, context.town);
+}
+function townCategoryCountText(context) {
+  return townCategoryCountLine(context.def, townScopePlaces(context).length, context.town);
+}
+
+// The heading of a town category whose town is not known yet (towns still arriving): the generated page's own
+// "Pubs in Loughton" stays while it is on screen, otherwise the category's name alone (the town's name is data we do
+// not have yet, and is never guessed from the URL).
+function townCategoryLoadingTitle() {
+  const route = townCategoryRoute(window.location.pathname);
+  return townLoadingKeep(els.inspectorTitle.textContent, new RegExp(`^${route.def.label} in `), route.def.label);
+}
+
+// `current` when it is the text the generated page drew for this state (matches `pattern`), else `fallback`.
+function townLoadingKeep(current, pattern, fallback) {
+  return pattern.test(String(current || "").trim()) ? String(current).trim() : fallback;
+}
+
+// --- Walks list (the Walks chip) -------------------------------------------------------------------------------------
+// Walk cards for the walks starting in the town on the sheet, or, with no town, every walk nearest start first. Distances
+// are measured from the same origin as the rest of Nearby (nearbyOrigin): the reader's real position only when location is
+// on, otherwise the town centre (or the forest default). Progress comes from js/walk-progress.js.
+
+// Whether the Walks chip is one of the reader's chosen chips ("Everything" is not a choice of it).
+function walksListActive() {
+  return railSelection().includes(WALKS_FILTER_KEY) || walksAnswerPending();
+}
+
+// A Walks address (a town's Walks tab or /walks) opened before the feature answer (/api/features) is in: the chip does not exist yet,
+// so the screen holds the Walks tab with a loading line rather than look like plain Nearby, and settles when the answer lands
+// (applyFeatureGates: the list with the beta, the town page / Nearby without it).
+function walksAnswerPending() {
+  return typeof communityFeaturesKnown === "function" && !communityFeaturesKnown() && Boolean(state.walksPage || (state.townSlug && state.townTab === "walks"));
+}
+
+// The walks pages (a town's Walks tab, /walks) are about places, not the reader: no location marker, no distances from them.
+function townWalksTabShowing() {
+  return Boolean(state.townSlug && state.townTab === "walks" && typeof townPageTab === "function" && townPageTab() === "walks");
+}
+function walksPageShowing() {
+  return Boolean(state.walksPage) || townWalksTabShowing();
+}
+
+function walksOrigin() {
+  // A town's Walks tab orders from the town centre: it does not use the reader's location.
+  const sheet = townCategoryContext();
+  if (sheet && sheet.town && sheet.town.centre && townWalksTabShowing()) return townStandIn(sheet.town);
+  return nearbyOrigin() || highBeachStandIn();
+}
+
+// The map data behind a walk card's preview: the forest, water, roads and paths around the route, as [x, y] world points
+// (the same projection the map draws with), picked from what is loaded. Rebuilt when more of the map data has arrived.
+const _walkBackdropCache = new Map();
+// What the backdrop was built from: it changes only when more of that map data arrives.
+function walkBackdropKey() {
+  const forestLayer = state.layers.find((layer) => layer.key === "forest");
+  return `${(state.roads || []).length}|${(state.paths || []).length}|${(state.environmentFeatures || []).length}|${forestLayer ? ((forestLayer.data && forestLayer.data.features) || []).length + 1 : 0}`;
+}
+let _walkBackdropWorld = null;
+function walkBackdropWorld(forestLayer) {
+  const key = walkBackdropKey();
+  if (_walkBackdropWorld && _walkBackdropWorld.key === key) return _walkBackdropWorld;
+  const ringsOf = (geometry) => {
+    if (!geometry) return [];
+    if (geometry.type === "Polygon") return [geometry.coordinates[0]];
+    if (geometry.type === "MultiPolygon") return geometry.coordinates.map((poly) => poly[0]);
+    return [];
+  };
+  const measured = (coords) => {
+    const points = coords.map(([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; });
+    let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+    for (const p of points) { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+    // The card preview's own overlap test (walkMapPreviewSvg) reads this instead of scanning every point again for every walk.
+    points.bbox = { minX, maxX, minY, maxY };
+    return { points, minX, maxX, minY, maxY };
+  };
+  const world = { key, forest: [], water: [], waterLines: [] };
+  for (const feature of (forestLayer && forestLayer.data && forestLayer.data.features) || []) {
+    for (const ring of ringsOf(feature.geometry)) world.forest.push(measured(ring));
+  }
+  for (const feature of state.environmentFeatures || []) {
+    const type = feature.properties.featureType;
+    if (type === "hydrology_area") for (const ring of ringsOf(feature.geometry)) world.water.push(measured(ring));
+    else if (type === "hydrology_line" && feature.geometry.type === "LineString") world.waterLines.push(measured(feature.geometry.coordinates));
+  }
+  _walkBackdropWorld = world;
+  return world;
+}
+function walkBackdropFor(walk) {
+  const forestLayer = state.layers.find((layer) => layer.key === "forest");
+  const key = walkBackdropKey();
+  const cached = _walkBackdropCache.get(walk.id);
+  if (cached && cached.key === key) return cached.backdrop;
+  const pts = walkRoutePoints(walk).map(([lon, lat]) => projectLonLat(lon, lat));
+  const spanX = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+  const spanY = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+  const pad = Math.max(spanX, spanY, 200) * 0.9;
+  const box = { minX: Math.min(...pts.map((p) => p.x)) - pad, maxX: Math.max(...pts.map((p) => p.x)) + pad, minY: Math.min(...pts.map((p) => p.y)) - pad, maxY: Math.max(...pts.map((p) => p.y)) + pad };
+  const near = (item) => item.maxX >= box.minX && item.minX <= box.maxX && item.maxY >= box.minY && item.minY <= box.maxY;
+  const backdrop = { forest: [], water: [], waterLines: [], roads: [], paths: [] };
+  // The projected forest and water outlines are the same for every walk: projected and measured once per data load, then each walk only compares boxes.
+  const world = walkBackdropWorld(forestLayer);
+  for (const item of world.forest) if (near(item)) backdrop.forest.push(item.points);
+  for (const item of world.water) if (near(item)) backdrop.water.push(item.points);
+  for (const item of world.waterLines) if (near(item)) backdrop.waterLines.push(item.points);
+  const inBox = (item) => item.bbox ? item.bbox.maxX >= box.minX && item.bbox.minX <= box.maxX && item.bbox.maxY >= box.minY && item.bbox.minY <= box.maxY : true;
+  for (const road of state.roads || []) {
+    if (!inBox(road)) continue;
+    for (const segment of road.segments) backdrop.roads.push({ type: road.roadType, line: segment.map((p) => [p.x, p.y]) });
+  }
+  for (const path of state.paths || []) {
+    if (!inBox(path)) continue;
+    for (const segment of path.segments || []) backdrop.paths.push(segment.map((p) => [p.x, p.y]));
+  }
+  _walkBackdropCache.set(walk.id, { key, backdrop });
+  return backdrop;
+}
+
+// One walk's standard tile (walkCardMarkupMemoised, js/walks.js) with the inputs the walks list gives it: the same tile
+// wherever a walk is listed (a town's Walks tab, /walks, Search).
+function walkCardTileHtml(walk) {
+  return walkCardMarkupMemoised(
+    walk,
+    progressFor(walk.id, walk.stops.length),
+    walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)),
+    escapeHtml,
+    {
+      iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
+      colour: walkColourFor(walk),
+      coinTotal: walkCheckpointCoinTotalFor(walk),
+      coinIconHtml: walkCoinIconHtml(),
+      backdropKey: walkBackdropKey(),
+      backdrop: () => walkBackdropFor(walk),
+      project: ([lon, lat]) => { const p = projectLonLat(lon, lat); return [p.x, p.y]; },
+    },
+  );
+}
+
+function walkCardsHtml(entries) {
+  const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
+  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  const enter = townEntranceAttrs("walks", listKey);
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardTileHtml(walk)).join("")}</ul>` : "";
+  return cards;
+}
+
+// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
+// same .town-notice surface the towns pages use for their own errors.
+function walksUnavailableHtml() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
+  }
+  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
+}
+
+// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; the one status line is for assistive technology.
+function walksSkeletonHtml() {
+  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line"></span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line"></span><span class="walk-skel-lines"><span class="nearby-skel-line" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></span></div></li>`;
+  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
+}
+
+// A town address whose town cannot be shown says so, instead of silently showing plain Nearby: the towns file could not be
+// read (with Retry) or the address names no town we have.
+function townNoticeHtml() {
+  // The address named a town we do not have (the path has already been rewritten to plain Nearby by now).
+  if (state.townNotFound) return `<div class="town-notice" role="status"><p>We don't have a place called that. Showing the whole forest.</p></div>`;
+  const pathname = window.location.pathname;
+  const route = townWalksRoute(pathname) || townCategoryRoute(pathname);
+  const slug = route && route.townSlug;
+  if (!slug) return "";
+  if (!loadedTowns()) {
+    if (!townsRegistry.failed) return "";
+    return `<div class="town-notice" role="status"><p>Couldn't load place details. Showing the whole forest.</p><button class="walks-retry" type="button" data-towns-retry>Retry</button></div>`;
+  }
+  if (loadedTownBySlug(slug)) return "";
+  return `<div class="town-notice" role="status"><p>We don't have a place called that. Showing the whole forest.</p></div>`;
+}
+
+function walksSectionHtml() {
+  const sheet = townCategoryContext();
+  const walks = loadedWalks();
+  const heading = state.walksPage ? "Walks in Epping Forest" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
+  // The heading is for screen readers on both walks pages: a town's Walks tab and /walks show the walks themselves, with no title or total.
+  const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escapeHtml(heading)}</h3></div>${inner}</section>`;
+  if (!walks) {
+    const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml();
+    // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
+    const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
+    return wrap(`${kept}${status}`);
+  }
+  if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
+  const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
+  if (!entries.length) {
+    const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
+    if (!sheet) return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p></div>`);
+    const name = escapeHtml(sheet.town.name);
+    return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
+  }
+  return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
+}
+
+function walksCountText(count) {
+  return `${count} ${count === 1 ? "walk" : "walks"}`;
+}
+
+// The /walks page: every walk, under each town it passes through (so a walk through three towns is listed three times).
+function walksPageGroupsHtml(walks) {
+  const towns = loadedTowns();
+  const groups = towns ? walksGroupedByTown(walks, towns) : [];
+  const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
+  if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
+  return realGroups.map(({ town, walks: inTown }) =>
+    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
+    `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
+}
+
+// The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
+function openWalksPage({ keepUrl = false } = {}) {
+  if (!walksEnabled()) return;
+  // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
+  const fromTownsPage = onTownsPage();
+  if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  state.walksPage = true;
+  state.townSlug = null;
+  state.townCameraMovedFor = null;
+  state.townTab = "about";
+  state.townNotFound = false;
+  state.townArrivalPending = false;
+  setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+  const lengthBefore = history.length;
+  const leftAnotherScreen = !isOverviewScreenActive();
+  if (leftAnotherScreen) {
+    // The one render of the list is the selectOverview below (a second would cancel the slide this one starts).
+    goToInitialView(false, { render: false });
+    // Going to Nearby leaves the walks page and restores the saved filters: this is the walks page, so put both back.
+    state.walksPage = true;
+    setOverviewFilters([WALKS_FILTER_KEY], { persist: false, render: false });
+    // The Nearby entry Nearby just wrote becomes /walks before the panel is drawn, so drawing it adds no entry of its own.
+    if (!keepUrl && history.length > lengthBefore) writeHistoryEntry("replaceState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  }
+  selectOverview(leftAnotherScreen);
+  // Leaving a walk screen already pushed the Nearby entry for the render: that entry becomes /walks (one entry for the page,
+  // never /nearby and /walks stacked, nor a second /walks beside an existing one).
+  if (!keepUrl) writeHistoryEntry(fromTownsPage || history.length > lengthBefore || window.location.pathname === WALKS_PAGE_PATH ? "replaceState" : "pushState", { ...(history.state || {}) }, WALKS_PAGE_PATH);
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+}
+
+// The forest-wide places view's panel (/places/, while state.townChoosing): the Places | Walks tabs and the plain list of places, each a
+// full-width button with its signpost (a tap goes to that place). The Walks tab is /walks. No walk cards here, no place list.
+function forestSectionTabsHtml(current) {
+  return sectionTabsMarkup({
+    current,
+    hrefs: { places: "/places/", nearby: "/nearby", walks: WALKS_PAGE_PATH },
+    label: "Epping Forest sections",
+    scope: "forest",
+    walks: walksEnabled() || walksAnswerPending(),
+    walksAttrs: "data-all-walks",
+    nearbyAttrs: "data-forest-nearby",
+    // The forest Places tab opens the places view (the towns map and list) like the Explore button; a plain link would only change the address.
+    placesAttrs: "data-explore-forest",
+    escape: escapeHtml,
+  });
+}
+function forestTabsHtml() {
+  return forestSectionTabsHtml("places");
+}
+// The fix the Places list is sorted for (js/towns.js nextTownAnchor): rows re-sort and re-measure only when the reader has moved on.
+let forestOrderAnchor = null;
+function forestPanelHtml() {
+  const towns = loadedTowns() || [];
+  const fix = hasRealLocation() ? { latitude: state.userLocation.latitude, longitude: state.userLocation.longitude } : null;
+  forestOrderAnchor = nextTownAnchor(forestOrderAnchor, fix, distanceMetres);
+  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
+  return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards">${items}</ul></section>`;
+}
+
+// The town sheet's header: the town's icon and name start choosing another town; nothing sits under the name.
+// With no town on the sheet the Nearby header is unchanged.
+function townSheetIconHtml(context) {
+  const enter = townEntranceAttrs("sign", context.town.slug, "");
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+}
+function townSheetLineHtml(context) {
+  return townSheetLineMarkup(context.town, escapeHtml);
+}
+function townSheetTitleHtml(context) {
+  return `<button class="town-sheet-name" type="button" data-town-picker-open>${escapeHtml(context.town.name)}</button>`;
+}
+
+// "Located in" (the town row) on a place that lies inside a town (the first town in file order whose border holds it).
+function placePartOfHtml(place) {
+  const towns = loadedTowns();
+  if (!towns || !place) return "";
+  const town = townForPoint(towns, Number(place.longitude), Number(place.latitude));
+  return town ? townLocatedInMarkup(town, appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby"), escapeHtml) : "";
+}
+
+// "On the <walk>" rows for a place that is a stop of one or more walks.
+function placeWalkRowsHtml(place) {
+  const walks = loadedWalks();
+  if (!walks || !place) return "";
+  const pace = walkingDistanceToMetres(1);
+  return walksForPlace(walks, place, placeTitle(place), distanceMetres)
+    .map(({ walk, stopIndex }) => {
+      return walkStopRowMarkup(walk, stopIndex, walkLengthTimeText(walk, distanceMetres, pace), appIconHtml(walk.icon), escapeHtml);
+    }).join("");
+}
+
+// --- The walk screen (a walk is a quest) -------------------------------------------------------------------------------
+// A walk opens as its own screen: state.selected = { type: "walk", item: null, walkId, stopIndex, complete }. It has no map item, so
+// the pins' selection code (which reads `selected.item`) never sees it; its address is /walks/<id> (like a
+// place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
+// at a stop (`stopIndex` set) and the walk-complete card (`complete`). Reaching a stop is the reader's own tap ("I'm here"): the
+// device needs no location and nothing leaves it (progress is js/walk-progress.js, coins are worked out from it).
+
+function walkScreen() {
+  const selected = state.selected;
+  return selected && selected.type === "walk" ? selected : null;
+}
+
+function walkProgressOf(walk) {
+  return progressFor(walk.id, walk.stops.length);
+}
+
+function walkCoinIconHtml() {
+  try { return `<img class="walk-coin-img" src="${pointsCurrencyImageSrc("front", 32)}" alt="" width="22" height="22">`; } catch { return ""; }
+}
+
+function walkTownName(walk) {
+  const town = loadedTownBySlug(walk.town);
+  return town ? town.name : "";
+}
+
+// "Loughton station · 0.6 km · 8 min walk" from where the reader really is; nothing without a real location (the town centre is
+// not "from you").
+function walkStartLineText(walk) {
+  if (!hasRealLocation()) return "";
+  const metres = distanceMetres(state.userLocation.latitude, state.userLocation.longitude, walk.start.lat, walk.start.lon);
+  if (!Number.isFinite(metres)) return "";
+  return `${walk.start.name} · ${formatDistance(metres)} · ${formatWalkTime(metres).replace(/^~/, "")}`;
+}
+
+
+let walkRewardState = null;
+let walkRewardTimer = null;
+function walkRewardFor(walk) {
+  return walkRewardState && walkRewardState.walkId === walk.id ? walkRewardState : null;
+}
+function clearWalkRewardState() {
+  clearTimeout(walkRewardTimer);
+  walkRewardTimer = null;
+  walkRewardState = null;
+}
+function showWalkRewardState({ walkId, stopIndex = null, checkpointIds = [] }) {
+  clearWalkRewardState();
+  walkRewardState = { walkId, stopIndex, checkpointIds: [...checkpointIds] };
+  walkRewardTimer = setTimeout(() => {
+    const screen = walkScreen();
+    const sameWalk = screen && screen.walkId === walkId;
+    walkRewardTimer = null;
+    walkRewardState = null;
+    if (sameWalk) renderWalkScreen({ inPlace: true });
+  }, 900);
+}
+
+function walkScreenHtml(walk, screen) {
+  const progress = walkProgressOf(walk);
+  const pace = walkingDistanceToMetres(1);
+  const summary = walkSummaryText(walk, distanceMetres, pace);
+  const iconHtml = appIconHtml(walk.icon, "app-icon walk-panel-icon");
+  const reward = walkRewardFor(walk);
+  if (screen.complete) {
+    const next = nextWalkAfter(loadedWalks() || [], walk, walkProgressOf);
+    return walkCompleteMarkup({
+      walk, progress, summary, iconHtml, next,
+      checkpointCoins: walkCheckpointCoinsNow(walk),
+      nextProgress: next ? walkProgressOf(next) : null,
+      nextIconHtml: next ? appIconHtml(next.icon, "app-icon walk-next-icon") : "",
+    }, escapeHtml);
+  }
+  // A checkpoint opened from its row shows its own panel, with the same "Did you know" box a stop has.
+  if (walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex)) {
+    const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
+    if (cp) {
+      const reachedIds = readWalkCheckpoints()[walk.id] || [];
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [] });
+    }
+  }
+  if (Number.isInteger(screen.stopIndex)) {
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex) }, escapeHtml);
+  }
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+}
+
+// The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
+function walkNearbyHtml(walk) {
+  const start = walk.start || walk.stops[0];
+  if (!start) return "";
+  return nearbySectionsHtml({ latitude: start.lat, longitude: start.lon, name: start.name });
+}
+
+// The places the walk goes through: standard place tiles on the walk page (heading), a row of town shields at the bottom of every stop and checkpoint panel: the towns the walk goes through, the starting town first, each linking to that town's place page.
+function walkPartOfHtml(walk, heading = true) {
+  const slugs = (walk.towns && walk.towns.length ? walk.towns : [walk.town]).filter(Boolean);
+  return walkPlacesMarkup(slugs.map((slug) => loadedTownBySlug(slug)).filter(Boolean)
+    .map((town) => ({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", heading ? "app-icon" : "app-icon walk-place-shield-icon"), href: townPagePathFor(town.slug) })), escapeHtml, { heading, tile: (town) => townRowMarkup(town, escapeHtml) });
+}
+
+// Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
+let walkCheckpointsData = null;
+let walkCheckpointsRequested = false;
+let walkCheckpointsRetryAt = 0;
+let walkCheckpointsFailures = 0;
+function ensureWalkCheckpointsLoaded() {
+  if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
+  // After a failure wait before asking again (10 s, doubling to 5 min), so an offline walk screen does not refetch on every render.
+  if (Date.now() < walkCheckpointsRetryAt) return;
+  walkCheckpointsRequested = true;
+  fetchMapData(WALK_CHECKPOINTS_URL, undefined, 15000).then((response) => {
+    if (!response.ok) throw new Error("walk checkpoints unavailable");
+    return response.json();
+  }).then((data) => {
+    walkCheckpointsData = data;
+    walkCheckpointsFailures = 0;
+    if (data && walkScreen()) renderWalkScreen({ inPlace: true });
+    // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
+    else if (data && document.querySelector(".walk-card")) refreshAfterLateData();
+  }).catch(() => {
+    walkCheckpointsRequested = false;
+    walkCheckpointsFailures += 1;
+    walkCheckpointsRetryAt = Date.now() + walkCheckpointRetryDelay(walkCheckpointsFailures);
+  });
+}
+// Signal is back: forget the backoff and, if a walk screen is open, ask for the checkpoints again straight away.
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("online", () => {
+    walkCheckpointsRetryAt = 0;
+    walkCheckpointsFailures = 0;
+    if (!walkCheckpointsData && walkScreen()) ensureWalkCheckpointsLoaded();
+  });
+}
+// Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
+function walkCheckpointCoinsNow(walk) {
+  ensureWalkCheckpointsLoaded();
+  if (!walkCheckpointsData) return 0;
+  const list = checkpointsFor(walk.id, walkCheckpointsData);
+  const reached = readWalkCheckpoints()[walk.id] || [];
+  return checkpointCoinsEarned(list, reached, walk.id);
+}
+// The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
+function walkCheckpointCoinTotalFor(walk) {
+  ensureWalkCheckpointsLoaded();
+  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
+}
+function walkCheckpointsScreenHtml(walk) {
+  if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
+  ensureWalkCheckpointsLoaded();
+  if (!walkCheckpointsData) return "";
+  const list = checkpointsFor(walk.id, walkCheckpointsData);
+  const reached = readWalkCheckpoints()[walk.id] || [];
+  const reward = walkRewardFor(walk);
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [] });
+}
+// Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
+function tickOpenWalkCheckpoints(latitude, longitude) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !walk.routeKind || !walkCheckpointsData) return;
+  // A coarse or stale fix (a network fix several hundred metres off) must not earn a coin: the same fix rule as checking in at a stop.
+  if (!walkCheckpointFixUsable(state.rawUserLocation)) return;
+  const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
+  if (fresh.length) {
+    showWalkRewardState({ walkId: walk.id, checkpointIds: fresh });
+    renderWalkScreen({ inPlace: true });
+  }
+}
+
+// Straight-line metres from the reader to a stop; null until there is a real location (the stand-in High Beach point is not "you").
+// Measured from the fix the device delivered (state.rawUserLocation), the same one walkFixCurrentlyTrusted judges, not from the
+// eased You marker: the control, the 10 s recheck and the tap on it all read one origin.
+function walkStopDistance(walk, stopIndex) {
+  const point = hasRealLocation() ? (state.rawUserLocation || state.userLocation) : null;
+  const stop = walk.stops[stopIndex];
+  if (!point || !stop) return null;
+  const metres = distanceMetres(point.latitude, point.longitude, stop.lat, stop.lon);
+  return Number.isFinite(metres) ? metres : null;
+}
+
+// Whether the latest real fix is accurate and recent enough to check in with (walkFixTrusted, js/walks.js): true, or the reason it is not.
+function walkFixCurrentlyTrusted() {
+  return walkFixIssue(state.rawUserLocation) || true;
+}
+
+// The check-in state last announced for the open stop; null until its panel has drawn (so opening a stop says nothing).
+let walkAnnouncedZone = null;
+let walkTrustTimer = null;
+const WALK_TRUST_RECHECK_MS = 10_000;
+
+// A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range). The text is
+// not a live region; #walkLive says only when the state changes (in range, out of range, waiting), never for a distance change.
+function refreshWalkReachZone() {
+  const screen = walkScreen();
+  if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
+  const walk = loadedWalkById(screen.walkId);
+  const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
+  if (!walk || !zone) return;
+  const stop = walk.stops[screen.stopIndex];
+  const metres = walkStopDistance(walk, screen.stopIndex);
+  const trusted = walkFixCurrentlyTrusted();
+  const key = `${screen.walkId}:${screen.stopIndex}`;
+  const announced = walkAnnouncedZone && walkAnnouncedZone.key === key ? walkAnnouncedZone.state : null;
+  const zoneState = walkReachZoneState(metres, trusted, announced === "here" || announced === "waiting");
+  const template = document.createElement("template");
+  template.innerHTML = walkReachZoneMarkup(stop, metres, escapeHtml, trusted, announced === "here" || announced === "waiting");
+  const fresh = template.content.firstElementChild;
+  if (fresh && (zone.dataset.walkZone !== fresh.dataset.walkZone || zone.textContent !== fresh.textContent)) {
+    const hadFocus = zone.contains(document.activeElement);
+    zone.replaceWith(fresh);
+    if (hadFocus) {
+      // The control under the reader's finger is gone: keep focus on the stop's heading, not the page.
+      const title = els.inspectorBody.querySelector(".walk-stop-title");
+      if (title) { title.setAttribute("tabindex", "-1"); title.focus({ preventScroll: true }); }
+    }
+  }
+  if (announced !== null && announced !== zoneState) {
+    const live = document.getElementById("walkLive");
+    const line = walkReachZoneAnnouncement(zoneState, stop.name);
+    if (live && line) live.textContent = line;
+  }
+  walkAnnouncedZone = { key, state: zoneState };
+}
+
+// While a stop is open a fix can go stale without any new fix arriving, so re-read how far the fix can be trusted every few seconds.
+function scheduleWalkTrustCheck() {
+  clearTimeout(walkTrustTimer);
+  walkTrustTimer = null;
+  const screen = walkScreen();
+  if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
+  walkTrustTimer = setTimeout(() => { refreshWalkReachZone(); scheduleWalkTrustCheck(); }, WALK_TRUST_RECHECK_MS);
+}
+
+function renderWalkScreen({ inPlace = false } = {}) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  // Moving between stages of the same walk keeps its header (the title, its icon and back control) as it is: only the outgoing
+  // screen is captured for the slide. Rebuilding it each stage made the title flash at its overview size before the compact one.
+  const sameWalkStage = walkChromeId === walk.id;
+  if (sameWalkStage) captureScreenSnapshot();
+  else {
+    setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
+    walkChromeId = walk.id;
+  }
+  els.inspectorTools.hidden = true;
+  const kicker = walkKickerText(walk, walkTownName(walk));
+  if (els.inspectorTitle.textContent !== walk.title) els.inspectorTitle.textContent = walk.title;
+  if (els.inspectorType.textContent !== kicker) els.inspectorType.textContent = kicker;
+  // The compact panel at a stop is its own small card under the walk header (css/inspector.css .is-walk-stop), which stays on every stage.
+  // A checkpoint's panel is the same compact card.
+  const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
+  setWalkStopClass((Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
+  // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
+  const walkColour = walkColourFor(walk);
+  els.inspector.style.setProperty("--walk-colour", walkColour.light);
+  els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
+  transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
+  walkAnnouncedZone = null;
+  refreshWalkReachZone();
+  scheduleWalkTrustCheck();
+  // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
+  if (!sameWalkStage) springInspectorBack();
+  else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
+  // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it.
+  if (!inPlace) focusWalkScreen();
+}
+
+// The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
+// (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
+function focusWalkScreen() {
+  // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
+  const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
+  if (!target) return;
+  if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+// Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
+function focusAfterWalk(walkId) {
+  const place = () => {
+    const card = els.inspectorBody && els.inspectorBody.querySelector(`.walk-card[data-walk-id="${CSS.escape(walkId)}"]`);
+    const target = card || els.inspectorTitle;
+    if (!target || (document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected)) return;
+    if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  };
+  place();
+  requestAnimationFrame(place);
+}
+
+// The camera: the whole route above the sheet, or the stop being looked at.
+// The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
+// whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
+function frameWalk(walk, stopIndex, { animate = true } = {}) {
+  if (!walk) return;
+  // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
+  const screen = walkScreen();
+  if (screen) screen.mapExplored = false;
+  syncWalkBackButton();
+  const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
+  fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+}
+
+// Whether the reader has moved the map on the open walk (dragged or zoomed it) since it was last framed on the route. While they have,
+// nothing re-frames it (a GPS fix, a resize, the sheet settling): the map stays where they put it, and "Back to the walk" is the way
+// back. A walk they are being navigated through (navTarget) is a selected place's map, whose own free pan and "Back to route" apply.
+function walkMapExplored() {
+  const screen = walkScreen();
+  return Boolean(screen && screen.mapExplored && !screen.navTarget);
+}
+
+function markWalkMapExplored() {
+  const screen = walkScreen();
+  if (!screen || screen.navTarget || screen.mapExplored) return;
+  screen.mapExplored = true;
+  syncWalkBackButton();
+}
+
+// Called as the map is explored, as the walk is framed and every frame (reconcileFreePan), so it also goes when the walk is left.
+function syncWalkBackButton() {
+  const button = els.walkBackButton;
+  if (!button) return;
+  const show = walkMapExplored();
+  if (button.hidden === !show) return;
+  const hadFocus = !show && document.activeElement === button;
+  button.hidden = !show;
+  if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
+}
+
+function walkBackToRoute() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  frameWalk(walk, Number.isInteger(screen.stopIndex) ? screen.stopIndex : null, { animate: !prefersReducedMotion() });
+}
+
+// Screens whose map is always flat: a walk, the walks pages (/walks and a town's Walks tab), the forest-wide towns map and a town's own
+// page on any tab (and a place opened inside that town). The pitch eases to 0 there (the phone's own tilt is ignored) and the 3D view returns on leaving.
+function tiltFlatScreenActive() {
+  // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
+  // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
+  if (state.townChoosing || walksPageShowing() || walkScreen()) return true;
+  // Read the selection's type, not selectedCompassTarget(), which can create a walk stop's navTarget as a side effect.
+  const placeOpen = Boolean(state.selected) && state.selected.type !== "walk";
+  return Boolean(townFrameScope()) && !placeOpen;
+}
+
+function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
+  const walk = loadedWalkById(walkId);
+  if (!walk) return false;
+  clearWalkRewardState();
+  // Each walk opens with every category off on its page.
+  walkPageFilterKeys = [];
+  walkHighlightedCheckpoint = null;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walk");
+  exitClusterExpansion();
+  clearSelectionClusterRecord();
+  const validStop = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete) };
+  renderWalkScreen();
+  updateCompassOverlay();
+  syncHashFromSelection();
+  updateDocumentTitle();
+  // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
+  frameWalk(walk, validStop);
+  startCompassSmoothing();
+  requestDraw();
+  return true;
+}
+
+// Moving inside the open walk (a stop, back to the walk, the complete card) keeps the walk's address and adds a fragment
+// (#stop-<n>, #complete) with a history entry of its own, so Back and Forward step between the stops and a reload or shared link
+// reopens the same one. Back/Forward arriving here (router applyRoute) writes nothing: the URL already says it.
+function setWalkView({ stopIndex = null, complete = false }) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
+  screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
+  screen.complete = Boolean(complete);
+  // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
+  // (framed, held through fixes, with "Back to the walk" once the map is moved).
+  delete screen.navTarget;
+  clearWalkBanner();
+  renderWalkScreen();
+  syncHashFromSelection();
+  if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
+  frameWalk(walk, screen.stopIndex);
+  // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
+  // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
+  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
+  requestDraw();
+}
+
+let walkBannerTimer = null;
+function clearWalkBanner() {
+  clearTimeout(walkBannerTimer);
+  walkBannerTimer = null;
+  document.querySelectorAll(".walk-banner").forEach((node) => node.remove());
+  const live = document.getElementById("walkLive");
+  if (live) live.textContent = "";
+}
+
+// Where the reader last touched or clicked: a check-in's confetti bursts from there.
+let lastPointerPoint = null;
+document.addEventListener("pointerdown", (event) => { lastPointerPoint = { x: event.clientX, y: event.clientY }; }, true);
+
+// A simple confetti burst from a screen point on a canvas of its own (removed when it ends). Nothing is drawn with reduced motion.
+function walkConfettiBurst(point) {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // One burst at a time: a quick second check-in replaces the first rather than stacking full-screen canvases.
+  document.querySelectorAll("canvas.walk-confetti").forEach((old) => old.remove());
+  const canvas = document.createElement("canvas");
+  canvas.className = "walk-confetti";
+  canvas.setAttribute("aria-hidden", "true");
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(window.innerWidth * ratio);
+  canvas.height = Math.round(window.innerHeight * ratio);
+  document.body.appendChild(canvas);
+  const context = canvas.getContext("2d");
+  const origin = point || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const colours = ["#f0c85a", "#206a45", "#e4572e", "#2e86de", "#fff"];
+  const pieces = Array.from({ length: 70 }, (_, index) => {
+    const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.4;
+    const speed = 4 + Math.random() * 7;
+    return { x: origin.x, y: origin.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 4 + Math.random() * 4, spin: Math.random() * 6, colour: colours[index % colours.length] };
+  });
+  const started = performance.now();
+  const frame = (now) => {
+    if (!canvas.isConnected) return;
+    const t = now - started;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    for (const piece of pieces) {
+      piece.vy += 0.22; piece.vx *= 0.99;
+      piece.x += piece.vx; piece.y += piece.vy; piece.spin += 0.2;
+      context.save();
+      context.globalAlpha = Math.max(0, 1 - t / 1400);
+      context.translate(piece.x, piece.y); context.rotate(piece.spin);
+      context.fillStyle = piece.colour;
+      context.fillRect(-piece.size / 2, -piece.size / 4, piece.size, piece.size / 2);
+      context.restore();
+    }
+    if (t < 1400) requestAnimationFrame(frame); else canvas.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+// A stop checked in: the page's one live region says so ("Stop reached +10 coins"), and confetti bursts from the tap.
+function showWalkBanner(walk) {
+  clearWalkBanner();
+  const banner = walkReachedBannerText(walk);
+  const live = document.getElementById("walkLive");
+  if (live) live.textContent = `${banner.text}${banner.coins ? ` ${banner.coins}` : ""}`;
+  walkConfettiBurst(lastPointerPoint);
+}
+
+function walkReachCurrentStop() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !Number.isInteger(screen.stopIndex)) return;
+  // The control may be a moment old: check in only if the reader is still in range on a fix that can be trusted. The same
+  // rule as the control (range with its leave margin, one origin), so a tap on "I'm here" does what the control promised.
+  const metres = walkStopDistance(walk, screen.stopIndex);
+  const shown = walkAnnouncedZone && walkAnnouncedZone.key === `${screen.walkId}:${screen.stopIndex}` ? walkAnnouncedZone.state : null;
+  if (!(walkStopInRange(metres, shown === "here" || shown === "waiting") && walkFixCurrentlyTrusted() === true)) {
+    refreshWalkReachZone();
+    return;
+  }
+  const wasComplete = walkProgressOf(walk).status === "complete";
+  let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
+  if (!progress.saved) {
+    // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
+    const live = document.getElementById("walkLive");
+    if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
+    return;
+  }
+  if (progress.count >= walk.stops.length && !progress.completedAt) {
+    progress = markWalkComplete(walk.id, walk.stops.length);
+    if (!progress.saved) {
+      // The finish could not be stored, so do not celebrate a completion that would vanish on reload.
+      const live = document.getElementById("walkLive");
+      if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
+      return;
+    }
+  }
+  if (typeof appHaptic === "function") appHaptic("reward");
+  const finished = progress.status === "complete" && !wasComplete;
+  showWalkRewardState({ walkId: walk.id, stopIndex: screen.stopIndex });
+  setWalkView({ stopIndex: finished ? null : screen.stopIndex, complete: finished });
+  showWalkBanner(walk);
+}
+
+function walkNextStop({ startDirections = false } = {}) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  const next = walkNextStopIndex(walk, walkProgressOf(walk), Number.isInteger(screen.stopIndex) ? screen.stopIndex : -1);
+  if (next != null && startDirections) { walkSelectStop(next, { askLocation: true }); return; }
+  setWalkView(next == null ? { complete: walkProgressOf(walk).status === "complete" } : { stopIndex: next });
+}
+
+// "Start again" clears the walk's stops and the coins it earned, so it asks first: the button becomes the question, with the
+// safe answer named and focused.
+function walkAskRestart(button) {
+  const actions = button.closest(".walk-actions");
+  if (!actions || actions.querySelector("[data-walk-restart-confirm]")) return;
+  button.hidden = true;
+  const ask = document.createElement("div");
+  ask.className = "walk-confirm";
+  // A small inline confirm: an alert dialog (announced when it appears), named and described, Escape cancels it.
+  ask.setAttribute("role", "alertdialog");
+  ask.setAttribute("aria-label", "Start this walk again?");
+  ask.setAttribute("aria-describedby", "walkConfirmText");
+  ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
+    `<button class="walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
+    `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
+  actions.appendChild(ask);
+  ask.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    ask.remove();
+    button.hidden = false;
+    button.focus();
+  });
+  ask.querySelector("[data-walk-restart-cancel]").focus({ preventScroll: false });
+}
+
+function walkRestart() {
+  const screen = walkScreen();
+  if (!screen) return;
+  resetWalk(screen.walkId);
+  resetWalkCheckpoints(screen.walkId);
+  setWalkView({});
+}
+
+// --- Sharing a walk or a stop's fact ------------------------------------------------------------------------------------
+// A small sheet over the app: the card (route, fact, where it is from), then Messages, WhatsApp, Copy link and, where the device
+// has a share sheet of its own, More. The link is the walk's address; the card and the words carry no coins.
+const walkShareState = { overlay: null, opener: null };
+
+function walkShareUrl(walk) {
+  return Native.websiteUrl(walkSharePath(walk));
+}
+
+function closeWalkShare() {
+  const { overlay, opener } = walkShareState;
+  if (!overlay) return;
+  overlay.remove();
+  walkShareState.overlay = null;
+  walkShareState.opener = null;
+  restorePageBehind(overlay);
+  // The opener may have been replaced by a re-render meanwhile: fall back to the screen's main action or its heading.
+  const target = opener && opener.isConnected ? opener : (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary")) || els.inspectorTitle;
+  if (target && typeof target.focus === "function") {
+    if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }
+}
+
+function openWalkShare(opener) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || walkShareState.overlay) return;
+  const stopIndex = Number.isInteger(screen.stopIndex) ? screen.stopIndex : null;
+  const title = stopIndex == null ? "Share this walk" : "Share this fact";
+  const url = walkShareUrl(walk);
+  const text = walkShareText(walk, stopIndex);
+  const message = encodeURIComponent(`${text} ${url}`);
+  const overlay = document.createElement("div");
+  overlay.className = "walk-share";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "walkShareTitle");
+  const canMore = typeof navigator !== "undefined" && (typeof navigator.share === "function" || Native.isNative);
+  overlay.innerHTML = `<div class="walk-share-backdrop" data-walk-share-close></div><div class="walk-share-panel">` +
+    walkShareCardMarkup({ walk, stopIndex, townName: walkTownName(walk), iconHtml: appIconHtml(loadedTownBySlug(walk.town)?.icon || walk.icon, "app-icon walk-share-icon"), summary: walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)) }, escapeHtml) +
+    `<div class="walk-share-sheet"><h2 id="walkShareTitle">${escapeHtml(title)}</h2><div class="walk-share-actions">` +
+    `<a class="walk-share-action" href="sms:?&body=${message}">Messages</a>` +
+    `<a class="walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
+    `<button class="walk-share-action" type="button" data-walk-share-copy>Copy link</button>` +
+    `${canMore ? `<button class="walk-share-action" type="button" data-walk-share-more>More</button>` : ""}` +
+    `<button class="walk-share-action walk-share-close" type="button" data-walk-share-close>Close</button></div></div></div>`;
+  document.body.appendChild(overlay);
+  walkShareState.overlay = overlay;
+  walkShareState.opener = opener || document.activeElement;
+  inertPageBehind(overlay);
+  overlay.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-walk-share-close]")) { closeWalkShare(); return; }
+    const copy = event.target.closest("[data-walk-share-copy]");
+    if (copy) {
+      let copied = false;
+      try { await navigator.clipboard.writeText(url); copied = true; } catch { copied = false; }
+      copy.textContent = copied ? "Copied" : "Copy link";
+      const shown = overlay.querySelector("[data-walk-share-url]");
+      if (!copied && !shown) {
+        // Nothing could be copied (clipboard refused): show the address, selected, to copy by hand.
+        const field = document.createElement("input");
+        field.className = "walk-share-url";
+        field.setAttribute("data-walk-share-url", "");
+        field.setAttribute("readonly", "");
+        field.setAttribute("aria-label", "Link to copy");
+        field.value = url;
+        copy.insertAdjacentElement("afterend", field);
+        field.focus();
+        field.select();
+      }
+      return;
+    }
+    if (event.target.closest("[data-walk-share-more]")) await Native.share({ title: walk.title, text, url });
+  });
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { event.preventDefault(); closeWalkShare(); return; }
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(overlay.querySelectorAll("a[href], button:not([disabled])"));
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+  overlay.querySelector(".walk-share-action").focus({ preventScroll: true });
+}
+
+// Opens a stop of the open walk: its panel, its pin on the map made bigger and pulsing, and (with a real location) the route to
+// it, kept on screen until another stop or the walk is chosen. It never opens the place that happens to stand near the stop.
+function walkSelectStop(index, { askLocation = false } = {}) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !Number.isInteger(index) || index < 0 || index >= walk.stops.length) return;
+  setWalkView({ stopIndex: index });
+  // Asking for the location is the reader's own choice ("Start the walk"); with one already, setWalkView has navigated.
+  if (askLocation && !hasRealLocation()) walkNavigateToStop();
+}
+
+// Navigates to the open stop: draws the walking route from the reader to the stop on the map and frames it, in the app (the same route a
+// selected place gets). With no real location it asks for it, as "Use my location to check in" does.
+function walkStopNavTarget(stop) {
+  return { type: "walkstop", name: stop.name, latitude: stop.lat, longitude: stop.lon, point: projectLonLat(stop.lon, stop.lat) };
+}
+
+function walkNavigateToStop() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk || !Number.isInteger(screen.stopIndex)) return;
+  if (!hasRealLocation()) {
+    if (locationRequestRefusal === "denied") explainRefusedLocationRequest({ denied: true });
+    else { rememberLocationChoice("granted"); locateUser({ initial: false, preserveSelection: true }); }
+    return;
+  }
+  const stop = walk.stops[screen.stopIndex];
+  state.selected.navTarget = walkStopNavTarget(stop);
+  updateCompassOverlay();
+  ensureUserAndSelectionVisible({ force: true, animate: true, assumeInspectorOpen: true });
+  requestDraw();
+}
+
+// The categories the reader has turned on for the walk on screen. Kept apart from the overview filters, and all off by default.
+let walkPageFilterKeys = [];
+// The checkpoint the reader tapped: its marker on the map is drawn larger, like the stop being looked at.
+let walkHighlightedCheckpoint = null;
+function highlightWalkCheckpoint(order) {
+  walkHighlightedCheckpoint = Number.isInteger(order) ? order : null;
+  renderWalkScreen();
+  requestDraw();
+}
+
+// The walk page reuses the Nearby category rail. Its pick is the walk's own, kept apart from the overview filters, and empty
+// (nothing shown) until the reader turns something on.
+function toggleWalkPageFilter(key) {
+  if (!key) return;
+  walkPageFilterKeys = walkPageFilterKeys.includes(key) ? walkPageFilterKeys.filter((k) => k !== key) : walkPageFilterKeys.concat(key);
+  // A filter only changes what the map shows: the panel stays put (no slide).
+  renderWalkScreen({ inPlace: true });
+  requestDraw();
+}
+
+// The clicks inside the walk screen (the inspector body's own listener in js/nav.js hands them here).
+function handleWalkScreenClick(event) {
+  const target = event.target;
+  const open = (selector) => target.closest(selector);
+  const stepArrow = open("[data-walk-step]");
+  // The body is rebuilt on a step, so put focus back on the same kind of control (the arrow just pressed, the segment picked).
+  const refocus = (selector) => { const again = els.inspectorBody && els.inspectorBody.querySelector(`${selector}:not([disabled])`); if (again) again.focus({ preventScroll: true }); };
+  if (stepArrow) { if (!stepArrow.disabled) { const screen = walkScreen(); if (screen) { walkSelectStop(screen.stopIndex + Number(stepArrow.dataset.walkStep)); refocus(`[data-walk-step="${stepArrow.dataset.walkStep}"]`); } } return true; }
+  const stop = open("[data-walk-stop], [data-walk-segment]");
+  if (stop) { const index = Number(stop.dataset.walkStop ?? stop.dataset.walkSegment); walkSelectStop(index); if (stop.dataset.walkSegment !== undefined) refocus(`[data-walk-segment="${index}"]`); return true; }
+  if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
+  const checkpoint = open("[data-walk-checkpoint]");
+  if (checkpoint) { highlightWalkCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
+  if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
+  if (open("[data-walk-next]")) { walkNextStop(); return true; }
+  if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
+  if (open("[data-walk-share-location]")) {
+    // The same ask as "Use my location" (the system prompt); a refusal already given is explained rather than asked again.
+    if (locationRequestRefusal === "denied") explainRefusedLocationRequest({ denied: true });
+    else { rememberLocationChoice("granted"); locateUser({ initial: false, preserveSelection: true }); }
+    return true;
+  }
+  if (open("[data-walk-end]")) { setWalkView({}); return true; }
+  if (open("[data-walk-finish]")) { setWalkView({ complete: true }); return true; }
+  if (open("[data-walk-restart]")) { walkAskRestart(open("[data-walk-restart]")); return true; }
+  if (open("[data-walk-restart-confirm]")) { walkRestart(); return true; }
+  if (open("[data-walk-restart-cancel]")) { setWalkView({}); return true; }
+  if (open("[data-walk-share]")) { openWalkShare(open("[data-walk-share]")); return true; }
+  const next = open("[data-walk-open-next]");
+  if (next) { openWalk(next.dataset.walkOpenNext); return true; }
+  if (open("[data-walk-all]")) { openWalksPage(); return true; }
+  return false;
+}
+
+// --- Choosing a town (a map view with a slim bar, not a dialog) -----------------------------------------------------
+// While state.townChoosing is on the camera frames every town, each town's area is drawn and named, and a tap inside one
+// chooses it. The bar is a small Cancel (none on /places/); the towns are chosen by a tap on the map or a button in the places list. Escape, Cancel
+// and the device Back leave it, and focus returns to what opened it. Choosing sets the town (state.townSlug, Everything,
+// /places/<slug>/) and frames it.
+const townPickerState = { overlay: null, opener: null, token: null };
+
+// While a modal sheet (the walk share sheet) is open the page behind it is inert (no focus, no taps, hidden from assistive tech), restored on close.
+// Each sheet restores only what it made inert itself, so closing one never undoes the lock of another still open.
+const pageBehindInerted = new Map();
+function inertPageBehind(overlay) {
+  const mine = [];
+  Array.from(document.body.children).forEach((child) => {
+    if (child === overlay || child.inert || child.tagName === "SCRIPT") return;
+    child.inert = true;
+    mine.push(child);
+  });
+  pageBehindInerted.set(overlay, mine);
+}
+function restorePageBehind(overlay) {
+  const mine = pageBehindInerted.get(overlay);
+  pageBehindInerted.delete(overlay);
+  (mine || []).forEach((child) => { child.inert = false; });
+}
+
+// `restoreToken` reopens the picker for a history entry that already carries it (Forward onto it), without pushing another.
+function openTownPicker(opener, { restoreToken = null } = {}) {
+  const towns = loadedTowns();
+  if (!towns || townPickerState.overlay) return;
+  const overlay = document.createElement("div");
+  overlay.className = "town-picker town-choose-bar";
+  overlay.setAttribute("role", "region");
+  overlay.setAttribute("aria-label", "Choose a place");
+  const current = state.townSlug && loadedTownBySlug(state.townSlug) ? state.townSlug : null;
+  // The bar is an empty, hidden region (the map is chosen from by tapping a town; the places list is the other way). There is no Cancel:
+  // the tab strip is the way out, and Escape and the device Back still leave it.
+  overlay.hidden = true;
+  document.body.appendChild(overlay);
+  townPickerState.overlay = overlay;
+  townPickerState.opener = opener || document.activeElement;
+  townPickerState.token = restoreToken || `tp${Date.now()}`;
+  state.townChoosing = true;
+  // The first-run consent card and the location invite step aside while the map is being chosen from (CSS), and come back after.
+  document.body.classList.add("town-choosing");
+  // Remember whether the sheet was minimised so closing the picker restores it.
+  townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
+  // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
+  if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+  requestDraw();
+  // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
+  if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
+  // Focus is not inside the bar, so Escape is heard on the document while choosing.
+  townPickerState.onEscape = (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && townPickerState.overlay === overlay) { event.preventDefault(); closeTownPicker({ viaHistory: true }); }
+  };
+  document.addEventListener("keydown", townPickerState.onEscape);
+}
+
+// /places/ (the generated towns page) opens as the towns map: the choosing view, with no history entry of its own to retrace.
+function onTownsPage() {
+  return window.location.pathname.replace(/\/+$/, "") === "/places";
+}
+function townsPageMapShowing() {
+  return onTownsPage() && Boolean(townPickerState.overlay);
+}
+// The address decides whether the towns map is open (back/forward and links apply routes through here).
+function syncTownsPageWithAddress() {
+  if (onTownsPage()) openTownsPageMap();
+  else if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
+}
+function openTownsPageMap() {
+  if (onTownsPage() && !townPickerState.overlay) openTownPicker(null, { restoreToken: "towns-page" });
+}
+
+// Removes the sheet and returns focus to the opener (or, if a re-render replaced it, to the town sheet's own opener).
+function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}) {
+  const { overlay, opener } = townPickerState;
+  if (!overlay) return;
+  overlay.remove();
+  restorePageBehind(overlay);
+  if (townPickerState.onEscape) document.removeEventListener("keydown", townPickerState.onEscape);
+  townPickerState.onEscape = null;
+  if (state.townChoosing) {
+    state.townChoosing = false;
+    setTownHover(null);
+    document.body.classList.remove("town-choosing");
+    if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });
+    // The sheet was the Epping Forest panel while choosing: show the town (or Nearby) it was before.
+    if (render && typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
+    if (refit) ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
+    requestDraw();
+  }
+  townPickerState.overlay = null;
+  // Leaving the towns page's map without a choice is plain Nearby, at its own address.
+  if (onTownsPage() && !keepUrl) writeHistoryEntry("replaceState", { ...(history.state || {}) }, `${NEARBY_PATH}${window.location.search}`);
+  townPickerState.token = null;
+  const target = opener && opener.isConnected ? opener : document.querySelector(".town-sheet-name") || document.querySelector("[data-town-picker-open]");
+  townPickerState.opener = null;
+  if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+}
+
+// Close by the sheet's own controls goes back one history entry (the one open pushed), so the popstate handler dismisses it.
+function closeTownPicker({ viaHistory = false } = {}) {
+  if (!townPickerState.overlay) return;
+  if (viaHistory && history.state && history.state.townPicker === townPickerState.token) history.back();
+  else dismissTownPicker();
+}
+
+// The header's icon and name sit outside the inspector body the list's click handler (js/nav.js) listens on.
+document.addEventListener("click", (event) => {
+  if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
+  if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
+  // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
+  const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
+  if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    // The places view is open (the Nearby button would only refit it): Nearby is its own address, a new history entry the route
+    // applies (so Back returns to /places/ and the panel and map follow the address either way).
+    if (state.townChoosing) { navigateInApp(NEARBY_PATH); return; }
+    els.nearbyToggle.click();
+    return;
+  }
+  const allWalks = event.target.closest && event.target.closest("[data-all-walks]");
+  if (allWalks && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openWalksPage(); return; }
+  const explore = event.target.closest && event.target.closest("[data-explore-forest]");
+  const forestTown = event.target.closest && event.target.closest("[data-forest-town]");
+  if (forestTown && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) { event.preventDefault(); chooseTown(forestTown.dataset.forestTown); return; }
+  if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openTownPicker(explore); return; }
+  // Towns not loaded yet (slow or failed): still an in-app navigation, never the browser following the href and reloading the
+  // document. The router draws /places/ in its loading or retry state, as a deep link to it does.
+  if (explore && explore.tagName === "A" && explore.target !== "_blank" && explore.getAttribute("href") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigateInApp(explore.getAttribute("href")); return; }
+  // The prerendered town name is a plain span until the Nearby list's first render swaps in the button; it opens the map choice all the same.
+  const opener = event.target.closest && event.target.closest("[data-town-picker-open], #inspectorTitle span.town-sheet-name");
+  if (opener) openTownPicker(opener);
+});
+
+window.addEventListener("popstate", () => {
+  const entryToken = history.state && history.state.townPicker;
+  // The address the traversal landed on is the truth: closing the picker here never rewrites it.
+  if (townPickerState.overlay && entryToken !== townPickerState.token && !onTownsPage()) dismissTownPicker({ keepUrl: true });
+  // Forward onto the entry the picker pushed: open it again rather than show the page with nothing on it.
+  if (!townPickerState.overlay && entryToken) openTownPicker(document.querySelector(".town-sheet-name"), { restoreToken: entryToken });
+});
+// A reload or restored tab lands on a picker entry with no picker: drop the marker so Back and Forward behave plainly.
+if (history.state && history.state.townPicker) history.replaceState({ ...history.state, townPicker: undefined }, "", window.location.href);
+
+// A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (replacing
+// the picker's own history entry). "" is the whole forest: no town.
+function chooseTown(slug) {
+  const next = slug && loadedTownBySlug(slug) ? slug : null;
+  const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
+  // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
+  // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
+  dismissTownPicker({ refit: false, render: false, keepUrl: true });
+  state.townSlug = next;
+  state.townCameraMovedFor = null;
+  state.townTab = "about";
+  state.townNotFound = false;
+  state.townArrivalPending = false;
+  if (next) setOverviewFilters(everythingFilterKeys(), { persist: false, render: false });
+  else setOverviewFilters(loadStoredOverviewFilters(), { persist: false, render: false });
+  const overviewPath = nearbyOverviewPath();
+  const url = `${overviewPath}${searchStringForPath(overviewPath)}`;
+  // The picker's own entry becomes the town's address before anything renders: the render syncs the address and would push
+  // a second entry for it, leaving the picker's entry behind for Back to land on.
+  if (wasPicker) writeHistoryEntry("replaceState", { ...history.state, townPicker: undefined }, url);
+  if (!isOverviewScreenActive()) goToInitialView(true, { render: false });
+  // Opening a town slides in like opening a place (Back from it slides the Places list in again).
+  selectOverview(next ? "forward" : true);
+  // A different town starts at the top of its own panel, not part-way down the last one (a neighbouring place tapped at the foot of About).
+  const scroller = document.querySelector(".inspector-scroll");
+  if (scroller && next) scroller.scrollTop = 0;
+  // The render above may already have pushed the town's address (a place's "Located in" row, a neighbouring town): a second push
+  // left two entries for it, and the first Back went nowhere. That entry is only given the town's own address.
+  // A pushed entry is one deeper, so the header Back (and its label) retraces to where the town was opened from.
+  if (!wasPicker) {
+    const replacing = window.location.pathname === overviewPath;
+    writeHistoryEntry(replacing ? "replaceState" : "pushState", { ...(history.state || {}), ...(replacing ? {} : { [NAV_DEPTH_KEY]: navDepth() + 1 }) }, url);
+  }
+  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+}
+
+// Choosing a town is a map view: every town's area is drawn (js/renderer.js drawTownChoiceAreas) and a tap inside one
+// chooses it. The camera shows all of them.
+function allTownsFitPoints() {
+  const points = [];
+  for (const town of loadedTowns() || []) {
+    const [west, south, east, north] = town.bounds;
+    for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) points.push(projectLonLat(lon, lat));
+  }
+  return points;
+}
+
+// The town under a tap while choosing one, or null.
+function townAtScreenPoint(screen) {
+  // A town's drawn label (name pill and badge, at least 44 css px to tap) is a target before its area, so a label that
+  // hangs outside its own town, or over a neighbour, still opens the town it names.
+  if (state.townChoosing && townLabelHitRects) {
+    const label = townLabelAt(townLabelHitRects, screen.x, screen.y, 44 * pixelRatio());
+    if (label) return (loadedTowns() || []).find((town) => town.slug === label.slug) || null;
+  }
+  const world = screenToWorld(screen.x, screen.y);
+  const at = unprojectPoint(world);
+  return townForPoint(loadedTowns() || [], at.longitude, at.latitude);
+}
+
+// Hover on the places map (mouse-like pointers only): the town under the pointer, or whose list row is under it, is drawn highlighted
+// and its row takes the row's hover look (.is-map-hover). Redraws only when the town changes.
+function townHoverEnabled() {
+  return typeof window.matchMedia === "function" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+let townHoverDrawTimer = 0;
+function setTownHover(slug, { deferDraw = false } = {}) {
+  const next = slug && state.townChoosing && townHoverEnabled() ? slug : null;
+  if (state.townHover === next) return;
+  state.townHover = next;
+  syncTownHoverRows();
+  clearTimeout(townHoverDrawTimer);
+  townHoverDrawTimer = 0;
+  if (!deferDraw) { requestDraw(); return; }
+  // Row hover: the map redraw is heavy and can starve the badge's CSS ease of frames, which reads as a snap. Wait until the ease
+  // has finished (restarting if the pointer moves to another row) and draw whatever town is highlighted then.
+  townHoverDrawTimer = setTimeout(() => { townHoverDrawTimer = 0; requestDraw(); }, 320);
+}
+// The row of the hovered town wears .is-map-hover. Also run after the forest panel renders, which replaces the rows.
+function syncTownHoverRows() {
+  for (const row of document.querySelectorAll("[data-forest-town].town-row")) row.classList.toggle("is-map-hover", Boolean(state.townHover) && row.dataset.forestTown === state.townHover);
+}
+function setupTownHoverRows() {
+  const rowOf = (event) => (event.target.closest ? event.target.closest(".forest-about [data-forest-town]") : null);
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row) setTownHover(row.dataset.forestTown, { deferDraw: true });
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse" || !state.townChoosing) return;
+    const row = rowOf(event);
+    if (row && !row.contains(event.relatedTarget)) setTownHover(null, { deferDraw: true });
+  });
+}
+
+// The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
+function townFitPoints(context) {
+  const [west, south, east, north] = context.town.bounds;
+  return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
+}
+
+// The map a town is framed in: the sheet and nav left out, measured once the sheet has settled when townFocusLive is set.
+let townFocusLive = false;
+function townFocusRect() {
+  return bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
+}
+
+// On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
+// the way from the town to them (the bearing, on the map as drawn); inside the town, or with no real fix, there is none.
+function updateTownUserArrow() {
+  const arrow = document.getElementById("townUserArrow");
+  if (!arrow) return;
+  const hide = () => { if (!arrow.hidden) arrow.hidden = true; };
+  if (!state.dataLoaded) return hide();
+  const scope = townFrameScope();
+  const fix = state.userLocation;
+  if (!scope || state.townChoosing || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
+  const [west, south, east, north] = scope.town.bounds;
+  const inside = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
+  if (inside) return hide();
+  const centre = worldToScreen(projectLonLat(scope.town.centre.lon, scope.town.centre.lat));
+  const user = worldToScreen(projectLonLat(fix.longitude, fix.latitude));
+  const rect = bestVisibleCanvasRect();
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  let dx = user.x - centre.x;
+  let dy = user.y - centre.y;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return hide();
+  const length = Math.hypot(dx, dy);
+  dx /= length;
+  dy /= length;
+  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const reachX = Math.max(1, rect.width / 2 - margin);
+  const reachY = Math.max(1, rect.height / 2 - margin);
+  const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
+  const stage = (els.mapStage || els.canvas).getBoundingClientRect();
+  const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
+  arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
+  const bearing = bearingDegrees(scope.town.centre.lat, scope.town.centre.lon, fix.latitude, fix.longitude);
+  arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
+  arrow.dataset.bearing = String(Math.round(bearing));
+  arrow.hidden = false;
 }
 
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
@@ -3483,52 +5864,250 @@ function allEntriesForFilterKey(filterKey) {
 // sets, and the no-location fallbacks below need every one of them listed, not just the first.
 // A place matching two active filters at once is listed under each, same as the normal
 // with-location path (overviewItemsForActiveFilter) already does -- not deduplicated here either.
+// A /nearby/<slug>/ category landing (one subfilter's page or a whole group's) is a survey of every place in
+// that category round the forest, with or without a real fix: it frames them all and applies no radius (no
+// ring, no pill, the Nearby list is the "All" nearest-first list), and a real GPS fix does not end it (it only
+// re-sorts the list from the fix). It holds only while the filters are still the page's own ephemeral lens, with
+// no cluster expanded and no explicit ?radius=; a filter the reader changed or any other screen gets the ordinary
+// radius view. A category with nothing located to frame falls back to the ring (see nearbyCameraFitPoints).
+let _surveyMemo = null;
+// The page address, read once and kept: reading window.location is slow and a heading-up redraw asks for it thousands of times.
+// The address changes only through history.pushState/replaceState or Back/forward, which drop the copy; a caller that changes
+// it any other way (a test writing window.location) calls refreshAddress().
+let _addressCopy = null;
+let _addressEpoch = 0;
+function refreshAddress() {
+  _addressCopy = null;
+  _addressEpoch += 1;
+}
+function currentAddress() {
+  if (!_addressCopy) _addressCopy = { pathname: window.location.pathname, search: window.location.search, epoch: _addressEpoch };
+  return _addressCopy;
+}
+if (typeof history !== "undefined" && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  for (const method of ["pushState", "replaceState"]) {
+    const original = history[method];
+    if (typeof original === "function") {
+      history[method] = function (...args) {
+        const result = original.apply(this, args);
+        refreshAddress();
+        return result;
+      };
+    }
+  }
+  window.addEventListener("popstate", refreshAddress);
+  window.addEventListener("hashchange", refreshAddress);
+}
+function categoryLandingSurvey() {
+  // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
+  const filters = state.overviewFilters;
+  // The cases computeCategoryLandingSurvey answers "no" to before it reads the address.
+  if (state.clusterExpanded || !state.overviewFiltersEphemeral || !filters.length) return false;
+  const address = currentAddress();
+  const memo = _surveyMemo;
+  if (memo && memo.filters === filters && memo.length === filters.length
+    && memo.ephemeral === state.overviewFiltersEphemeral && memo.expanded === state.clusterExpanded
+    && memo.anchored === Boolean(state.nearbyAnchor)
+    && memo.address === address) return memo.result;
+  const result = computeCategoryLandingSurvey();
+  _surveyMemo = {
+    filters, length: filters.length, ephemeral: state.overviewFiltersEphemeral,
+    expanded: state.clusterExpanded, anchored: Boolean(state.nearbyAnchor), address, result,
+  };
+  return result;
+}
+
+function computeCategoryLandingSurvey() {
+  if (state.clusterExpanded || !state.overviewFiltersEphemeral || !state.overviewFilters.length) return false;
+  // A landing browsing a tapped spot (#near=) is "places around there": the ring around that spot, not the survey.
+  if (state.nearbyAnchor) return false;
+  // An explicit ?radius= is the reader's own choice of radius: it wins, so no survey.
+  const address = currentAddress();
+  if (new URLSearchParams(address.search).has("radius")) return false;
+  const landing = filterKeysFromFindPath(address.pathname);
+  return landing.length > 0
+    && landing.length === state.overviewFilters.length
+    && landing.every((key) => state.overviewFilters.includes(key));
+}
+
+// The projected position of every located place matching the active filters, for the survey's camera
+// fit. Memoized per filter set and the datasets those filters read (trees, water, places): /nearby/trees
+// (and groups holding trees) is ~25k points, and the fit is asked for more than once per frame while the
+// camera settles. Tree points are projected straight from state.trees, with no per-tree entry wrappers.
+let _surveyFitCache = null;
+// The top-level Walks page (/walks, no town, no single walk) surveys every walk: the camera shows all their routes and stops with no walking ring.
+function walksPageSurvey() {
+  return Boolean(state.walksPage && state.overviewFilters.length === 1 && state.overviewFilters[0] === WALKS_FILTER_KEY && !state.townSlug && !state.clusterExpanded && !walkScreen() && !state.selected && isOverviewScreenActive());
+}
+// The all-walks page frames the forest itself (the towns' bounds, as the Places map does), not the union of every route: a few
+// walks run well beyond the forest, and fitting them left the forest a small island. Those routes simply run off the edge of the map.
+function walksPageFitPoints() {
+  return allTownsFitPoints();
+}
+function categorySurveyFitPoints() {
+  if (walksPageSurvey()) return walksPageFitPoints();
+  const filters = state.overviewFilters;
+  const key = filters.join(",");
+  const wantsTrees = filters.includes("trees");
+  const wantsWater = filters.includes("ponds_streams");
+  const wantsPlaces = filters.some((filterKey) => filterKey !== "trees" && filterKey !== "ponds_streams");
+  const trees = wantsTrees ? state.trees : null;
+  const water = wantsWater ? state.waterFeatures : null;
+  const places = wantsPlaces ? state.landmarks : null;
+  const cache = _surveyFitCache;
+  if (cache && cache.key === key && cache.trees === trees && cache.landmarks === places
+    && cache.waterFeatures === water) return cache.points;
+  const points = [];
+  const add = (item) => {
+    const { latitude, longitude } = item;
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) points.push(projectLonLat(longitude, latitude));
+  };
+  for (const filterKey of filters) {
+    if (filterKey === "trees") state.trees.forEach(add);
+    else if (filterKey === "ponds_streams") state.waterFeatures.forEach(add);
+    else for (const place of state.landmarks) if (matchesPlaceFilter(place, filterKey)) add(place);
+  }
+  _surveyFitCache = { key, points, trees, landmarks: places, waterFeatures: water };
+  return points;
+}
+
+// A survey frames EVERY located point of the active filters (a shop or station well beyond the forest is
+// still in view; nothing is clamped out), and never zooms in past this many metres across.
+const SURVEY_MIN_SPAN_METRES = 1500;
+// A pin is drawn above the point it marks, so a point at the fit's top edge would have its pin cut off by the
+// canvas edge. The survey fit leaves this much extra room above the points (CSS px, on top of the fit padding).
+const SURVEY_PIN_HEADROOM_PX = 44;
+
+// The box the survey camera frames: the bounding box of every one of the category's own points, never narrower than
+// SURVEY_MIN_SPAN_METRES (a few clustered monuments still show the ground round them). Returned as its four
+// corners, cached with the points so the ~25k-point scan is not rerun on every fit request.
+let _surveyFrameCache = null;
+function categorySurveyFramePoints() {
+  const points = categorySurveyFitPoints();
+  const cache = _surveyFrameCache;
+  if (cache && cache.points === points) return cache.corners;
+  let box = null;
+  for (const point of points) {
+    box = box
+      ? { minX: Math.min(box.minX, point.x), maxX: Math.max(box.maxX, point.x), minY: Math.min(box.minY, point.y), maxY: Math.max(box.maxY, point.y) }
+      : { minX: point.x, maxX: point.x, minY: point.y, maxY: point.y };
+  }
+  if (!box) return [];
+  const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+  const minSpan = metresToWorldUnits(SURVEY_MIN_SPAN_METRES, unprojectPoint(centre).latitude);
+  const halfX = Math.max((box.maxX - box.minX) / 2, minSpan / 2);
+  const halfY = Math.max((box.maxY - box.minY) / 2, minSpan / 2);
+  const corners = [
+    { x: centre.x - halfX, y: centre.y - halfY }, { x: centre.x + halfX, y: centre.y - halfY },
+    { x: centre.x - halfX, y: centre.y + halfY }, { x: centre.x + halfX, y: centre.y + halfY },
+  ];
+  _surveyFrameCache = { points, corners };
+  return corners;
+}
+
+// The reader has panned or zoomed this survey by hand (a plain pan on a map with no location sets no
+// free-pan state): late data must not pull the camera back. Keyed on the filter set, like
+// manualCameraOverrideFor is on the selection, so another landing hands the camera back.
+function markSurveyCameraMoved() {
+  if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
+  const town = townFrameScope();
+  if (town && town.town) state.townCameraMovedFor = town.town.slug;
+}
+
+function surveyCameraMovedByReader() {
+  return state.surveyCameraMovedFor != null && state.surveyCameraMovedFor === state.overviewFilters.join(",");
+}
+
+// Trees, water and places arrive after the first reveal and join the map without moving the camera, so
+// a survey framed before they landed (/nearby/trees opens with no trees yet) would stay framed on
+// whatever was there. When more points are in play than the camera last framed, refit once, unless the
+// reader has taken the camera (free pan, a hand pan or zoom of this survey, a selection's manual override).
+let _surveyFramedCount = -1;
+function refitCategorySurveyAfterData() {
+  if (!radiusOffSurvey()) { _surveyFramedCount = -1; state.surveyCameraMovedFor = null; return; }
+  const count = categorySurveyFitPoints().length;
+  if (count === _surveyFramedCount) return;
+  _surveyFramedCount = count;
+  if (state.freePan || manualCameraOverrideActive() || surveyCameraMovedByReader()) return;
+  if (count > 0 && !state.selected && typeof ensureOverviewTargetsVisible === "function") {
+    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true });
+  }
+}
+
+// The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
+// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
+// All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
+function radiusOffSurvey() {
+  const filters = state.overviewFilters;
+  const on = categoryLandingSurvey() || walksPageSurvey()
+    || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
+  // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
+  if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
+  return on;
+}
+
+// No walking radius applies: the reader's own "All" choice, or the category survey above.
+function walkingRadiusOff() {
+  // A town category also lists the whole town, whatever the radius; so does the all-walks page, which frames every route.
+  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
+}
+
 function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
 
-// One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, distance
-// chips) and the no-location /nearby/<slug> fallback (no origin, dataset order, no distance chip:
-// walkInfoHtml(undefined) already renders as "") paths below.
+// One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, passive
+// walking metadata) and the no-location /nearby/<slug> fallback (no origin, dataset order,
+// no walking metadata) paths below.
 function renderNearestItemsHtml(entries) {
-  return entries.map((entry, index) => {
-    const name = entry.type === "tree"
-      ? treeDisplayName(entry.item)
-      : entry.type === "cow"
-        ? "Cow"
-        : entry.type === "path"
-          ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
-      : entry.type === "water"
-        ? entry.item.name
-      : placeTitle(entry.item);
-    // A place takes its icon from landmarkEmoji (placeIconSlug), the same
-    // resolver the map pin uses, so the two always agree. Only the types with
-    // no per-place artwork -- cows, trails, water -- are drawn from the kind.
-    const emoji = entry.type === "tree"
-      ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
-      : entry.type === "landmark"
-        ? landmarkEmoji(entry.item)
-        : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-    const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
-    const walkChip = walkInfoHtml(entry.metres);
-    const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
-    const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
-    const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
-    const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
-    const cue = !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
-    return `<li><button class="nearest-item${outOfRadiusClass}${cue ? cue.cls : ""}${typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}" type="button" data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}">
-      <span class="nearest-icon" aria-hidden="true">${emoji}</span>
-      <div class="nearest-content">
-        <div class="nearest-header">
-          <span class="nearest-name">${escapeHtml(name)}</span>${typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : ""}
-        </div>
-        <div class="nearest-footer">
-          <span class="nearest-meta">${walkChip ? `${walkChip} · ` : ""}${entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong> · ` : ""}${escapeHtml(typeLabel)}${treeTagChip}</span>
-          <span class="nearest-arrow" data-item-lat="${escapeHtml((entry.reportedHere || entry.item).latitude)}" data-item-lon="${escapeHtml((entry.reportedHere || entry.item).longitude)}" aria-hidden="true"${isFarFromForest() ? " hidden" : ""}>↑</span>
-        </div>${cue ? cue.html : ""}
-      </div>
-    </button></li>`;
-  }).join("");
+  // On a single town category page ("Pubs in Loughton") the heading already names the category, so rows do not repeat it.
+  const scope = townCategoryScope();
+  const hideTypeLabel = Boolean(scope && !scope.def.synthetic);
+  return entries.map((entry, index) => `<li>${nearestEntryTileHtml(entry, { index, hideTypeLabel })}</li>`).join("");
+}
+
+// One entry ({ type, kind, item, metres, ... }) as the shared place tile (nearestTileHtml, js/shared.js). The Nearby rows and a
+// place's "Places close by" both draw through here, so a place reads the same wherever it is listed. `href` makes it a link (the
+// place panel's neighbours open in place with no location needed); `cues: false` leaves out the Nearby-only first-row cue.
+function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
+  const name = entry.type === "tree"
+    ? treeDisplayName(entry.item)
+    : entry.type === "cow"
+      ? "Cow"
+      : entry.type === "path"
+        ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
+    : entry.type === "water"
+      ? entry.item.name
+    : placeTitle(entry.item);
+  // A place takes its icon from landmarkEmoji (placeIconSlug), the same
+  // resolver the map pin uses, so the two always agree. Only the types with
+  // no per-place artwork -- cows, trails, water -- are drawn from the kind.
+  const emoji = entry.type === "tree"
+    ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
+    : entry.type === "landmark"
+      ? landmarkEmoji(entry.item)
+      : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
+  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+  const walkInfo = nearestWalkInfoHtml(entry.metres);
+  const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
+  const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
+  const treeTagChip = treeTag ? ` · #${escapeHtml(treeTag)}` : "";
+  const outOfRadiusClass = entry.outOfRadius ? " out-of-radius" : "";
+  const cue = cues && !entry.outOfRadius && typeof nearbyCueForRow === "function" ? nearbyCueForRow(entry.type, key, index === 0) : null;
+  const rowState = typeof communityNearestRowStateClass === "function" ? communityNearestRowStateClass(entry.type, entry.item, Boolean(entry.reportedHere)) : "";
+  const located = entry.reportedHere || entry.item;
+  return nearestTileHtml({
+    tag: href ? "a" : "button",
+    href,
+    classes: `${outOfRadiusClass}${cue ? cue.cls : ""}${rowState}`,
+    attrs: `data-overview-type="${entry.type}" data-overview-key="${escapeHtml(key)}"`,
+    iconHtml: emoji,
+    name,
+    nameExtraHtml: typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : "",
+    metaParts: [walkInfo, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
+    arrow: { lat: located.latitude, lon: located.longitude, hidden: isFarFromForest() },
+    tailHtml: cue ? cue.html : "",
+  });
 }
 
 // The Nearby list's rows, with the out-of-radius fallbacks (the nearest match for a selected type that
@@ -3553,6 +6132,8 @@ function renderNearestItemsWithBeyondLabel(entries) {
 // Set by a filter save so the next selectOverview() patches the rail and list in place rather than
 // rebuilding the body, which is what lets rows animate individually and keeps the rail node (and focus).
 let railPatchPending = false;
+// True once a rail pick on a category landing made the set the page's own lens (see toggleRailSubfilter).
+let railLensActive = false;
 
 // The group whose card is open. state.nearbyRailGroupKey is undefined until the reader acts, which
 // reads the landing page's own group from the path (a /nearby/<group>/ or /nearby/<subcategory>/ arrival
@@ -3561,6 +6142,8 @@ function nearbyRailGroup() {
   if (state.nearbyRailGroupKey !== undefined) {
     return state.nearbyRailGroupKey ? FILTER_GROUPS_BY_KEY.get(state.nearbyRailGroupKey) || null : null;
   }
+  // A town category opens no card: the sub-filter chips sit right under the rail, where the card would cover them.
+  if (townCategoryRoute(window.location.pathname)) return null;
   const match = /^\/nearby\/([a-z0-9-]+)\/?$/.exec(window.location.pathname);
   if (!match) return null;
   const key = match[1].replace(/-/g, "_");
@@ -3585,6 +6168,15 @@ function resetRailVisit({ closeCard = false } = {}) {
   state.railVisitUnfold = false;
 }
 
+// Leaving Nearby for any other panel (a place, Search, Settings, Community) folds the rail and closes its card, so
+// coming back gives the list the most room. Only this session's view changes: the remembered choice on the device
+// (RAIL_COLLAPSED_KEY) is left alone, so it still sets how the rail opens on the next launch.
+function foldRailOnLeavingNearby() {
+  state.railCollapsed = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+}
+
 // Pins the card shown now, so a save that moves a landing to plain /nearby does not close it.
 function pinRailGroup() {
   const group = nearbyRailGroup();
@@ -3605,8 +6197,13 @@ function railItems() {
 // that one. An empty set is also an explicit show-everything state; keeping it empty matters
 // because it lets Everything read as the one pressed control.
 function railSelection() {
+  // On a walk's page the rail shows the walk's own pick (all off to start), not the overview filters.
+  if (state.selected && state.selected.type === "walk") return walkPageFilterKeys.slice();
   const chosen = state.overviewFilters.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key));
-  return chosen.length >= FILTER_SUBFILTERS.length ? [] : chosen;
+  // Walks never count towards "every category": Everything is every point category, whether or not the Walks chip is also on.
+  const points = chosen.filter((key) => !WALK_FILTER_KEYS.has(key));
+  if (points.length >= everythingFilterKeys().length) return [];
+  return chosen;
 }
 
 // The set a chip saves. `chosen` is railSelection() (empty is Everything), `keys` the
@@ -3623,7 +6220,7 @@ function railNextFilters(chosen, keys) {
     keys.forEach((key) => (turnOff ? current.delete(key) : current.add(key)));
     next = Array.from(current);
   }
-  return next.length > 0 ? next : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+  return next.length > 0 ? next : everythingFilterKeys();
 }
 
 // Whether the rail shows as its slim bar. A /nearby/<group> arrival opens that group's card, which has to
@@ -3636,9 +6233,12 @@ function railIsCollapsed() {
 
 // What the slim bar says about the selection: names only, the first two groups in play and a count of the rest
 // ("Nature, Food +2"), or "Everything" (no icons). One decorative icon per chosen group goes before the names. The fractions live in railSummaryDescription, for screen readers.
+const RAIL_EMPTY_SUMMARY = "Click to show locations";
 function railSummary(chosen) {
   if (chosen.size === 0) return { text: "Everything", icons: [] };
   const groups = FILTER_GROUPS.filter((group) => group.subfilters.some((subfilter) => chosen.has(subfilter.key)));
+  // A selection that names no group (the Walks tab's own Walks chip) would leave the slim bar blank: say what a tap does.
+  if (groups.length === 0) return { text: RAIL_EMPTY_SUMMARY, icons: [] };
   const names = groups.slice(0, 2).map((group) => group.label).join(", ");
   const rest = groups.length - 2;
   return { text: rest > 0 ? `${names} +${rest}` : names, icons: groups.map((group) => group.icon) };
@@ -3667,8 +6267,7 @@ function railSummaryHtml(collapsed, chosen) {
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
 
-// The circle at a chip's end, after its label (RAIL_CHIP_CHECK, js/categories.js) is drawn for every chip; CSS fills it and shows its tick
-// only when it is on (the static page's links carry it too).
+// A chip is a pill: icon, label and the tick circle (RAIL_CHIP_CHECK, js/categories.js), hollow off and ticked on, so its width never changes.
 function railChipHtml(subfilter, on) {
   return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-rail-sub="${subfilter.key}" aria-pressed="${on}">${appIconHtml(subfilter.icon)}<span>${escapeHtml(subfilter.label)}</span>${RAIL_CHIP_CHECK}</button>`;
 }
@@ -3700,9 +6299,8 @@ function filterRailHtml() {
   const shownInOpen = open ? open.subfilters.filter((subfilter) => chosen.has(subfilter.key)).length : 0;
   const openLabel = open ? escapeHtml(open.label) : "";
   const peek = `<div class="rail-peek-wrap" id="railPeek"><div class="rail-peek" role="group" aria-labelledby="railPeekTitle" data-rail-peek="${open ? open.key : ""}"${open ? "" : " hidden"}>` +
-    `<div class="rail-peek-head"><span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
-    `<button class="rail-peek-x" type="button" data-rail-act="peek-close" aria-label="Close ${openLabel} categories"><span aria-hidden="true">×</span></button></div>` +
-    `<div class="rail-peek-chips">${open ? open.subfilters.map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
+    `<span class="rail-peek-title" id="railPeekTitle">${open ? `${appIconHtml(open.icon)}<b>${openLabel}</b>` : ""}</span>` +
+    `<div class="rail-peek-chips">${open ? railPeekSubfilters(open.subfilters, chosen, everything).map((subfilter) => railChipHtml(subfilter, !everything && chosen.has(subfilter.key))).join("") : ""}</div></div></div>`;
   // The live count sits outside the hidden card, so the node is always in the accessibility tree and its first
   // text on open is announced (a live region inside a hidden subtree can miss that first change).
   const count = `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>`;
@@ -3719,13 +6317,33 @@ function filterRailHtml() {
   return `<nav class="filter-rail${collapsed ? " is-collapsed" : ""}" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${count}</nav>`;
 }
 
+// On a town category page the chosen category leads its group's chips (a stable sort: the rest keep the rail's order).
+function railPeekSubfilters(subfilters, chosen, everything) {
+  const context = everything ? null : townCategoryContext();
+  if (!context || !context.def) return subfilters;
+  return subfilters.slice().sort((a, b) => Number(chosen.has(b.key)) - Number(chosen.has(a.key)));
+}
+
 // Where the address bar points after a rail pick: plain /nearby. A pick saves the filter set, so there is
 // no ?show= to write (searchStringForPath only writes one for a view, such as an old ?show= link), and a
 // rail pick never writes a category landing path (/nearby/<slug>), which stays a real arrival. Replaces
 // the current history entry (a tap is a refinement, not a new place to go back to).
 function syncRailUrl() {
   if (routeApplyDepth > 0 || routerBooting) return;
-  const url = `${NEARBY_PATH}${searchStringForPath(NEARBY_PATH)}${window.location.hash}`;
+  // A town category path whose chips the reader changes becomes the town's own address: the rail never leaves the town.
+  const categoryRoute = townCategoryRoute(window.location.pathname);
+  if (categoryRoute && loadedTownBySlug(categoryRoute.townSlug) && !townRouteChipsActive(categoryRoute)) {
+    state.townSlug = categoryRoute.townSlug;
+    state.townTab = "nearby";
+    state.townArrivalPending = false;
+    writeHistoryEntry("replaceState", history.state, `${townTabPathFor(categoryRoute.townSlug, "nearby")}${window.location.hash}`);
+    // The header was drawn for the category path (the page's own kept list): draw it again as the town's.
+    _serverRenderedNearbyList = false;
+    selectOverview();
+    return;
+  }
+  const overviewPath = townWalksRoute(window.location.pathname) ? window.location.pathname : NEARBY_PATH;
+  const url = `${overviewPath}${searchStringForPath(overviewPath)}${window.location.hash}`;
   if (`${window.location.pathname}${window.location.search}${window.location.hash}` === url) return;
   writeHistoryEntry("replaceState", history.state, url);
 }
@@ -3733,6 +6351,7 @@ function syncRailUrl() {
 // Saves a filter set: the reader's own choice, which persists and moves a view (a landing or an old ?show=
 // link) to plain /nearby.
 function saveFilterSet(nextFilters, { railTap = false } = {}) {
+  state.townNotFound = false;
   setOverviewFilters(nextFilters, { persist: true, railTap });
   syncRailUrl();
 }
@@ -3751,7 +6370,7 @@ function filterKeysEqual(first, second) {
 // Switching every chip off is not a set the reader can keep: an empty set saves every category, the same as
 // un-pressing the last rail pill.
 function applyStagedFilterSet(stagedFilters) {
-  const next = stagedFilters.length > 0 ? stagedFilters : Array.from(ALL_OVERVIEW_FILTER_KEYS);
+  const next = stagedFilters.length > 0 ? stagedFilters : everythingFilterKeys();
   if (filterKeysEqual(next, loadStoredOverviewFilters())) return false;
   saveFilterSet(next);
   return true;
@@ -3761,9 +6380,23 @@ function applyStagedFilterSet(stagedFilters) {
 // card open. Switching the last chip off selects Everything (railNextFilters); there is no control for it.
 function toggleRailSubfilter(subKey) {
   if (!FILTER_SUBFILTERS_BY_KEY.has(subKey)) return;
+  if (state.selected && state.selected.type === "walk") { toggleWalkPageFilter(subKey); return; }
   appHaptic("rail");
   pinRailGroup();
-  saveFilterSet(railNextFilters(railSelection(), [subKey]), { railTap: true });
+  const next = railNextFilters(railSelection(), [subKey]);
+  // On a category landing (or a lens already picked from one) the rail is the page's own lens: the set stays a
+  // view, and the URL, chips and map follow it together. Everything is the reader's own set again: saved.
+  // A town category is the exception: the town stays the scope, so the rail saves and syncRailUrl moves it to the town's own address.
+  if (state.overviewFiltersEphemeral && !townCategoryRoute(window.location.pathname) && (isNearbyCategoryLandingPath() || railLensActive) && next.filter((key) => !WALK_FILTER_KEYS.has(key)).length < everythingFilterKeys().length) {
+    railLensActive = true;
+    pushRailLensUrl(next);
+    railPatchPending = true;
+    setOverviewFilters(next, { persist: false });
+    // The reader's pick is still saved, as any rail pick is; only the page-lens semantics (survey, URL) stay.
+    saveFilterState();
+    return;
+  }
+  saveFilterSet(next, { railTap: true });
 }
 
 function railNavElement() {
@@ -3816,14 +6449,53 @@ function toggleRailPeek(groupKey, { viaKeyboard = false } = {}) {
 // keyboard reader (and Safari, which does not focus a tapped button) never lands on the page.
 function toggleRailCollapsed() {
   const collapse = !railIsCollapsed();
+  state.railFoldedByScroll = false;
   state.railCollapsed = collapse;
   state.railVisitUnfold = false;
   if (collapse) state.nearbyRailGroupKey = null;
+  // Unfolding the strip opens a group's chip row with it, so the reader lands on chips to pick: the first group with something
+  // chosen, else the first group.
+  else openDefaultRailGroup();
   saveRailCollapsed(collapse);
   repaintRail({ animate: true });
   const nav = railNavElement();
   const button = nav && nav.querySelector(".rail-fold");
   if (button) button.focus({ preventScroll: true });
+}
+
+// The group an unfold opens: the first with something chosen, else the first.
+function openDefaultRailGroup() {
+  if (nearbyRailGroup()) return;
+  const chosen = new Set(railSelection());
+  const first = railItems().find((item) => item.filterKeys.some((key) => chosen.has(key))) || railItems()[0];
+  if (first) state.nearbyRailGroupKey = first.key;
+}
+
+// Pulling down at the top of the list after a scroll fold unfolds the rail again with a group's chip row, in one move. Like the
+// fold it is not saved to the device.
+function unfoldRailOnScroll() {
+  if (!railIsCollapsed()) return;
+  state.railCollapsed = false;
+  state.railFoldedByScroll = false;
+  state.railVisitUnfold = false;
+  openDefaultRailGroup();
+  repaintRail({ animate: true });
+}
+
+// Scrolling the list down folds the whole rail (the icon strip and any open chip row) to its slim bar, in one move, to give the list
+// the room. Unlike the fold button this is not remembered on the device: the next visit starts as the reader left it. Focus that was
+// inside the rail goes to the fold button, which is the same node folded or not.
+function foldRailOnScroll() {
+  if (railIsCollapsed()) return;
+  const nav = railNavElement();
+  const hadFocus = Boolean(nav && nav.contains(document.activeElement));
+  state.railCollapsed = true;
+  state.railFoldedByScroll = true;
+  state.railVisitUnfold = false;
+  state.nearbyRailGroupKey = null;
+  repaintRail({ animate: true });
+  const button = railNavElement()?.querySelector(".rail-fold");
+  if (hadFocus && button) button.focus({ preventScroll: true });
 }
 
 // Closes the open card. Focus that was inside it goes to the group's icon first (closing hides what held it,
@@ -3843,6 +6515,14 @@ function closeRailPeek({ always = true } = {}) {
 }
 
 function overviewCategoryContentHtml(content) {
+  // A town category's heading names its category whether or not its town is known yet.
+  const townRoute = townCategoryRoute(window.location.pathname);
+  const townScope = townCategoryScope();
+  if (townScope || (townRoute && townCategoryPending())) {
+    const def = townScope ? townScope.def : townRoute.def;
+    // No visible heading (the page title already says where): the list keeps its name for assistive technology.
+    return `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(def, !townScope || townCentreStandInInForce()))}">${content}</section>`;
+  }
   const categoryLabel = nearbyCategoryLabel();
   if (!categoryLabel) return content;
   const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
@@ -3864,15 +6544,84 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
-// The walking-radius pill of the list built last: it lives in the panel header (#inspectorHeaderAction), not in
-// the list, and is "" wherever the list has none (no location, no places).
-let lastOverviewRadiusChipHtml = "";
-
+// The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function overviewNearestListHtml() {
-  lastOverviewRailHtml = filterRailHtml();
-  lastOverviewRadiusChipHtml = "";
-  const navigationHtml = `${placeDataNoteHtml()}${lastOverviewRailHtml}`;
-  if (!state.userLocation) {
+  const html = overviewPlacesListHtml();
+  // Walks only show on the Walks pages (a town's Walks tab, /walks), never under the Nearby places list.
+  return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
+}
+
+// How many rows of a town's list are painted at a time, and how many the reader has reached for this scope and filter set.
+const TOWN_LIST_CHUNK = 60;
+let townListShown = TOWN_LIST_CHUNK;
+let townListSig = "";
+let townListMoreObserver = null;
+
+// Adds the next stretch of the town list, patched in place so the rows already there keep their nodes.
+function loadMoreTownListRows() {
+  const rows = () => els.inspectorBody.querySelectorAll(".nearest-list > li:not(.nearest-more):not([aria-hidden])");
+  const before = rows().length;
+  const hadFocus = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-nearby-more]"));
+  townListShown += TOWN_LIST_CHUNK;
+  railPatchPending = true;
+  // Focus on the button means the reader asked for it (keyboard); bring the rows in now even if focusing scrolled the list a moment ago.
+  overviewRefreshNow = hadFocus;
+  try { selectOverview(); } finally { overviewRefreshNow = false; }
+  railPatchPending = false; // a render that bailed out must not leave the next, unrelated one patching
+  // The button was replaced by the new stretch's own: keep the keyboard reader's place at the first new row.
+  const first = hadFocus ? rows()[before] : null;
+  const target = first && first.querySelector("button, a");
+  // After the key's own events: focus moved during Enter's keydown would let its keypress activate the row.
+  if (target) setTimeout(() => target.focus(), 0);
+}
+
+// The "Show more" row loads itself as it nears the screen; the button stays for keyboard and screen reader use.
+function armTownListMore() {
+  if (townListMoreObserver) { townListMoreObserver.disconnect(); townListMoreObserver = null; }
+  const button = els.inspectorBody && els.inspectorBody.querySelector("[data-nearby-more]");
+  if (!button || typeof IntersectionObserver !== "function") return;
+  const root = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  townListMoreObserver = new IntersectionObserver((records) => {
+    if (records.some((record) => record.isIntersecting)) loadMoreTownListRows();
+  }, { root: root || null, rootMargin: "0px 0px 600px 0px" });
+  townListMoreObserver.observe(button);
+}
+
+// The forest-wide Nearby tab keeps its header fixed (title "Epping Forest Finds", nothing under it), so what its header line used to say
+// ("Nearest pubs around you") is the first line of the content instead. Town and category pages keep it in their header.
+// True on the forest-wide Places, Nearby and Walks tabs. A category the reader chose on Nearby still heads the panel with its name
+// (the Walks tab never does), as does a town or a /nearby/<slug>/ page.
+function forestTopLevelHeader() {
+  if (state.townChoosing) return true;
+  if (townCategoryContext() || townCategoryScope() || townCategoryPending() || isNearbyCategoryLandingPath()) return false;
+  if (typeof townSheetContext === "function" && townSheetContext()) return false;
+  return walksPageShowing() || !railSelectionCategoryLabel();
+}
+function overviewSummaryHtml() {
+  if (!forestTopLevelHeader()) return "";
+  const text = overviewHeadingText();
+  return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
+}
+function overviewPlacesListHtml() {
+  // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
+  lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
+  const townScope = townCategoryScope();
+  // A new town or filter set starts again at the first stretch, whatever the render goes on to show (an empty result included).
+  const listSig = townScope ? `${townScope.town.slug}|${state.overviewFilters.join(",")}` : "";
+  if (listSig !== townListSig) { townListSig = listSig; townListShown = TOWN_LIST_CHUNK; }
+  // The breadcrumb is part of the panel header (syncTownCrumb, js/inspector.js); the chips sit right under the rail.
+  const tabsHtml = townTabsHtml();
+  // About is the town's own text: no rail, no list.
+  if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
+  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
+  // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
+  // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
+  if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;
+  // A town category whose towns or places are still arriving has no list to show yet: say so, rather than the
+  // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
+  const loadingText = townCategoryLoadingText();
+  if (loadingText) return `${navigationHtml}${overviewCategoryContentHtml(nearbyLoadingHtml(loadingText))}`;
+  if (!state.userLocation && !townScope) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
     // narrowed to one filter of their own -- list what it actually contains rather than the
@@ -3913,8 +6662,16 @@ function overviewNearestListHtml() {
   // find you are walking straight at can climb into the visible handful rather than being
   // cut off by a closer one behind your shoulder.
   const allEntries = headsUpSortedEntries(overviewItemsForActiveFilter());
-  const entries = allEntries.slice(0, state.nearestItemsCount);
+  // A town category lists every place in the town, as its generated page does; the usual list stops at a handful.
+  const entries = townScope ? allEntries : allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
+  if (!allEntries.length && townScope) {
+    // A plain "Places" scope with exactly one chip on (Trees, say) names what that chip lists, not "places".
+    const scopeKeys = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));
+    const scopeMeta = townScope.def.synthetic && scopeKeys.length === 1 ? filterMeta(scopeKeys[0]) : null;
+    const emptyNoun = scopeMeta && scopeMeta.title ? scopeMeta.title : townScope.def.noun;
+    return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
+  }
   if (!allEntries.length) {
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
@@ -3924,17 +6681,18 @@ function overviewNearestListHtml() {
   }
 
 
-  const itemsHtml = renderNearestItemsWithBeyondLabel(entries);
+  // A town can hold thousands of rows (Trees in Loughton is over 12,000): painting them all at once froze the tap. The list
+  // shows a first stretch and adds the next one as the reader reaches the foot (loadMoreTownListRows).
+  const shownEntries = townScope ? entries.slice(0, townListShown) : entries;
+  const moreLeft = entries.length - shownEntries.length;
+  const moreHtml = moreLeft > 0
+    ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
+    : "";
+  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml;
 
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  const radiusActive = !state.showAllOutsideRadius;
-  const chipTitle = radiusActive
-    ? `Showing within ${formatWalkingRadius(state.walkingDistanceMinutes)} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${formatWalkingRadius(state.walkingDistanceMinutes)} walk`;
-  const chipLabel = radiusActive ? formatWalkingRadius(state.walkingDistanceMinutes) : "All";
-  lastOverviewRadiusChipHtml = `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking", "app-icon walk-icon")}</button>`;
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
@@ -4281,12 +7039,27 @@ function handleForegroundResume() {
   requestDraw();
 }
 
+// Brings the sunset line on a Nearby list that is on screen up to the clock: it appears, counts down or goes. Only that
+// paragraph is touched (no list redraw), so an open filter card, the scroll position and the skeleton hold are untouched.
+function syncNearbySunsetLine() {
+  if (document.visibilityState === "hidden" || nearbySkeletonHolding()
+    || !els.inspector.classList.contains("nearby-overview") || !isOverviewScreenActive()) return;
+  const footer = els.inspectorBody.querySelector(".nearby-missing-footer");
+  if (!footer) return;
+  const shown = els.inspectorBody.querySelector(".nearby-sunset");
+  const text = sunsetLineText(new Date());
+  if (!text) { if (shown) shown.remove(); return; }
+  if (shown) { if (shown.textContent !== text) shown.textContent = text; return; }
+  footer.insertAdjacentHTML("beforebegin", nearbySunsetLineHtml());
+}
+
 function setupVisibilityRecovery() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
       pauseBackgroundedTracking();
       return;
     }
+    syncNearbySunsetLine();
     handleForegroundResume();
   });
 
@@ -4303,6 +7076,9 @@ function setupVisibilityRecovery() {
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation
   // with no error and no visibilitychange at all, and a sensor that has not come back by
   // the first post-resume check would otherwise never get a second one.
+  // The Nearby sunset line (js/sunset.js) follows the clock: once a minute, and at once on returning to the app.
+  window.setInterval(syncNearbySunsetLine, 60 * 1000);
+
   window.setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     restartStaleGpsWatch();
@@ -4387,7 +7163,8 @@ function onDeviceOrientation(event) {
   if (Number.isFinite(rawBeta)) {
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
-    if (Math.abs(nextBeta - state.tiltBetaTarget) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaTarget = nextBeta;
+    if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
+    state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still
     // calibrating (or when a browser exposes beta but not a north-referenced heading), so the
@@ -4896,6 +7673,7 @@ function ensureLocationWatch() {
       }
       updateOverviewDirectionArrows();
       updateSelectedDetailFields();
+      refitFramesIfOff();
       if (recentred) {
         // The flip has just started the one camera move onto the place; the follow below would start a second.
         updateCompassOverlay();
@@ -4941,6 +7719,18 @@ function ensureLocationWatch() {
 function selectedCompassTarget() {
   if (!state.selected) return null;
   if (state.selected.type === "tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
+  // A walk stop the reader chose to be navigated to (opened on a stop): the in-app walking route from
+  // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
+  if (state.selected.type === "walk") {
+    // A location that arrives while a stop is open starts the navigation then (setWalkView does it when one is already there).
+    const screen = state.selected;
+    if (!screen.navTarget && Number.isInteger(screen.stopIndex) && !screen.complete && hasRealLocation()) {
+      const walk = loadedWalkById(screen.walkId);
+      const stop = walk && walk.stops[screen.stopIndex];
+      if (stop && !walkProgressOf(walk).reached.includes(screen.stopIndex)) screen.navTarget = walkStopNavTarget(stop);
+    }
+    return screen.navTarget || null;
+  }
   if (state.selected.type === "road") {
     // Resolved lazily and then cached on the selection itself: the route-line memoization
     // (selectedRoutePoints, js/renderer.js) keys on target object identity, so this must
@@ -5172,7 +7962,13 @@ function navigationOriginPoint() {
 function nearbyHeadingUpActive() {
   return Boolean(
     state.userLocation
+    && !cameraHeldOffReader()
     && !selectedCompassTarget()
+    && !radiusOffSurvey()
+    // The forest-wide places map is north-up and flat whatever the phone does: it shows every town, not the reader's heading.
+    && !state.townChoosing
+    // A town frames the town alone, north-up: the reader's heading does not turn it (townFrameScope, as for the anchor below).
+    && !townFrameScope()
     && Number.isFinite(state.compassHeading)
   );
 }
@@ -5199,8 +7995,17 @@ function headingUpActive() {
 // between the two. Widening this to the selected case would introduce that same
 // inconsistency in reverse: boot would use one fit and a later GPS update would use
 // another, before a heading ever arrived.
+function cameraHeldOffReader() {
+  return Boolean((walkScreen() && !state.selected.navTarget));
+}
+
 function nearbyNavigationAnchorActive() {
-  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly());
+  // A walk (not navigated to a stop) holds the camera on itself: no fix, compass tick or drag release
+  // eases it back to the walking ring, so the map stays flat and north-up where the reader left it.
+  if (cameraHeldOffReader()) return false;
+  // A town frames the town alone: the reader is not the pivot or part of the fit, however far away they are.
+  if (townFrameScope()) return false;
+  return Boolean(state.userLocation && !selectedCompassTarget() && !communityFramesOwnMarksOnly() && !radiusOffSurvey() && !state.townChoosing);
 }
 
 // The Community screen is about what the user has marked, so for someone who is not at the forest the
@@ -5759,7 +8564,47 @@ function balancedNavigationAnchorY(focusRect, anchorFraction) {
     ? clamp((span * usableWidth) / (2 * side * usable), 0, 1)
     : 1;
   const aheadRatio = 0.5 + (ahead / span - 0.5) * fillRatio;
-  return top + usable * aheadRatio;
+  const balancedY = top + usable * aheadRatio;
+
+  // The split above is proportional in flat distance, which is only right while the view is
+  // flat. Under tilt the camera compresses what is ahead and magnifies what is behind, so a
+  // route that runs a long way ahead but doubles back a few metres behind the walker (the
+  // spur a start snapped onto the nearest path node leaves) is handed a sliver of room
+  // below the user, and that sliver caps the whole fit: measured on the route fixture at
+  // beta 45 it is under 2px, and the route filled 0.73 of its binding axis instead of 0.95.
+  // Reserve what the behind extent will actually project to at the largest scale the other
+  // axes allow, so it is never the axis that binds. Capped at half the band, so a route that
+  // really does run far behind still keeps the split above.
+  const tilt = headingUpFitTiltCamera();
+  if (tilt && behind > 0) {
+    const widthScale = side > 0 && usableWidth > 0 ? usableWidth / (2 * side) : Infinity;
+    // Room below the walker (r) and above (usable - r) each cap the scale: behind projects to
+    // r = s*behind*cos/(1 - s*behind*k), ahead to usable - r = s*ahead*(cos - (usable - r)*k).
+    // Solve for the r at which both allow the same scale (bisection: more room behind raises the
+    // behind cap and lowers the ahead cap), so neither axis binds before the other.
+    const behindCap = (r) => r / (behind * (tilt.tiltCos + r * tilt.k));
+    const aheadCap = (r) => {
+      const up = usable - r;
+      const denom = ahead * (tilt.tiltCos - up * tilt.k);
+      return ahead > 0 && denom > 0 ? up / denom : Infinity;
+    };
+    let lo = 0;
+    let hi = usable / 2;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (behindCap(mid) < aheadCap(mid)) lo = mid; else hi = mid;
+    }
+    const jointScale = Math.min(behindCap(hi), aheadCap(hi));
+    const scale = Math.min(widthScale, jointScale);
+    if (Number.isFinite(scale)) {
+      const behindDenom = 1 - scale * behind * tilt.k;
+      const needed = behindDenom > 0
+        ? (scale * behind * tilt.tiltCos) / behindDenom
+        : usable / 2;
+      return Math.min(balancedY, top + usable - Math.min(needed, usable / 2));
+    }
+  }
+  return balancedY;
 }
 
 // A routed line (three or more points) is balanced by its ahead/behind extents, which for a route lying
@@ -6283,8 +9128,7 @@ function nearestFitPointForEntry(entry, originPoint) {
 // nearbyOrigin(), not the raw GPS fix: those screens draw the ring around the browse anchor and
 // scan the matches inside it from there (overviewItemsForActiveFilter), so the reach past the
 // ring has to start from the same place or it measures "nearest" from somewhere else entirely.
-function nearestSelectedFilterEntries() {
-  const origin = nearbyOrigin();
+function nearestSelectedFilterEntries(origin = nearbyOrigin()) {
   if (!origin) return [];
   if (state.overviewFilters.length === 0) return [];
   const entries = [];
@@ -6296,10 +9140,11 @@ function nearestSelectedFilterEntries() {
 }
 
 function nearestSelectedFilterPoints() {
-  const origin = nearbyOrigin();
+  // The same origin the map's highlighted reach set uses, so the camera frames what the map drew.
+  const origin = nearbyScanOrigin();
   if (!origin || !origin.point) return [];
   const points = [];
-  for (const entry of nearestSelectedFilterEntries()) {
+  for (const entry of nearestSelectedFilterEntries(origin)) {
     const point = nearestFitPointForEntry(entry, origin.point);
     if (point) points.push(point);
   }
@@ -6339,28 +9184,41 @@ function nearestSelectedFilterPoints() {
 // tapped: each tap re-narrowed state.clusterExpanded correctly, but the camera kept framing the
 // same floor-sized ring, so the same unsplit badge just redrew in the same spot. Reported as
 // "I get down to a cluster that does not expand". Fitting the group's own points instead lets
-// the camera zoom in exactly as far as separating them needs, capped at the same 220x-of-base
-// ceiling applyBoundsToViewport already enforces for the pinch gesture.
+// the camera zoom in exactly as far as separating them needs, up to clusterTapScaleCeiling (a free-panned
+// map's, far past the 220x-of-base a pinch is held to).
 function expandedClusterFitPoints(group) {
   const items = Object.values(clusterItemsByType(group)).flat();
   return items.map((item) => item.point).filter(Boolean);
 }
 
+// How far a tap on a cluster may zoom to separate it: as far as a free-panned map goes, as the Community tap does
+// (zoomToCommunityCluster), so a group of places metres apart still splits.
+const CLUSTER_TAP_LARGEST_SHARE = 0.6;
+const CLUSTER_TAP_SPLIT_MARGIN = 1.1;
+function clusterTapScaleCeiling() {
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.viewport.scale;
+  return base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio());
+}
+
 // The least scale the expanded group's camera may settle at: the one where the group's own
 // members stop forming a single marker (clusterSplitScale, js/renderer.js), so one tap shows its
 // real sub-clusters rather than the same badge again. Only for an expanded group; undefined
-// everywhere else and when the group never splits within the 220x-of-base ceiling. The group is
+// everywhere else and when the group never splits within clusterTapScaleCeiling. The group is
 // a fixed snapshot, so the answer is cached per group and base scale instead of re-solved on
 // every heading-up frame.
 let _clusterSplitCache = null;
 function expandedClusterMinScale() {
   const group = state.clusterExpanded;
   if (!group || !(state.baseFitScale > 0)) return undefined;
-  const dpr = pixelRatio();
+  const ceiling = clusterTapScaleCeiling();
   const cache = _clusterSplitCache;
-  if (cache && cache.group === group && cache.base === state.baseFitScale && cache.dpr === dpr) return cache.scale;
-  const scale = clusterSplitScale(group, state.baseFitScale, state.baseFitScale * 220);
-  _clusterSplitCache = { group, base: state.baseFitScale, dpr, scale: scale == null ? undefined : scale };
+  // The split scale is in absolute map scale, so it holds across rotation and resize; it is solved again only
+  // when the ceiling it could not reach has moved.
+  if (cache && cache.group === group && (cache.ceiling === ceiling || (cache.scale !== undefined && cache.scale < cache.ceiling))) return cache.scale;
+  // The scale at which the group falls into pieces (none holding most of it), a little past it so the regrouped
+  // layout does not sit on the edge of merging; bounded in cost however large the group is (clusterTapScale).
+  const scale = clusterTapScale(group, state.baseFitScale, ceiling, { largestShare: CLUSTER_TAP_LARGEST_SHARE, margin: CLUSTER_TAP_SPLIT_MARGIN });
+  _clusterSplitCache = { group, ceiling, scale: scale == null ? undefined : scale };
   return _clusterSplitCache.scale;
 }
 
@@ -6373,6 +9231,17 @@ function expandedClusterMinScale() {
 // anchor remains.
 function nearbyCameraFitPoints(useFinalBrowseState = false) {
   if (state.clusterExpanded) return expandedClusterFitPoints(state.clusterExpanded);
+  const townScope = townFrameScope();
+  if (state.townChoosing) return allTownsFitPoints();
+  if (townScope) return townFitPoints(townScope);
+  if (radiusOffSurvey()) {
+    const surveyPoints = categorySurveyFitPoints();
+    if (surveyPoints.length) {
+      _surveyFramedCount = surveyPoints.length;
+      // The category's own box: every point, never absurdly tight (categorySurveyFramePoints).
+      return categorySurveyFramePoints();
+    }
+  }
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append
   // out-of-radius fallback matches here: selecting a category can name a distant nearest item
@@ -6671,6 +9540,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // startCompassSmoothing) before mapPromise resolves, so this must wait for real data.
   if (!state.dataLoaded) return false;
   if (!navigationAnchorActive()) return false;
+  // A town (or the towns map) on the sheet holds the camera on the town: a GPS fix never re-frames it on the reader.
+  if (options.gpsFollow && (townFrameScope() || state.townChoosing || (walkScreen() && !state.selected.navTarget))) return false;
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
@@ -6752,9 +9623,12 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // The plain Nearby view (nothing selected, no tilt, no expanded cluster, no secondary screen)
   // pins the ring to the bottom edge instead of centring it -- see bottomEdgeRadiusFrame. The
   // ring is a circle around the user, so this is the same framing at every compass heading.
+  // A town frame (the town sheet, a town category) is framed by the town's bounds, never by the walking ring pinned to the
+  // bottom edge, so it falls through to the points fit (nearbyCameraFitPoints) like any other fit of points.
   const plainNearby = !selectedNavigationHeadingUpActive()
     && !state.clusterExpanded
-    && !secondaryScreenActive();
+    && !secondaryScreenActive()
+    && !townFrameScope();
   // How much of that frame is still held as the phone rises past the tilt threshold: 1 level, easing to 0
   // over TILT_FLAT_FRAME_BLEND_DEG of pitch, so neither the zoom nor the "You" marker steps where tilt engages.
   const flatFrameWeight = plainNearby ? flatNearbyFrameWeight() : 0;
@@ -7784,6 +10658,7 @@ function centerOverviewOnUserLocation(options = {}) {
 
 function keepOverviewCenteredOnUser(previousPoint) {
   if (state.freePan) return;
+  if (townFrameScope() || state.townChoosing || walkScreen()) return; // a town's or a walk's frame stays until the reader changes it
   if (!overviewFollowsUser()) return;
 
   const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
@@ -7859,8 +10734,35 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   requestDraw();
 }
 
+// The all-walks page frames the forest in the whole map the sheet leaves (no pin headroom: its lines carry no pins) with a small margin,
+// so the forest fills the visible map; the fill-screen floor still applies.
+const WALKS_PAGE_FIT_PADDING_PX = 16;
+function walksPageFocusRect() {
+  return bestVisibleCanvasRect({ assumeInspectorOpen: true });
+}
+
+// The visible map area (canvas minus the inspector panel or sheet) less the pin headroom at the top.
+function surveyFocusRect() {
+  const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+  const head = Math.min(SURVEY_PIN_HEADROOM_PX * pixelRatio(), rect.height / 4);
+  return { x: rect.x, y: rect.y + head, width: rect.width, height: rect.height - head };
+}
+
 function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded) return;
+  if (state.townChoosing) {
+    // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
+    fitToPoints(allTownsFitPoints(), false, {
+      focusVisibleArea: true,
+      assumeInspectorOpen: true,
+      fillScreen: true,
+      animate: Boolean(options.animate),
+      deliberate: Boolean(options.deliberate),
+      durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
+      padding: OVERVIEW_FIT_PADDING_PX,
+    });
+    return;
+  }
   if (!state.userLocation) return;
   if (state.selected && !secondaryScreenActive()) return;
   if (state.clusterZoomed) return;
@@ -7893,6 +10795,7 @@ function ensureOverviewTargetsVisible(options = {}) {
   try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
+    if (townFrameScope() && !townFocusLive) scheduleTownFrameCheck();
     fitToPoints(points, false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,
@@ -7900,8 +10803,17 @@ function ensureOverviewTargetsVisible(options = {}) {
       cinematic: Boolean(options.cinematic),
       deliberate: Boolean(options.deliberate),
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
-      minScale: state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
-      padding: OVERVIEW_FIT_PADDING_PX,
+      // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
+      // breathing room, extra room above for the pins, and no scale floor.
+      customFocusRect: townFrameScope() ? townFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
+      fillScreen: walksPageSurvey() || undefined,
+      // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.
+      minScale: radiusOffSurvey() || townFrameScope() ? undefined
+        : state.baseFitScale > 0 ? Math.max(state.baseFitScale, expandedClusterMinScale() || 0) : undefined,
+      padding: walksPageSurvey() ? WALKS_PAGE_FIT_PADDING_PX : radiusOffSurvey() ? DEFAULT_FIT_PADDING_PX : OVERVIEW_FIT_PADDING_PX,
+      // An expanded group may need more zoom than the pinch ceiling fitToPoints applies when it is given none.
+      maxScale: expandedClusterMinScale() > 0 ? Math.max(state.baseFitScale * 220, expandedClusterMinScale()) : undefined,
     });
   } else {
     // No radius circle to frame (no origin, or a zero radius). Centre on the user and
@@ -7948,18 +10860,6 @@ function findPlaceByHashKey(key) {
   for (const place of state.landmarks) {
     if (placeHashKey(place).toLowerCase() === probe
       || (place.aliasIds || []).some((id) => `id:${id}`.toLowerCase() === probe)) return place;
-  }
-  return null;
-}
-
-// The reverse of a place's own findSlug (attached at load time, js/loader.js, from
-// data/business-slugs.json) -- used only to translate a /find/<slug>/ URL back into the place it
-// names (routeValueFromLocation), so popstate/back-forward within the SPA can re-select it through
-// the same "landmark" SELECTION_ROUTES entry every other place selection already uses.
-function findPlaceByFindSlug(slug) {
-  const probe = String(slug).trim().toLowerCase();
-  for (const place of state.landmarks) {
-    if (place.findSlug && place.findSlug.toLowerCase() === probe) return place;
   }
   return null;
 }
@@ -8046,6 +10946,7 @@ function arrivalFixAccuracy() {
 function paintArrivalLine() {
   const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
   if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
@@ -8115,7 +11016,8 @@ function updateCompassOverlay() {
 }
 
 function updateOverviewDirectionArrows() {
-  if (state.selected || !state.userLocation || isFarFromForest() || !els.inspectorBody) return;
+  // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
+  if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
   if (!arrows.length) return;
   const { latitude, longitude } = state.userLocation;
@@ -8150,6 +11052,8 @@ function updateOverviewDirectionArrows() {
 // itself only re-sorts on a real turn, and selectOverview's own list-key check drops the
 // re-render when the new heading happens to leave the order alone.
 function refreshNearbyListForHeading() {
+  // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
+  if (townCategoryScope()) return;
   if (!syncNearbyListHeading()) return;
   if (!isOverviewScreenActive()) return;
   if (typeof selectOverview !== "function") return;
@@ -8229,7 +11133,7 @@ function refreshSelectedDetailForNearbyData() {
     longitude: item.longitude,
     name: selected.type === "tree" ? item.commonName || null : item.name,
     subfilterKey: selected.type === "tree" ? "trees" : placeLabelFilterKey(item),
-    findSlug: selected.type === "landmark" ? item.findSlug : null,
+    pagePath: selected.type === "landmark" ? placePagePath(item) : null,
   });
   if (slot.innerHTML === html) return;
   const scroll = els.inspector.querySelector(".inspector-scroll");
@@ -8242,6 +11146,15 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
+  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
+  // moved out of reach is seen as such (and one still in reach shows its new position).
+  if (state.selected && state.selected.type === "cow" && state.selected.item) {
+    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    if (current) state.selected.item = current;
+  }
+  pruneBeyondMapReach({ trees: false, landmarks: false });
+  cows = state.cows;
+  pastures = state.cowPastures;
   state.cowLastUpdatedAt = updatedAt;
 
   if (state.userLocation) {
@@ -8468,9 +11381,10 @@ function expandBounds(bounds, point) {
   };
 }
 
-// null while far from the forest: no walking distance to a place the visitor cannot walk to.
+// Straight-line distance whenever there is a user location, null without one. Off the map the chip shows
+// "Too far to walk" instead of a time (see walkInfoExpandableHtml).
 function distanceFromUser(item) {
-  if (!state.userLocation || visitorOffMap()) return null;
+  if (!state.userLocation) return null;
   return distanceMetres(state.userLocation.latitude, state.userLocation.longitude, item.latitude, item.longitude);
 }
 
@@ -8717,11 +11631,29 @@ function refreshOverviewBusStopName(place) {
   for (const nameEl of nameEls) nameEl.textContent = placeTitle(place);
 }
 
+// One pass over the landmarks, keyed like findPlaceByHashKey probes (lowercased primary key, then
+// `id:<alias>`), first place in state.landmarks order winning -- same result as calling
+// findPlaceByHashKey per key, without rescanning every landmark each time.
+function buildPlaceHashIndex(places) {
+  const index = new Map();
+  for (const place of places) {
+    const primary = placeHashKey(place).toLowerCase();
+    if (!index.has(primary)) index.set(primary, place);
+    for (const id of place.aliasIds || []) {
+      const alias = `id:${id}`.toLowerCase();
+      if (!index.has(alias)) index.set(alias, place);
+    }
+  }
+  return index;
+}
+
 function hydrateOverviewBusStopDirections() {
   if (shouldSkipOverviewBusStopHydration()) return;
   const items = els.inspectorBody.querySelectorAll('.nearest-item[data-overview-type="landmark"][data-overview-key]');
+  if (!items.length) return;
+  const placeIndex = buildPlaceHashIndex(state.landmarks);
   for (const item of items) {
-    const place = findPlaceByHashKey(item.dataset.overviewKey || "");
+    const place = placeIndex.get(String(item.dataset.overviewKey || "").trim().toLowerCase()) || null;
     if (!place || !isBusCategory(place)) continue;
     if (place.stopDirection || state.transportLookupCache.has(transportCacheKey(place, "bus"))) {
       refreshOverviewBusStopName(place);
@@ -9060,15 +11992,23 @@ function updateSelectedDetailFields() {
   // still building, item has no routable point e.g. a path/water feature, or no route
   // could be found) so the figure is never blank.
   const routedMetres = selectedRouteMetres(item);
+  const noWalkableRoute = routedMetres != null && state.routingGraphReady && state.routingGraph && item.point
+    && typeof selectedRouteIsFallback === "function" && selectedRouteIsFallback(item);
   const metres = routedMetres != null ? routedMetres : distanceFromUser(item);
   const distancePill = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="distance"]');
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
-  if (distancePill && !canGuideToPlaces()) distancePill.innerHTML = "";
-  if (distancePill && canGuideToPlaces() && Number.isFinite(metres)) {
-    const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
+  if (distancePill && !hasRealLocation()) distancePill.innerHTML = "";
+  // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
+  if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
     distancePill.innerHTML = walkInfoExpandableHtml(metres);
+  }
+  // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
+  const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
+    const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
+    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
     if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
@@ -9100,8 +12040,11 @@ function formatEventWhen(event) {
   const dateFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
   const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Europe/London" });
 
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/London" });
+
   if (!validEnds) return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}`;
-  if (starts.toDateString() === validEnds.toDateString()) {
+  // Same day means the same UK calendar day, not the device's.
+  if (dayFmt.format(starts) === dayFmt.format(validEnds)) {
     return `${dateFmt.format(starts)}, ${timeFmt.format(starts)}–${timeFmt.format(validEnds)}`;
   }
   return `${dateFmt.format(starts)} – ${dateFmt.format(validEnds)}`;
@@ -9178,32 +12121,37 @@ function growthModelForTree(tree) {
   return { cmPerYear: 2.9 };
 }
 
+// The tree register's GPS date arrives as an ISO day ("2006-12-12"), an Excel day serial ("42032"), a bare year ("2004") or junk ("0", "3.7").
+// Each is read by hand, never by new Date(text): engines disagree on those strings (Safari reads "0" as the year 0, which made a young tree
+// ~2000 years old). A date outside 1990 to next year is no GPS date, so the age falls back to the age at measurement.
+const TREE_GPS_FIRST_YEAR = 1990;
 function parseLooseDate(value) {
   if (!value) return null;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-
-  if (typeof value === "number") {
-    const fromNumber = new Date(value);
-    return Number.isNaN(fromNumber.getTime()) ? null : fromNumber;
-  }
+  const lastYear = new Date().getFullYear() + 1;
+  const inRange = (date) => (date && Number.isFinite(date.getTime()) && date.getFullYear() >= TREE_GPS_FIRST_YEAR && date.getFullYear() <= lastYear ? date : null);
+  if (value instanceof Date) return inRange(value);
 
   const text = String(value).trim();
-  if (!text) return null;
-
-  const direct = new Date(text);
-  if (!Number.isNaN(direct.getTime())) return direct;
-
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/);
+  if (iso) {
+    const [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+    const parsed = new Date(year, month - 1, day);
+    return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
+  }
+  if (/^\d{4}$/.test(text)) return inRange(new Date(Number(text), 0, 1));
+  if (/^\d{5}$/.test(text)) {
+    // Excel counts days from 1899-12-30.
+    const serial = new Date(Date.UTC(1899, 11, 30 + Number(text)));
+    return inRange(new Date(serial.getUTCFullYear(), serial.getUTCMonth(), serial.getUTCDate()));
+  }
   const dayMonthYear = text.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (!dayMonthYear) return null;
-
   const day = Number(dayMonthYear[1]);
   const month = Number(dayMonthYear[2]);
   const rawYear = Number(dayMonthYear[3]);
   const year = rawYear < 100 ? 2000 + rawYear : rawYear;
   const parsed = new Date(year, month - 1, day);
-  if (Number.isNaN(parsed.getTime())) return null;
-  if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return null;
-  return parsed;
+  return parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day ? inRange(parsed) : null;
 }
 
 // normalizeFolkloreLocations, isGenericFolkloreLocation, parseFolkloreCoordinates → js/normalize.js
@@ -9213,4 +12161,3 @@ function parseLooseDate(value) {
 function pixelRatio() {
   return Number(els.canvas.dataset.dpr || cappedDevicePixelRatio());
 }
-

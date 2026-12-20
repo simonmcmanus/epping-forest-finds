@@ -272,7 +272,7 @@ test.describe("Community tree verification", () => {
     await expect(page.locator("#inspectorTitle").last()).toContainText("Community");
     await expect(page.locator(".community-contributions")).toContainText("Your contributions");
     await expect(page.locator(".community-rank")).toContainText("Seedling");
-    await expect(page.locator(".community-rank-card .community-medal-seedling")).toBeVisible();
+    await expect(page.locator(".community-rank-card .community-level-coin[data-coin='seedling']")).toBeVisible();
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect(page.locator(".community-log-item")).toContainText("Verified here");
   });
@@ -298,11 +298,11 @@ test.describe("Community tree verification", () => {
     await expect(treeRow.locator("img[src*='oak']")).toBeVisible();
     const placeRow = rows.filter({ hasText: "Bald Faced Stag" });
     await expect(placeRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(placeRow.locator("img")).toBeVisible();
+    await expect(placeRow.locator("img.community-log-cat-icon")).toBeVisible();
     // Feedback has no category, so it shows only the status icon.
     const feedbackRow = rows.filter({ hasText: "A note" });
     await expect(feedbackRow.locator(".community-log-icon svg")).toBeVisible();
-    await expect(feedbackRow.locator("img")).toHaveCount(0);
+    await expect(feedbackRow.locator("img.community-log-cat-icon")).toHaveCount(0);
   });
 
   test("the Your Finds section is open and the whole tile opens its tree", async ({ page }) => {
@@ -652,7 +652,15 @@ test.describe("Community tree verification with location shared", () => {
       const at = await clientOf(page, face);
       await page.mouse.move(at.x, at.y);
       await page.mouse.down();
-      await page.mouse.move(at.x + 40, at.y + 24, { steps: 6 });
+      // Towards the middle of the data: the Community camera opens centred on the marks, which on a wide screen can leave
+      // the view already past the pan limit on one side, so a drag further out (revealing more blank map) is held by
+      // design, while one towards the data moves the map. The direction is read from where the view sits.
+      const toward = await page.evaluate(() => {
+        const rect = bestVisibleCanvasRect();
+        const centre = rawScreenToWorld(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return { x: centre.x < (state.bounds.minX + state.bounds.maxX) / 2 ? -1 : 1, y: centre.y > (state.bounds.minY + state.bounds.maxY) / 2 ? 1 : -1 };
+      });
+      await page.mouse.move(at.x + toward.x * 40, at.y + toward.y * 24, { steps: 6 });
       await page.mouse.up();
       await expect.poll(() => page.evaluate((b) => state.viewport.tx !== b.tx, before)).toBe(true);
       const result = await page.evaluate((b) => {
@@ -723,17 +731,17 @@ test.describe("Community tree verification with location shared", () => {
     test("re-entering the Community screen groups its marks from scratch", async ({ page }) => {
       await open(page, { "tree:900400": { id: "r1", status: "VERIFIED", ts: 1, lat: 51.665, lon: 0.045 },
         "tree:900401": { id: "r2", status: "NOT_HERE", ts: 1, lat: 51.665, lon: 0.046 } });
-      // 24 px apart puts each mark inside the other's group face footprint (about 27 px to the left of a
-      // pin), whichever one seeds the group. A mark whose box only overlaps a face is not claimed.
+      // 24 px apart overlaps the two painted pins (about 50 px wide) deeply, so they merge.
       await frameTwoMarks(page, 24);
       await expect.poll(() => markerSizes(page)).toEqual([2]);
-      await frameTwoMarks(page, 70);
-      // Zooming a little keeps the group together (grouping memory, kept up to the split width)...
+      await frameTwoMarks(page, 54);
+      // Zooming a little, to 54 px apart (a few px clear of touching, inside the 6 px split margin), keeps the
+      // group together (grouping memory)...
       await expect.poll(() => markerSizes(page)).toEqual([2]);
       await page.click("#nearbyToggle");
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
       // ...but a new visit at the same scale starts clean, and the two marks are separate.
-      await frameTwoMarks(page, 70);
+      await frameTwoMarks(page, 54);
       await page.click("#reportToggle");
       await expect(page.locator(".community-action-card")).toBeVisible();
       await expect.poll(() => markerSizes(page)).toEqual([1, 1]);
@@ -904,9 +912,11 @@ test.describe("Community tree verification with location shared", () => {
         expect(await page.evaluate(() => location.pathname)).toBe("/community");
       });
 
-      // Marks a metre or so apart: they only separate well past the usual 220x zoom ceiling.
+      // Marks about three metres apart: they only separate well past the usual 220x zoom ceiling (the tap goes on
+      // to the free-pan ceiling). A pointer is a painted pin about 50 px wide, so marks closer than the ceiling can
+      // pull apart to that width stay one group however far the camera goes.
       test("a tapped group of very tight marks still ends on screen and separated", async ({ page }) => {
-        await openAtForest(page, { step: 8e-6, scale: 6000 });
+        await openAtForest(page, { step: 3e-5, scale: 6000 });
         await expect.poll(() => markerSizes(page)).toEqual([6]);
         await tapCanvasPoint(page, await groupFace(page));
         await waitForUiToSettle(page);
@@ -1337,6 +1347,50 @@ test.describe("Community screen layout", () => {
     await expect(page.locator(".community-action-card .community-action-row")).toHaveAttribute("href", "/nearby/trees");
   });
 
+  for (const [count, shown] of [[0, true], [2, true], [3, false], [5, false]]) {
+    test(`the check-trees row is ${shown ? "shown" : "hidden"} with ${count} finds, and the intro line stays`, async ({ page }) => {
+      await page.addInitScript(({ count }) => {
+        if (localStorage.getItem("seeded-check-row")) return;
+        localStorage.setItem("seeded-check-row", "1");
+        const log = {};
+        for (let i = 1; i <= count; i++) log[`tree:${i}`] = { id: `check-row-${i}`, kind: "tree", status: "VERIFIED", ts: Date.now() - i * 60_000 };
+        localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+      }, { count });
+      await setup(page, "/community");
+      await expect(page.locator(".community-log-item")).toHaveCount(count);
+      const row = page.locator(".community-action-row");
+      if (shown) { await expect(row).toBeVisible(); await expect(row).not.toHaveAttribute("hidden"); }
+      else { await expect(row).toBeHidden(); await expect(row).toHaveAttribute("hidden", ""); }
+      await expect(page.locator("a.community-intro")).toBeVisible();
+      await expect(page.locator("a.community-intro")).toContainText("Help keep the map right");
+    });
+  }
+
+  test("the check-trees row hides without a reload when a third find is added while Community is open", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem("seeded-check-row-live")) return;
+      localStorage.setItem("seeded-check-row-live", "1");
+      const log = {};
+      for (let i = 1; i <= 2; i++) log[`tree:${i}`] = { id: `live-${i}`, kind: "tree", status: "VERIFIED", ts: Date.now() - i * 60_000 };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+    });
+    await setup(page, "/community");
+    await expect(page.locator(".community-log-item")).toHaveCount(2);
+    const row = page.locator(".community-action-row");
+    await expect(row).toBeVisible();
+    // A new report lands the way the app does it: the record changes, then the outbox change redraws the screen.
+    await page.evaluate(() => {
+      const log = JSON.parse(localStorage.getItem("ff-community-local-v1"));
+      log["tree:3"] = { id: "live-3", kind: "tree", status: "VERIFIED", ts: Date.now() };
+      localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+      window.dispatchEvent(new Event("outbox:change"));
+    });
+    await expect(page.locator(".community-log-item")).toHaveCount(3);
+    await expect(row).toBeHidden();
+    await expect(row).toHaveAttribute("hidden", "");
+    await expect(page.locator("a.community-intro")).toBeVisible();
+  });
+
   test("the sheet opens at the same height as on other screens, so the map is not squeezed", async ({ page }) => {
     // The bottom sheet only exists in the phone layout; on desktop the inspector is a side panel.
     test.skip(page.viewportSize().width > 760, "phone layout only");
@@ -1410,10 +1464,10 @@ test.describe("Nudges to check a tree you are standing next to", () => {
     await page.evaluate(() => communityNudgeCheck());
     const row = page.locator("#inspectorBody .nearest-list > li:first-child .nearest-item");
     await expect(row).toHaveClass(/is-cue/);
-    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \d+ stars? now/);
+    await expect(row.locator(".nearest-cue")).toHaveText(/You.re really close, earn \+\d+ now/);
     // The figure is the one a verify pays (the same one the check card shows), never a fixed number.
-    const earns = await page.evaluate(() => communityPointsPhrase(communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0])))));
-    await expect(row.locator(".nearest-cue")).toContainText(`earn ${earns} now`);
+    const earns = await page.evaluate(() => communityVerifyPoints(communityPayoutKind(communityTreeTarget(state.trees[0]))));
+    await expect(row.locator(".nearest-cue")).toContainText(`earn +${earns} now`);
     await expect(page.locator("#communityNudge")).toHaveCount(0);
     // It is the ordinary row (name, distance, icon), not a second card.
     await expect(row.locator(".nearest-icon")).toBeVisible();
@@ -1492,7 +1546,7 @@ test.describe("Recovery code", () => {
     await expect(page.locator("#communityRecoveryStatus")).toContainText("Restored. 1 report found");
     expect(await page.evaluate(() => localStorage.getItem("ff-community-device-v1"))).toBe("restoredid1234567890abcd");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
-    await expect(page.locator(".community-rank-points")).toContainText("12 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("12 coins");
   });
 });
 
@@ -1511,11 +1565,11 @@ test.describe("Reporting from too far away", () => {
       await page.route(OVERLAY_URL, (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-      await expect(page.locator(".community-range")).toContainText("Worth 2 stars when you're within 10m");
-      await expect(page.locator(".community-range")).not.toContainText("0 stars");
+      await expect(page.locator(".community-range")).toContainText("Worth +2 when you're within 10m");
+      await expect(page.locator(".community-range")).not.toContainText("0 coins");
     });
 
-    test("it says how far away you are, still lets you report, and notes that it will not earn stars", async ({ page }) => {
+    test("it says how far away you are, still lets you report, and notes that it will not earn coins", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       const note = page.locator(".community-range");
       // A never-checked tree: the card's sentence carries the points, so the quiet row only says how far and to walk within 10 m.
@@ -1533,8 +1587,8 @@ test.describe("Reporting from too far away", () => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 2, t: 1 } } }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Worth 2 stars when you're within 10m");
-    await expect(page.locator(".community-range")).not.toContainText("0 stars");
+    await expect(page.locator(".community-range")).toContainText("Worth +2 when you're within 10m");
+    await expect(page.locator(".community-range")).not.toContainText("0 coins");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1545,7 +1599,7 @@ test.describe("Reporting from too far away", () => {
 
   test("with no location a never-checked tree asks for location rather than quoting points", async ({ page }) => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
-    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn stars.");
+    await expect(page.locator(".community-range")).toContainText("Turn on location. Walk within 10m to earn coins.");
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     // A check returns to Nearby; the browser's back goes to the tree again.
@@ -1863,7 +1917,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
-  test("a failed cold feature request that nobody joined is not retried, so the clue stays off", async ({ page }) => {
+  test("a failed cold feature request on a first visit is retried by the boot check, and the clue appears once the retry answers", async ({ page }) => {
     let requests = 0;
     await page.route("**/api/features**", async (route) => {
       requests += 1;
@@ -1884,9 +1938,9 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toBeVisible();
-    await page.waitForFunction(() => communityFeaturesInflight === null);
-    expect(requests, "the failed boot request is the only one").toBe(1);
-    await expect(row.locator(CLUE)).toHaveText("");
+    // With no stored answer the boot check keeps asking (communityEnsureFeatures), so a first visitor in the beta still gets it.
+    await expect.poll(() => requests, { message: "the failed boot request is asked again" }).toBeGreaterThanOrEqual(2);
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
   });
 
   test("a report saved while the list is open appears on the row without re-rendering it", async ({ page }) => {
@@ -2138,7 +2192,7 @@ test.describe("Optimistic score", () => {
     const score = { points: 4, verified: 3, confirmed: 0, generatedAt: 1 };
     await seed(page, { local: { "tree:1": { id: "a", status: "VERIFIED", ts: Date.now() } }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("5 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("5 coins");
     await expect(page.locator(".community-stats div").first().locator("strong")).toHaveText("4");
   });
 
@@ -2146,7 +2200,7 @@ test.describe("Optimistic score", () => {
     const score = { points: 5, verified: 4, confirmed: 0, generatedAt: Date.now() + 60000 };
     await seed(page, { local: { "tree:1": { id: "a", status: "VERIFIED", ts: Date.now() } }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("5 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("5 coins");
     await expect(page.locator(".community-stats div").first().locator("strong")).toHaveText("4");
   });
 
@@ -2157,7 +2211,7 @@ test.describe("Optimistic score", () => {
       "tree:2": { id: "b", status: "VERIFIED", ts: Date.now(), far: true },
     }, score });
     await setup(page, "/community");
-    await expect(page.locator(".community-rank-points")).toContainText("0 stars");
+    await expect(page.locator(".community-rank-points")).toContainText("0 coins");
   });
 });
 
@@ -2242,7 +2296,7 @@ test.describe("Add a missing place", () => {
 });
 
 test.describe("Badges and streaks", () => {
-  test("streaks are off and earned badges are small icons beside the rank name", async ({ page }) => {
+  test("streaks are off and earned badges are small pictures that open a close look", async ({ page }) => {
     const now = Date.now();
     const day = 86400000;
     const local = {
@@ -2266,8 +2320,13 @@ test.describe("Badges and streaks", () => {
     // The badges sit on a line of their own under the rank row, and tapping one names it.
     const rankBox = await page.locator(".community-rank-card").boundingBox();
     expect((await page.locator(".community-badge-chip").first().boundingBox()).y).toBeGreaterThan(rankBox.y + rankBox.height - 2);
+    // Tapping one opens a close look at it, with how it is earned (covered in 75-badge-moment.spec.js).
     await page.locator(".community-badge-chip").first().click();
-    await expect(page.locator(".community-hero-badges .community-badge-detail")).toContainText("First check");
+    const look = page.getByRole("dialog", { name: /First check/ });
+    await expect(look).toBeVisible();
+    await expect(look).toContainText("Verify a tree from within 10m.");
+    await look.getByRole("button", { name: "Close", exact: true }).last().click();
+    await expect(look).toHaveCount(0);
   });
 
   test("the pinned needs-attention reports and the filter", async ({ page }) => {
@@ -2811,7 +2870,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.userLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.05, point: projectLonLat(state.userLocation.longitude, state.userLocation.latitude + 0.05) }; });
     await openCheck(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(page.locator("#communityThanks")).toHaveText("Verified. No stars from this distance.");
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. No coins from this distance.");
   });
 
   test("a pointer tap on Verify does not move focus onto the row", async ({ page }) => {
@@ -2904,6 +2963,8 @@ test.describe("Reward on Nearby after a tree check", () => {
   test("the card promotion that was due during a press is applied after it", async ({ page }) => {
     await openTreeApproaching(page);
     const card = page.locator("#inspectorBody .community-check");
+    await card.locator(".community-title").scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
     const hb = await card.locator(".community-title").boundingBox();
     await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
     await page.mouse.down();
@@ -2943,7 +3004,7 @@ test.describe("Reward on Nearby after a tree check", () => {
     await page.evaluate(() => { state.overviewFilters = ["cows"]; });
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
-    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No stars from this distance.");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. No coins from this distance.");
     expect(errors).toEqual([]);
   });
 });

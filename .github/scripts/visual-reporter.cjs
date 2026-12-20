@@ -25,6 +25,18 @@ function pixelDifferenceStats(result) {
   return {};
 }
 
+// Playwright prints the ratio to two decimals, so a 0.4% change reads 0.00 or 0.01. The exact share comes from
+// the changed pixel count over the actual image's dimensions (read from its PNG header).
+function exactRatio(pixels, actualPath) {
+  try {
+    const header = Buffer.alloc(24);
+    const fd = fs.openSync(actualPath, 'r');
+    try { fs.readSync(fd, header, 0, 24, 0); } finally { fs.closeSync(fd); }
+    const area = header.readUInt32BE(16) * header.readUInt32BE(20);
+    return area > 0 ? pixels / area : undefined;
+  } catch { return undefined; }
+}
+
 // The first line of the failure, so a capture failure says why it could not be compared.
 function firstErrorLine(result) {
   const message = (result.errors?.[0]?.message || result.error?.message || '').replace(/\u001b\[[0-9;]*m/g, '');
@@ -54,6 +66,8 @@ class VisualReporter {
       images.push({ name: attachment.name, file });
     }
     const stats = pixelDifferenceStats(result);
+    const actual = result.attachments.find((item) => item.path && /-actual\.png$/.test(item.name));
+    if (stats.pixels !== undefined && actual) stats.ratio = exactRatio(stats.pixels, actual.path) ?? stats.ratio;
     const error = result.status === 'passed' || result.status === 'skipped' ? '' : firstErrorLine(result);
     this.entries.set(test.id, {
       name: test.titlePath().slice(1).join(' / '),
@@ -96,3 +110,4 @@ class VisualReporter {
 }
 module.exports = VisualReporter;
 module.exports.pixelDifferenceStats = pixelDifferenceStats;
+module.exports.exactRatio = exactRatio;

@@ -1,23 +1,23 @@
-# Community stars: how the game works
+# Community coins: how the game works
 
 Every number below lives in one file: `netlify/functions/lib/community-points.js`. Change it there and the scoring, the reward check and the ranks follow. After editing, update the same numbers in `contribute/index.html` (the public explainer) and run `npm run test:unit`, which checks the Community screen's ranks still match.
 
-## Stars you earn straight away
+## Coins you earn straight away
 
-| Action | Stars | Config key | Notes |
+| Action | Coins | Config key | Notes |
 |---|---|---|---|
 | Verify a tree you are standing next to | 1 | `verify` | Must be within 10 m (`NEAR_METRES`). |
 | Complete the first nearby-tree adventure | 10 | `adventure` | One-time reward for verifying the tree suggested on first location. |
-| ...and a different person independently confirms the same tree | +1 | `verifyConfirmed` | Paid to whoever verifies it second or later too: the server pays it to any near verify when a different person's near verify already exists, including trees already confirmed by two or more. The app therefore shows 2 stars for any tree others have verified, and adds both stars to the optimistic score. This is paid even when the tree is in conflict (some people said it is wrong), and its row shows it. |
-| ...and you are the first person to check a tree nobody had checked | +1 | `firstCheck` | Paid once per tree, to the first counted near verify (the earliest counted near verify in the whole history, ties broken by report id, so a repeat by the same person or a later change of mind never moves it). A later verifier, a far report or a problem report never earns it. Because it counts as a star, it also gets ranks reached a little faster. If the first verifier's report is the adventure one it earns this on top of the adventure reward. Points only: the verified and confirmed counts do not change. The check card says "Be the first to check this tree" and promises 2 stars, but the running total only adds the verify star: the server alone knows who was first (the overlay can be an hour old and two walkers can both see a tree unchecked), so the total rises when the server answers and never falls. |
+| ...and a different person independently confirms the same tree | +1 | `verifyConfirmed` | Paid to whoever verifies it second or later too: the server pays it to any near verify when a different person's near verify already exists, including trees already confirmed by two or more. The app therefore shows 2 coins for any tree others have verified, and adds both coins to the optimistic score. This is paid even when the tree is in conflict (some people said it is wrong), and its row shows it. |
+| ...and you are the first person to check a tree nobody had checked | +1 | `firstCheck` | Paid once per tree, to the first counted near verify (the earliest counted near verify in the whole history, ties broken by report id, so a repeat by the same person or a later change of mind never moves it). A later verifier, a far report or a problem report never earns it. Because it counts as a coin, it also gets ranks reached a little faster. If the first verifier's report is the adventure one it earns this on top of the adventure reward. Points only: the verified and confirmed counts do not change. The check card says "Be the first to check this tree" and promises 2 coins, but the running total only adds the verify coin: the server alone knows who was first (the overlay can be an hour old and two walkers can both see a tree unchecked), so the total rises when the server answers and never falls. |
 | Add a missing tree (tag number and an accurate GPS fix, 30 m or better) | 1 | `newTree` | Tag "0" is not valid. |
 | ...and a second person finds the same new tree | +3 | `newTreeSecondFinder` | Paid to **both** finders once two different people have found the same tree (matched by tag number), so a pair each end up with 1 + 3 = 4. No extra rank for being first. |
 | Report a problem (not here, different tree, moved...) that others agree with | 2 | `correction` | Two independent people must agree. |
 | Stand at the spot where others say a tree really is, and confirm it is there | 10 | `movedConfirm` | Only counts once two people have reported the tree as moved to that spot (the tree shows as "questioned" at the reported position). You must be within 10 m (`NEAR_METRES`) of that reported spot, not the listed one, with a GPS fix accurate to 30 m or better. Paid once per person per tree, as pending until the server accepts it. The people who reported the move cannot also confirm it; they already earn the correction points. Only the first 2 confirmations per tree (earliest first, `MOVED_CONFIRM_PAID_MAX`) earn the 10 points; later ones still count and show as confirmed but earn nothing. |
 
-## Stars that arrive later (after a person or the City of London acts)
+## Coins that arrive later (after a person or the City of London acts)
 
-| Action | Stars | Config key | How it is checked |
+| Action | Coins | Config key | How it is checked |
 |---|---|---|---|
 | The City of London updates its register and it agrees with your report | 10 | `register` | Daily check against the new register: a new tree's tag now exists, a "not here" tree has gone, a moved tree now sits where you put it. |
 | Feedback or a bug report you sent is fixed | 1 | `fix` | The GitHub issue is closed as completed. |
@@ -29,21 +29,21 @@ The first register check only records a baseline, so differences that already ex
 
 ## Your Finds rows add up to your total
 
-The server decides what was paid and the app shows it: each row lists the stars the server paid for that report (the verify star, "First to check this tree", "Another person confirmed the same tree", the adventure +10). If you verify a tree and later report a problem on it, the first-check star stays with you and shows on that tree's row. Stars paid to another device on the same account count in the total but have no row on this device yet. If you report a tree as not here and later verify it on the same device, and the register then drops the tree, the not-here report keeps its own row with the register reward, so the rows still add up to your total.
+The server decides what was paid and the app shows it: each row lists the coins the server paid for that report (the verify coin, "First to check this tree", "Another person confirmed the same tree", the adventure +10). If you verify a tree and later report a problem on it, the first-check coin stays with you and shows on that tree's row. Coins paid to another device on the same account count in the total but have no row on this device yet. If you report a tree as not here and later verify it on the same device, and the register then drops the tree, the not-here report keeps its own row with the register reward, so the rows still add up to your total.
 
 ## Scores are recomputed from the whole history
 
-Every score is rebuilt from all reports every hour, so a new or changed rule applies to past reports too. The first-check star was paid this way on 2026-12-10: everyone who had been first to verify a tree was paid for it at once, which is why some totals jumped overnight. Stars already shown are not taken back. A test pins this replay (`test/community-paid-stars.test.js`), so changing it is deliberate.
+Every score is rebuilt from all reports every hour, so a new or changed rule applies to past reports too. The first-check coin was paid this way on 2026-12-10: everyone who had been first to verify a tree was paid for it at once, which is why some totals jumped overnight. Coins already shown are not taken back. A test pins this replay (`test/community-paid-coins.test.js`), so changing it is deliberate.
 
-## Stars you do not earn
+## Coins you do not earn
 
 - Confirming a place is still right earns nothing. It only hides that place's check card on your device.
-- Place reports (closed, renamed, wrong details, wrong type, a missing place) earn no stars when others agree. They count as a check from within 40 m of the place (a tree needs 10 m) and feed the admin map only; the +3 comes later, when the issue they open is closed as completed.
-- Reports made from more than 10 m away (or with location off; you can still send them, the app says they won't earn stars), and your own repeat reports about the same thing.
+- Place reports (closed, renamed, wrong details, wrong type, a missing place) earn no coins when others agree. They count as a check from within 40 m of the place (a tree needs 10 m) and feed the admin map only; the +3 comes later, when the issue they open is closed as completed.
+- Reports made from more than 10 m away (or with location off; you can still send them, the app says they won't earn coins), and your own repeat reports about the same thing.
 
 ## Badges and streaks
 
-Badges and the streak are worked out on the device from the score and the reports kept there; no stars attach to them. The list is `COMMUNITY_BADGES` in `js/community.js` (first check, ten checks, fifty checks, second opinion, tree finder, place spotter, week streak). A streak is days in a row (local time) with at least one report on this device; it stays alive until a full day passes with nothing. Reports restored from a recovery code do not count towards it.
+Badges and the streak are worked out on the device from the score and the reports kept there; no coins attach to them. The list is `COMMUNITY_BADGES` in `js/community.js` (first check, ten checks, fifty checks, second opinion, tree finder, place spotter, week streak). A streak is days in a row (local time) with at least one report on this device; it stays alive until a full day passes with nothing. Reports restored from a recovery code do not count towards it. The first time a badge is earned or a rank reached, a card celebrates it once (`js/badge-moment.js`; the device keeps which badges and ranks it has celebrated, nothing more), and the Community screen says how many calendar weeks the walker has made a check in. Three more badges come from checking every plaque in Loughton, in Epping and in the whole Forest (the device keeps which are earned), and a smaller "Patch cleared" card marks a tree that completes every tree within 200 m (at least five); see `js/collections.js`. None awards coins or changes a threshold.
 
 ## Ranks
 
@@ -53,6 +53,11 @@ Badges and the streak are worked out on the device from the score and the report
 | Sapling | 5 |
 | Woodward | 20 |
 | Warden | 50 |
+| Verderer | 100 |
+| Conservator | 250 |
+| Master of the Forest | 500 (the top rank) |
+
+Each rank also has a `coin` id: its level coin picture in `data/icons/coin/levels/` (`<id>-front-<16|32|64|128|256>.png`), which is the coin shown beside the walker's coins at that level and large on the Community screen and the rank-up card. (The Community hero's big total is the one exception: it shows the plain coin, `coin-simple`.)
 
 Config key: `RANKS` in the same file (the Community screen mirrors it in `COMMUNITY_RANKS`, `js/community.js`; a unit test fails if they drift).
 

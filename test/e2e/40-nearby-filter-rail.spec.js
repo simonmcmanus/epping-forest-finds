@@ -41,7 +41,22 @@ test.describe("Nearby filter rail", () => {
     await expect(rail(page)).toBeVisible();
   });
 
-  test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", async ({ page }, testInfo) => {
+  test("a returning reader's saved Everything (every category from before Walks was added) still reads as Everything", async ({ page }) => {
+    // The key list a device saved when "Everything" meant every category there was: all of them, and no Walks chip.
+    await page.evaluate(() => {
+      const everything = FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => !WALK_FILTER_KEYS.has(key));
+      localStorage.setItem(FILTER_STATE_KEY, JSON.stringify({ filters: everything, expandedGroups: [] }));
+    });
+    await page.reload();
+    await expect(rail(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => railSelection())).toEqual([]);
+    expect(await page.evaluate(() => railNextFilters([], ["pubs"]))).toEqual(["pubs"]);
+    // Turning the only chosen chip off lands on Everything, which never includes the Walks list.
+    expect(await page.evaluate(() => railNextFilters(["pubs"], ["pubs"]).includes("walks"))).toBe(false);
+  });
+
+  test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", async ({ page }) => {
     const m = await page.evaluate(() => {
       const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
       const railBox = rect("#inspectorBody .filter-rail");
@@ -52,11 +67,11 @@ test.describe("Nearby filter rail", () => {
         gap: document.querySelector("#inspectorBody .filter-rail").nextElementSibling.getBoundingClientRect().top - railBox.bottom,
       };
     });
-    const mobile = testInfo.project.name === "mobile";
     expect(m.icon).toBeGreaterThanOrEqual(44);
-    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(66); // 48px disc + 8px padding each side + the two rules on a wide sheet
-    expect(m.title, "title section height").toBeLessThanOrEqual(mobile ? 82 : 88);
-    expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(9);
+    expect(m.rail, "rail band height: just the strip row").toBeLessThanOrEqual(76); // up-to-48px disc + 8px icon padding each side + 8px strip air above and below + the two rules on a wide sheet
+    // The shared panel header: the 84px icon box plus its 8px above and below (and a rule), the same on every panel.
+    expect(m.title, "title section height").toBeLessThanOrEqual(104);
+    expect(m.gap, "gap between rail and list").toBeLessThanOrEqual(16); // --space-4, as the spec says
   });
 
   test("the server-rendered Nearby header and rail are as tall before the app boots as after", async ({ page, browser }) => {
@@ -98,25 +113,24 @@ test.describe("Nearby filter rail", () => {
   }
 
   for (const width of [360, 390]) {
-    test(`the open card, its close and chevron placeholders and the chip ticks line up when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
+    test(`the open chip row and the chevron placeholder line up, and the chips that are on match, when /nearby/food/ boots, at ${width}px`, async ({ page, browser }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("/nearby/food/");
       await expect(page.locator("#inspectorBody .filter-rail .rail-fold")).toBeVisible();
       await expect(page.locator("#inspectorBody .rail-peek:not([hidden])")).toBeVisible();
-      // The first visit's permission card makes the sheet shorter (a third of the screen) while it is up, and the
-      // no-JavaScript page never has it: put the booted sheet at the same footprint before comparing edges.
+      // The first visit's permission card does not change the sheet height, and the
+      // no-JavaScript page never has it: hide it so both pages are compared on the same footprint.
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       await waitForUiToSettle(page);
       const geometry = (p) => p.evaluate(() => {
         const e = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height }; };
         const ticks = Array.from(document.querySelectorAll("#inspectorBody .rail-chip"), (chipEl) => {
-          const tick = chipEl.querySelector(".rail-chip-tick");
-          return { on: chipEl.classList.contains("is-on"), tick: Boolean(tick) && getComputedStyle(tick).visibility === "visible" };
+          const r = chipEl.getBoundingClientRect();
+          return { on: chipEl.classList.contains("is-on"), filled: getComputedStyle(chipEl).backgroundColor, left: Math.round(r.left), top: Math.round(r.top) };
         });
         return {
           card: e("#inspectorBody .rail-peek"),
           count: e("#inspectorBody .rail-peek-count"),
-          close: e("#inspectorBody .rail-peek-x"),
           fold: e("#inspectorBody .rail-fold"),
           rail: e("#inspectorBody .filter-rail"),
           icons: Array.from(document.querySelectorAll("#inspectorBody .rail-ico"), (el) => el.getBoundingClientRect().left),
@@ -132,13 +146,13 @@ test.describe("Nearby filter rail", () => {
       await expect(bare.locator("#inspectorBody .filter-rail")).toBeVisible();
       const before = await geometry(bare);
       await context.close();
-      for (const part of ["card", "close", "fold", "rail"]) {
+      for (const part of ["card", "fold", "rail"]) {
         for (const edge of ["left", "right", "top", "height"]) expect(before[part][edge], `${part} ${edge}`).toBeCloseTo(booted[part][edge], 0);
       }
       before.icons.forEach((left, index) => expect(left).toBeCloseTo(booted.icons[index], 0));
       expect(before.counttext).toBe(booted.counttext);
-      expect(before.ticks, "the tick shows on the chips that are on, and only on them").toEqual(booted.ticks);
-      expect(booted.ticks.every((t) => t.tick === t.on)).toBe(true);
+      expect(before.ticks, "the chips, their fill and their places match across boot").toEqual(booted.ticks);
+      expect(new Set(booted.ticks.map((t) => t.top)).size, "the chips sit in one row").toBe(1);
       expect(before.meta + booted.meta, "neither rail has a meta row, link or caption").toBe(0);
     });
   }
@@ -172,9 +186,12 @@ test.describe("Nearby filter rail", () => {
     await context.close();
   });
 
-  test("the rail's controls are the seven group icons and the fold chevron, in that order", async ({ page }) => {
+  test("the rail's controls are the seven group icons (Events, with no walks entry) and the fold chevron, in that order", async ({ page }) => {
     const keys = await rail(page).getByRole("button").evaluateAll((els) => els.map((el) => el.dataset.railKey || el.dataset.railAct));
     expect(keys).toEqual(["nature", "food", "transport", "history", "locations", "stories", "events", "fold"]);
+    await icon(page, "events").click();
+    await expect(rail(page)).not.toContainText(/walks/i);
+    await expect(page.locator("[data-rail-key='walks'], [data-key='walks']")).toHaveCount(0);
   });
 
   test("a chip narrows in place without a panel slide and keeps the URL on plain Nearby", async ({ page }) => {
@@ -188,6 +205,25 @@ test.describe("Nearby filter rail", () => {
     await expect(page.locator("#inspectorBody .nearest-item")).not.toHaveCount(0);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
     expect(await page.evaluate(() => state.overviewFilters.join())).toBe("trees");
+  });
+
+  test("the place-data note stays above the filter rail after a rail tap on ordinary Nearby", async ({ page }) => {
+    await showAll(page);
+    // The note is what Nearby shows in place of a remembered place whose data file failed to load.
+    await page.evaluate(() => { keepLastPlaceKey = true; selectOverview(); });
+    const note = page.locator("#placeDataNote");
+    await expect(note).toBeVisible();
+    const above = async () => {
+      const [noteBox, railBox] = await Promise.all([note.boundingBox(), rail(page).boundingBox()]);
+      expect(noteBox.y + noteBox.height, "the note sits above the rail").toBeLessThanOrEqual(railBox.y + 0.5);
+    };
+    await above();
+    await icon(page, "nature").click();
+    await expect(chip(page, "trees")).toBeVisible();
+    await chip(page, "trees").click();
+    await expect(page.locator("#inspectorBody #placeDataNote")).toHaveCount(1);
+    await expect(note).toBeVisible();
+    await above();
   });
 
   test("a category change is announced through the screen-reader status with its result count", async ({ page }) => {
@@ -219,7 +255,7 @@ test.describe("Nearby filter rail", () => {
     await expect(chip(page, "trees")).toHaveCount(0);
     await watchForPanelSlide(page);
     await chip(page, "cafes").click();
-    await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+    await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
     await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "false");
     await expect(chip(page, "pubs")).toHaveCount(1);
     expect(await page.evaluate(() => window.__slides)).toBe(0);
@@ -239,7 +275,7 @@ test.describe("Nearby filter rail", () => {
     await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .rail-peek-count")).toHaveText("Everything shown · tap one to narrow");
     await expect(chip(page, "pubs")).toHaveCount(1);
-    const every = await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size);
+    const every = await page.evaluate(() => everythingFilterKeys().length);
     expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(every);
 
     await page.reload();
@@ -256,8 +292,8 @@ test.describe("Nearby filter rail", () => {
     await chip(page, "trees").click();
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
     await expect(page.locator("#inspectorBody .rail-ico.is-on")).toHaveCount(0);
-    expect(await page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
-    expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => ALL_OVERVIEW_FILTER_KEYS.size));
+    expect(await page.evaluate(() => state.overviewFilters.length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
+    expect(await page.evaluate(() => loadStoredOverviewFilters().length)).toBe(await page.evaluate(() => everythingFilterKeys().length));
   });
 
   test("adding Transport does not widen the walking radius to an invisible fallback", async ({ page }) => {
@@ -388,7 +424,7 @@ test("a category link opens with its card open and its subcategories available",
   await expect(chip(page, "pubs")).toHaveAttribute("aria-pressed", "true");
   await expect(chip(page, "trees")).toHaveCount(0);
   await chip(page, "cafes").click();
-  await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
+  await expect(page).toHaveURL(/\/nearby\?(?:radius=30&)?show=pubs,restaurants,shops$/);
   await expect(chip(page, "pubs")).toHaveCount(1);
 });
 

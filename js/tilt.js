@@ -11,12 +11,51 @@ function tiltAllowedForCurrentScreen() {
   return true;
 }
 
+// The Settings "3D view" switch (default on). Off holds the pitch target at 0, so the camera eases flat and
+// stays flat however the phone is held; tiltActive() and everything keyed to the pitch then follow.
+let _map3dPreference = null;
+function map3dPreferenceOn() {
+  if (_map3dPreference === null) {
+    try { _map3dPreference = localStorage.getItem(MAP_3D_OFF_KEY) !== "1"; } catch { _map3dPreference = true; }
+  }
+  return _map3dPreference;
+}
+
+function setMap3dPreference(on) {
+  _map3dPreference = Boolean(on);
+  try { localStorage.setItem(MAP_3D_OFF_KEY, on ? "0" : "1"); } catch {}
+  state.tiltBetaTarget = on ? state.tiltBetaSensor : 0;
+  startCompassSmoothing();
+  requestDraw();
+}
+
+let tiltFlatFitting = false;
+
+// While a draw frame is painting, tiltActive() is worked out once and reused for every projected vertex
+// (a tilted frame projects tens of thousands). Its inputs change between frames, so the value is never kept
+// past the frame (endTiltFrame), and a tilt-flat fit still bypasses it.
+let _tiltActiveFrame;
+
+function beginTiltFrame() {
+  _tiltActiveFrame = undefined;
+  _tiltActiveFrame = tiltActive();
+}
+
+function endTiltFrame() {
+  _tiltActiveFrame = undefined;
+}
+
 function tiltActive() {
+  if (_tiltActiveFrame !== undefined && !tiltFlatFitting) return _tiltActiveFrame;
   // Pitch is an independent motion axis. A browser may provide beta while its compass is
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay
   // north-up while still responding to the phone being lifted. Once a heading is available the
   // same path becomes the full heading-up radar view.
-  return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+  // A walk and the forest-wide towns map are always flat: the pitch eases down to it, so the map is drawn tilted until it has
+  // (no snap on opening), but a fit solved meanwhile (fitToPoints) is for the flat map.
+  if (tiltFlatFitting) return false;
+  // A radius-off survey (category landing, Nearby All) frames the whole forest north-up and flat.
+  return Boolean(hasRealLocation()) && !radiusOffSurvey() && !(typeof townFrameScope === "function" && townFrameScope() && !selectedCompassTarget()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see
@@ -118,11 +157,16 @@ function tiltBetaSpringStep(position, velocity, target, dt, omega) {
   return { position: nextPosition, velocity: nextVelocity };
 }
 
+// The pitch the filter heads for: the phone's (state.tiltBetaTarget), or flat on a screen whose map is always flat (tiltFlatScreenActive, js/app.js).
+function tiltBetaTargetNow() {
+  return typeof tiltFlatScreenActive === "function" && tiltFlatScreenActive() ? 0 : state.tiltBetaTarget;
+}
+
 // Advances state.tiltBetaSmoothed one frame towards state.tiltBetaTarget and runs the limit bounce off it.
 // Returns the pitch before the step.
 function tiltAdvanceBeta(dt) {
   const previousBeta = state.tiltBetaSmoothed;
-  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, state.tiltBetaTarget, dt,
+  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, tiltBetaTargetNow(), dt,
     tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE);
   state.tiltBetaSmoothed = step.position;
   state.tiltBetaVelocity = step.velocity;
@@ -134,15 +178,15 @@ function tiltAdvanceBeta(dt) {
 // continues and rests the loop (the compass loop, and draw() waking it), so nothing can restart a loop that has
 // just rested.
 function tiltBetaInMotion() {
-  return Math.abs(state.tiltBetaTarget - state.tiltBetaSmoothed) >= TILT_BETA_REST_GAP_DEG
+  return Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) >= TILT_BETA_REST_GAP_DEG
     || Math.abs(state.tiltBetaVelocity) >= TILT_BETA_REST_SPEED_DEG;
 }
 
 // The loop has decided the pitch is at rest: close the (under 0.1 degree, so under about 0.15 degrees of rotateX)
 // residual gap and drop the speed, so every restart check is false afterwards. Returns whether the pitch moved.
 function tiltBetaRest() {
-  const moved = state.tiltBetaSmoothed !== state.tiltBetaTarget;
-  state.tiltBetaSmoothed = state.tiltBetaTarget;
+  const moved = state.tiltBetaSmoothed !== tiltBetaTargetNow();
+  state.tiltBetaSmoothed = tiltBetaTargetNow();
   state.tiltBetaVelocity = 0;
   return moved;
 }

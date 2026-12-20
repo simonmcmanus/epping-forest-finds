@@ -13,6 +13,16 @@ function treesLoading() {
 
 // Search results are read from the loaded data, so they are re-run when that data lands while the
 // Search screen is open. Only the screen's own results are redrawn: nothing else reads them.
+// Set by loadMapData: the one redraw every data source that lands late goes through (search results, the open list, the map).
+// Data that is not part of the map load (the walk checkpoints) calls it through refreshAfterLateData.
+let interactiveDataChangeNotifier = null;
+// Drops a Nearby refresh a dataset arrival has queued (set by the loader); the skeleton release has just drawn the list.
+let cancelOverviewRefreshAfterData = () => {};
+let overviewRefreshPending = () => false;
+function refreshAfterLateData() {
+  if (interactiveDataChangeNotifier) interactiveDataChangeNotifier();
+}
+
 function refreshOpenSearchResults() {
   if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
 }
@@ -70,6 +80,12 @@ function setLoadStep(key, status, count) {
 // what passes through it, so this does nothing then.
 const pendingDataHandOvers = new Set();
 let initialMapDownloads = Promise.resolve();
+// Set once the walks fetch exists: the Walks list's Retry button calls it (js/app.js).
+let retryWalksNow = null;
+// Set once the walks loader exists: told when the walks beta turns on or off (applyFeatureGates, js/app.js).
+let walksFeatureChanged = null;
+// Likewise for the towns: the town notice's Retry (js/app.js).
+let retryTownsNow = null;
 
 function shareWithDataCache(url, response) {
   if (!response.ok || !/^data\//.test(url)) return;
@@ -244,6 +260,131 @@ async function loadMapData() {
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
 
+  // The towns (data/towns.json) say which town a place is in, for a town category's list, and the next stage reads them
+  // on every route, so every boot fetches them. A small optional extra, so it is NOT part of placesPromise: a stalled
+  // file must not delay a /find/<slug>/ landing or a #place reveal. The first attempt is bounded (4 s); if it fails
+  // or runs out, `failed` is set at once (a town path then shows its ordinary Nearby list) and one slower retry runs
+  // in the background, and again when the browser comes back online. Whatever arrives late is applied the moment it
+  // lands: setLoadedTowns clears `failed` and notifyInteractiveDataChange re-renders the town-scoped list.
+  const fetchTowns = (timeoutMs) => fetchMapData(TOWNS_URL, undefined, timeoutMs)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  const applyTowns = (doc) => {
+    setLoadedTowns(doc);
+    // A ?town= arrival waiting for the towns takes its default view now (the Walks chip) and frames the town.
+    const arriving = state.townArrivalPending && Boolean(doc);
+    settleTownArrival();
+    if (doc && state.farTownPending && typeof openNearestTownWhenFar === "function") openNearestTownWhenFar();
+    if (doc && typeof openTownsPageMap === "function") openTownsPageMap();
+    if (typeof syncTownTabsStrip === "function") syncTownTabsStrip(); // a generated town page's strip, drawn without the beta's Walks tab
+    notifyInteractiveDataChange();
+    if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
+    if (arriving && state.townSlug && state.dataLoaded && typeof ensureOverviewTargetsVisible === "function") {
+      ensureOverviewTargetsVisible({ animate: false });
+    }
+    return doc;
+  };
+  let townsRetryPending = false;
+  const retryTowns = (timeoutMs) => {
+    if (loadedTowns() || townsRetryPending) return;
+    townsRetryPending = true;
+    fetchTowns(timeoutMs).then((doc) => {
+      townsRetryPending = false;
+      if (doc && !loadedTowns()) applyTowns(doc);
+    });
+  };
+  retryTownsNow = () => {
+    if (loadedTowns() || townsRetryPending) return;
+    townsRegistry.failed = false;
+    notifyInteractiveDataChange();
+    townsRetryPending = true;
+    fetchTowns(8000).then((doc) => {
+      townsRetryPending = false;
+      if (doc) applyTowns(doc);
+      else { townsRegistry.failed = true; notifyInteractiveDataChange(); }
+    });
+  };
+  fetchTowns(4000).then((doc) => {
+    applyTowns(doc);
+    if (!doc) {
+      retryTowns(60000);
+      window.addEventListener("online", () => retryTowns(60000));
+    }
+  });
+
+  // The walks (data/walks.json) are an optional extra like the towns: one bounded attempt, never part of placesPromise, and
+  // a later arrival (the browser coming back online) is applied the moment it lands. Without them the Walks chip lists nothing.
+  // The walks are a beta feature (walksEnabled, js/walks.js): nothing is fetched for anyone without it. The quest walks and
+  // the trail walks (official routes, start markers: data/walks-trails.json) are two files read as one list; the trails are
+  // an extra, so their absence leaves the quest walks as they were.
+  const fetchJson = (url, timeoutMs) => fetchMapData(url, undefined, timeoutMs)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  const fetchWalks = (timeoutMs) => Promise.all([fetchJson(WALKS_URL, timeoutMs), fetchJson(WALK_TRAILS_URL, timeoutMs)])
+    .then(([main, trails]) => (main ? { ...main, walks: [...(main.walks || []), ...((trails && trails.walks) || [])] } : null));
+  // Walks arriving (or the beta answer) change only walks surfaces: Nearby and its rows are patched in place, never rebuilt
+  // (a rebuild flickers the row under a finger), unless a walks surface or a walk link is waiting on them.
+  const notifyWalksChange = () => {
+    if (state.walksPage || state.townTab === "walks" || state.overviewFilters.includes(WALKS_FILTER_KEY) || launchRouteStillToApply() ||
+      (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
+    else { refreshOpenSearchResults(); requestDraw(); }
+  };
+  const applyWalks = (doc) => {
+    setLoadedWalks(doc);
+    notifyWalksChange();
+  };
+  // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
+  // background (and again when the browser comes back online), applied the moment it lands, like the towns.
+  let walksRetryPending = false;
+  const retryWalks = (timeoutMs) => {
+    if (!walksEnabled() || loadedWalks() || walksRetryPending) return;
+    walksRetryPending = true;
+    fetchWalks(timeoutMs).then((later) => {
+      walksRetryPending = false;
+      if (later && !loadedWalks()) applyWalks(later);
+    });
+  };
+  // The unavailable message's Retry button: look again now, saying "Finding walks…" while it does.
+  retryWalksNow = () => {
+    if (loadedWalks() || walksRetryPending) return;
+    walksRetryPending = true;
+    walksRegistry.settled = false;
+    notifyInteractiveDataChange();
+    fetchWalks(8000).then((later) => {
+      walksRetryPending = false;
+      if (later) applyWalks(later);
+      else { setLoadedWalks(null); notifyInteractiveDataChange(); }
+    });
+  };
+  let walksStarted = false;
+  let walksOnlineListening = false;
+  const startWalks = () => {
+    if (walksStarted || !walksEnabled()) return;
+    walksStarted = true;
+    fetchWalks(4000).then((doc) => {
+      if (doc) {
+        applyWalks(doc);
+        return;
+      }
+      setLoadedWalks(null);
+      walksStarted = false; // a later gate reopening tries again
+      notifyInteractiveDataChange();
+      retryWalks(60000);
+      // Once, however many times the gate reopens and the first attempt fails again.
+      if (!walksOnlineListening) {
+        walksOnlineListening = true;
+        window.addEventListener("online", () => retryWalks(60000));
+      }
+    });
+  };
+  // The feature answer (js/community.js) can arrive after boot: it starts the walks then, and a walks list already on screen is
+  // redrawn when the gate closes or opens (applyFeatureGates, js/app.js).
+  walksFeatureChanged = () => {
+    startWalks();
+    notifyWalksChange();
+  };
+  startWalks();
+
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => {
     state.trees = treeData.trees
       .filter((tree) => tree.location && tree.location.wgs84)
@@ -255,6 +396,7 @@ async function loadMapData() {
       }))
       .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude)
         && !(tree.latitude === 0 && tree.longitude === 0));
+    pruneBeyondMapReach({ landmarks: false, cows: false });
     state.namedTreeStoriesByName = applyNamedTreeRegistry(
       state.trees,
       namedTrees,
@@ -277,6 +419,7 @@ async function loadMapData() {
 
     if (state.dataLoaded) {
       state.bounds = calculateBounds();
+      refreshPanLimitAfterBoundsChange();
       // A /find/ landing's place is resolvable now that the data is in: select it rather than
       // replacing the server-rendered panel with the Nearby list.
       if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
@@ -286,6 +429,7 @@ async function loadMapData() {
         refreshSelectedDetailForNearbyData();
       }
       requestDraw();
+      refitCategorySurveyAfterData();
     }
   });
 
@@ -297,19 +441,48 @@ async function loadMapData() {
     refreshOpenSearchResults();
     if (!state.dataLoaded) return;
     state.bounds = calculateBounds();
-    if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
+    refreshPanLimitAfterBoundsChange();
+    if (!state.selected && !state.clusterExpanded && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
       if (launchRouteStillToApply()) applySelectionFromHash(false);
-      else selectOverview();
+      else scheduleOverviewRefreshAfterData();
     }
     requestDraw();
+    refitCategorySurveyAfterData();
   };
+  // A burst of dataset arrivals rebuilds the Nearby list once, after the burst, not once per dataset: a trailing debounce
+  // (each arrival re-arms it) with a maximum wait so a long burst still refreshes.
+  const OVERVIEW_REFRESH_DEBOUNCE_MS = 150;
+  const OVERVIEW_REFRESH_MAX_WAIT_MS = 400;
+  let overviewRefreshTimer = null;
+  let overviewRefreshFirstAt = 0;
+  overviewRefreshPending = () => overviewRefreshTimer !== null;
+  cancelOverviewRefreshAfterData = () => {
+    clearTimeout(overviewRefreshTimer);
+    overviewRefreshTimer = null;
+  };
+  const scheduleOverviewRefreshAfterData = () => {
+    const now = Date.now();
+    if (!overviewRefreshTimer) overviewRefreshFirstAt = now;
+    clearTimeout(overviewRefreshTimer);
+    const wait = Math.max(0, Math.min(OVERVIEW_REFRESH_DEBOUNCE_MS, overviewRefreshFirstAt + OVERVIEW_REFRESH_MAX_WAIT_MS - now));
+    overviewRefreshTimer = setTimeout(() => {
+      overviewRefreshTimer = null;
+      // A group the reader expanded since the dataset arrived is theirs: a refresh would collapse it.
+      if (state.selected || state.clusterExpanded || (state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+      if (launchRouteStillToApply()) applySelectionFromHash(false);
+      else selectOverview();
+    }, wait);
+  };
+  interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
   const businessById = new Map();
+  // A business's page is /find/<slug>/ (findSlug); a plaque's is /plaques/<slug>/ (plaqueSlug) -- never both.
+  const pageSlugFields = (business) => (business && business.plaque ? { plaqueSlug: business.slug } : { findSlug: (business && business.slug) || null });
   const attachBusinessMetadata = () => {
     state.landmarks = state.landmarks.map((place) => {
       const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-      return business ? { ...place, findSlug: business.slug || null, verifiedAt: business.verifiedAt || null } : place;
+      return business ? { ...place, ...pageSlugFields(business), verifiedAt: business.verifiedAt || null, businessAddress: business.address || null, royal: business.royal || place.royal || null } : place;
     });
     if (state.selected?.type === "landmark") {
       const updated = state.landmarks.find((place) => place.id === state.selected.item.id);
@@ -322,11 +495,13 @@ async function loadMapData() {
     notifyInteractiveDataChange();
   };
 
-  const businessSlugsPromise = fetchMapData(BUSINESS_SLUGS_URL)
+  const fetchSlugIndex = (url) => fetchMapData(url)
     .then((r) => (r.ok ? r.json() : { entries: [] }))
-    .catch(() => ({ entries: [] }))
-    .then((data) => {
-      applyBusinessMetadata(data.entries);
+    .catch(() => ({ entries: [] }));
+  const businessSlugsPromise = Promise.all([fetchSlugIndex(BUSINESS_SLUGS_URL), fetchSlugIndex(PLAQUE_SLUGS_URL)])
+    .then(([data, plaqueData]) => {
+      // Every entry of the plaque index is a plaque: the file stays slim (slug, id, name), so the flag is added here.
+      applyBusinessMetadata([...(data.entries || []), ...(plaqueData.entries || []).map((entry) => ({ ...entry, plaque: true }))]);
       return data;
     });
 
@@ -335,6 +510,7 @@ async function loadMapData() {
     if (!places.length) return;
     landmarkSources.push(...places);
     state.landmarks = reconcileLinkedLandmarks(landmarkSources);
+    pruneBeyondMapReach({ trees: false, cows: false });
     attachBusinessMetadata();
     const selected = state.selected;
     if (selected?.type === "landmark" && selected.item.linkedOsmId
@@ -360,8 +536,10 @@ async function loadMapData() {
         latitude,
         longitude,
         point: projectLonLat(longitude, latitude),
-        findSlug: business?.slug || null,
+        ...pageSlugFields(business),
         verifiedAt: business?.verifiedAt || null,
+        businessAddress: business?.address || null,
+        royal: business?.royal || properties.royal || null,
       };
     });
 
@@ -393,7 +571,7 @@ async function loadMapData() {
       appendLandmarks(normalizeFolkloreLocations(data).map((place) => {
         const business = businessById.get(place.id)
         || (place.aliasIds || []).map((id) => businessById.get(id)).find(Boolean);
-        return { ...place, findSlug: business?.slug || null, verifiedAt: business?.verifiedAt || null };
+        return { ...place, ...pageSlugFields(business), verifiedAt: business?.verifiedAt || null, businessAddress: business?.address || null };
       }));
       return data;
     });
@@ -416,7 +594,7 @@ async function loadMapData() {
     .then(async (r) => {
       if (!r.ok) throw new Error(`Paths data HTTP ${r.status}`);
       const data = await r.json();
-      state.paths = (data.features || []).map(toPathFeature).filter(Boolean);
+      state.paths = clipLineItemsToMapReach((data.features || []).map(toPathFeature).filter(Boolean));
       setLoadStep("paths", "done", state.paths.length);
       notifyInteractiveDataChange();
       return data;
@@ -425,6 +603,25 @@ async function loadMapData() {
       setLoadStep("paths", "error");
       return { features: [] };
     });
+
+  // The tiny forest silhouette the places overview fills in place of the detailed layers (scripts/generate-forest-outline.js).
+  fetchMapData(FOREST_OUTLINE_URL)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data || !Array.isArray(data.polygons)) return;
+      state.forestOutline = data.polygons.map((flatLonLat) => {
+        const count = flatLonLat.length / 2;
+        const flat = new Float64Array(count * 2);
+        for (let i = 0; i < count; i += 1) {
+          const point = projectLonLat(flatLonLat[i * 2], flatLonLat[i * 2 + 1]);
+          flat[i * 2] = point.x;
+          flat[i * 2 + 1] = point.y;
+        }
+        return { flat, count };
+      });
+      requestDraw();
+    })
+    .catch(() => {});
 
   const roadsPromise = loadJson(ROADS_URL, 90000)
     .catch(() => delay(2000).then(() => loadJson(ROADS_URL, 120000)))
@@ -440,6 +637,8 @@ async function loadMapData() {
         }
         if (i + batchSize < roadFeatures.length) await new Promise((resolve) => setTimeout(resolve, 0));
       }
+      // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
+      state.roads = clipLineItemsToMapReach(state.roads);
       setLoadStep("roads", "done", state.roads.length);
       notifyInteractiveDataChange();
       return data;
@@ -453,8 +652,8 @@ async function loadMapData() {
     .then(async (r) => {
       if (!r.ok) throw new Error(`Environment data HTTP ${r.status}`);
       const data = await r.json();
-      state.environmentFeatures = (data.features || []).filter((feature) => feature && feature.geometry && feature.properties);
-      state.waterFeatures = extractWaterFeatures(data.features || []);
+      state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
+      state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
       // Buildings follow straight after the environment file rather than waiting for a draw.
@@ -477,6 +676,7 @@ async function loadMapData() {
         .sort((a, b) => FEATURE_LAYERS.findIndex((layer) => layer.key === a.key) - FEATURE_LAYERS.findIndex((layer) => layer.key === b.key));
       // A cold load's GPS fix usually lands before the boundary does, and the far-from-the-forest
       // check needs the boundary, so run it again now for a fix that is already in.
+      if (resolved.key === "forest" && pruneBeyondMapReach({ lines: true })) refitCategorySurveyAfterData();
       if (resolved.key === "forest" && hasRealLocation()) {
         updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
       }
@@ -510,6 +710,7 @@ async function loadMapData() {
   // service-worker cache; it also meant a filtered landing page could not show its own category
   // while unrelated layers were still downloading.
   state.bounds = calculateBounds();
+  refreshPanLimitAfterBoundsChange();
   initialMapDownloads = backgroundPromise;
   return {
     treePromise: treesAppliedPromise,
@@ -536,13 +737,15 @@ function loadBuildingsIfNeeded() {
       return r.json();
     })
     .then((data) => {
-      state.buildingFeatures = (data.features || [])
-        .filter((f) => f && f.geometry && f.properties);
+      state.buildingFeatures = clipFeaturesToMapReach((data.features || [])
+        .filter((f) => f && f.geometry && f.properties));
       state.buildingsLoaded = true;
       state.buildingsLoading = false;
       state.buildingsRetryAt = 0;
       state.buildingsFailures = 0;
       state.buildingsRevealStartTime = performance.now();
+      // A route that crossed a house now reads differently, so the walk chip is refreshed with the line.
+      if (typeof updateSelectedDetailFields === "function") updateSelectedDetailFields();
       requestDraw();
     })
     .catch(() => {

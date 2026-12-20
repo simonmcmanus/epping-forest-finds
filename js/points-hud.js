@@ -11,10 +11,15 @@ const POINTS_HUD_COUNT_BIG_MS = 700;
 const POINTS_HUD_BUMP_MS = 380;
 const POINTS_HUD_RING_MS = 650;
 const POINTS_HUD_PULSE_MS = 360;
-const POINTS_HUD_STARS = 4;
-const POINTS_HUD_BIG_STARS = 6;
-const POINTS_HUD_STAR_STAGGER_MS = 55;
+const POINTS_HUD_COINS = 4;
+const POINTS_HUD_BIG_COINS = 6;
+const POINTS_HUD_COIN_STAGGER_MS = 55;
 const POINTS_HUD_HIGHLIGHT_MS = 1200;
+const POINTS_HUD_COIN_SHIMMER_MS = 980;
+const POINTS_HUD_COIN_POP_MS = 520;
+const POINTS_HUD_COIN_FLIP_MS = 900;
+const POINTS_HUD_SPARKS = 8;
+const POINTS_HUD_SPARK_MS = 760;
 const POINTS_HUD_ANNOUNCE_DELAY_MS = 60;
 const POINTS_HUD_ANNOUNCE_GAP_MS = 600;
 const POINTS_HUD_ANNOUNCE_CLEAR_MS = 8000;
@@ -37,7 +42,7 @@ function pointsHudFormat(value) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-// What a screen reader says for the total: "1 star", "12 stars", "1,234 stars" (the name comes from js/points-currency.js).
+// What a screen reader says for the total: "1 coin", "12 coins", "1,234 coins" (the name comes from js/points-currency.js).
 function pointsHudLabel(value) {
   const n = Math.max(0, Math.floor(Number(value) || 0));
   return pointsCurrencyPhrase(n, pointsHudFormat(n));
@@ -121,37 +126,39 @@ function pointsHudFlightKeyframes(from, to) {
   return { keyframes, duration };
 }
 
-// The stars that ride along with the chip: `count` of them leave the button one after another, curve to either
+// The coins that ride along with the chip: `count` of them leave the button one after another, curve to either
 // side of the chip's line and all reach the points total at the instant the chip does (so each flight is shorter
-// the later it starts). Deterministic, no random numbers. Positions are star centres in viewport pixels.
-function pointsHudStarPlan(count, from, to) {
+// the later it starts). Deterministic, no random numbers. Positions are coin centres in viewport pixels. Each
+// coin makes one gentle 3D tumble so the baked shimmer frame cross-fades over its face as it turns.
+function pointsHudCoinPlan(count, from, to) {
   const total = POINTS_HUD_CHIP_POP_MS + POINTS_HUD_CHIP_FLIGHT_MS;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const distance = Math.hypot(dx, dy) || 1;
   const nx = -dy / distance;
   const ny = dx / distance;
-  const stars = [];
+  const coins = [];
   for (let i = 0; i < count; i += 1) {
     const side = count > 1 ? i / (count - 1) * 2 - 1 : 0; // -1 .. 1
     const bow = side * Math.min(60, distance * 0.25) + (i % 2 ? 8 : -8);
     const cx = (from.x + to.x) / 2 + nx * bow;
     const cy = (from.y + to.y) / 2 + ny * bow;
-    const delay = POINTS_HUD_CHIP_POP_MS * 0.5 + i * POINTS_HUD_STAR_STAGGER_MS;
+    const delay = POINTS_HUD_CHIP_POP_MS * 0.5 + i * POINTS_HUD_COIN_STAGGER_MS;
     const duration = total - delay;
     const at = (t, scale, opacity) => {
       const u = 1 - t;
       const x = u * u * from.x + 2 * u * t * cx + t * t * to.x;
       const y = u * u * from.y + 2 * u * t * cy + t * t * to.y;
-      return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) rotate(${Math.round(t * 180 * (i % 2 ? 1 : -1))}deg)` };
+      const direction = i % 2 ? 1 : -1;
+      return { offset: t, opacity, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${scale.toFixed(3)}) perspective(420px) rotateY(${Math.round(t * 360 * direction)}deg) rotateZ(${Math.round(t * 12 * direction)}deg)` };
     };
     const visible = Math.min(0.2, 70 / duration); // fully visible about 70 ms into the flight
-    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the star is fully visible almost at once.
+    // The effect easing is linear (an eased timeline would delay the fade-in) and the first segment is linear so the coin is fully visible almost at once.
     const first = { ...at(0, 0.5, 0), easing: "linear" };
     const keyframes = [first, ...[at(visible, 1.15, 1), at(0.5, 1, 1), at(0.85, 0.8, 1)].map((k) => ({ ...k, easing: "ease-in-out" })), at(1, 0.5, 0.9)];
-    stars.push({ delay, duration, keyframes });
+    coins.push({ delay, duration, keyframes });
   }
-  return stars;
+  return coins;
 }
 
 const pointsHudFrac = (x) => x - Math.floor(x);
@@ -297,6 +304,20 @@ function pointsHudTotal(waiting = pointsHudState.waiting) {
   return Math.max(0, Math.floor(Number(score.points) || 0));
 }
 
+// The pill's coin shows the level of the number the pill shows (the total less coins still in flight, so the coin
+// changes as the chip lands, not before; js/points-currency.js). When the level changes only the picture is swapped,
+// so a glint or flip layer in the slot is left alone.
+function pointsHudSyncCoin(parts) {
+  const img = parts && parts.root.querySelector(".nav-points-coin-slot img.nav-points-coin");
+  if (!img) return;
+  const coin = pointsCurrencyLevelCoin(pointsHudHeldTarget());
+  if (coin === (img.dataset.coin || "")) return;
+  const next = document.createElement("span");
+  next.innerHTML = pointsCurrencyIconHtml("nav-points-coin", 14, coin);
+  const fresh = next.firstElementChild;
+  if (fresh) img.replaceWith(fresh);
+}
+
 function pointsHudHeldTarget() {
   return Math.max(0, pointsHudState.total - pointsHudState.owed);
 }
@@ -399,6 +420,9 @@ function pointsHudPaint(value) {
   parts.text.textContent = pointsHudLabel(value);
   parts.root.title = `${pointsHudLabel(value)} earned from checking trees and places`;
   parts.root.dataset.total = String(value);
+  // Six digits and up (with their commas) would run off a 320px screen at the full size, so the pill steps down.
+  if (value >= 100000) parts.root.dataset.long = "";
+  else delete parts.root.dataset.long;
   pointsHudSetZero(parts, value === 0);
 }
 
@@ -555,7 +579,8 @@ function pointsHudSync() {
     }
     if (serverRise >= POINTS_HUD_BIG_DELTA) state.paidNew = false;
     state.total = total;
-    // A new person's "0 stars" says nothing yet: the pill appears with the first star (or while one is on its way).
+    pointsHudSyncCoin(parts);
+    // A new person's "0 coins" says nothing yet: the pill appears with the first coin (or while one is on its way).
     pointsHudSetShown(parts, total > 0 || state.owed > 0 || Boolean(state.anim));
     // While a chip is in the air the number only ever waits or climbs: a lower total (the server counting
     // differently) is shown once the chip has landed, not as a dip in the middle of the flight.
@@ -594,7 +619,7 @@ function pointsHudSyncAvatar() {
     const tab = document.getElementById("reportToggle");
     const content = tab && typeof tab.querySelector === "function" ? tab.querySelector(".nav-content") : null;
     if (!content) return;
-    const url = communityEnabled() && !pointsHudIdentityHeld() ? pointsHudAvatarUrl(communityReadAccount(), typeof Native !== "undefined" && Native.isNative) : "";
+    const url = communityEnabled() && !pointsHudIdentityHeld() ? pointsHudAvatarUrl(communityReadAccount(), typeof Native !== "undefined" && Native.isNative && !Native.auth) : "";
     let img = content.querySelector(".nav-avatar");
     if (!url || url === state.avatarFailed) {
       state.avatarUrl = "";
@@ -678,8 +703,8 @@ function pointsHudResolveIdentity() {
 function pointsHudInit() {
   if (pointsHudState.wired || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   pointsHudState.wired = true;
-  const starSlot = document.querySelector && document.querySelector(`#${POINTS_HUD_ID} .nav-points-star-slot`);
-  if (starSlot) starSlot.innerHTML = pointsCurrencyIconHtml("nav-points-star");
+  const coinSlot = document.querySelector && document.querySelector(`#${POINTS_HUD_ID} .nav-points-coin-slot`);
+  if (coinSlot) coinSlot.innerHTML = pointsCurrencyIconHtml("nav-points-coin", 14);
   pointsHudAnnouncer();
   pointsHudSync();
   pointsHudResolveIdentity();
@@ -707,6 +732,7 @@ function pointsHudBegin() {
   try {
     if (!communityEnabled() || pointsHudIdentityHeld() || pointsHudAccountPending()) return null;
     pointsHudSync();
+    if (typeof badgeMomentSeed === "function") badgeMomentSeed();
     return pointsHudTotal();
   } catch { return null; }
 }
@@ -721,6 +747,8 @@ function pointsHudReported({ before, id, sourceEl = null } = {}) {
     const points = pointsHudDelta(before, pointsHudTotal());
     if (points > 0) pointsHudCelebrate({ points, sourceEl });
     else pointsHudSync();
+    // A badge or a rank may have come with this report (also one that earns no coins, such as a place report).
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   } catch {}
 }
 
@@ -771,8 +799,11 @@ function pointsHudCelebrate({ points, sourceEl = null } = {}) {
       state.owed = Math.max(0, state.owed - add);
       pointsHudStopCount();
       pointsHudPaint(pointsHudHeldTarget());
+      pointsHudSyncCoin(parts);
       pointsHudHighlight(parts, release);
       pointsHudAnnounce(n);
+      // The tick is not motion, so it plays here too, once, only when coins landed.
+      if (add > 0 && typeof appHaptic === "function") appHaptic("reward");
       return true;
     }
     pointsHudFly(parts, { n, add, big, sourceEl, release });
@@ -884,23 +915,23 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
   chip.className = "community-points-chip points-hud-chip";
   chip.setAttribute("aria-hidden", "true");
   chip.dataset.pointsChip = String(n);
-  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-star")}`;
+  chip.innerHTML = `+${n}${pointsCurrencyIconHtml("community-points-chip-coin", 16)}`;
   layer.appendChild(chip);
   const { keyframes, duration } = pointsHudFlightKeyframes(from, to);
   const animation = pointsHudAnimate(chip, keyframes, { duration, easing: "linear", fill: "both" });
   pointsHudRun(animation, { node: chip, release, done: () => pointsHudLand({ n, add, big }) });
-  pointsHudStars(layer, { count: big ? POINTS_HUD_BIG_STARS : POINTS_HUD_STARS, from, to });
+  pointsHudCoins(layer, { count: big ? POINTS_HUD_BIG_COINS : POINTS_HUD_COINS, from, to });
 }
 
-// Stars travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
-function pointsHudStars(layer, { count, from, to }) {
-  for (const star of pointsHudStarPlan(count, from, to)) {
+// Coins travel with the chip and arrive with it. Each removes itself when it finishes or is cancelled.
+function pointsHudCoins(layer, { count, from, to }) {
+  for (const coin of pointsHudCoinPlan(count, from, to)) {
     const node = document.createElement("span");
-    node.className = "points-hud-star";
+    node.className = "points-hud-coin";
     node.setAttribute("aria-hidden", "true");
-    node.textContent = "\u2605";
+    node.innerHTML = pointsCurrencyFlightIconHtml("points-hud-flight-coin", 28, `animation-delay:${Math.round(coin.delay)}ms;animation-duration:${Math.round(coin.duration)}ms`);
     layer.appendChild(node);
-    const animation = pointsHudAnimate(node, star.keyframes, { duration: star.duration, delay: star.delay, easing: "linear", fill: "both" });
+    const animation = pointsHudAnimate(node, coin.keyframes, { duration: coin.duration, delay: coin.delay, easing: "linear", fill: "both" });
     pointsHudRun(animation, { node, release: pointsHudHold() });
   }
 }
@@ -927,10 +958,12 @@ function pointsHudLand({ n, add, big }) {
   const parts = pointsHudParts();
   if (!parts || parts.root.hidden) { pointsHudSync(); return; }
   if (typeof appHaptic === "function") appHaptic("reward");
+  pointsHudSyncCoin(parts);
   pointsHudBump(parts);
   pointsHudPulse(parts);
   pointsHudRing(parts);
   pointsHudBurst(parts, n);
+  pointsHudCoinMotion(parts, big);
   pointsHudCountTo(pointsHudHeldTarget(), big);
   pointsHudAnnounce(n);
 }
@@ -952,6 +985,97 @@ function pointsHudRing(parts) {
     { duration: POINTS_HUD_RING_MS, easing: "ease-out" },
   );
   pointsHudRun(animation, { release: pointsHudHold() });
+}
+
+// The coin motion (the pill's coin; see spec/spec-community.md, "Coin motion"): when a coin lands the pill's coin pops
+// and the baked shimmer frame cross-fades over it; the big adventure reward also flips it over to its reverse and scatters
+// a few gold sparks. Each extra layer is a node added for the moment and removed when it ends (the sparks count against
+// the same piece cap as the confetti); the number, the count-up and the announcement carry the meaning, never this.
+function pointsHudSparkPlan(count = POINTS_HUD_SPARKS) {
+  const sparks = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = ((i + 0.5) / count) * Math.PI * 2;
+    const distance = 20 + (i % 2) * 8;
+    sparks.push({ index: i, dx: pointsHudRound(Math.cos(angle) * distance), dy: pointsHudRound(Math.sin(angle) * distance), spin: (i % 2 ? 1 : -1) * (90 + i * 20), size: 3 + (i % 3), delay: (i % 4) * 30 });
+  }
+  return sparks;
+}
+
+// The slot keeps its backface-hiding class until the last overlapping flip has finished.
+function pointsHudCoinFlipEnd(slot) {
+  const left = Math.max(0, (Number(slot.dataset.flips) || 0) - 1);
+  slot.dataset.flips = String(left);
+  if (left === 0) slot.classList.remove("is-flipping");
+}
+
+function pointsHudCoinMotion(parts, big) {
+  const slot = parts.root.querySelector(".nav-points-coin-slot");
+  if (!slot || typeof slot.animate !== "function" || typeof document.createElement !== "function") return;
+  // Each extra layer is a span around the face image (so the span is what moves and what is removed).
+  const layer = (face, className) => {
+    const node = document.createElement("span");
+    node.className = className;
+    node.innerHTML = face("", 14);
+    slot.appendChild(node);
+    return node;
+  };
+  const glint = layer(pointsCurrencyShimmerHtml, "nav-points-coin-glint");
+  const fade = pointsHudAnimate(glint, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.12 }, { opacity: 0.32, offset: 0.42 }, { opacity: 0.82, offset: 0.62 }, { opacity: 0, offset: 0.82 }, { opacity: 0, offset: 1 }], { duration: POINTS_HUD_COIN_SHIMMER_MS, easing: "linear", fill: "both" });
+  pointsHudRun(fade, { node: glint, release: pointsHudHold() });
+  if (big) {
+    const back = layer(pointsCurrencyBackHtml, "nav-points-coin-back");
+    slot.dataset.flips = String((Number(slot.dataset.flips) || 0) + 1);
+    slot.classList.add("is-flipping");
+    let flip;
+    try {
+      flip = slot.animate([
+        { transform: "perspective(120px) rotateY(0deg) rotateZ(-4deg) scale(0.92)" },
+        { transform: "perspective(120px) rotateY(180deg) rotateZ(2deg) scale(1.3)", offset: 0.42 },
+        { transform: "perspective(120px) rotateY(360deg) rotateZ(0deg) scale(1)" },
+      ], { duration: POINTS_HUD_COIN_FLIP_MS, easing: "cubic-bezier(0.22, 0.8, 0.25, 1)" });
+    } catch (error) {
+      pointsHudCoinFlipEnd(slot);
+      pointsHudDetach(back);
+      throw error;
+    }
+    const held = pointsHudHold();
+    pointsHudRun(flip, { node: back, release: () => { pointsHudCoinFlipEnd(slot); held(); } });
+    pointsHudSparks(parts, slot);
+  } else {
+    const pop = slot.animate([
+      { transform: "translateY(2px) scale(0.6) rotate(-8deg)" },
+      { transform: "translateY(-1px) scale(1.35) rotate(3deg)", offset: 0.48 },
+      { transform: "scale(0.98) rotate(-1deg)", offset: 0.76 },
+      { transform: "none" },
+    ], { duration: POINTS_HUD_COIN_POP_MS, easing: "cubic-bezier(0.18, 0.9, 0.28, 1.22)" });
+    pointsHudRun(pop, { release: pointsHudHold() });
+  }
+}
+
+// The scatter: a few gold sparks fly out of the coin (only for the big reward), in the same container as the confetti.
+function pointsHudSparks(parts, slot) {
+  const state = pointsHudState;
+  if (!parts.burst) return;
+  const rect = typeof slot.getBoundingClientRect === "function" ? slot.getBoundingClientRect() : null;
+  const body = parts.body.getBoundingClientRect();
+  const ox = rect && rect.width > 0 ? rect.left + rect.width / 2 - (body.left + body.width / 2) : 0;
+  const plan = pointsHudSparkPlan().slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - state.pieces));
+  for (const spark of plan) {
+    const node = document.createElement("i");
+    node.className = "nav-points-spark";
+    node.style.width = `${spark.size}px`;
+    node.style.height = `${spark.size}px`;
+    parts.burst.appendChild(node);
+    state.pieces += 1;
+    const at = (x, y, rotate, scale) => `translate(-50%, -50%) translate(${x}px, ${y}px) rotate(${rotate}deg) scale(${scale})`;
+    const animation = pointsHudAnimate(node, [
+      { opacity: 0, transform: at(pointsHudRound(ox), 0, 0, 0.2) },
+      { opacity: 1, offset: 0.14, transform: at(pointsHudRound(ox + spark.dx * 0.15), pointsHudRound(spark.dy * 0.15), spark.spin * 0.15, 0.6) },
+      { opacity: 0, transform: at(pointsHudRound(ox + spark.dx), spark.dy, spark.spin, 1) },
+    ], { duration: POINTS_HUD_SPARK_MS, delay: spark.delay, easing: "cubic-bezier(0.12, 0.72, 0.32, 1)", fill: "both" });
+    const hold = pointsHudHold();
+    pointsHudRun(animation, { node, release: () => { state.pieces = Math.max(0, state.pieces - 1); hold(); } });
+  }
 }
 
 // Confetti pieces live inside the pill's own stacking context, above the pill body so none is hidden under it (they are small and brief, and the score stays readable).

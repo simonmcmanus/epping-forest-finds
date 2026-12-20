@@ -77,6 +77,13 @@ agent frontmatter sets the normal model and turn budget. Escalate for a concrete
   `snapshot-reviewer` whenever a change adds or alters a screen or a screen state (loading, empty,
   error, success, signed in/out and the like), to confirm each one has a `"snapshot: ..."` test that
   reaches it on both projects;
+  `seo-reviewer` for search optimisation of the public landing pages (titles, descriptions,
+  canonicals, headings, structured data, social tags, sitemap/robots and crawl paths), read-only and
+  static, leaving ranking claims `needs-verification`;
+  `history-reviewer` whenever a change adds or alters a historic fact or date (plaque, heritage or folklore
+  text in `data/**`, or history stated in copy), read-only, checking claims against cited and public
+  sources and leaving unconfirmed ones `needs-verification` (locally it can search the web; the
+  on-demand CI run has no web tools, so it checks source support and consistency only);
   `accessibility-reviewer`, `design-reviewer` and `ux-reviewer` when their specific risk changes.
   Do not launch every specialist for every edit.
 - `test-runner`: validates receipt provenance and coverage, executes missing or invalid checks and
@@ -109,6 +116,16 @@ wake the steward only for an actionable change, not unchanged pending checks.
 Read failure logs selectively. If subscriptions are unavailable, use supported bounded waits and say
 so. Never claim completion while required checks, actionable findings or the local `reviewer` receipt remain open.
 
+## Design system
+
+UI is built only from the design system: the `/design-system/` page (`design-system/index.html`, `.js`, `.css`) and the shared tokens and classes it showcases (tokens at the top of `css/base.css`).
+
+- Reuse an existing shared component/class before writing new CSS.
+- Use tokens only: `--space-1..5` for padding, margin and gap; the colour and radius tokens; `--motion-fast/base/slow` and `--ease-*` for timing. No new hard-coded hex/rgb colours, off-scale px spacing or ad-hoc durations/easings.
+- A genuinely new shared component or token is added to `design-system/index.html` and `design-system/js` in the same change.
+- `test/design-system.test.js` counts hard-coded colours, off-scale spacing and raw durations in `css/*.css` (not `admin.css`) against `test/design-system-baseline.json`. Counts may only go down; after removing violations run `UPDATE_DESIGN_BASELINE=1 node --test test/design-system.test.js` to lock them in.
+- The `implementer` cites the design-system components and tokens it reused. The `design-reviewer` is selected for any CSS or markup change touching shared components and flags new hard-coded values and components missing from the guide.
+
 ## Marketing and app surfaces
 
 - `index.html` (marketing homepage, `/`) and `assets/home/**` are a separate surface from the app (`app.html`, `js/**`, `css/**`). Marketing must not import app CSS/JS or reference app icons at runtime; small brand assets are independent copies in `assets/home/`.
@@ -124,6 +141,7 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `native/` — Capacitor shell for the App Store / Google Play: its own `package.json`, `scripts/sync-www.js` (allowlisted bundle of the client), committed `ios/` and `android/` projects
 - `netlify/functions/subscribe.js` — mailing-list sign-up endpoint for the homepage
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
+- Town and walk UI that is still inside `js/app.js` (not yet its own module): the town sheet (`townSheetContext` and the `townSheet*Html` helpers), the town picker (`openTownPicker`, `closeTownPicker`), the walk screen (`walkScreen`, `renderWalkScreen`, `openWalk`), the walk share dialog (`openWalkShare`) and the walk-complete confetti (`walkConfettiBurst`). Only the pure data helpers have modules (`js/towns.js`, `js/walks.js`, `js/walk-progress.js`); extracting this UI is a follow-up.
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`
 - `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
@@ -132,13 +150,19 @@ so. Never claim completion while required checks, actionable findings or the loc
 - `js/location-smoothing.js` — GPS fix ingestion, the glide that eases the You marker to each fix, and the camera that follows it while travelling. Loaded before `app.js`
 - `js/tilt.js` — tilt camera state and geometry, and the 3D ground projection. Loaded before `app.js`
 - `js/event-alert.js` — nearby-event proximity check and banner. Loaded before `app.js`
-- `js/heads-up.js` — heads-up ordering of the nearby list. Loaded before `app.js`
+- `js/heads-up.js` — heads-up ordering of the nearby list (skipped while a town category is showing). Loaded before `app.js`
+- `js/section-tabs.js` — the one shared Places | Nearby | Walks tab strip (`sectionTabsMarkup`, and the one tab-switch slide `installSectionTabSlide`), called by `townTabsMarkup`, the forest panel, the forest-wide Nearby screen and `/walks`; the homepage mirrors it in `assets/home/home.css`. Pure; loaded before `towns.js`
+- `js/towns.js` — the pure town rules shared by the app and the build (`require`d by `scripts/lib/towns.js`, `scripts/lib/town-categories.js` and the generators): point-in-border (`townForPoint`), the town category definitions, paths, wording, markup builders (breadcrumb, tab strip, About, explore and neighbour links, sheet line), the place index (`townPlaceIndex`), the Places list's nearest-first order (`townsNearestFirst`, `nextTownAnchor`), and the registry of towns the app has loaded (`setLoadedTowns`). No DOM, no network. Loaded before `app.js`
+- `js/walks.js` — the walks the app has loaded (`data/walks.json`), their ordering by start distance, stop and place matching, and the walk card, thumbnail and progress-ring markup; pure. A walk's drawn line is `walkRoutePieces` (the route split at `routeGaps`): a leg with no walkable route is a gap, never a straight line, and a walk with no route draws no line. `scripts/compute-walk-routes.js` writes `route`, `routeGaps` and `km` and refuses connectors across buildings (`makeConnectorBlocked`). Loaded after `towns.js`
+- `js/walk-progress.js` — the device-only walk progress store (`ff-walk-progress-v1`): `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; pure over an injectable storage. Loaded after `walks.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
-- `js/points-currency.js` — the one place for the name ("star") and icon of the points currency; loaded before `community.js`
+- `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
 - `js/arrival.js` — arrival moment rules, the arrival line and the one-shot settle pulse. Loaded after `points-hud.js`, before `app.js`
 - `js/points-hud.js` — the nav's signed-in face on the Community tab, the points total badge on it and the points celebration (chip, count-up, confetti); pure helpers plus the DOM wiring. Loaded after `community.js`, before `app.js`
+- `js/sunset.js` — the Nearby sunset line: `sunsetTime` (standard solar calculation for the Forest centre) and `sunsetLineText`; pure. Loaded after `arrival.js`, before `adventure.js`
+- `js/badge-moment.js` — the new-badge and rank-up card: the pure `badgeMomentStep` decision, the per-account record of what was celebrated, the modal card, share and confetti (reusing the points HUD burst plan). Loaded after `points-hud.js`, before `app.js`
 - `js/loader.js` — data fetching, parallel fetch, normalisation triggers
 - `js/routing.js` — walkable road/path graph builder and pathfinding for the selected-route line (pure, no state/DOM access)
 - `js/normalize.js` — data normalisation utilities

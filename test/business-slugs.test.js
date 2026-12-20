@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { buildIndex, slugify, dedupeSlugs, outwardPostcode, OUTPUT_PATH } = require("../scripts/regenerate-business-slugs.js");
+const { buildIndex, buildPlaqueIndex, buildPlaqueSlugIndex, slugify, dedupeSlugs, outwardPostcode, OUTPUT_PATH, PLAQUE_OUTPUT_PATH } = require("../scripts/regenerate-business-slugs.js");
 
 test("the committed data/business-slugs.json matches a fresh rebuild from the current data", () => {
   const committed = JSON.parse(fs.readFileSync(OUTPUT_PATH, "utf8"));
@@ -23,6 +23,44 @@ test("the committed data/business-slugs.json matches a fresh rebuild from the cu
     fresh.entries,
     "data/business-slugs.json is stale -- run `npm run regen:business-slugs` and commit the result"
   );
+});
+
+test("the committed data/plaque-slugs.json matches a fresh rebuild from the current data", () => {
+  const committed = JSON.parse(fs.readFileSync(PLAQUE_OUTPUT_PATH, "utf8"));
+  assert.deepEqual(
+    committed.entries,
+    buildPlaqueSlugIndex().entries,
+    "data/plaque-slugs.json is stale -- run `npm run regen:business-slugs` and commit the result"
+  );
+});
+
+test("the browser plaque index carries only what the app needs to link a plaque to its page", () => {
+  const committed = JSON.parse(fs.readFileSync(PLAQUE_OUTPUT_PATH, "utf8"));
+  for (const entry of committed.entries) assert.deepEqual(Object.keys(entry).sort(), ["id", "name", "slug"]);
+  assert.ok(fs.statSync(PLAQUE_OUTPUT_PATH).size < 20000, "the index the app downloads at boot stays small");
+});
+
+test("every plaque on the map gets one page entry slugged by its subject alone, and the business index holds no plaque", () => {
+  const plaques = buildPlaqueIndex().entries;
+  assert.ok(plaques.length >= 68, "every folklore plaque has a page entry");
+  const ken = plaques.find((entry) => entry.name === "Blue Plaque: Ken Campbell");
+  assert.equal(ken.slug, "ken-campbell");
+  assert.equal(ken.plaque.subject, "Ken Campbell");
+  assert.equal(ken.plaque.town, "Loughton");
+  assert.match(ken.plaque.inscription, /Ken Campbell lived here/);
+  for (const plaque of plaques) assert.doesNotMatch(plaque.slug, /plaque/, `${plaque.slug} leaves out the Blue Plaque prefix`);
+  assert.equal(new Set(plaques.map((entry) => entry.slug)).size, plaques.length, "plaque slugs are unique");
+  // A plaque linked to an OSM node is one place, so it has one entry, not one per record.
+  assert.deepEqual(plaques.filter((entry) => /^(node|way|relation)\//.test(entry.id)), [], "the bare OSM node of a reviewed plaque link gets no page of its own");
+  assert.deepEqual(buildIndex().entries.filter((entry) => entry.key === "plaques" || entry.plaque), [], "plaques are never indexed under /find/");
+});
+
+test("two plaques for one subject are told apart by postcode, then id", () => {
+  const items = [
+    { slugName: "Jane Doe", name: "Blue Plaque: Jane Doe", address: "1 High St, Loughton IG10 1AA", id: "folklore-1" },
+    { slugName: "Jane Doe", name: "Blue Plaque: Jane Doe", address: "2 Low St, Epping CM16 4BB", id: "folklore-2" },
+  ];
+  assert.deepEqual(dedupeSlugs(items).map((item) => item.slug).sort(), ["jane-doe-cm16", "jane-doe-ig10"]);
 });
 
 test("slugify lowercases, hyphenates and strips punctuation", () => {
@@ -98,4 +136,23 @@ test("openingHours, summary and verifiedAt are carried through when the source d
   assert.ok(entries.some((e) => e.openingHours), "at least one real entry has opening hours");
   assert.ok(entries.some((e) => e.summary), "at least one real entry has a folklore summary");
   assert.ok(entries.some((e) => e.verifiedAt), "at least one real entry has a verification date");
+});
+
+test("curated pub history facts carry their figure, public source and portrait metadata", () => {
+  const pubs = buildIndex().entries.filter((entry) => entry.key === "pubs" && entry.royal);
+  assert.ok(pubs.length >= 19);
+  for (const entry of pubs) {
+    assert.ok(entry.royal.fact.includes(entry.royal.figure), entry.name);
+    assert.ok(Array.isArray(entry.royal.sources) && entry.royal.sources.length > 0, `${entry.name} needs public sources`);
+    for (const source of entry.royal.sources) {
+      assert.ok(typeof source.label === "string" && source.label.trim(), `${entry.name} source needs a label`);
+      assert.match(source.url, /^https:\/\/\S+$/, `${entry.name} needs a public https source url`);
+    }
+    if (entry.royal.icon === "monarch-oliver-cromwell") assert.equal(entry.royal.monarch, undefined, `${entry.name} is in the Commonwealth so names no monarch`);
+    else if (String(entry.royal.icon).startsWith("monarch-")) assert.ok(entry.royal.monarch, `${entry.name} has a portrait so names a monarch`);
+    else {
+      assert.equal(entry.royal.icon, "history", entry.name);
+      assert.equal(entry.royal.monarch, undefined, `${entry.name} has no reign so names no monarch`);
+    }
+  }
 });

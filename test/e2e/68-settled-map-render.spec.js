@@ -1,8 +1,7 @@
 // @ts-check
 // A map screenshot is only a fair comparison if the resting picture depends on where the camera
-// ended up, not on the frames it drew on the way. The "You" label and the pin groups both keep
-// what they chose last frame so they do not flicker while the map moves; a screenshot has to start
-// from a clean slate, or two identical runs land on different labels and groupings by timing alone.
+// ended up, not on the frames it drew on the way. The hidden "You" label and the pin groups both
+// keep frame state, so a screenshot has to start from a clean slate.
 const { test, expect } = require("@playwright/test");
 const { setup, settleMapIconsAndDraw, waitForUiToSettle, FIXTURE_TREE } = require("./helpers");
 
@@ -15,18 +14,18 @@ const FOREST_LOCATION = { latitude: 51.6665, longitude: 0.0465, accuracy: 10 };
 
 test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-// The map as drawn right after the label last sat on `side`, with no clean slate before it.
-async function mapAsLastDrawnWithLabelOn(page, side) {
-  await page.evaluate((s) => { stopViewportAnimation(); _userLabelSide = s; draw(); }, side);
-  const png = await page.locator("#mapCanvas").screenshot({ animations: "disabled" });
-  return png.toString("base64");
-}
-
 async function settledMap(page) {
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
-  const png = await page.locator("#mapCanvas").screenshot({ animations: "disabled" });
-  return png.toString("base64");
+  // Read the canvases themselves, not a page screenshot of the rectangle they sit in: that also
+  // captures the Nearby sheet's text and icons over the map, and the compositor re-rasters those
+  // a few seconds after the UI is calm (the same page gives different pixels on consecutive
+  // screenshots with nothing in the DOM changing), which has nothing to do with the map render.
+  return mapPicture(page);
+}
+
+function mapPicture(page) {
+  return page.evaluate(() => ["mapCanvas", "overlayCanvas"].map((id) => document.getElementById(id)?.toDataURL("image/png") || "").join("|"));
 }
 
 test.describe("Settled map render", () => {
@@ -45,15 +44,15 @@ test.describe("Settled map render", () => {
     await page.waitForFunction(() => state.freePan && !markerGroupingPaused() && mapPinFadeOpacity() === 1 && state.panReach != null && walkingRingOpacity() === 0);
   });
 
-  test("the resting map is identical whichever side the You label last sat on", async ({ page }) => {
+  test("the resting map is identical whichever side the hidden You label last sat on", async ({ page }) => {
     const reference = await settledMap(page);
-    // Guard the set-up: the label really can sit on a side other than the one a clean slate picks, and
-    // that shows. Otherwise the loop below would pass whether or not the settle forgets the side.
-    expect(await mapAsLastDrawnWithLabelOn(page, "above") === reference, "an unsettled label on the open side above changes the picture").toBe(false);
+    expect(await page.evaluate(() => state.userLabelVisible), "the You label is hidden at rest").toBe(false);
     for (const side of ["left", "below", "above", "right"]) {
+      // Redraw the resting map straight from the app, not through settleMapIconsAndDraw: that helper
+      // resets the label's side itself, which would hide exactly the leak this checks for.
       await page.evaluate((s) => { _userLabelSide = s; draw(); }, side);
-      // base64 strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
-      expect(await settledMap(page) === reference, `label last on the ${side}`).toBe(true);
+      // data-URL strings: a failing toEqual on two raw PNG Buffers spends minutes diffing them.
+      expect(await mapPicture(page) === reference, `label last on the ${side}`).toBe(true);
     }
   });
 });

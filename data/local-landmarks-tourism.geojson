@@ -3225,39 +3225,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/43171287",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0175513,
-          51.6344456
-        ]
-      },
-      "properties": {
-        "id": "way/43171287",
-        "osmType": "way",
-        "osmId": 43171287,
-        "name": "Queen Elizabeth's Hunting Lodge",
-        "category": "attraction",
-        "categoryLabel": "Attraction",
-        "amenity": null,
-        "shop": null,
-        "highway": null,
-        "tourism": "attraction",
-        "historic": "yes",
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/queen-elizabeths-hunting-lodge",
-        "phone": null,
-        "address": "6 Ranger's Road, London E4 7QH",
-        "distanceToForestBoundaryMetres": 116.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/84657073",
       "geometry": {
         "type": "Point",
@@ -3880,6 +3847,312 @@
         "phone": null,
         "address": "CM16 4HW",
         "distanceToForestBoundaryMetres": 449.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/theydon-bois-earthworks-sculpture-and-woodland",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1073,
+          51.6623
+        ]
+      },
+      "properties": {
+        "id": "manual/theydon-bois-earthworks-sculpture-and-woodland",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Theydon Bois Earthworks Sculpture and Woodland",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/theydon-bois-earthworks-sculpture-and-woodland-p1641731",
+        "description": "Young woodland and wildflower meadow near Theydon Bois, with a roughly 130 m earthwork sculpture of seed-like mounds that visitors can walk along.",
+        "phone": null,
+        "address": "Abridge Road, Theydon Bois, Essex",
+        "distanceToForestBoundaryMetres": 976.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/epping-forest-district-museum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00036,
+          51.68667
+        ]
+      },
+      "properties": {
+        "id": "manual/epping-forest-district-museum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Epping Forest District Museum",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/epping-forest-district-museum",
+        "description": "Free museum in a Grade II* listed Tudor building in Waltham Abbey, telling the story of the district through over 50,000 objects and changing exhibitions.",
+        "phone": null,
+        "address": "39-41 Sun Street, Waltham Abbey, Essex, EN9 1EL",
+        "distanceToForestBoundaryMetres": 1081.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00845,
+          51.69766
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/the-royal-gunpowder-mills",
+        "description": "Former gunpowder and explosives factory in Waltham Abbey, now a visitor attraction offering guided tours, a gunpowder museum, a rocket vault and site railways.",
+        "phone": null,
+        "address": "Beaulieu Drive, Waltham Abbey, Essex, EN9 1JY",
+        "distanceToForestBoundaryMetres": 661.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/national-jazz-archive",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.05899,
+          51.64913
+        ]
+      },
+      "properties": {
+        "id": "manual/national-jazz-archive",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "National Jazz Archive",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/the-national-jazz-archive",
+        "description": "Heritage centre on the first floor of Loughton Library holding photographs, journals, posters and oral histories on the history of jazz in the UK.",
+        "phone": null,
+        "address": "Loughton Library, Traps Hill, Loughton, Essex, IG10 1HD",
+        "distanceToForestBoundaryMetres": 24.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/north-weald-and-district-miniature-railway",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.13882,
+          51.74109
+        ]
+      },
+      "properties": {
+        "id": "manual/north-weald-and-district-miniature-railway",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "North Weald & District Miniature Railway",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/north-weald-and-district-miniature-railway",
+        "description": "Volunteer-run 7¼-inch gauge miniature railway at Hastingwood, where visitors can ride steam, diesel-electric or petrol-hauled trains on selected weekends.",
+        "phone": null,
+        "address": "Harlow Garden Centre, Canes Lane, Hastingwood, Essex, CM17 9LD",
+        "distanceToForestBoundaryMetres": 2160.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/high-beech-riding-school",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.02825,
+          51.66935
+        ]
+      },
+      "properties": {
+        "id": "manual/high-beech-riding-school",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "High Beech Riding School",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/activities/high-beech-riding-school",
+        "description": "Riding school in High Beech village, open since 1970, offering lessons, pony rides and escorted rides through the surrounding Epping Forest woodland.",
+        "phone": null,
+        "address": "Pynest Green Lane, Waltham Abbey, Essex, EN9 3QL",
+        "distanceToForestBoundaryMetres": 68.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/redwings-ada-cole-horse-sanctuary",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0605,
+          51.74494
+        ]
+      },
+      "properties": {
+        "id": "manual/redwings-ada-cole-horse-sanctuary",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Redwings Ada Cole Horse Sanctuary",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/redwings-ada-cole-horse-sanctuary",
+        "description": "Free-entry visitor centre at Roydon, run by the Redwings horse charity, where visitors can meet its rescued horses, ponies, donkeys and mules.",
+        "phone": null,
+        "address": "Redwings Ada Cole Visitor Centre, Broadlands, Epping Road, Roydon, Essex, EN9 2DH",
+        "distanceToForestBoundaryMetres": 1897.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roding-valley-meadows",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.07842,
+          51.63015
+        ]
+      },
+      "properties": {
+        "id": "manual/roding-valley-meadows",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roding Valley Meadows",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/roding-valley-meadows-p1762771",
+        "description": "Nature reserve on the River Roding between Chigwell and Loughton, described as the largest remaining species-rich water meadow in Essex, with footpaths, wildflowers and birds.",
+        "phone": null,
+        "address": "Grange Farm Centre, Grange Farm Lane, Chigwell, Essex, IG7 6DP",
+        "distanceToForestBoundaryMetres": 2377.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-water-house-william-morris-gallery",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.02038,
+          51.59126
+        ]
+      },
+      "properties": {
+        "id": "manual/the-water-house-william-morris-gallery",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Water House, Lloyd Park (William Morris Gallery)",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065620",
+        "description": "Grade II* listed brick house of 1762 in Lloyd Park, now a museum, which was the childhood home of William Morris.",
+        "phone": null,
+        "address": "Forest Road, Walthamstow, London E17",
+        "distanceToForestBoundaryMetres": 1272.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     }

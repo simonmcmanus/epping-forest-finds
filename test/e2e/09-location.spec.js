@@ -56,7 +56,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody")).not.toContainText("Showing things near High Beach");
     });
 
-    test("distance info appears as an always-visible combined distance and walk chip after a GPS fix", async ({ page }) => {
+    test("distance info appears as an always-visible combined walking figure after a GPS fix", async ({ page }) => {
       // Navigate to a tree via URL hash (tree search toggle is hidden on desktop viewports)
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(
@@ -83,10 +83,10 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
-      const plural = await page.evaluate(() => POINTS_CURRENCY.plural);
       await expect(row.locator(".nearest-cue")).toContainText(/A tree worth finding/);
       await expect(row.locator(".nearest-cue-tap")).toHaveText("Tap to find out more");
-      await expect(row.locator(".nearest-cue-note")).toHaveText(new RegExp(`^earn \\d+ ${plural}$`));
+      await expect(row.locator(".nearest-cue-note")).toHaveText(/^earn \+\d+$/);
+      await expect(row.locator(".nearest-cue-note [role=img]")).toHaveAccessibleName(/^\d+ coins?$/);
       await expect(row.locator(".nearest-cue")).not.toContainText(/look for tag/i);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
@@ -115,7 +115,24 @@ test.describe("Location and GPS — happy path", () => {
       // pulsing halo just outside the disc.
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
-        const p = toScreen(treeAdventureTargetItem.point);
+        // Pointers merge only where they overlap: zoom in on the named tree, a step at a time as a user would, until it
+        // stands as its own pin (the disc then sits on its own point).
+        for (let step = 0; step < 30; step++) {
+          const holder = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+          if (holder && holder.items.length === 1) break;
+          stopViewportAnimation();
+          const rect = bestVisibleCanvasRect();
+          const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          state.viewport.scale *= 1.3;
+          const now = worldToScreen(treeAdventureTargetItem.point);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+        }
+        const holder = mapMarkersToPaint(toScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+        const p = holder ? holder.screenPt : toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
         return { x: Math.round(p.x), y: Math.round(p.y), halo: Math.round(15 * dpr) };
       });
@@ -156,10 +173,11 @@ test.describe("Location and GPS — happy path", () => {
         for (let i = 0; i < 6; i += 1) {
           for (const marker of mapMarkersToPaint(worldToScreen, false)) {
             if (marker.items.length < 2) continue;
-            const tree = marker.items.find((item) => item.point && activeIconLookup().tree.has(item));
+            // Any member far enough from the group's pointer will do (a big group has many).
+            const tree = marker.items.find((item) => item.point && activeIconLookup().tree.has(item)
+              && Math.hypot(worldToScreen(item.point).x - marker.screenPt.x, worldToScreen(item.point).y - marker.screenPt.y) >= 30 * dpr);
             if (!tree) continue;
             const raw = worldToScreen(tree.point);
-            if (Math.hypot(raw.x - marker.screenPt.x, raw.y - marker.screenPt.y) < 30 * dpr) continue;
             treeAdventureTargetItem = tree;
             treeAdventureHighlightStart();
             return { x: Math.round(marker.screenPt.x), y: Math.round(marker.screenPt.y), rawX: Math.round(raw.x), rawY: Math.round(raw.y), dpr };
@@ -195,9 +213,32 @@ test.describe("Location and GPS — happy path", () => {
         // Name a tree the map draws as a lone pin, well inside the canvas.
         const spot = await page.evaluate(() => {
           const dpr = pixelRatio();
-          const marker = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
-            && m.items[0].point && m.screenPt.y > 80 * dpr && m.screenPt.y < state.canvasLogicalHeight * 0.5
-            && m.screenPt.x > 60 * dpr && m.screenPt.x < state.canvasLogicalWidth - 60 * dpr);
+          // Inside the part of the map the sheet leaves open, clear of its edges.
+          const findLone = () => {
+            const open = bestVisibleCanvasRect();
+            return mapMarkersToPaint(worldToScreen, false).find((m) => m.items.length === 1 && m.itemType === "tree"
+              && m.items[0].point && m.screenPt.y > open.y + 80 * dpr && m.screenPt.y < open.y + open.height - 40 * dpr
+              && m.screenPt.x > open.x + 60 * dpr && m.screenPt.x < open.x + open.width - 60 * dpr);
+          };
+          // Pointers merge only where they overlap, so the first view may hold no lone pin: zoom in about the
+          // centre, step by step as a user pinching would, until one stands alone.
+          let marker = findLone();
+          for (let step = 0; step < 24 && !marker; step++) {
+            stopViewportAnimation();
+            const open = bestVisibleCanvasRect();
+            const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+            const world = screenToWorld(centre.x, centre.y);
+            state.viewport.scale *= 1.3;
+            for (let i = 0; i < 2; i++) {
+              const now = worldToScreen(world);
+              state.viewport.tx += centre.x - now.x;
+              state.viewport.ty += centre.y - now.y;
+            }
+            state.emojiScaleAnimated = zoomEmojiScaleTarget();
+            settleClusterJoinAnimations();
+            draw();
+            marker = findLone();
+          }
           if (!marker) return null;
           treeAdventureTargetItem = marker.items[0];
           treeAdventureHighlightStart();
@@ -235,6 +276,22 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toBeVisible({ timeout: 10_000 });
       const spot = await page.evaluate(() => {
         const toScreen = typeof worldToScreenForOverlay === "function" ? worldToScreenForOverlay : worldToScreen;
+        // Pointers merge only where they overlap: zoom in on the named tree, a step at a time as a user would, until it
+        // stands as its own pin (the disc then sits on its own point).
+        for (let step = 0; step < 30; step++) {
+          const holder = mapMarkersToPaint(worldToScreen, false).find((m) => m.items.includes(treeAdventureTargetItem));
+          if (holder && holder.items.length === 1) break;
+          stopViewportAnimation();
+          const rect = bestVisibleCanvasRect();
+          const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          state.viewport.scale *= 1.3;
+          const now = worldToScreen(treeAdventureTargetItem.point);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+        }
         const p = toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
         return { x: Math.round(p.x), y: Math.round(p.y), halo: Math.round(15 * dpr) };
@@ -303,8 +360,8 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-item.is-cue")).toContainText("A tree worth finding", { timeout: 20_000 });
     });
 
-    test("the veteran tree adventure shows to everyone but mentions stars only for Community testers", async ({ page }) => {
-      // Community is off for this visitor: the cue still appears, without the stars.
+    test("the veteran tree adventure shows to everyone but mentions coins only for Community testers", async ({ page }) => {
+      // Community is off for this visitor: the cue still appears, without the coins.
       await page.unroute("**/api/features**");
       await page.route("**/api/features**", (route) =>
         route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) })
@@ -318,7 +375,7 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const adventure = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(adventure).toContainText("A tree worth finding", { timeout: 20_000 });
-      await expect(adventure).not.toContainText(/\b(points?|stars?)\b/i);
+      await expect(adventure).not.toContainText(/\b(points?|coins?)\b/i);
     });
 
     test("on a train, the You marker keeps moving between GPS fixes rather than holding still and then jumping", async ({ page, context }) => {
@@ -426,6 +483,13 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     const notice = (page) => page.locator("#locationInviteBanner");
+    // A far visitor lands on the nearest town's screen; these tests are about plain Nearby, so they go back to it first.
+    const backToNearby = async (page) => {
+      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
+      await page.evaluate(() => chooseTown(""));
+      await expect(page).toHaveURL(/\/nearby/);
+      await waitForUiToSettle(page);
+    };
 
     test("says the visitor is too far away to use the app fully, in a notice rather than a blocking dialog", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
@@ -447,15 +511,18 @@ test.describe("Location and GPS — happy path", () => {
       expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).not.toBe("declined");
     });
 
-    test("Nearby is centred on High Beach rather than on the visitor", async ({ page }) => {
+    test("Nearby is centred on High Beach rather than on the visitor, and shows the summary sentence with no radius chip", async ({ page }) => {
+      await backToNearby(page);
       const origin = await page.evaluate(() => ({ lat: nearbyOrigin().latitude, lon: nearbyOrigin().longitude, you: state.userLocation.latitude }));
       expect(origin.lat).toBeCloseTo(51.667591, 4);
       expect(origin.lon).toBeCloseTo(0.037454, 4);
       expect(origin.you).toBeCloseTo(51.508, 3);
-      await expect(page.locator("#inspectorType")).toContainText("of High Beach");
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("around High Beach");
     });
 
     test("while browsing a spot the bar keeps its wording but offers no 'Use my location' button", async ({ page }) => {
+      await backToNearby(page);
       await page.evaluate(() => setNearbyAnchor(51.66, 0.02, projectLonLat(0.02, 51.66), "Chingford"));
       await expect(page.locator("#nearbyAnchorBar")).toBeVisible();
       await expect(page.locator("#nearbyAnchorBar .nearby-anchor-bar-text")).toContainText("Chingford");
@@ -463,21 +530,63 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("a pin on the map opens from here", async ({ page }) => {
+      await backToNearby(page);
       // A tree drawn where a tap reaches it (not under the sheet or the notice), found with the tap
       // handler's own hit test. Nothing tappable on screen would be a broken precondition, so the
       // test fails rather than skipping. The outside-the-ring case is covered in forest-finds.test.js.
+      //
+      // Pointers merge only where they overlap, so the framed view may hold groups only. Rather than
+      // zooming in a step at a time and hit-testing every tree after each step, take the trees nearest
+      // the High Beach origin in turn (a bounded few), zoom once to a scale where the tree stands well
+      // clear of its nearest neighbour, centre it in the visible map, and hit-test that one point.
       const pin = await page.evaluate(() => {
-        const canvas = els.canvas;
-        const rect = canvas.getBoundingClientRect();
+        const CANDIDATES = 8;
+        const CLEAR_CSS_PX = 240;
         const origin = nearbyOrigin();
+        const placed = state.trees
+          .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude))
+          .map((tree) => ({ tree, world: projectLonLat(tree.longitude, tree.latitude), d: Math.hypot(tree.latitude - origin.latitude, tree.longitude - origin.longitude) }))
+          .sort((a, b) => a.d - b.d);
+        const canvas = els.canvas;
         // worldToScreen() is in backing-store pixels; the tap and the viewport are CSS pixels.
         const dpr = pixelRatio();
-        const byDistance = state.trees
-          .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude))
-          .map((tree) => ({ tree, d: Math.hypot(tree.latitude - origin.latitude, tree.longitude - origin.longitude) }))
-          .sort((a, b) => a.d - b.d);
-        for (const { tree } of byDistance) {
-          const s = worldToScreen(projectLonLat(tree.longitude, tree.latitude));
+        for (const candidate of placed.slice(0, CANDIDATES)) {
+          let nearestOther = Infinity;
+          for (const other of placed) {
+            if (other === candidate) continue;
+            const gap = Math.hypot(other.world.x - candidate.world.x, other.world.y - candidate.world.y);
+            if (gap > 0 && gap < nearestOther) nearestOther = gap;
+          }
+          // Never past the zoom the app itself allows (its tap-to-expand ceiling, the furthest it zooms in): a
+          // tree that needs more than that to stand clear of its neighbour is not one a user could reach.
+          const wanted = Math.max(state.viewport.scale, (CLEAR_CSS_PX * dpr) / nearestOther);
+          if (wanted > clusterTapScaleCeiling()) continue;
+          stopViewportAnimation();
+          // Where the map itself is reached (not under the sheet, the notice or the nav), nearest the middle
+          // of the visible map. Canvas pixels, as the viewport is.
+          const open = bestVisibleCanvasRect();
+          const rect = canvas.getBoundingClientRect();
+          const middle = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+          const reached = [];
+          for (let row = 1; row < 9; row++) {
+            for (let col = 1; col < 9; col++) {
+              const point = { x: open.x + (open.width * col) / 9, y: open.y + (open.height * row) / 9 };
+              const hit = document.elementFromPoint(point.x / dpr + rect.left, point.y / dpr + rect.top);
+              if (hit === canvas) reached.push(point);
+            }
+          }
+          if (!reached.length) continue;
+          const centre = reached.sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y))[0];
+          state.viewport.scale = wanted;
+          for (let i = 0; i < 2; i++) {
+            const now = worldToScreen(candidate.world);
+            state.viewport.tx += centre.x - now.x;
+            state.viewport.ty += centre.y - now.y;
+          }
+          state.emojiScaleAnimated = zoomEmojiScaleTarget();
+          settleClusterJoinAnimations();
+          draw();
+          const s = worldToScreen(candidate.world);
           const x = s.x / dpr + rect.left;
           const y = s.y / dpr + rect.top;
           if (x < 8 || y < 8 || x > innerWidth - 8 || y > innerHeight - 8) continue;
@@ -485,24 +594,23 @@ test.describe("Location and GPS — happy path", () => {
           if (!hit || hit.closest("#inspector, nav, .consent-banner")) continue;
           // Ask the tap handler's own hit test what a tap here would land on: a tree, not a road, a
           // label or a cluster badge drawn over it.
-          const screen = { x: s.x, y: s.y };
-          if (findClusterHit(screen)) continue;
-          if (findHit(screen, screenToWorld(screen.x, screen.y)).type !== "tree") continue;
+          if (findClusterHit(s)) continue;
+          if (findHit(s, screenToWorld(s.x, s.y)).type !== "tree") continue;
           return { x, y };
         }
         return null;
       });
-      expect(pin, "a tree is drawn where it can be tapped (the map is framed on High Beach, so one should be in view)").not.toBeNull();
+expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beach, zoomed in on, should be)").not.toBeNull();
       await page.mouse.click(pin.x, pin.y);
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
     });
 
     test("a selected place is shown without directions", async ({ page }) => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; });
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
       await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
     });
 
@@ -533,6 +641,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("picking a far place from a compass-turned Nearby map eases the map back to north and centres on the place without a jump", async ({ page }) => {
+      await backToNearby(page);
       // The ease is what is under test, so motion is on (the suite defaults to reduced motion).
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(async () => {
@@ -577,13 +686,21 @@ test.describe("Location and GPS — happy path", () => {
       expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
     });
 
-    test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {
+    test("a place page says too far to walk and shows no compass arrow", async ({ page }) => {
       const key = await page.evaluate(() => placeHashKey(state.landmarks.find((p) => p.latitude != null && p.name)));
       const name = await page.evaluate(() => state.landmarks.find((p) => p.latitude != null && p.name).name);
       await page.goto(`/nearby#place=${key}`);
       await expect(page.locator("#inspectorBody")).toContainText(name);
-      await expect(page.locator("#inspectorBody .walk-chip, #inspectorBody .walk-chip-pending")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
+      await expect(page.locator("#inspectorBody .walk-chip-pending")).toHaveCount(0);
       await expect(page.locator("#compassArrow")).toBeHidden();
+    });
+
+    test("takes the visitor to the nearest town's screen so they can look around, the notice still showing", async ({ page }) => {
+      await expect(notice(page)).toBeVisible();
+      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
+      await expect(page.locator("#inspectorBody .town-tabs")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 
     test("snapshot: far from the forest notice", async ({ page }) => {
@@ -636,7 +753,7 @@ test.describe("Location and GPS — happy path", () => {
         expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest }))).toEqual({ onMap: false, far: false });
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-        await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+        await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
         await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
         expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "no route is drawn").toBeNull();
         expect(await page.evaluate(() => selectedNavigationTargetPoints().length), "the place alone is framed").toBe(1);
@@ -678,6 +795,10 @@ test.describe("Location and GPS — happy path", () => {
           }
         }, beta);
         await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading))).toBe(60);
+        // The app builds the routing graph in ~60 batches with a zero-delay timer between them. On a loaded runner each of
+        // those timers waits behind a full 3D frame, so the build can take longer than any fixed wait. The same build run in
+        // one go ends in the same graph: this test is about the camera, not about how the build is paced.
+        await page.evaluate(() => { window.buildRoutingGraphAsync = async (...args) => buildRoutingGraph(...args.slice(0, 4)); });
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect.poll(() => page.evaluate(() => headingUpActive())).toBe(true);
         // The route's own refit lands when the routing graph is ready: let it, so it is not counted as part of the flip.
@@ -877,10 +998,9 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
     });
 
-    test("the list says it is showing High Beach because no location was shared, for as long as the stand-in is active", async ({ page }) => {
-      // Folded into the Nearby heading's own type line (overviewHeadingText(), js/app.js) rather
-      // than a separate sentence at the top of the list body -- see spec.md "No real location fix".
-      await expect(page.locator("#inspectorType")).toContainText("of High Beach");
+    test("while the High Beach stand-in is active the list shows the summary sentence and no radius chip", async ({ page }) => {
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("around High Beach");
     });
 
     test("the walking radius keeps the ordinary 5-minute default while the anchor is temporary", async ({ page }) => {
@@ -986,9 +1106,9 @@ test.describe("Location and GPS — happy path", () => {
       expect(isDefault).toBe(true);
       const firstItem = page.locator("#inspectorBody .nearest-list li").first();
       await expect(firstItem).toBeVisible();
-      // A walk-time chip only renders when the list has a real origin to measure from -- the
+      // Passive walking metadata only renders when the list has a real origin to measure from -- the
       // old "list the whole category" fallback for landing pages rendered no distance at all.
-      await expect(firstItem.locator(".walk-chip")).toBeVisible();
+      await expect(firstItem.locator(".nearest-walk")).toBeVisible();
     });
   });
 
@@ -1476,5 +1596,59 @@ test.describe("Asking for location from an empty Nearby list", () => {
     await expect.poll(() => page.evaluate(() => state.compassPermission)).toBe("denied");
     await expect(page.locator("#locationGate")).toBeHidden();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+});
+
+test.describe("Walking time chip on place and tree screens", () => {
+  test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function open(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      localStorage.setItem("ff-location-v1", "granted");
+    });
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length && state.trees?.length);
+  }
+  const showPlace = (page) => page.evaluate(() => {
+    const place = state.landmarks.find((x) => x.latitude != null);
+    state.selected = { type: "landmark", item: place };
+    showLandmarkDetails(place, distanceFromUser(place));
+  });
+  const showTree = (page) => page.evaluate(() => {
+    const tree = state.trees[0];
+    state.selected = { type: "tree", item: tree };
+    showTreeDetails(tree, distanceFromUser(tree), "Tree record");
+  });
+
+  test("a visitor far from the forest says too far to walk on a place and a tree", async ({ page }) => {
+    await open(page);
+    await expect.poll(() => page.evaluate(() => hasRealLocation() && visitorOffMap())).toBe(true);
+    await showPlace(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
+    await showTree(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
+  });
+});
+
+test.describe("Walking time chip with no location", () => {
+  test.use({ permissions: [] });
+
+  test("with no location a place screen shows no walking time", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length);
+    await page.evaluate(() => {
+      const place = state.landmarks.find((x) => x.latitude != null);
+      state.selected = { type: "landmark", item: place };
+      showLandmarkDetails(place, distanceFromUser(place));
+      return new Promise((r) => setTimeout(r, 900));
+    });
+    await expect(page.locator('#inspectorBody [data-live-field="distance"]')).toBeAttached();
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
   });
 });

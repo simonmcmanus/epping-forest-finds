@@ -19,6 +19,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Native sign-in comes back as eppingforestfinds://auth?... (spec/spec-native.md "Native sign-in"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eppingforestfinds" android:host="auth" />
+            </intent-filter>
         </activity>
 
         <provider

@@ -67,19 +67,39 @@ test("heading-up: a GPS glide that lands during a camera tween still ends with t
   await liveCompass(page, { tilt: 0 });
   await waitForCameraStill(page);
   const anchor = await marker(page);
+  // The page's clock is handed over and stepped one 60 Hz frame at a time, so a loaded runner cannot stretch the glide
+  // past the tween (or the tween past the glide): the ordering below is the app's own, not how fast this machine ran.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  // The compass keep-alive was timed on the real clock: run it on the page's own.
+  await page.evaluate(() => {
+    clearInterval(window.__keepCompassFresh);
+    window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
+    state.compassLastEventAt = performance.now();
+  });
+  const step = async (until, what) => {
+    // Ten frames between looks keeps the round trips few; the glide (seconds) and the tween (8 s) are far longer than that.
+    for (let looks = 0; !(await page.evaluate(until)); looks += 1) {
+      expect(looks, what).toBeLessThan(400);
+      for (let frame = 0; frame < 10; frame += 1) await page.clock.runFor(16);
+    }
+  };
   await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.000108, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
-  await page.waitForFunction((lat) => state.userLocation.latitude !== lat, anchor.lat, { polling: "raf" });
-  // The fix has been handled and its glide is under way. Now a camera tween (a recentre or selection move) starts
-  // and outlasts the glide, so the glide lands inside it with no refit queued for the fix.
+  // The fix reaches the page in real time; frames are stepped until it has been handled and its glide is under way.
+  await step(() => state.locationGlide != null, "the fix arrived and began a glide");
+  // Now a camera tween (a recentre or selection move) starts and outlasts the glide, so the glide lands inside it
+  // with no refit queued for the fix.
   await page.evaluate(() => {
     const v = state.viewport;
     moveCamera({ scale: v.scale * 1.03, tx: v.tx, ty: v.ty }, 8000);
   });
   expect(await page.evaluate(() => state.locationGlide != null), "glide still under way when the tween starts").toBe(true);
-  await page.waitForFunction(() => state.locationGlide == null, null, { polling: "raf" });
+  await step(() => state.locationGlide == null, "the glide landed");
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "the glide landed inside the tween").toBe(true);
-  await page.waitForFunction(() => state.viewportAnimationFrame == null && state.viewportAnimationTo == null, null, { polling: "raf", timeout: 15000 });
-  await waitForCameraStill(page);
+  await step(() => state.viewportAnimationFrame == null && state.viewportAnimationTo == null, "the tween landed");
+  // Let the camera settle: a run of frames with nothing moving.
+  for (let frames = 0; frames < 60; frames += 1) await page.clock.runFor(16);
+  expect(await page.evaluate(() => state.viewportAnimationTo == null && state.locationGlide == null), "camera still").toBe(true);
   const after = await marker(page);
   expect(after.lat, "the marker moved north").toBeGreaterThan(anchor.lat);
   expect(Math.abs(after.x - anchor.x), "marker x on its anchor").toBeLessThan(1);

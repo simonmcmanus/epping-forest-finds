@@ -134,7 +134,22 @@ test.describe("a blue plaque's detail page", () => {
   test("links its Plaques category under Related", async ({ page }) => {
     const related = page.locator("#inspectorBody .detail-section-heading", { hasText: "Related" });
     await expect(related).toBeVisible();
-    await expect(page.locator("#inspectorBody .related-cards a", { hasText: "Plaques" })).toBeVisible();
+    await expect(page.locator('#inspectorBody .related-cards a[href^="/nearby/plaques/"]').filter({ hasText: "Plaques" })).toBeVisible();
+  });
+
+  test("uses the plaque subject as its title and puts its description above the address", async ({ page }) => {
+    const id = await page.evaluate(() => state.landmarks.find(p => p.id === "folklore-103")?.id);
+    expect(id).toBe("folklore-103");
+    await page.goto(`/nearby#place=id%3A${encodeURIComponent(id)}`);
+    await expect(page.locator("#inspectorTitle")).toHaveText("Former Loughton Bus Garage");
+    await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+    await expect(page.locator(".details-description")).toHaveText("Home of the former Loughton Bus Garage, 1923-1953.");
+
+    const descriptionBox = await page.locator(".details-description").boundingBox();
+    const addressBox = await page.locator(".place-detail > dl").boundingBox();
+    expect(descriptionBox.y).toBeLessThan(addressBox.y);
+    await expect(page.locator("#inspectorBody")).not.toContainText("high for plaque/address, house-level for coordinate");
+    expect(await page.evaluate(() => Object.prototype.hasOwnProperty.call(state.landmarks.find(p => p.id === "folklore-103"), "confidence"))).toBe(false);
   });
 
   test("snapshot: blue plaque detail with Related tiles", async ({ page }) => {

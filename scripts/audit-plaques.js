@@ -22,6 +22,10 @@ function auditPlaques({ features, locations, corrections = {} }) {
     for (const key of new Set([...Object.keys(correction.properties || {}), 'category', 'categoryLabel'])) {
       if (JSON.stringify(feature.properties[key]) !== JSON.stringify(expected[key])) errors.push(`${id}: saved correction not applied to ${key}`);
     }
+    if (Array.isArray(correction.coordinates)) {
+      const held = feature.geometry?.coordinates || [];
+      if (correction.coordinates.length !== 2 || !correction.coordinates.every((v, i) => Math.abs(v - held[i]) <= 1e-7)) errors.push(`${id}: saved coordinate correction not applied`);
+    }
   }
   for (const plaque of plaques) {
     if (!plaque.osm_id) {

@@ -169,15 +169,15 @@ jobs:
             here (unlike a local run).
 
             SCOPE: research this week's changes, apply them to the food
-            dataset, test, commit, push, and open a PR for Simon to review.
-            AUTO-MERGE IS TEMPORARILY DISABLED while Simon tests this
-            workflow -- do NOT run `gh pr merge` under any circumstances,
-            even if every test passes. Open the PR and stop. Never
+            dataset, test, commit, push, and open a PR; it merges itself once CI is green.
+            Never run `gh pr merge` yourself: the separate "Ledger merge"
+            workflow merges a weekly-data-report/* PR once CI is green on
+            its head. Open the PR as a normal (non-draft) PR and stop. Never
             fabricate findings; if you can't verify something, say so and
             leave it for a human instead of guessing.
 
             HOUSEKEEPING (do this first, before any research): this workflow
-            runs weekly with retry windows and auto-merge is disabled, so an earlier run's PR
+            runs weekly with retry windows and a PR only merges after CI is green, so an earlier run's PR
             is often still open and unmerged when this run starts -- and
             because a fresh run otherwise branches from `main` independently
             of it, the two would edit the same data files on diverging
@@ -205,7 +205,7 @@ jobs:
             If there IS an OPEN LEDGER PR, this run adds tonight's changes
             to that SAME PR and branch instead of opening a competing one --
             that is the whole point of this step, so there is only ever one
-            weekly-report PR for Simon to review and merge. Steps 4a, 4c/4d
+            weekly-report PR. Steps 4a, 4c/4d
             and 5 below say exactly where that changes what you'd otherwise
             do.
 
@@ -275,15 +275,16 @@ jobs:
               data/road-closures.json, data/forest-notices.json and
               data/forest-events.json into ready-to-use findings for whatever
               is still within its own recorded dates. See step 2c.
-            - scripts/report/tfl_transit_status.py -- a live check of the
+            - scripts/report/tfl_transit_status.py -- a check of the
               Central line and the Weaver line (London Overground's name for
-              the Chingford branch), plus bus stop disruptions around the
-              coverage settlements. Unlike the three files above this needs
+              the Chingford branch) for planned engineering works and strikes
+              in the next 60 days, each with its dates, plus bus stop
+              disruptions around the coverage settlements. Unlike the three files above this needs
               no research or upkeep: run it plain
               (python3 scripts/report/tfl_transit_status.py) and add
               whatever it prints to report-data.json's "findings" the same
               way as structured_findings.py's output. Most weeks it prints
-              an empty list -- that is correct (good service, no disrupted
+              an empty list -- that is correct (no planned works or strikes, no disrupted
               stops), not a failure, and needs no further research. If it
               prints a "TfL check failed" line on stderr, part of the check
               could not be fetched, so an empty list does not mean good
@@ -840,12 +841,14 @@ jobs:
                   workflow opens or updates, this one included; when
                   continuing an OPEN LEDGER PR, point it at tonight's new
                   report file, not the previous run's. Also mention in the
-                  PR body that CI starts automatically and that Simon should
-                  wait for those checks to go green before merging.
-               h. Do NOT merge the PR. Auto-merge is temporarily
-                  disabled while this workflow is being tested -- leave it
-                  open for Simon to review and merge by hand once CI passes.
-                  Say so plainly in the PR body and in your final summary.
+                  PR body that CI starts automatically and that the PR
+                  merges itself when those checks go green, and Simon can
+                  close it before then to stop that.
+               h. Do NOT merge the PR yourself and never open it as a
+                  draft. The "Ledger merge" workflow merges it
+                  automatically once every required CI check is green on
+                  its head. Say so plainly in the PR body and in your final
+                  summary.
             5. If the changeset is empty:
                - OPEN LEDGER PR found in HOUSEKEEPING: still commit
                  data/business-watch.json's updated patience count and
@@ -932,7 +935,7 @@ jobs:
                disruptions exist. Use coverage notes only for useful gaps.
                Readers should get value without using the app. The generator
                adds signup and app invitations after the news, with access and
-               email availability matching the homepage. Leave auto-merge off.
+               email availability matching the homepage. Do not merge it yourself.
 
                report-data.json's "about_note" field is a reader-facing note
                about the report's coverage, in plain language, only if there
@@ -952,8 +955,7 @@ jobs:
                attention, and any separate pull request or issue opened from
                step 2i's pattern review.
           # NOTE: Bash(gh pr merge:*) is deliberately left out of claude_args
-          # below -- auto-merge is disabled while Simon tests this workflow.
-          # Add it back (and flip the prompt language above) once he is happy.
+          # below: merging is done by ledger-merge.yml, only after CI is green.
           claude_args: |
             --allowedTools "Read,Write,Glob,Grep,WebSearch,WebFetch,Bash(git checkout:*),Bash(git fetch:*),Bash(git merge:*),Bash(git branch:*),Bash(git add:*),Bash(git commit:*),Bash(git config:*),Bash(git push:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(git rev-parse:*),Bash(npm ci:*),Bash(node:*),Bash(python3:*),Bash(curl:*),Bash(date:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr close:*),Bash(gh pr edit:*),Bash(gh pr view:*),Bash(gh issue create:*)"
 

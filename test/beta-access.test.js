@@ -106,11 +106,13 @@ test("redeeming an open code gives that account Community even when the tester l
   });
 });
 
-test("beta access does not switch the gate on for others when the tester list is empty", async () => {
+test("with an empty tester list only the beta member has Community, and the list stays empty", async () => {
   await withStore(memoryStore(), async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
-    assert.equal(await communityFor(null), true, "an empty list still means everyone");
+    assert.equal(await communityFor("auth0|a"), true, "the beta member has it");
+    assert.equal(await communityFor(null), false, "anonymous does not");
+    assert.equal(await communityFor("auth0|b"), false, "a signed-in non-member does not");
     const stored = await features.handler({ httpMethod: "GET", queryStringParameters: { admin: "1" }, headers: adminHeaders });
     assert.deepEqual(JSON.parse(stored.body), { community: [] });
   });

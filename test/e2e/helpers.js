@@ -1,4 +1,4 @@
-const { expect } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const cowFixture = require("./fixtures/cows.json");
 
 // A real tree from the dataset used across selection tests
@@ -25,12 +25,31 @@ async function skipOnboarding(page) {
   await page.context().route("**/www.googletagmanager.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
   await page.addInitScript(() => {
     localStorage.setItem("forest-finds-onboarding-v1", "done");
+    // The native app's one-time sign-in card (js/beta-notices.js) floats over the map: specs about something else
+    // behave like an install that has already answered it. 42-native-signin-card.spec.js sets __ffSigninCardOn first.
+    if (!window.__ffSigninCardOn) localStorage.setItem("ff-native-signin-card-v1", "1");
     // The Nearby rail starts folded on a first visit. Most specs exercise the unfolded rail, so they start with the
     // reader having unfolded it (the v2 key's "0"), unless a spec stored its own choice or asked for the first-visit
     // default by setting window.__ffFirstVisitRail in an init script registered before setup().
     try {
       if (!window.__ffFirstVisitRail && localStorage.getItem("forest-finds-rail-collapsed-v2") === null) localStorage.setItem("forest-finds-rail-collapsed-v2", "0");
     } catch {}
+    // The new-badge moment (js/badge-moment.js) is a modal card: a first check made in a spec about something else
+    // must not be covered by it. Specs using this helper therefore do NOT exercise the card; they behave like a
+    // long-standing user who has already been congratulated on everything. 75-badge-moment.spec.js owns the card's
+    // behaviour and sets __ffBadgeMomentOn before this runs, so it sees a device that has celebrated nothing.
+    // The record is per account (communityScoped) and the specs' identities resolve to different keys, so any such key
+    // reads the full record when nothing is stored there. Badge ids and the top rank come from the page's own lists,
+    // read on first use (the lists are not there yet when this script runs), so a new badge or rank needs no change here.
+    if (!window.__ffBadgeMomentOn) {
+      const realGet = Storage.prototype.getItem;
+      Storage.prototype.getItem = function getItem(key) {
+        const value = realGet.call(this, key);
+        if (value !== null || this !== window.localStorage || !String(key).startsWith("ff-community-celebrated-v1")) return value;
+        if (typeof COMMUNITY_BADGES === "undefined" || typeof COMMUNITY_RANKS === "undefined") return value;
+        return JSON.stringify({ badges: [...COMMUNITY_BADGES.map((b) => b.id), ...(typeof COLLECTIONS !== "undefined" ? COLLECTIONS.map((c) => c.id) : [])], rank: COMMUNITY_RANKS.length - 1 });
+      };
+    }
     // Community is gated per person (js/community.js communityEnabled); specs run with it on unless they say otherwise.
     if (!localStorage.getItem("ff-features-v1")) localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
   });
@@ -345,6 +364,16 @@ async function waitForUiToSettle(page) {
 }
 
 /**
+ * Wait until every dataset has arrived and the Nearby list is no longer going to be rebuilt by a late data refresh
+ * (the debounced overview refresh in js/loader.js), so what is found in the list stays attached.
+ */
+async function waitForNearbyListStable(page) {
+  await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold && !overviewRefreshPending());
+  await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
+}
+
+/**
  * Let the app run n animation frames. For "nothing should happen" assertions, where there is no
  * positive signal to wait on: the app gets n real ticks to do the wrong thing, independent of
  * wall-clock speed.
@@ -398,6 +427,11 @@ async function waitForCameraStill(page) {
     else { window.__stillKey = key; window.__stillRuns = 0; }
     return window.__stillRuns >= 20;
   }, null, { polling: "raf", timeout: 15000 });
+}
+
+// Waits on observable state, not the clock or a frame count: until the camera has landed and held still.
+async function settleCamera(page) {
+  await waitForCameraStill(page);
 }
 
 // Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
@@ -458,7 +492,70 @@ async function openNearby(page, { headingUp = false } = {}) {
   return page.locator("#mapCanvas").boundingBox();
 }
 
+// Dimmed white (#cfd4da) is the dark map's pin head. Counting its exact pixels on the map canvases (pins on the map, the
+// selected one on the overlay canvas) proves a dark scene's pins are really drawn: the head is the part the artwork leaves
+// uncovered, and the colour appears nowhere else on the dark map. A scene with no pins counts 0.
+const DIMMED_HEAD_PIXEL_FLOOR = 200;
+async function dimmedPinHeadPixels(page) {
+  return page.evaluate(() => {
+    let n = 0;
+    for (const id of ["mapCanvas", "overlayCanvas"]) {
+      const canvas = document.getElementById(id);
+      if (!canvas.width || !canvas.height) continue;
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 207 && data[i + 1] === 212 && data[i + 2] === 218) n += 1;
+    }
+    return n;
+  });
+}
+async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLOOR) {
+  const count = await dimmedPinHeadPixels(page);
+  test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
+  expect(count, message).toBeGreaterThan(floor);
+}
+
+/** Starts recording camera moves and direct viewport writes from now on. */
+async function startCameraTrace(page) {
+  await page.evaluate(() => {
+    window.__cameraTrace = [];
+    const t0 = performance.now();
+    const log = (entry) => window.__cameraTrace.push({ t: Math.round(performance.now() - t0), ...entry });
+    const origTween = window.moveCamera;
+    window.moveCamera = function (target, ms, cb, opts) {
+      const entry = { kind: "tween", fromScale: state.viewport.scale, toScale: target.scale, ms,
+        restarting: state.viewportAnimationTo != null };
+      const outcome = origTween.apply(this, arguments);
+      // The duration the move was actually given: a big zoom is stretched beyond the requested ms.
+      if (state.viewportAnimationTo != null) entry.ms = state.viewportAnimationDuration;
+      log(entry);
+      return outcome;
+    };
+    const vp = state.viewport;
+    let current = vp.scale;
+    Object.defineProperty(vp, "scale", {
+      configurable: true,
+      get() { return current; },
+      set(next) {
+        // A write outside any tween is an un-animated camera jump.
+        if (next !== current && state.viewportAnimationTo == null) log({ kind: "direct", to: next });
+        current = next;
+      },
+    });
+  });
+}
+
+/** Camera moves recorded since startCameraTrace, without the raw timestamps. */
+async function cameraMoves(page) {
+  return page.evaluate(() => window.__cameraTrace.map(({ t, ...rest }) => rest));
+}
+
 module.exports = {
+  waitForNearbyListStable,
+  startCameraTrace,
+  cameraMoves,
+  dimmedPinHeadPixels,
+  expectDimmedPinHeads,
+  DIMMED_HEAD_PIXEL_FLOOR,
   openMapSetup,
   openNearby,
   waitForCameraStill,
@@ -470,6 +567,7 @@ module.exports = {
   setup,
   waitForUiToSettle,
   waitForFrames,
+  settleCamera,
   sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,

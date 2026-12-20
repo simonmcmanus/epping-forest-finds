@@ -17,6 +17,20 @@ const ROUTE_PATHS = {
   [ROUTE_COMMUNITY]: "/community",
 };
 const NEARBY_PATH = "/nearby";
+const WALKS_PAGE_PATH = "/walks";
+// A walk is its own page: /walks/<id>. The old #walk=<id> form still opens it and is rewritten to this path.
+const WALK_PATH_PATTERN = /^\/walks\/([^/]+)\/?$/;
+
+function walkPagePathFor(walkId) {
+  return `${WALKS_PAGE_PATH}/${encodeURIComponent(walkId)}`;
+}
+
+/** The walk id a /walks/<id> path names, or null for any other path. */
+function walkIdFromPath(pathname) {
+  const match = WALK_PATH_PATTERN.exec(String(pathname || ""));
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return null; }
+}
 const NAV_DEPTH_KEY = "forestNavDepth";
 const NEARBY_ANCHOR_KEY = "forestNearbyAnchor";
 const NEARBY_ANCHOR_PARAM = "near";

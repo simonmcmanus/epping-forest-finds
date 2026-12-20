@@ -64,7 +64,7 @@ test.describe("Panel springs back to its default size", () => {
     await expectDefaultSize(page, defaultHeight);
     await shrinkPanel(page);
     await page.locator("#nearbyToggle").click();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expectDefaultSize(page, defaultHeight);
   });
 
@@ -73,13 +73,13 @@ test.describe("Panel springs back to its default size", () => {
     await expectDefaultSize(page, defaultHeight);
     await shrinkPanel(page);
     await page.goBack();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expectDefaultSize(page, defaultHeight);
   });
 
   test("picking a place from the Nearby list returns the panel to its default size", async ({ page }) => {
     await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await expectDefaultSize(page, defaultHeight);
   });
 
@@ -109,7 +109,7 @@ test.describe("Panel springs back to its default size", () => {
     });
     expect(target, "a single pin is visible above the shrunken sheet").not.toBeNull();
     await tapCanvasPoint(page, target);
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await expectDefaultSize(page, defaultHeight);
   });
 
@@ -248,7 +248,7 @@ test.describe("Panel and camera move together", () => {
       window.__group = buildMapMarkers(activeIconLookup(), worldToScreen).find((marker) => marker.items.length >= 2) || null;
     });
     await page.locator("#inspectorBody .nearest-item").first().click();
-    await expect(page.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await waitForUiToSettle(page);
     return page.evaluate((hide) => {
       const group = window.__group;

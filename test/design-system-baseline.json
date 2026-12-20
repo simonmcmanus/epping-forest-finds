@@ -1,0 +1,37 @@
+{
+  "base.css": {
+    "colour": 20,
+    "spacing": 3,
+    "motion": 4
+  },
+  "filter.css": {
+    "colour": 1,
+    "spacing": 2,
+    "motion": 0
+  },
+  "inspector.css": {
+    "colour": 451,
+    "spacing": 334,
+    "motion": 185
+  },
+  "loading.css": {
+    "colour": 11,
+    "spacing": 17,
+    "motion": 8
+  },
+  "map-ui.css": {
+    "colour": 13,
+    "spacing": 13,
+    "motion": 9
+  },
+  "onboarding.css": {
+    "colour": 29,
+    "spacing": 40,
+    "motion": 37
+  },
+  "tracking.css": {
+    "colour": 0,
+    "spacing": 1,
+    "motion": 0
+  }
+}

@@ -1,18 +1,58 @@
+/* Roboto Slab (Apache-2.0 / OFL, Google Fonts), latin subset as one variable-weight file (about 34 KB), served from our own origin and
+   precached by the service worker so headings never wait on a third-party request. font-display: swap shows the fallback at once;
+   the fallback is a locally installed Times-metric serif scaled to Roboto Slab's width (measured on a sample of town names). */
+@font-face {
+  font-family: "Roboto Slab";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("../assets/fonts/RobotoSlab-latin-var.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Roboto Slab Fallback";
+  font-weight: 400 800;
+  src: local("Times New Roman"), local("Liberation Serif"), local("Times");
+  size-adjust: 110%;
+  ascent-override: 98%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* The theme (js/theme.js) puts the resolved light/dark value on <html data-theme>; the dark tokens
      are the :root[data-theme="dark"] block below. Without JS the page stays light. */
   color-scheme: light;
+  /* Shared spacing scale for padding, margin and gap (no dark override: spacing does not change by theme). */
+  --stat-chip-h: 36px; --stat-chip-radius: 8px; /* the place page's stat chip, shared by walk tiles, search results and the walk page */
+  --tap-target: 44px; /* the minimum touch target: compact controls reach it with a ::after hit area, not visible padding */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  /* Shared motion scale: how long and how fast things move, so every screen feels like one app. Press feedback is --motion-fast, a
+     colour or shadow change --motion-base, a slide or entrance --motion-slow. --ease-out decelerates into rest (things arriving),
+     --ease-in-out is for things that travel and stop. Each is switched off under prefers-reduced-motion where it moves anything. */
+  --motion-fast: 120ms; --motion-base: 200ms; --motion-slow: 280ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
   /* System-bar insets. Android WebView older than 140 reports env() as 0 under edge-to-edge, so
      the Capacitor shell's injected --safe-area-inset-* values are taken when they are larger. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   --icon-scale: 1;
+  /* The one walker size, a box for the walking-large artwork (it fills ~84% of its square, so the figure reads ~20px). Every .walk-icon uses it; never size a walker per screen. */
+  --walker-size: 24px;
+  /* Display face for shared inspector panel headings and the town names in lists: Roboto Slab, self-hosted (see the @font-face rules
+     at the top of this file). The metric-matched fallback face keeps the first paint close to the final layout, and the system
+     serif covers a missing font file. */
+  --panel-heading-font: "Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif;
+  --panel-heading-weight: 700;
+  /* The face for town names (places list); the map labels use the same stack (TOWN_NAME_FONT_STACK, js/renderer.js). */
+  --town-name-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --ink: #1f2226;
   --muted: #62666d;
   --line: #cdcac4;
-  /* Rail chip outline: 3:1 against the card as a UI boundary, darker on hover. */
-  --chip-outline: #8a8e94;
+  /* Rail chip outline: 3:1 against the rail's tinted band (#e9ebee) as a UI boundary, darker on hover. */
+  --chip-outline: #7d8288;
   --chip-outline-hover: #5d6167;
+  /* The Nearby rail's selected tint, shared by a chosen group's disc and a chosen chip: visibly greener and darker than the band it sits on. */
+  --rail-on-bg: #cae4d2;
   /* Shared surface roles. Keep colour differences meaningful: white is the reading surface,
      green is guidance/action, gold is current/reward/attention, and red is an error. */
   --surface: #ffffff;
@@ -44,6 +84,7 @@
      (the reward and the resting mark): one green family, no brighter green beside it. */
   --tile-accent-rgb: 47, 121, 83;
   --forest-deep: #205b3c; /* dark green for small text and glyphs on pale cards (at least 4.5:1) */
+  --nearest-walk-ink: #205b3c; /* passive walking metadata in nearby rows */
   /* Deliberately NOT the map's verified marker green (#2f8a4f): the owner asked for a calmer sage than that brighter
      green, so the Nearby ring (and the clue) sit a shade quieter than the marker. The amber below does equal the marker's. */
   --verified-green: rgb(var(--tile-accent-rgb));
@@ -59,7 +100,9 @@
      the two lists cannot drift. Pressed sinks the tile (scale, a smaller shadow) into a light green-tinted
      fill with a deeper green border: a grey fill reads as disabled, and the beyond-radius rows are grey. */
   --tile-radius: 14px;
-  --tile-padding: 9px 12px;
+  --tile-padding: 12px 16px;
+  /* Your Finds tile keeps its exact 5.5rem height, so it uses a tighter padding than the shared --tile-padding. */
+  --finds-tile-padding: 9px 12px;
   /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is at least this tall (a
      min-height floor: a tile whose name wraps, or that renders under a larger text size, grows past it), and its
      loading skeleton rows keep the floor, so an ordinary tile does not shift when the list lands. Used only by the
@@ -70,7 +113,11 @@
   --tile-name-ink: #2d3b34;
   --tile-name-size: 0.95rem;
   --tile-transition: all 140ms ease;
-  --tile-gap: 5px;
+  /* Vertical gap between sibling rows, tiles or cards in any list (Nearby, towns, walks, related cards, community log). */
+  --list-gap: var(--space-3);
+  /* Breathing room inside every panel and tab body: under the header/tab strip, and above the sheet's bottom edge (plus the device safe area). */
+  --panel-pad-top: var(--space-5);
+  --panel-pad-bottom: calc(var(--space-5) + var(--space-3));
   --tile-border: rgba(0, 0, 0, 0.08);
   --tile-shadow: 0 2px 7px rgba(27, 65, 43, 0.06);
   --tile-hover-bg: var(--surface-soft);
@@ -95,6 +142,7 @@
   --ok-ink: #1f4d29;
   --warn-ink: #6b4a00;
   --nav: #2c4f85;
+  --list-cta-glow: rgba(255, 255, 255, 0.5); /* soft halo behind the end-of-list sign: invisible on light, lifts the black sign on dark */
   --selected: #b95838;
   --place: #7f4f9f;
   --landmark: #76702f;
@@ -106,12 +154,11 @@
   --gold-tint: rgba(240, 184, 58, 0.19);
   /* Nav active pill, the nav text on it, and the primary button gradient. Defaults are the values
      they replaced, so the default look is unchanged; the palette lab retunes them. */
-  --nav-active-lo: #d6dae0;
-  --nav-active-edge: rgba(46, 58, 70, 0.3);
-  --nav-active-ink: #1f2830;
-  /* The flat active-tab surface and its hairline edge, derived from the tokens above. */
-  --nav-active-fill: color-mix(in srgb, var(--nav-active-lo) 55%, transparent);
-  --nav-active-ring: color-mix(in srgb, var(--nav-active-edge) 35%, transparent);
+  --nav-active-ink: #1a232c;
+  /* The raised active-tab chip: a white surface, a hairline edge and a small shadow. */
+  --nav-active-fill: #ffffff;
+  --nav-active-ring: rgba(31, 40, 48, 0.1);
+  --nav-active-shadow: 0 1px 2px rgba(31, 40, 48, 0.12), 0 4px 10px rgba(31, 40, 48, 0.08);
   /* Primary buttons are a solid gold fill with dark text: no gradient. */
   --cta-hi: #e4cc85;
   --cta: #e4cc85;
@@ -121,9 +168,9 @@
   /* The fixed bottom nav bar's own height, reused wherever something else (the inspector sheet,
      the keyboard-avoidance math) needs to leave room for it. Matches the button min-height plus
      the bar's own padding/border (see the base .inspector-actions block, css/inspector.css). */
-  /* The tab's content is the icon, a 4px gap and one label line (0.625rem x 1.3), so at a large root
+  /* The tab's content is the icon, a 4px gap and one label line (0.6875rem x 1.3), so at a large root
      text size the bar outgrows the 60px minimum; the max() follows it (identical at the default 16px). */
-  --nav-bar-h: calc(max(60px * var(--icon-scale), 24px * var(--icon-scale) + 20px + 0.8125rem) + 16px); /* 7px padding ×2 + 1px border ×2 */
+  --nav-bar-h: calc(max(60px * var(--icon-scale), 22px * var(--icon-scale) + 20px + 0.89375rem) + 16px); /* 7px padding ×2 + 1px border ×2 */
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -157,6 +204,7 @@
   --paper: #111417;
   --panel: #1c2025;
   --tile-accent-rgb: 96, 184, 129;
+  --nearest-walk-ink: #9fd3b3;
   --tile-name-ink: #e1e7e3;
   --tile-border: rgba(255, 255, 255, 0.1);
   --tile-shadow: 0 2px 7px rgba(0, 0, 0, 0.35);
@@ -167,13 +215,11 @@
   --tree: #9db8d3;
   --tree-fill: #3d5469;
   --nav: #8db4f0;
+  --list-cta-glow: rgba(255, 255, 255, 0.8);
   --selected: #ef8a6a;
   --shadow: 0 18px 46px rgba(0, 0, 0, 0.55), 0 3px 10px rgba(0, 0, 0, 0.35);
   --gold-ink: #f0c85a;
   --gold-tint: rgba(240, 184, 58, 0.16);
-  --nav-active-lo: #3b4856;
-  --nav-active-edge: rgba(157, 184, 211, 0.45);
-  --nav-active-ink: #eef3f8;
   --cta-shadow: rgba(0, 0, 0, 0.5);
   --cta-shadow-hover: rgba(0, 0, 0, 0.55);
   --edge-hairline: rgba(255, 255, 255, 0.12);
@@ -399,7 +445,7 @@ canvas.dragging {
 
 /* Android WebView re-blurs everything behind a backdrop-filter on every canvas frame, which costs
    more than the effect is worth on mid-range phones. The panels are already near-opaque. */
-html.native-android :is(.inspector, .inspector-actions, .update-banner, .loading-overlay,
+html.native-android :is(.inspector, .inspector-actions, .update-banner,
   .compass-calibration-banner-card, .onboarding-overlay) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

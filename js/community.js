@@ -7,7 +7,7 @@ const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
-const COMMUNITY_STARS_PAID_KEY = "ff-community-stars-paid-v1";
+const COMMUNITY_COINS_PAID_KEY = "ff-community-stars-paid-v1";
 const COMMUNITY_OLDER_PAID_KEY = "ff-community-older-paid-v1";
 const COMMUNITY_REPORT_URL = "/api/community/report";
 const COMMUNITY_OVERLAY_URL = "/api/community/overlay";
@@ -36,7 +36,6 @@ const COMMUNITY_ICONS = {
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
-  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2l-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>',
   tree: '<path d="M12 21v-6"/><path d="M12 15a5.5 5.5 0 0 0 4-9.3A5 5 0 0 0 7.5 5 5 5 0 0 0 8 15Z"/>',
 };
 
@@ -44,27 +43,43 @@ function communityIcon(name, className = "community-icon") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COMMUNITY_ICONS[name] || ""}</svg>`;
 }
 
-// Shared reward vocabulary: a rank medal (one look per rank, drawn in CSS) and a gold "+N" points chip,
-// the only gold on the check UI so that gold always means reward.
-function communityMedalHtml(rank) {
-  const tier = String((rank && rank.name) || "Seedling").toLowerCase().replace(/[^a-z]/g, "");
-  return `<span class="community-medal community-medal-${tier}" aria-hidden="true">${communityIcon((rank && rank.icon) || "sprout", "community-icon community-medal-icon")}</span>`;
+function communityWarningIcon(className = "community-icon") {
+  return `<img class="${className} community-warning-icon" src="data/icons/community/warning-v1.png" width="28" height="28" alt="" aria-hidden="true">`;
 }
 
-// The one points mark: a star, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
-function communityPointsStarHtml() {
-  return pointsCurrencyIconHtml("community-points-star");
+// Shared reward vocabulary: the rank's level coin (a picture per rank, js/points-currency.js) and a gold "+N" points
+// chip, the only gold on the check UI so that gold always means reward. `size` is its CSS size in pixels.
+function communityLevelCoinHtml(rank, className = "community-level-coin", size = 72) {
+  return pointsCurrencyFaceHtml("front", className, size, rank && rank.coin);
+}
+
+// The one points mark: a coin, decorative (aria-hidden), always beside the word "points" or a labelled "+N" chip.
+function communityPointsCoinHtml() {
+  return pointsCurrencyIconHtml("community-points-coin", 14);
+}
+
+// The coin with a one-time glint over it (css/inspector.css, "coin motion"): where the app wants the eye on the reward,
+// the "+N" chip of a tree worth finding. A still coin under reduced motion.
+function communityPointsCoinShimmerHtml() {
+  return `<span class="community-points-coin-shimmer">${communityPointsCoinHtml()}${pointsCurrencyShimmerHtml("community-points-coin-glint", 14)}</span>`;
 }
 
 function communityPointsChipHtml(points, { upTo = false } = {}) {
   const n = Math.max(0, Math.floor(Number(points) || 0));
-  const label = `${upTo ? "up to " : ""}${pointsCurrencyPhrase(n)}`;
-  return `<span class="community-points-chip${n ? "" : " is-zero"}" role="img" aria-label="${label}">${communityPointsStarHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</span>`;
+  return pointsCurrencyEarnHtml(n, { upTo, className: `community-points-chip${n ? "" : " is-zero"}`, coinHtml: communityPointsCoinHtml() });
 }
 
-// Puts the star before each "N point(s)" in an already-escaped sentence so the figure reads as points at a glance.
-function communityStarPointsHtml(escaped) {
-  return String(escaped).replace(new RegExp(`(\\d+|one|two|three) (?:${POINTS_CURRENCY.plural}|${POINTS_CURRENCY.singular})\\b`, "g"), (m) => `<span class="community-points-inline">${communityPointsStarHtml()}${m}</span>`);
+// Replaces each earn amount ("2 coins", "up to 2 coins", "two coins") in an already-escaped sentence with the shared earn component ([coin] +2).
+function communityCoinPointsHtml(escaped) {
+  const words = { one: 1, two: 2, three: 3 };
+  return String(escaped).replace(new RegExp(`(up to )?(\\d+|one|two|three) (?:${POINTS_CURRENCY.plural}|${POINTS_CURRENCY.singular})\\b`, "g"), (m, upTo, count) => communityEarnInlineHtml(words[count] || Number(count), { upTo: Boolean(upTo) }));
+}
+
+// An earn amount inside a sentence: the shared [coin] +N component at the sentence's own size.
+// The sentence around it already carries the verb ("earn", "Worth", "You'll get"), so the accessible name is just the amount;
+// `prefix: true` is for an amount standing alone in a list row, where the name keeps "earn".
+function communityEarnInlineHtml(n, { upTo = false, prefix = false } = {}) {
+  return pointsCurrencyEarnHtml(n, { upTo, prefix, className: "community-points-inline", coinHtml: communityPointsCoinHtml() });
 }
 
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
@@ -114,10 +129,13 @@ const COMMUNITY_STATUS_ICON = {
 };
 
 const COMMUNITY_RANKS = [
-  { min: 0, name: "Seedling", icon: "sprout" },
-  { min: 5, name: "Sapling", icon: "leaf" },
-  { min: 20, name: "Woodward", icon: "tree" },
-  { min: 50, name: "Warden", icon: "shield" },
+  { min: 0, name: "Seedling", coin: "seedling" },
+  { min: 5, name: "Sapling", coin: "sapling" },
+  { min: 20, name: "Woodward", coin: "woodward" },
+  { min: 50, name: "Warden", coin: "warden" },
+  { min: 100, name: "Verderer", coin: "verderer" },
+  { min: 250, name: "Conservator", coin: "conservator" },
+  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
 const COMMUNITY_OUTCOME_TEXT = {
   waiting: "Waiting to send",
@@ -131,7 +149,7 @@ const COMMUNITY_OUTCOME_TEXT = {
   far: "Too far to count",
   failed: "Couldn't send",
   checking: "Waiting to be checked",
-  counted: "Counted, no stars",
+  counted: "Counted, no coins",
 };
 const COMMUNITY_OUTCOME_ICON = { waiting: "upload", pending: "clock", confirmed: "check", review: "alert", sent: "check", checked: "check", validated: "shield", fixed: "check", far: "alert", failed: "alert", checking: "clock", counted: "check" };
 
@@ -218,14 +236,21 @@ function communityDeviceId() {
   return primary;
 }
 
-// --- Feature gate: Community is shown to the testers on the server's list (everyone while it is empty) ---
+// --- Feature gate: Community is shown to the testers on the server's list (nobody while it is empty, beta members always) ---
 // The answer is kept on the device so the app works offline; until the first answer arrives it is off.
 const COMMUNITY_FEATURES_KEY = "ff-features-v1";
 let communityFeaturesMemory;
 
+// Answers saved before the empty list stopped meaning "everyone" carry `at` but no `v: 2`; they are treated as
+// never answered, so Community stays off until the server answers again. (Entries without `at` are seeds.)
+function communityFeatureEntry(entry) {
+  if (!entry || (entry.at && entry.v !== 2)) return null;
+  return entry;
+}
+
 function communityFeatureCache() {
-  if (communityFeaturesMemory !== undefined) return communityFeaturesMemory;
-  try { return JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY)) || null; } catch { return null; }
+  if (communityFeaturesMemory !== undefined) return communityFeatureEntry(communityFeaturesMemory);
+  try { return communityFeatureEntry(JSON.parse(localStorage.getItem(COMMUNITY_FEATURES_KEY))); } catch { return null; }
 }
 
 function communityEnabled() {
@@ -257,7 +282,7 @@ async function communityFetchFeatures() {
     const response = await fetch(`/api/features?id=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) return false;
     const data = await response.json();
-    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now() };
+    communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();
@@ -283,6 +308,39 @@ function communityRefreshFeatures() {
     return communityEnabled();
   })().finally(() => { communityFeaturesInflight = null; });
   return communityFeaturesInflight;
+}
+
+// A first visit with no stored answer keeps asking until it gets one: a slow or dropped first request (it times out after
+// 6 s) must not leave the Walks tab on "Finding walks…" for good. Retries back off, and the browser coming back online asks at once.
+let communityFeaturesRetryTimer = 0;
+let communityFeaturesRetryCount = 0;
+let communityFeaturesOnlineListening = false;
+let communityFeaturesExhausted = false;
+// True when a first visit's feature answer is not coming soon: the retries ran out, or the device is offline. A link that waits
+// for the answer (js/router.js) stops waiting then.
+function communityFeaturesGivenUp() {
+  if (communityFeaturesKnown()) return false;
+  return communityFeaturesExhausted || (typeof navigator !== "undefined" && navigator.onLine === false);
+}
+function communityEnsureFeatures() {
+  window.clearTimeout(communityFeaturesRetryTimer);
+  communityFeaturesRetryTimer = 0;
+  if (typeof window !== "undefined" && !communityFeaturesOnlineListening && typeof window.addEventListener === "function") {
+    communityFeaturesOnlineListening = true;
+    window.addEventListener("online", () => { if (!communityFeaturesKnown()) communityEnsureFeatures(); });
+  }
+  return communityRefreshFeatures().then((enabled) => {
+    if (communityFeaturesKnown()) { communityFeaturesExhausted = false; return enabled; }
+    if (communityFeaturesRetryCount >= 6) {
+      communityFeaturesExhausted = true;
+      // The router was told to wait for this answer: tell it the wait is over.
+      if (typeof applyFeatureGates === "function") applyFeatureGates();
+      return enabled;
+    }
+    communityFeaturesRetryCount += 1;
+    communityFeaturesRetryTimer = window.setTimeout(communityEnsureFeatures, Math.min(2000 * communityFeaturesRetryCount, 15000));
+    return enabled;
+  });
 }
 
 // Per-device storage: the primary device keeps the original keys, any other device id its own.
@@ -371,7 +429,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
       // Another person had already verified the tree when this report was made (see communitySubmitReport),
       // so the server pays the confirmation point as well. Reports saved before this field existed count one.
       if (entry.others) pending.points += COMMUNITY_POINTS.verifyConfirmed;
-      // Not the first-check star: the overlay can be an hour old and two walkers can both see a tree unchecked, so
+      // Not the first-check coin: the overlay can be an hour old and two walkers can both see a tree unchecked, so
       // only the server knows who was first. The running total rises when it answers; it never has to fall.
       pending.verified += 1;
     } else if (entry.status === "NEW_TREE") {
@@ -379,7 +437,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
     } else if (entry.status === "MOVED_CONFIRMED") {
       // Made at the reported spot (a far one was skipped above) while the tree was shown as moved with places still
       // paid. It stops counting if a newer overlay no longer shows the move, and a refused report is `failed`.
-      // Also not once the overlay shows the paid places taken: a stale cache may have offered stars that are gone.
+      // Also not once the overlay shows the paid places taken: a stale cache may have offered coins that are gone.
       if (communityMovedConfirmPays(entry, communityKeyTarget(key), overlay)) pending.points += COMMUNITY_POINTS.movedConfirm;
     }
   }
@@ -389,13 +447,13 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
 // --- Badges and streaks: derived on the device from the score and the local log, nothing stored ---
 // Thresholds are the only configuration (documented in docs/community-points.md).
 const COMMUNITY_BADGES = [
-  { id: "first-check", name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
-  { id: "ten-checks", name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
-  { id: "fifty-checks", name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
-  { id: "second-opinion", name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
-  { id: "tree-finder", name: "Tree finder", icon: "plus", metric: "treesAdded", goal: 1, how: "Add a tree that is missing from the map.", test: (m) => m.treesAdded >= 1 },
-  { id: "place-spotter", name: "Place spotter", icon: "locate", metric: "placesReported", goal: 1, how: "Report a change to a place, or a missing one.", test: (m) => m.placesReported >= 1 },
-  { id: "week-streak", name: "Week streak", icon: "clock", metric: "bestStreak", goal: 7, how: "Check or report something seven days in a row.", test: (m) => m.bestStreak >= 7 },
+  { id: "first-check", art: true, name: "First check", icon: "check", metric: "verified", goal: 1, how: "Verify a tree from within 10m.", test: (m) => m.verified >= 1 },
+  { id: "ten-checks", art: true, name: "Ten checks", icon: "shield", metric: "verified", goal: 10, how: "Verify ten trees.", test: (m) => m.verified >= 10 },
+  { id: "fifty-checks", art: true, name: "Fifty checks", icon: "shield", metric: "verified", goal: 50, how: "Verify fifty trees.", test: (m) => m.verified >= 50 },
+  { id: "second-opinion", art: true, name: "Second opinion", icon: "swap", metric: "confirmed", goal: 1, how: "Have a check of yours confirmed by someone else.", test: (m) => m.confirmed >= 1 },
+  { id: "tree-finder", art: true, name: "Tree finder", icon: "plus", metric: "treesAdded", goal: 1, how: "Add a tree that is missing from the map.", test: (m) => m.treesAdded >= 1 },
+  { id: "place-spotter", art: true, name: "Place spotter", icon: "locate", metric: "placesReported", goal: 1, how: "Report a change to a place, or a missing one.", test: (m) => m.placesReported >= 1 },
+  { id: "week-streak", art: true, name: "Week streak", icon: "clock", metric: "bestStreak", goal: 7, how: "Check or report something seven days in a row.", test: (m) => m.bestStreak >= 7 },
 ];
 
 function communityLocalDay(ts) {
@@ -420,6 +478,88 @@ function communityStreaks(local, now = Date.now()) {
     for (let i = days.length - 1; i > 0 && days[i - 1] === days[i] - 1; i -= 1) current += 1;
   }
   return { current, best };
+}
+
+// Calendar weeks (Monday to Sunday, device local time) in which this device made at least one report, by the same
+// rule as the streaks (feedback and counted-only entries do not count). A gentle running total: it never falls.
+function communityWeeksWalked(local) {
+  // Day 0 (1 Jan 1970) was a Thursday, so shifting by three puts every Monday at the start of a week.
+  const weeks = new Set(Object.values(local || {}).filter((e) => e && Number(e.ts) > 0 && !e.counted && e.kind !== "feedback").map((e) => Math.floor((communityLocalDay(e.ts) + 3) / 7)));
+  return weeks.size;
+}
+
+function communityWeeksWalkedText(weeks) {
+  const n = Math.max(0, Math.floor(Number(weeks) || 0));
+  return n >= 1 ? `You've walked ${n} ${n === 1 ? "week" : "weeks"} in the Forest` : "";
+}
+
+// "Since you were last here" (Community hero): how many trees the shared overlay shows checked since this walker's previous
+// visit to the Community screen, when they come back after at least a day. The overlay keeps only each tree's newest report
+// time (`t`), so this counts trees with a new check, not every check. The walker's own checks are left out where this
+// device's log has one made after that visit. Pure: no storage, no clock.
+const COMMUNITY_LAST_VISIT_KEY = "ff-community-last-visit-v1";
+const COMMUNITY_SINCE_MIN_AWAY_MS = 24 * 60 * 60 * 1000;
+
+function communityTreesCheckedSince(previousVisit, now, entries, local) {
+  const previous = Number(previousVisit);
+  if (!(previous > 0) || !(now - previous >= COMMUNITY_SINCE_MIN_AWAY_MS)) return 0;
+  let count = 0;
+  for (const [target, entry] of Object.entries(entries || {})) {
+    if (!entry || target.startsWith("new:") || !(Number(entry.t) > previous)) continue;
+    const own = (local && local[target]) || (local && local[COMMUNITY_MOVED_CONFIRM_PREFIX + target]);
+    if (own && Number(own.ts) > previous) continue;
+    count += 1;
+  }
+  return count;
+}
+
+function communitySinceLastVisitText(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  return n >= 1 ? `Since you were last here: ${n} ${n === 1 ? "tree" : "trees"} checked in the Forest.` : "";
+}
+
+// The previous visit is read once per account per app session, so the line stays while the screen is open and after it
+// is opened again; noting the visit then moves the stored time on for the next session.
+const communityPreviousVisits = new Map();
+function communityPreviousVisit() {
+  const scope = communityScoped(COMMUNITY_LAST_VISIT_KEY);
+  if (!communityPreviousVisits.has(scope)) {
+    let stored = 0;
+    try { stored = Number(localStorage.getItem(scope)) || 0; } catch {}
+    communityPreviousVisits.set(scope, stored);
+  }
+  return communityPreviousVisits.get(scope);
+}
+
+let communityVisitNotedScope = null;
+function communityNoteVisit() {
+  communityPreviousVisit();
+  communityVisitNotedScope = communityScoped(COMMUNITY_LAST_VISIT_KEY);
+  try { localStorage.setItem(communityVisitNotedScope, String(Date.now())); } catch {}
+}
+
+// The account changed (sign-in, sign-out, a switch) while the Community screen is open: the new account's visit counts
+// from now too, so its line does not repeat next session. Run by every paint of the screen.
+function communityNoteVisitIfScopeChanged() {
+  if (communityVisitNotedScope !== null && communityScoped(COMMUNITY_LAST_VISIT_KEY) !== communityVisitNotedScope) communityNoteVisit();
+}
+
+// Brings only the hero's "since" line up to date (an overlay refresh): chips, collections, an open badge detail and the
+// log are not rewritten, so nothing a walker is using moves.
+function communityPatchSinceLine() {
+  const el = communityHeroEl("since");
+  if (!el || !(state.selected && state.selected.type === "community")) return;
+  // While the hero is still its loading skeleton (or whose account this is is not settled) the line waits for the real paint.
+  const hero = el.closest("#communityContributions");
+  const settling = !hero || hero.classList.contains("is-loading") || communityServerDataIsPending() || communityAccountSwitching;
+  const text = settling ? "" : communitySinceLastVisitLine(communityReadLocal());
+  if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text;
+}
+
+function communitySinceLastVisitLine(local) {
+  if (!communityEnabled() || !(communityOverlay.generatedAt > 0)) return "";
+  return communitySinceLastVisitText(communityTreesCheckedSince(communityPreviousVisit(), Date.now(), communityOverlay.entries, local));
 }
 
 function communityBadges(score, local, now = Date.now()) {
@@ -448,11 +588,75 @@ function communityWeekDays(local, now = Date.now()) {
 // Streaks are built and tested but switched off for now. Badges show only as small earned icons in the hero.
 const COMMUNITY_GAMIFICATION_ON = false;
 
-// Earned badges as icon-only chips beside the rank name; nothing at all when none are earned.
+// The badge artwork: transparent PNGs in data/icons/badges/<badge id>-<size>.png (the coin pictures' convention, see
+// js/points-currency.js). A badge without `art` keeps its line icon.
+const COMMUNITY_BADGE_ART = { folder: "data/icons/badges", sizes: [96, 192, 384] };
+
+// The artwork file for a badge at the smallest stored size that is at least `px` pixels wide (the largest when none is).
+function communityBadgeArtSrc(badge, px) {
+  const sizes = COMMUNITY_BADGE_ART.sizes;
+  const size = sizes.find((s) => s >= px) || sizes[sizes.length - 1];
+  return `${COMMUNITY_BADGE_ART.folder}/${badge.id}-${size}.png`;
+}
+
+// One badge as a decorative picture (its name is carried by the words or button around it), shown `size` CSS pixels
+// wide on a file with room for a sharp screen. A badge with no artwork gets its line icon instead.
+function communityBadgeImageHtml(badge, size = 40, className = "") {
+  if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
+  const px = Math.max(1, Math.round(Number(size) || 40));
+  const cls = className ? ` class="${className}"` : "";
+  return `<img${cls} src="${communityBadgeArtSrc(badge, px * 2)}" alt="" aria-hidden="true" width="${px}" height="${px}" decoding="async" draggable="false" data-badge-art="${badge.id}">`;
+}
+
+// A picture that cannot load (not cached yet and offline, or blocked) is swapped for the badge's own line icon, so a badge
+// is never blank. The chip gets its ringed look back; a card or close look shows the icon in the ringed circle.
+function communityBadgeArtFailed(img) {
+  const id = img && img.dataset && img.dataset.badgeArt;
+  const badge = id && (COMMUNITY_BADGES.find((b) => b.id === id) || (typeof collectionBadge === "function" ? collectionBadge(id) : null));
+  if (!badge) return;
+  const chip = img.closest(".community-badge-chip");
+  if (chip) { chip.classList.remove("has-art"); img.replaceWith(...communityBadgeIconNodes(badge)); return; }
+  const wrap = img.closest(".community-badge-art") || img;
+  const ring = document.createElement("span");
+  ring.className = "badge-moment-badge";
+  ring.innerHTML = communityIcon(badge.icon, "community-icon badge-moment-icon");
+  wrap.replaceWith(ring);
+}
+
+function communityBadgeIconNodes(badge) {
+  const holder = document.createElement("span");
+  holder.innerHTML = communityIcon(badge.icon);
+  return [...holder.childNodes];
+}
+
+// Image errors do not bubble, so one capturing listener watches every badge picture, whenever it is drawn.
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (img && img.tagName === "IMG" && img.dataset && img.dataset.badgeArt) communityBadgeArtFailed(img);
+  }, true);
+}
+
+// The artwork with a one-off glint across it, for moments of delight only (the new-badge card and the close look):
+// the picture stays still and a light band, clipped to the picture's own shape, sweeps over it (css/onboarding.css).
+function communityBadgeSheenHtml(badge, size = 80, className = "") {
+  if (!badge || !badge.art) return badge ? communityIcon(badge.icon) : "";
+  const px = Math.max(1, Math.round(Number(size) || 80));
+  const src = communityBadgeArtSrc(badge, px * 2);
+  // A url() inside a custom property resolves against the stylesheet that uses it (css/), not the page, so the mask is
+  // given as a full address.
+  let maskSrc = src;
+  try { if (typeof document !== "undefined" && document.baseURI) maskSrc = new URL(src, document.baseURI).href; } catch {}
+  return `<div class="community-badge-art community-badge-art--sheen" style="--badge-mask:url('${maskSrc}')">${communityBadgeImageHtml(badge, px, className)}</div>`;
+}
+
+// Earned badges as picture-only chips beside the rank name; nothing at all when none are earned. Each opens the close look.
 function communityBadgeChipsHtml(score, local) {
-  const { earned } = communityBadges(score, local);
+  // The seven check and streak badges, then the plaque collections earned (js/collections.js), in their own order.
+  const collected = typeof collectionsEarned === "function" && typeof collectionBadge === "function" ? collectionsEarned().map((id) => collectionBadge(id)).filter(Boolean) : [];
+  const earned = [...communityBadges(score, local).earned, ...collected];
   if (!earned.length) return "";
-  return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip" data-action="community-badge" data-badge="${b.id}" aria-pressed="false" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityIcon(b.icon)}</button>`).join("")}</span>`;
+  return `<span class="community-badge-chips" role="group" aria-label="Badges earned">${earned.map((b) => `<button type="button" class="community-badge-chip${b.art ? " has-art" : ""}" data-action="community-badge" data-badge="${b.id}" aria-haspopup="dialog" aria-label="${escapeHtml(b.name)}" title="${escapeHtml(b.name)}">${communityBadgeImageHtml(b, 40)}</button>`).join("")}</span>`;
 }
 
 // Progress towards a badge as { have, goal }, capped at the goal.
@@ -461,26 +665,125 @@ function communityBadgeProgress(badge, metrics) {
 }
 
 function communityBadgeDetailHtml(badge, metrics) {
+  // A plaque collection has no count to reach: it is only ever shown once earned.
+  if (!badge.metric) return `<strong>${escapeHtml(badge.name)} · earned</strong><span>${escapeHtml(badge.how)}</span>`;
   const { have, goal } = communityBadgeProgress(badge, metrics);
   const earned = have >= goal;
   return `<strong>${escapeHtml(badge.name)}${earned ? " · earned" : ""}</strong><span>${escapeHtml(badge.how)}${earned ? "" : ` You're at ${have} of ${goal}.`}</span>`;
 }
 
-// Tapping a badge explains how it is earned, in place under the scroller; tapping it again closes it.
-function communityShowBadgeDetail(button) {
-  const host = button.closest(".community-badges");
-  const detail = host && host.querySelector(".community-badge-detail");
-  const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge);
-  if (!detail || !badge) return;
-  const open = button.getAttribute("aria-pressed") !== "true";
-  host.querySelectorAll("[data-action='community-badge']").forEach((b) => b.setAttribute("aria-pressed", "false"));
-  button.setAttribute("aria-pressed", String(open));
-  detail.hidden = !open;
-  if (open) {
-    const local = communityReadLocal();
-    const score = communityDisplayScore(communityReadScore(), local, new Set());
-    detail.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
+const COMMUNITY_BADGE_LOOK_ID = "badgeLookOverlay";
+
+// Tapping an earned badge opens the close look: a modal card with the artwork large, the name and how it is earned.
+// It reuses the onboarding overlay and card (as the new-badge moment does): labelled, focus held inside, Escape, the
+// backdrop, the cross and Close all dismiss it, and focus goes back to the badge. It takes one history entry while open
+// (same URL), so the device Back closes it and leaves the screen where it was; every other way of closing steps that entry back.
+function communityOpenBadgeLook(button) {
+  const badge = COMMUNITY_BADGES.find((b) => b.id === button.dataset.badge) || (typeof collectionBadge === "function" ? collectionBadge(button.dataset.badge) : null);
+  if (!badge || document.getElementById(COMMUNITY_BADGE_LOOK_ID)) return;
+  const local = communityReadLocal();
+  const score = communityDisplayScore(communityReadScore(), local, new Set());
+  const make = (tag, className, attrs = {}) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle", "aria-describedby": "badgeLookHow" });
+  const card = make("div", "onboarding-card badge-look-card");
+  const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close badge" });
+  cross.textContent = "×";
+  const art = make("div", "badge-look-art");
+  art.innerHTML = communityBadgeSheenHtml(badge, 320, "badge-look-image");
+  const text = make("p", "badge-look-text");
+  text.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
+  text.firstElementChild.id = "badgeLookTitle";
+  text.lastElementChild.id = "badgeLookHow";
+  const close = make("button", "button badge-look-close", { type: "button" });
+  close.textContent = "Close";
+  card.append(cross, art, text, close);
+  overlay.append(card);
+  const onKeydown = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
+    if (event.key !== "Tab") return;
+    const stops = [cross, close];
+    const at = stops.indexOf(document.activeElement);
+    if (event.shiftKey ? at <= 0 : at === stops.length - 1 || at < 0) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
+  };
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) close.focus(); };
+  // The rest of the page is out of reach (for a screen reader and the keyboard) while the look is open.
+  const madeInert = [];
+  for (const el of document.body.children) {
+    if (el === overlay || el.inert || /^(SCRIPT|STYLE|LINK)$/.test(el.tagName)) continue;
+    el.inert = true;
+    madeInert.push(el);
   }
+  // This open's own token marks its history entry. Only an entry carrying this exact token keeps the look open, so a stale
+  // entry (reached by Forward, or kept across a reload) can never hold it up; a stale mark is dropped before pushing.
+  const token = `look-${Date.now()}-${(communityOpenBadgeLook.opened = (communityOpenBadgeLook.opened || 0) + 1)}`;
+  const mine = () => Boolean(history.state) && history.state.badgeLook === token;
+  let pushed = false;
+  try {
+    if (history.state && history.state.badgeLook) { const { badgeLook, ...rest } = history.state; history.replaceState(rest, "", location.href); }
+    history.pushState({ ...(history.state || {}), badgeLook: token }, "", location.href);
+    pushed = true;
+  } catch {}
+  let open = true;
+  let closing = false;
+  // Nodes added to the page while the look is open (a toast, another overlay) are put out of reach too.
+  let watcher = null;
+  try {
+    watcher = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || node === overlay || node.inert || /^(SCRIPT|STYLE|LINK)$/.test(node.tagName)) continue;
+        node.inert = true;
+        madeInert.push(node);
+      }
+    });
+    watcher.observe(document.body, { childList: true });
+  } catch { watcher = null; }
+  function teardown() {
+    if (!open) return;
+    open = false;
+    closing = true;
+    if (watcher) watcher.disconnect();
+    window.removeEventListener("popstate", onPop);
+    overlay.removeEventListener("keydown", onKeydown);
+    document.removeEventListener("focusin", onFocusIn);
+    overlay.remove();
+    for (const el of madeInert) el.inert = false;
+    // The chips may have been redrawn while it was open: go back to the same badge, wherever it is now.
+    // If the row was rebuilt without it, the first remaining badge, else the rank line, so focus never falls to the page.
+    let back = document.contains(button) ? button : document.querySelector(`[data-action="community-badge"][data-badge="${badge.id}"]`) || document.querySelector(".community-hero-badges .community-badge-chip");
+    if (!back) {
+      back = communityHeroEl("rank");
+      if (back) back.setAttribute("tabindex", "-1");
+    }
+    if (back) back.focus();
+    // A new-badge card that was waiting behind this one is found now.
+    if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
+  }
+  // Back (or any traversal off this open's own entry) closes it; the route underneath is the same URL, so nothing else moves.
+  function onPop() { if (!mine()) teardown(); }
+  // Runs once however it is asked (a double tap, Escape then the cross, key repeat): one step back at most, so the walker's
+  // own previous screen is never reached.
+  function dismiss() {
+    if (closing) return;
+    closing = true;
+    if (pushed && mine()) {
+      history.back();
+      // Where no popstate follows, it still closes.
+      setTimeout(teardown, 600);
+    } else teardown();
+  }
+  window.addEventListener("popstate", onPop);
+  cross.addEventListener("click", dismiss);
+  close.addEventListener("click", dismiss);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+  overlay.addEventListener("keydown", onKeydown);
+  document.body.append(overlay);
+  document.addEventListener("focusin", onFocusIn);
+  close.focus();
 }
 
 function communityDisplayScore(score, local, waitingIds) {
@@ -493,6 +796,7 @@ function communityDisplayScore(score, local, waitingIds) {
 // the account. Called wherever either changes, so they never trail the screens that show the same facts.
 function communityPointsHudSync() {
   if (typeof pointsHudSync === "function") pointsHudSync();
+  if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
 }
 
 // Builds, saves locally (optimistic) and queues one report. Resolves the stored local record.
@@ -548,10 +852,11 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
   const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
     && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
-  // A confirmation at a reported spot whose paid places are taken is saved but promises no stars.
-  const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysStars(priorEntry);
+  // A confirmation at a reported spot whose paid places are taken is saved but promises no coins.
+  const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysCoins(priorEntry);
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
+  if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
   communityRefreshStatusSlots();
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
@@ -619,12 +924,12 @@ const COMMUNITY_MOVED_COPY = {
   poorAccuracy: (accuracy) => `GPS is only accurate to ${Math.round(accuracy)}m. Step into the open and wait a moment.`,
   walk: (metres) => `Walk to the reported spot to verify it, ${formatDistance(metres)} away.`,
   spotAway: (metres) => `Reported spot, ${formatDistance(metres)} away`,
-  atSpotNoStars: "At the reported spot",
-  starsTaken: "The first places for stars are taken. Your check still helps.",
+  atSpotNoCoins: "At the reported spot",
+  coinsTaken: "The first places for coins are taken. Your check still helps.",
   offer: () => `Someone reported this tree here, not where the register has it. Verify it's here to earn ${communityPointsPhrase(COMMUNITY_POINTS.movedConfirm)}.`,
 };
 
-// Only the first confirmations at a reported spot earn the stars (the server's `movedConfirmPaidMax` in
+// Only the first confirmations at a reported spot earn the coins (the server's `movedConfirmPaidMax` in
 // netlify/functions/lib/community-points.js); the overlay's `mv` counts every counted confirmation, so once it reaches
 // this the prize is gone and nothing here promises it.
 const MOVED_CONFIRM_PAID_MAX = 2;
@@ -635,8 +940,8 @@ function communityIsMovedEntry(entry) {
   return Boolean(entry) && entry.s === "questioned" && entry.st === "MOVED" && Number.isFinite(entry.lat) && Number.isFinite(entry.lon);
 }
 
-// Are there stars left to earn at this reported spot? (see MOVED_CONFIRM_PAID_MAX)
-function communityMovedPaysStars(entry) {
+// Are there coins left to earn at this reported spot? (see MOVED_CONFIRM_PAID_MAX)
+function communityMovedPaysCoins(entry) {
   return communityIsMovedEntry(entry) && !((Number(entry.mv) || 0) >= MOVED_CONFIRM_PAID_MAX);
 }
 
@@ -665,12 +970,12 @@ function communityMovedMine(local, target) {
   return (local && local[communityMovedConfirmKey(target)]) || null;
 }
 
-// Does a confirmation this device made still promise stars? Not once it was made with the places taken, nor when the
+// Does a confirmation this device made still promise coins? Not once it was made with the places taken, nor when the
 // shared overlay (which can arrive later, from a stale cache) shows the places gone or the move no longer reported.
 function communityMovedConfirmPays(entry, target, overlay = communityOverlay) {
   if (!entry || entry.unpaid) return false;
   if (!target || !(overlay && overlay.generatedAt > 0 && overlay.entries)) return true;
-  return communityMovedPaysStars(overlay.entries[target]);
+  return communityMovedPaysCoins(overlay.entries[target]);
 }
 
 // The tree for a register record number, from the same record map the Community screen's marks use.
@@ -726,7 +1031,7 @@ function communityMovedOffers() {
   return communityMovedReports().filter((moved) => moved.tree && !communityMovedMine(memo.local, moved.target));
 }
 
-// The offered trees the walker stands within COMMUNITY_NEAR_METRES of (and where stars remain): the rows whose "Reported
+// The offered trees the walker stands within COMMUNITY_NEAR_METRES of (and where coins remain): the rows whose "Reported
 // here" cue turns on or off as the walker steps in or out. Checked on every fix, cheaply: the offered list is short.
 let communityMovedNearSeen = "";
 function communityCheckMovedNear() {
@@ -748,8 +1053,8 @@ function communityReportedLabel(entry) {
   if (!entry || !entry.reportedHere) return "";
   const target = communityTreeTarget(entry.item);
   if (communityRowKind(target, entry.item, true) === "moved") return COMMUNITY_MOVED_COPY.reportedHere;
-  // Standing on the spot with no stars left: say where they are, not how far away the spot is.
-  return Number.isFinite(entry.metres) && entry.metres <= COMMUNITY_NEAR_METRES ? COMMUNITY_MOVED_COPY.atSpotNoStars : COMMUNITY_MOVED_COPY.spotAway(entry.metres);
+  // Standing on the spot with no coins left: say where they are, not how far away the spot is.
+  return Number.isFinite(entry.metres) && entry.metres <= COMMUNITY_NEAR_METRES ? COMMUNITY_MOVED_COPY.atSpotNoCoins : COMMUNITY_MOVED_COPY.spotAway(entry.metres);
 }
 
 // Which trees are on offer, as one string: the Nearby list's cache key and its re-render check. Memoised with the
@@ -859,10 +1164,9 @@ function communityMovedFigureHtml(moved) {
     </svg>`;
 }
 
-// The "+10 stars" chip: the points figure and the currency word, from the one currency constant.
+// The "+10 coins" chip: the points figure and the currency word, from the one currency constant.
 function communityMovedChipHtml() {
-  const n = COMMUNITY_POINTS.movedConfirm;
-  return `<span class="community-points-chip community-moved-chip" role="img" aria-label="${escapeHtml(pointsCurrencyPhrase(n))}">${communityPointsStarHtml()}+${n}<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span></span>`;
+  return pointsCurrencyEarnHtml(COMMUNITY_POINTS.movedConfirm, { className: "community-points-chip community-moved-chip", coinHtml: communityPointsCoinHtml() });
 }
 
 function communityMovedVerifyNow(moved) {
@@ -883,7 +1187,7 @@ function communityMovedActionHtml(moved) {
   if (!communityEnabled()) return "";
   const { verify, fix } = communityMovedVerifyNow(moved);
   return `<div class="community-moved-verify" data-moved-verify data-target="${escapeHtml(moved.target)}">
-      <button type="button" class="community-verify community-moved-verify-btn" data-action="community-moved-verify"${verify.state === "near" ? "" : ' aria-disabled="true"'}>${communityIcon("check", "community-icon community-verify-icon")}<span class="community-verify-copy"><strong>${escapeHtml(COMMUNITY_MOVED_COPY.verify)}</strong></span>${communityMovedPaysStars(moved.entry) ? communityMovedChipHtml() : ""}</button>
+      <button type="button" class="community-verify community-moved-verify-btn" data-action="community-moved-verify"${verify.state === "near" ? "" : ' aria-disabled="true"'}>${communityIcon("check", "community-icon community-verify-icon")}<span class="community-verify-copy"><strong>${escapeHtml(COMMUNITY_MOVED_COPY.verify)}</strong></span>${communityMovedPaysCoins(moved.entry) ? communityMovedChipHtml() : ""}</button>
       <p class="community-moved-guide" data-moved-guide data-moved-state="${verify.state}" data-moved-metres="${Number.isFinite(verify.metres) ? Math.round(verify.metres) : ""}" aria-live="polite">${escapeHtml(communityMovedGuideText(verify, fix.accuracy))}</p>
     </div>`;
 }
@@ -906,7 +1210,7 @@ function communityMovedBlockHtml(target) {
       ${communityIcon("alert")}
       <div class="community-moved-body">
         <p><strong>${escapeHtml(COMMUNITY_MOVED_COPY.title)}</strong><span>${escapeHtml(COMMUNITY_MOVED_COPY.explain)} The reported spot is about ${escapeHtml(formatDistance(communityMovedFigureLayout(moved.tlat, moved.tlon, moved.lat, moved.lon).metres))} to the ${direction}. ${escapeHtml(people)}.${escapeHtml(confirmed)} ${escapeHtml(COMMUNITY_MOVED_COPY.unchanged)}</span></p>
-        ${communityMovedPaysStars(moved.entry) ? "" : `<p class="community-moved-taken">${escapeHtml(COMMUNITY_MOVED_COPY.starsTaken)}</p>`}
+        ${communityMovedPaysCoins(moved.entry) ? "" : `<p class="community-moved-taken">${escapeHtml(COMMUNITY_MOVED_COPY.coinsTaken)}</p>`}
         <figure class="community-moved-figure">${communityMovedFigureHtml(moved)}</figure>
         <div class="community-moved-links">
           <button type="button" class="community-link community-moved-see" data-action="community-see-moved" data-target="${escapeHtml(moved.target)}">${escapeHtml(COMMUNITY_MOVED_COPY.seeSpot)}</button>
@@ -1038,7 +1342,7 @@ function communityVerifiedChipHtml(target) {
     const label = problem.optimistic
       ? "You reported a problem with this tree"
       : `Problem reported by ${problem.n} ${problem.n === 1 ? "person" : "people"}`;
-    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityIcon("alert")}<strong>${escapeHtml(problem.n)}</strong></button>`;
+    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityVerifiedDetail" aria-label="${escapeHtml(label)}">${communityWarningIcon()}<strong>${escapeHtml(problem.n)}</strong></button>`;
   }
   const entry = communityVerifiedEntry(target);
   if (!entry) return "";
@@ -1105,7 +1409,7 @@ function communityNearestClueInnerHtml(target, localReports, place, reportedHere
   // A tree that could still earn this walker something carries its gold edge's meaning in words too.
   const highValue = target.startsWith("tree:") ? communityRowKind(target, place || null, reportedHere) : "";
   // The leading full stop keeps the row's spoken name sensible after "Verified by 1 person".
-  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${COMMUNITY_HIGH_VALUE_TEXT[highValue]}</span>`;
+  if (highValue) html += `<span class="nearest-community-text nearest-community-highvalue">. ${communityCoinPointsHtml(COMMUNITY_HIGH_VALUE_TEXT[highValue])}</span>`;
   // The offer at the reported spot shows its prize in the row itself, as the gold chip the check card uses.
   if (highValue === "moved") html += communityMovedChipHtml();
   return html;
@@ -1163,7 +1467,7 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
   // A tree people say is somewhere else pays the most: a walker standing at the reported spot can confirm it (+10),
   // while places last (MOVED_CONFIRM_PAID_MAX). The cue only exists within COMMUNITY_NEAR_METRES of that spot, so the
   // caller judges `inReach` against the reported spot and that distance, not the register's position or the radius.
-  if (communityIsMovedEntry(entry)) return inReach === false || !communityMovedPaysStars(entry) ? "" : "moved";
+  if (communityIsMovedEntry(entry)) return inReach === false || !communityMovedPaysCoins(entry) ? "" : "moved";
   if (entry == null) return inReach === false ? "" : "unchecked";
   return entry.s === "verified" ? "second" : "";
 }
@@ -1175,7 +1479,7 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
 function communityPayoutKind(target) {
   if (!target || !(communityOverlay.generatedAt > 0)) return "";
   const entry = communityOverlay.entries && communityOverlay.entries[target];
-  if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check star
+  if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check coin
   return entry.s === "verified" || entry.s === "confirmed" ? "second" : "";
 }
 
@@ -1214,7 +1518,7 @@ function communityHighValueInReach(memo, place) {
 }
 
 // What a tree's check card shows: nothing for a tree this device has reported on; otherwise the tree's high-value
-// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, stars
+// kind. The first-location adventure tree gets the gold ring and glow too, but never the high-value sentence, coins
 // lead or points chip (its +10 is the only points figure there): see communityCardSentenceKind.
 function communityCardHighValue(target, adventure, local) {
   if ((local || communityReadLocal())[target]) return "";
@@ -1223,7 +1527,7 @@ function communityCardHighValue(target, adventure, local) {
   return kind === "moved" ? "" : kind;
 }
 
-// The high-value kind that drives the card's sentence, stars lead and range note: none on the adventure tree.
+// The high-value kind that drives the card's sentence, coins lead and range note: none on the adventure tree.
 function communityCardSentenceKind(adventure, highValue) {
   return adventure ? "" : highValue;
 }
@@ -1510,13 +1814,13 @@ function communityPointsPhrase(n) {
 
 // What a verify earns right away. A tree one other person has already verified pays the confirmation point at
 // once (the server pays it whenever a different person's near verify exists), so it is verify plus verifyConfirmed.
-// A tree nobody has checked ("first") pays the verify point plus the first-check star.
+// A tree nobody has checked ("first") pays the verify point plus the first-check coin.
 function communityVerifyPoints(payout = "") {
   return COMMUNITY_POINTS.verify + (payout === "second" ? COMMUNITY_POINTS.verifyConfirmed : 0) + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
 
 // The most a check on a high-value tree could earn: the verify point plus the confirmation point.
-// A tree nobody has checked adds the first-check star.
+// A tree nobody has checked adds the first-check coin.
 function communityMaxVerifyPoints(highValue = "") {
   return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.verifyConfirmed + (highValue === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0);
 }
@@ -1532,7 +1836,7 @@ function communityPointsWords(n) {
 // approaching) it states the 10 m rule. The numbers come from COMMUNITY_POINTS and agree with the range note and chip.
 function communityHighValueNote(highValue, tier = "", html = false) {
   const text = communityHighValueNoteText(highValue);
-  return html ? communityStarPointsHtml(escapeHtml(text)) : text;
+  return html ? communityCoinPointsHtml(escapeHtml(text)) : text;
 }
 
 function communityHighValueNoteText(highValue) {
@@ -1551,7 +1855,7 @@ function communityHighValueNoteText(highValue) {
 function communityCardNoteKind(target, adventure, local, highValue) {
   if (adventure || (local && local[target])) return "";
   if (highValue) return highValue;
-  // Whatever pays the first-check star says so, even beyond the walking radius or with the gold cue off.
+  // Whatever pays the first-check coin says so, even beyond the walking radius or with the gold cue off.
   if (communityPayoutKind(target) === "first") return "unchecked";
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
   return entry && entry.s === "confirmed" ? "confirmed" : "";
@@ -1617,7 +1921,7 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue =
   const distance = showsDistance ? `<span class="community-range-distance" data-community-distance="tree"${walkOnly ? ' data-lines-icon="1"' : ""} data-lines-text="${escapeHtml(communityDistanceText(range.metres, "tree"))}">${communityLinesHtml(communityDistanceText(range.metres, "tree"), walkOnly)}</span>` : "";
   if (!text && !distance && !walkOnly) return `<div class="community-range community-range-${range.state}" data-range-key="${key}" hidden></div>`;
   if (walkOnly) return `<div class="community-range community-range-far community-range-walk" data-range-key="${key}"><div>${distance}</div></div>`;
-  return `<div class="community-range community-range-${range.state}" data-range-key="${key}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityStarPointsHtml(escapeHtml(text))}</strong>${distance}</div></div>`;
+  return `<div class="community-range community-range-${range.state}" data-range-key="${key}">${communityIcon(range.state === "near" ? "check" : "locate")}<div><strong>${communityCoinPointsHtml(escapeHtml(text))}</strong>${distance}</div></div>`;
 }
 
 // Called with each GPS fix so the note follows the reader as they walk up to the tree. The note is only
@@ -1802,9 +2106,8 @@ function communityPlaceholderHtml(target, tier, kind = "tree", adventure = false
 // It leads the sub-row so it can float to the right of the first line of the distance reason (css/inspector.css).
 function communityHighValueMaxChipHtml(highValue) {
   if (!highValue) return "";
-  const max = communityMaxVerifyPoints(highValue);
-  const label = highValue === "unchecked" ? `up to ${communityPointsPhrase(max)} if you verify it` : `${communityPointsPhrase(max)} if you verify it`;
-  return `<span class="community-high-value-lead"><span class="community-points-chip" role="img" aria-label="${escapeHtml(label)}">${communityPointsStarHtml()}${highValue === "unchecked" ? "up to " : ""}+${max}${highValue === "unchecked" ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(max)}</span>` : ""}</span></span>`;
+  const chip = pointsCurrencyEarnHtml(communityMaxVerifyPoints(highValue), { upTo: highValue === "unchecked", className: "community-points-chip", coinHtml: communityPointsCoinShimmerHtml() });
+  return `<span class="community-high-value-lead">${chip}</span>`;
 }
 
 // Put the chip in, or take it out, and keep the folded row's supporting line in step with the card.
@@ -1849,7 +2152,7 @@ function communityCardParts(kind, item) {
     return { target, tier, kind, html: communityCardHtml({
       kind, target, lat: item.latitude, lon: item.longitude, tier, reported,
       sectionClass: " community-check-place",
-      attrs: ` data-kind="place" data-name="${escapeHtml(item.name)}" data-category="${escapeHtml(category)}" data-slug="${escapeHtml(item.findSlug || "")}"`,
+      attrs: ` data-kind="place" data-name="${escapeHtml(item.name)}" data-category="${escapeHtml(category)}" data-path="${escapeHtml(placePagePath(item) || "")}"`,
       title: "Help check this place", sub: "Is this listing still right?",
       body: communityPlaceInnerHtml({ dataset: { communityTarget: target, lat: String(item.latitude), lon: String(item.longitude) } }),
     }) };
@@ -1865,7 +2168,7 @@ function communityCardParts(kind, item) {
     highValue: communityCardSentenceKind(adventure, highValue),
     sectionClass: highValue ? " community-check-high-value" : "",
     attrs: ` data-adventure="${adventure ? "1" : "0"}" data-hv="${highValue}" data-note="${communityCardNoteKind(target, adventure, reported ? { [target]: true } : {}, highValue)}" data-payout="${communityPayoutKind(target)}"`,
-    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or stars lead.
+    // The first-location adventure's card reads like its Nearby cue ("A tree worth finding", the age), without the tap pill or coins lead.
     title: adventure ? "A tree worth finding" : "Help check this tree", sub: "Is it where the map says it is?",
     ageHtml: adventure ? communityAdventureAgeHtml(item) : "",
     body: communitySectionInnerHtml(target, false, Number(item.latitude), Number(item.longitude), false, adventure, tier),
@@ -2766,6 +3069,8 @@ function communityApplyOverlay(data) {
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
   communityRefreshStatusSlots();
+  // The Community hero's "since you were last here" line reads the overlay (an unchanged paint writes nothing).
+  communityPatchSinceLine();
   if (typeof requestDraw === "function") requestDraw();
 }
 
@@ -2908,7 +3213,7 @@ async function communityRestore() {
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
     localStorage.removeItem(COMMUNITY_ADVENTURE_PAID_KEY);
-    localStorage.removeItem(COMMUNITY_STARS_PAID_KEY);
+    localStorage.removeItem(COMMUNITY_COINS_PAID_KEY);
     localStorage.removeItem(COMMUNITY_OLDER_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
     const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
@@ -3054,7 +3359,7 @@ function communityAdventureCuePoints() {
 }
 
 // The cue's card: the title, the tree's age as the headline fact (omitted without a girth) and the tap invitation
-// with the stars note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
+// with the coins note (Community only). Every value is escaped; the plain-text twin is communityAdventureCueText.
 function communityAdventureAgeHtml(tree) {
   const { years } = communityAdventureCueFacts(tree);
   return years ? `<span class="nearest-cue-age">About <strong>${escapeHtml(String(years))}</strong> years old</span>` : "";
@@ -3065,7 +3370,7 @@ function communityAdventureCueHtml(tree) {
   return `<span class="nearest-cue-title">A tree worth finding</span>`
     + communityAdventureAgeHtml(tree)
     + `<span class="nearest-cue-action"><span class="nearest-cue-tap">Tap to find out more<span class="nearest-cue-chevron" aria-hidden="true"></span></span>`
-    + (points ? `<span class="nearest-cue-note">${escapeHtml(points)}</span>` : "")
+    + (points ? `<span class="nearest-cue-note">${communityCoinPointsHtml(escapeHtml(points))}</span>` : "")
     + `</span>`;
 }
 
@@ -3090,7 +3395,7 @@ function communityNudgeCueText(tree) {
 function communityNudgeShow(tree, onShown) {
   return nearbyCueRequest({
     kind: "nudge", type: "tree", key: treeHashKey(tree), topOnly: true,
-    target: communityTreeTarget(tree), text: communityNudgeCueText(tree), onShown,
+    target: communityTreeTarget(tree), text: communityNudgeCueText(tree), html: communityCoinPointsHtml(escapeHtml(communityNudgeCueText(tree))), onShown,
   });
 }
 
@@ -3493,13 +3798,13 @@ function communityPlaceStatusHtml(target) {
 function communityPlaceStatusChipHtml(target) {
   const found = communityPlaceIssueCache.get(target);
   if (found && found.total) {
-    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="Community reports about this location">${communityIcon("alert")}<strong>${escapeHtml(found.total)}</strong></button>`;
+    return `<button type="button" class="community-verified-chip community-status-problem-chip" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="Community reports about this location">${communityWarningIcon()}<strong>${escapeHtml(found.total)}</strong></button>`;
   }
   const local = target && communityReadLocal()[target];
   if (!local) return "";
   const confirmed = local.status === "OPEN_CONFIRMED";
   const label = confirmed ? "You verified this location" : "You reported a problem with this location";
-  return `<button type="button" class="community-verified-chip${confirmed ? "" : " community-status-problem-chip"}" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="${escapeHtml(label)}">${communityIcon(confirmed ? "shield" : "alert")}<strong>1</strong></button>`;
+  return `<button type="button" class="community-verified-chip${confirmed ? "" : " community-status-problem-chip"}" aria-expanded="false" aria-controls="communityPlaceStatusDetail" aria-label="${escapeHtml(label)}">${confirmed ? communityIcon("shield") : communityWarningIcon()}<strong>1</strong></button>`;
 }
 
 function communityPlaceStatusDetailHtml(target) {
@@ -3584,10 +3889,12 @@ async function communitySubmitPlace(section, status, note, photo = null) {
   const category = section.dataset.category || "";
   const id = communityRandomId();
   const local = communityReadLocal();
-  // The place's own /find/<slug>/ page is what the log links to; kept with the report so it survives a reload.
-  const slug = section.dataset.slug || "";
-  local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(slug ? { slug } : {}) };
+  // The place's own page (/find/<slug>/ or /plaques/<slug>/) is what the log links to; kept with the report so it survives a reload.
+  const pagePath = section.dataset.path || "";
+  local[target] = { id, status, ts: Date.now(), kind: "place", name, lat, lon, ...(pagePath ? { path: pagePath } : {}) };
   communityWriteLocal(local);
+  // A place check scores nothing, so no points celebration looks for a badge: a plaque collection completed by it does.
+  if (typeof badgeMomentSchedule === "function") badgeMomentSchedule();
   // Confirming a place scores nothing and is not actionable, so it never leaves the device: it only
   // hides the check card for that place. Only a report that something is wrong is filed (as an issue,
   // for a person to review) and can score, once it is confirmed.
@@ -3846,7 +4153,7 @@ function showAddedTreeDetails(item) {
       <button class="community-add" type="button" data-action="community-confirm-added" data-tag="${escapeHtml(item.tag)}">${communityIcon("plus")}<span>I found it</span></button>
     </div>`;
   const nearbyHtml = nearbySectionsHtml({ latitude: item.latitude, longitude: item.longitude, name: item.name || "this tree", subfilterKey: "trees" });
-  transitionInspectorBody(`<article class="place-detail place-detail--added-tree">${topRow}${detailsHtml(rows)}${cta}${nearbyHtml}</article>`, "forward");
+  transitionInspectorBody(`<article class="place-detail place-detail--added-tree">${topRow}${detailsHtml(rows)}${cta}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
 // "I found it too": the Feedback screen's add-a-tree form, with the tag filled in.
@@ -3885,7 +4192,7 @@ function communityRank(points) {
   let current = COMMUNITY_RANKS[0];
   for (const rank of COMMUNITY_RANKS) if (points >= rank.min) current = rank;
   const next = COMMUNITY_RANKS.find((rank) => rank.min > points) || null;
-  return { name: current.name, icon: current.icon, min: current.min, next };
+  return { name: current.name, coin: current.coin, min: current.min, next };
 }
 
 function communityReadLog() {
@@ -3899,9 +4206,9 @@ function communityReadAdventurePaid() {
 
 // What the server paid beyond the base point, per report: `{ first, confirmed, superseded }` sets of report ids, or null until a
 // list from a server that says so has been stored (an older snapshot, or nothing fetched yet).
-function communityReadStarsPaid() {
+function communityReadCoinsPaid() {
   try {
-    const stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_STARS_PAID_KEY)));
+    const stored = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_COINS_PAID_KEY)));
     return stored && Array.isArray(stored.first) && Array.isArray(stored.confirmed) ? { first: new Set(stored.first), confirmed: new Set(stored.confirmed), superseded: new Set(stored.superseded || []) } : null;
   } catch { return null; }
 }
@@ -3930,10 +4237,10 @@ function communityTargetLabel(key, entry) {
   if (key.startsWith("place:")) {
     // "place:id:<osm or manual id>" selects the place on the map (the same route as #place=id:...).
     // Coordinate-only keys have no id to select by, so they stay plain text.
-    // A place with its own /find/<slug>/ page links there, the same as the rest of the app; older entries
-    // without a slug fall back to the map selection.
+    // A place with its own page (/find/<slug>/ or /plaques/<slug>/) links there, the same as the rest of the app; older
+    // entries keep their /find/ slug, and any other falls back to the map selection.
     const placeId = key.startsWith("place:id:") ? key.slice("place:".length) : null;
-    const href = entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
+    const href = entry && entry.path ? entry.path : entry && entry.slug ? `/find/${entry.slug}/` : placeId ? `/nearby#place=${placeId}` : null;
     return { text: (entry && entry.name) || "Place", href, issueUrl: entry && entry.issueUrl };
   }
   if (key.startsWith("tree:") && typeof findTreeByHashKey === "function") {
@@ -3973,16 +4280,19 @@ function communityContributionsHtml() {
         <div data-hero="volatile"></div>
         <p class="settings-description" data-hero="note" role="status" hidden></p>
         <div class="community-rank-card">
-          <span class="community-rank-icon" data-hero="medal">${communityMedalHtml(COMMUNITY_RANKS[0])}</span>
+          <span class="community-rank-icon" data-hero="medal">${communityLevelCoinHtml(COMMUNITY_RANKS[0])}</span>
           <div class="community-rank-text">
             <p class="community-rank"><strong data-hero="rank"></strong></p>
             <p class="community-rank-points" data-hero="rank-points"></p>
           </div>
-          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencyIconHtml("community-points-big-star")}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
+          <div class="community-points-big" aria-hidden="true"><div class="community-points-big-row">${pointsCurrencySimpleIconHtml("community-points-big-coin", 36)}<strong data-hero="points"></strong></div><span data-hero="points-label"></span></div>
         </div>
+        <p class="community-weeks" data-hero="weeks" hidden></p>
+        <p class="community-weeks" data-hero="since" hidden></p>
+        <div class="community-collections" data-hero="collections" hidden></div>
+        <div class="community-walks" data-hero="walks" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
-          <p class="community-badge-detail" role="status" hidden></p>
         </div>
         <div class="community-progress" role="progressbar" aria-label="Progress to the next rank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-hero="bar"><span style="width:0%"></span></div>
         <div class="community-stats">
@@ -4006,13 +4316,26 @@ function communityLogSectionHtml() {
 }
 
 // What a walker can do right now. The first row goes to the map, where a tree's own page has the check.
+// Once someone has three finds they know how to check trees, so the row steps aside and the intro line stays.
+const COMMUNITY_CHECK_ROW_FINDS_LIMIT = 3;
+function communityCheckRowHidden(findCount) {
+  return findCount >= COMMUNITY_CHECK_ROW_FINDS_LIMIT;
+}
+
+// Hides or shows the row for the current scope's finds. The paint and every reset of the hosts call it, so a
+// previous scope's state never lingers after a sign-out or identity change.
+function communitySyncCheckRow(findCount = Object.keys(communityReadLocal()).length) {
+  const checkRow = document.querySelector(".community-action-row");
+  if (checkRow) checkRow.hidden = communityCheckRowHidden(findCount);
+}
+
 function communityActionsHtml() {
   const located = typeof hasRealLocation === "function" && hasRealLocation();
   return `<section class="community-actions">
       <div class="community-action-card">
-        <a class="community-action-row" href="/nearby/trees">
+        <a class="community-action-row" href="/nearby/trees"${communityCheckRowHidden(Object.keys(communityReadLocal()).length) ? " hidden" : ""}>
           <span class="community-action-icon">${communityIcon("locate")}</span>
-          <span class="community-action-text"><strong>Check trees near you</strong><span>${located ? `Walk up to a tree and tap Verify to earn a ${POINTS_CURRENCY.singular}` : `Turn on location to earn ${POINTS_CURRENCY.plural} for checks`}</span></span>
+          <span class="community-action-text"><strong>Check trees near you</strong><span>${located ? `Walk up to a tree and tap Verify to earn ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)}` : `Turn on location to earn ${POINTS_CURRENCY.plural} for checks`}</span></span>
           ${communityIcon("chevron")}
         </a>
         <a class="community-intro" href="${COMMUNITY_EXPLAINER_URL}" target="_blank" rel="noopener"><span>Help keep the map right: check, add and fix data to earn ${POINTS_CURRENCY.plural}.</span> <u>How it works</u></a>
@@ -4022,6 +4345,28 @@ function communityActionsHtml() {
 
 // Everything the screen shows from the user's own history is cleared whenever the hero goes back to its
 // loading skeleton (or shows a note), so a previous person's rows never show beside "Loading".
+// "Your walks" on the Community page: each walk started on this device, with the stops reached out of all of them, or Done.
+// Nothing until a walk is started; none without the walks beta (loadedWalks is null then).
+function communityWalksProgressHtml() {
+  try {
+    const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
+    if (!walks || typeof progressFor !== "function") return "";
+    const rows = walks.map((walk) => ({ walk, progress: progressFor(walk.id, walk.stops.length) })).filter(({ progress }) => progress.status !== "not-started");
+    if (!rows.length) return "";
+    const done = rows.filter(({ progress }) => progress.status === "complete").length;
+    const items = rows.map(({ walk, progress }) => {
+      const complete = progress.status === "complete";
+      const text = complete ? `All ${progress.total} stops \u00b7 Done` : `${progress.count} of ${progress.total} stops`;
+      const icon = typeof appIconHtml === "function" ? appIconHtml(walk.icon) : "";
+      const ring = typeof walkProgressMarkup === "function" ? walkProgressMarkup(progress, escapeHtml) : "";
+      return `<li data-walk-progress="${escapeHtml(walk.id)}"><a class="place-walk-row community-walk-row" href="/walks/${encodeURIComponent(walk.id)}">${icon}` +
+        `<span class="place-walk-text"><span class="place-walk-title">${escapeHtml(walk.title)}</span><span class="place-walk-meta">${escapeHtml(text)}</span></span>${ring}</a></li>`;
+    }).join("");
+    return `<div class="community-walks-heading"><h3 id="communityWalksHeading">Your walks</h3><span class="walks-count">${rows.length} started \u00b7 ${done} done</span></div>` +
+      `<ul class="community-walks-list" aria-labelledby="communityWalksHeading">${items}</ul>`;
+  } catch { return ""; }
+}
+
 function communityHeroEl(name) {
   return document.querySelector(`#communityContributions [data-hero="${name}"]`);
 }
@@ -4029,6 +4374,7 @@ function communityHeroEl(name) {
 function communityResetHosts(note = "") {
   // Whatever was painted is replaced by the skeleton or a note, so the next paint must write it even if it would match.
   communityPainted = { host: null, signature: "" };
+  communitySyncCheckRow();
   const hero = document.getElementById("communityContributions");
   if (hero) {
     hero.classList.add("is-loading");
@@ -4044,6 +4390,8 @@ function communityResetHosts(note = "") {
     if (volatile) volatile.innerHTML = "";
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) badgesEl.hidden = true;
+    const collectionsHost = communityHeroEl("collections");
+    if (collectionsHost) { collectionsHost.innerHTML = ""; collectionsHost.hidden = true; }
   }
   const log = document.getElementById("communityLog");
   if (log) {
@@ -4124,7 +4472,7 @@ const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFE
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
 // may already include bonuses the device cannot see (`maybe`), and `total` is null when nothing can be said.
-function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "", starsPaid = null) {
+function communityFindPoints(entry, outcome, known = true, adventurePaid = false, key = "", coinsPaid = null) {
   const P = COMMUNITY_POINTS;
   const earned = [];
   const later = [];
@@ -4134,13 +4482,13 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   let final = false;
   let atLeast = false;
   const kind = entry.kind === "feedback" || entry.kind === "place" ? entry.kind : "tree";
-  // The server's own record of the first-check and confirmation stars for this report, when it has answered with one
+  // The server's own record of the first-check and confirmation coins for this report, when it has answered with one
   // (null: it has not, and the outcome is read the older way). Its answer is the row's total.
-  const serverSaid = Boolean(starsPaid && known);
-  const firstPaid = serverSaid && starsPaid.first.has(entry.id);
-  const confirmPaid = serverSaid && starsPaid.confirmed.has(entry.id);
-  // Another device on the same account reported on this tree later; only that report scores (the first-check star apart).
-  const superseded = serverSaid && starsPaid.superseded.has(entry.id);
+  const serverSaid = Boolean(coinsPaid && known);
+  const firstPaid = serverSaid && coinsPaid.first.has(entry.id);
+  const confirmPaid = serverSaid && coinsPaid.confirmed.has(entry.id);
+  // Another device on the same account reported on this tree later; only that report scores (the first-check coin apart).
+  const superseded = serverSaid && coinsPaid.superseded.has(entry.id);
   const firstLine = ["First to check this tree", P.firstCheck];
   if (outcome === "waiting") {
     none = `Still waiting to send. ${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} are counted once it is sent.`;
@@ -4149,13 +4497,13 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     final = true;
   } else if (kind === "feedback") {
     if (outcome === "fixed") earned.push(["Your feedback was fixed", P.fix]);
-    else { none = `Feedback earns a ${POINTS_CURRENCY.singular} once it is fixed.`; later.push(["Feedback fixed", P.fix]); }
+    else { none = `Feedback earns ${communityPointsPhrase(P.fix)} once it is fixed.`; later.push(["Feedback fixed", P.fix]); }
   } else if (kind === "place") {
     if (entry.status === "OPEN_CONFIRMED") { none = `Confirming a place earns no ${POINTS_CURRENCY.plural}.`; final = true; }
     else if (outcome === "confirmed") earned.push(["A person confirmed your place report", P.placeConfirmed]);
     else { none = `A place report earns ${POINTS_CURRENCY.plural} only once it is confirmed.`; later.push(["Place report confirmed", P.placeConfirmed]); }
   } else if (entry.far || outcome === "far") {
-    // The first-check star can still sit on this row (an earlier near check on the tree, since replaced by this far one).
+    // The first-check coin can still sit on this row (an earlier near check on the tree, since replaced by this far one).
     none = firstPaid
       ? `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so this report earned nothing itself. The ${POINTS_CURRENCY.singular} below is from your earlier check.`
       : `Made outside the ${COMMUNITY_NEAR_METRES}m check zone, so it earns ${communityPointsPhrase(0)}.`;
@@ -4169,12 +4517,12 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   } else if (entry.remote && !known) {
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`, "Confirmed by others");
   } else if (entry.status === "MOVED_CONFIRMED") {
-    const stars = POINTS_CURRENCY.plural;
+    const coins = POINTS_CURRENCY.plural;
     if (outcome === "counted") {
-      none = `Counted. The first places for ${stars} were already taken, so no ${stars}.`;
+      none = `Counted. The first places for ${coins} were already taken, so no ${coins}.`;
       final = true;
     } else if (outcome !== "confirmed" && !communityMovedConfirmPays(entry, communityKeyTarget(key) || null)) {
-      none = `The first places for ${stars} are already taken, so this earns no ${stars}. Your check still helps.`;
+      none = `The first places for ${coins} are already taken, so this earns no ${coins}. Your check still helps.`;
       final = true;
     } else if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
     else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once it is checked.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
@@ -4204,7 +4552,7 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
     none = `A "${name}" report earns ${communityPointsPhrase(P.correction)} once another walker agrees.`;
     later.push(["Another walker agrees with your report", P.correction]);
   }
-  // The first-check star belongs to the person's first verify of a tree, and stays with them if they later changed their
+  // The first-check coin belongs to the person's first verify of a tree, and stays with them if they later changed their
   // mind, so it can sit on a row whose latest report is a problem report (or a far one); it is already there on a verify row.
   if (firstPaid && kind === "tree" && !unknown.length && !earned.includes(firstLine)) earned.push(firstLine);
   if (kind === "tree" && !entry.far && COMMUNITY_REGISTER_STATUSES.includes(entry.status) && !unknown.length) {
@@ -4225,19 +4573,19 @@ function communityFindPointsHtml(points, id, open) {
   const list = points.earned.length
     ? `<ul class="community-find-reasons">${points.earned.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
-  const none = points.none ? `<p class="community-find-none">${escapeHtml(points.none)}</p>` : "";
+  const none = points.none ? `<p class="community-find-none">${communityCoinPointsHtml(escapeHtml(points.none))}</p>` : "";
   const unknown = points.unknown.map((text) => `<p class="community-find-none">${escapeHtml(text)}: not known yet</p>`).join("");
   const maybe = points.maybe.length
     ? `<p class="community-find-later-title">May already be counted in your total</p><ul class="community-find-reasons is-later">${points.maybe.map(([text, n]) => `<li><span>${escapeHtml(text)}</span> <strong>+${n}</strong></li>`).join("")}</ul>`
     : "";
   const later = points.later.length
-    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityPointsStarHtml()}${upTo ? "up to " : ""}+${n}${upTo ? `<span class="community-points-chip-word"> ${pointsCurrencyWord(n)}</span>` : ""}</strong></li>`).join("")}</ul>`
+    ? `<p class="community-find-later-title">Can still arrive later</p><ul class="community-find-reasons is-later">${points.later.map(([text, n, upTo]) => `<li><span>${escapeHtml(text)}</span> <strong>${communityEarnInlineHtml(n, { upTo, prefix: true })}</strong></li>`).join("")}</ul>`
     : "";
-  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-star")}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
+  return `<div class="community-find-points" id="${escapeHtml(id)}"${open ? "" : " hidden"}><p class="community-find-total${total === 0 ? " is-zero" : ""}">${pointsCurrencyIconHtml("community-find-total-coin", 16)}<strong>${escapeHtml(heading)}</strong></p>${list}${none}${unknown}${maybe}${later}</div>`;
 }
 
 function communityFindChipHtml(points) {
-  return points.total === null ? `<span class="community-points-chip is-zero">${communityPointsStarHtml()}?</span>` : communityPointsChipHtml(points.total);
+  return points.total === null ? `<span class="community-points-chip is-zero">${communityPointsCoinHtml()}?</span>` : communityPointsChipHtml(points.total);
 }
 
 // A row key made safe for an id and a data attribute. Distinct keys must stay distinct, so a short hash of the
@@ -4315,10 +4663,10 @@ function communityPaintContributions(waitingIds) {
   const rank = communityRank(score.points);
   const outcomes = communityReadLog();
   const adventurePaid = communityReadAdventurePaid();
-  const starsPaid = communityReadStarsPaid();
+  const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
   const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
-  const toNext = rank.next ? `${rank.next.min - score.points} to ${escapeHtml(rank.next.name)}` : "Top rank";
+  const toNext = rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${escapeHtml(rank.next.name)}` : "Top rank";
   const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
   const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {
     // An outcome this app does not know (a newer server) is treated as no answer yet, never printed.
@@ -4342,7 +4690,7 @@ function communityPaintContributions(waitingIds) {
     // Feedback is not a check of a tree or place, so it carries no ring.
     const ringState = entry.kind === "feedback" ? "" : communityStatusRowState(entry.status);
     const known = outcomes[entry.id] !== undefined;
-    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key, starsPaid);
+    const findPoints = communityFindPoints(entry, outcome, known, adventurePaid.has(entry.id), key, coinsPaid);
     const safeKey = communityFindKey(rowKey);
     const panelId = `community-find-${safeKey}`;
     const isOpen = communityOpenFinds.has(safeKey);
@@ -4358,13 +4706,19 @@ function communityPaintContributions(waitingIds) {
   const filters = entries.length >= 3
     ? `<div class="community-filter" role="group" aria-label="Filter your reports">${[["all", "All"], ["attention", `Needs attention${attention ? ` (${attention})` : ""}`], ["done", "Completed"]].map(([id, text]) => `<button type="button" class="community-filter-btn${filter === id ? " is-active" : ""}" data-action="community-log-filter" data-filter="${id}" aria-pressed="${filter === id}">${text}</button>`).join("")}</div>`
     : "";
-  const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get a ${POINTS_CURRENCY.singular} for each tree you check, and another when someone else agrees.</span></p></div>`;
+  const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)} for each tree you check, and another when someone else agrees.</span></p></div>`;
   const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
-  const medalHtml = communityMedalHtml(rank);
+  const medalHtml = communityLevelCoinHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
+  const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
+  communityNoteVisitIfScopeChanged();
+  const sinceText = communitySinceLastVisitLine(local);
+  const collectionsHtml = typeof collectionsProgressHtml === "function" ? collectionsProgressHtml() : "";
+  const walksHtml = communityWalksProgressHtml();
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, volatileNote, entries.length, attention, host.id]);
+  communityPatchSinceLine(); // the line is kept out of the signature: it follows the overlay on its own
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, walksHtml, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
@@ -4377,19 +4731,25 @@ function communityPaintContributions(waitingIds) {
   const medalEl = communityHeroEl("medal");
   if (medalEl) medalEl.innerHTML = medalHtml;
   setHero("rank", rank.name);
+  const weeksEl = communityHeroEl("weeks");
+  if (weeksEl) { weeksEl.textContent = weeksText; weeksEl.hidden = !weeksText; }
+  const sinceEl = communityHeroEl("since");
+  if (sinceEl) { sinceEl.textContent = sinceText; sinceEl.hidden = !sinceText; }
+  const collectionsEl = communityHeroEl("collections");
+  if (collectionsEl) { collectionsEl.innerHTML = collectionsHtml; collectionsEl.hidden = !collectionsHtml; }
+  const walksEl = communityHeroEl("walks");
+  if (walksEl) { walksEl.innerHTML = walksHtml; walksEl.hidden = !walksHtml; }
   const chipsEl = communityHeroEl("chips");
   if (chipsEl) {
     chipsEl.innerHTML = chipsHtml;
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) {
       badgesEl.hidden = !chipsEl.innerHTML;
-      const detail = badgesEl.querySelector(".community-badge-detail");
-      if (detail) detail.hidden = true;
     }
   }
   host.classList.remove("is-loading", "has-note");
   host.setAttribute("aria-busy", "false");
-  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${rank.next.min - score.points} to ${rank.next.name}` : "Top rank"}`);
+  setHero("rank-points", `${score.points} ${currencyWord} · ${rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${rank.next.name}` : "Top rank"}`);
   setHero("points", String(score.points));
   const bigScore = host.querySelector(".community-points-big");
   if (bigScore) bigScore.classList.toggle("is-zero", !(score.points > 0));
@@ -4397,6 +4757,7 @@ function communityPaintContributions(waitingIds) {
   setHero("verified", String(score.verified));
   setHero("confirmed", String(score.confirmed));
   setHero("reports", String(entries.length));
+  communitySyncCheckRow(entries.length);
   const bar = communityHeroEl("bar");
   if (bar) {
     bar.setAttribute("aria-valuenow", String(progress));
@@ -4488,7 +4849,7 @@ function communityClearRemoteEntries() {
     if (entry && entry.remote) { delete local[key]; changed = true; }
   }
   if (changed) communityWriteLocal(local);
-  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_OLDER_PAID_KEY)); } catch {}
+  try { localStorage.removeItem(communityScoped(COMMUNITY_LOG_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_COINS_PAID_KEY)); localStorage.removeItem(communityScoped(COMMUNITY_OLDER_PAID_KEY)); } catch {}
   // The cached score belongs to the account that just left; the next visitor must not see it.
   try {
     localStorage.removeItem(communityScoped(COMMUNITY_SCORE_KEY));
@@ -4511,17 +4872,17 @@ async function communityRefreshLog() {
     const confirmPaid = [];
     const superseded = [];
     // Only a server that sends both flags on every report is taken as saying what it paid.
-    let starsKnown = Array.isArray(data.reports);
+    let coinsKnown = Array.isArray(data.reports);
     for (const report of data.reports || []) {
       outcomes[report.id] = report.outcome;
       if (report.adventurePaid === true) paid.push(report.id);
-      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean" || typeof report.superseded !== "boolean") starsKnown = false;
+      if (typeof report.firstPaid !== "boolean" || typeof report.confirmPaid !== "boolean" || typeof report.superseded !== "boolean") coinsKnown = false;
       if (report.superseded === true) superseded.push(report.id);
       if (report.firstPaid === true) firstPaid.push(report.id);
       if (report.confirmPaid === true) confirmPaid.push(report.id);
     }
-    if (starsKnown) localStorage.setItem(communityScoped(COMMUNITY_STARS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
-    else localStorage.removeItem(communityScoped(COMMUNITY_STARS_PAID_KEY));
+    if (coinsKnown) localStorage.setItem(communityScoped(COMMUNITY_COINS_PAID_KEY), JSON.stringify({ first: firstPaid, confirmed: confirmPaid, superseded }));
+    else localStorage.removeItem(communityScoped(COMMUNITY_COINS_PAID_KEY));
     localStorage.setItem(communityScoped(COMMUNITY_LOG_KEY), JSON.stringify(outcomes));
     localStorage.setItem(communityScoped(COMMUNITY_ADVENTURE_PAID_KEY), JSON.stringify(paid));
     const waiting = new Set((await outboxList()).map((item) => item.id));
@@ -4577,6 +4938,71 @@ function communityReadAccount() {
   try { return JSON.parse(localStorage.getItem(COMMUNITY_ACCOUNT_KEY)) || null; } catch { return null; }
 }
 
+// Sign-in inside the native app (js/native.js Native.auth, spec/spec-native.md): the system browser and a token
+// instead of a cookie. Where the shell has no such support the app keeps the signed-out-only behaviour.
+const communityNativeWithoutSignin = () => Native.isNative && !Native.auth;
+
+const COMMUNITY_SIGNIN_LABEL = `Sign in to take your ${POINTS_CURRENCY.plural} with you`;
+const COMMUNITY_NATIVE_SIGNIN_FAILED = "Sign-in didn’t work. Please try again.";
+const COMMUNITY_NATIVE_SIGNIN_ENDED = `Your sign-in ended. Sign in again to keep your ${POINTS_CURRENCY.plural} with you.`;
+const COMMUNITY_NATIVE_SIGNIN_OFFLINE = "You're offline. Sign in when you're back online.";
+
+// The sign-in control in its current state: the button, "Signing in…" with a way out while the browser is open,
+// and "Try again" after a failure (the sentence itself is communityNativeSigninNote).
+function communityNativeSigninButtonHtml(className, label) {
+  const auth = Native.auth;
+  if (auth.status === "inProgress") {
+    // Once the link is back and the code is being traded there is nothing left to cancel.
+    const cancel = auth.exchanging ? "" : `<button class="community-link community-signin-cancel" type="button" data-action="native-signin-cancel">Cancel</button>`;
+    return `<button class="${className}" type="button" id="nativeSigninButton" disabled>Signing in…</button>${cancel}`;
+  }
+  return `<button class="${className}" type="button" id="nativeSigninButton" data-action="native-signin">${auth.status === "failed" ? "Try again" : label}</button>`;
+}
+
+function communityNativeSigninNote() {
+  const auth = Native.auth;
+  if (!auth) return "";
+  if (auth.status !== "failed") return auth.status === "signedOut" && auth.endedNotice ? COMMUNITY_NATIVE_SIGNIN_ENDED : "";
+  return auth.failure === "offline" ? COMMUNITY_NATIVE_SIGNIN_OFFLINE : COMMUNITY_NATIVE_SIGNIN_FAILED;
+}
+
+// The account (or the sign-in controls) changed under a screen that is already drawn. A token gained or lost
+// re-asks who is signed in, once any request already in flight has finished; progress alone only redraws the control.
+function communityNativeAuthChanged(event) {
+  if (event.session) {
+    // Signed in is shown from the token's own account at once, not after /api/auth/me and the device link have answered.
+    const known = Native.auth.account;
+    if (known) {
+      communityApplyHeader(known);
+      const line = document.querySelector('#communityAccount [data-account="line"]');
+      if (line) { line.hidden = true; line.innerHTML = ""; }
+    }
+    const refresh = () => {
+      if (typeof communityScreenOpen === "function" && communityScreenOpen()) return communityOpenContributions();
+      return communityRefreshAccount();
+    };
+    Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
+      if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+    });
+    return;
+  }
+  const account = communityReadAccount();
+  if (document.getElementById("communityAccount") && !(account && account.signedIn)) communityRenderAccount(account);
+  if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+}
+// Load-time wiring is guarded: tests load this file with no Native global, and the web has Native.auth null.
+if (typeof Native !== "undefined" && Native.auth) Native.auth.onChange(communityNativeAuthChanged);
+// The sign-in, cancel and sign-out controls live in the title panel as well as the screen body, so one document
+// listener serves them all (the screen's own click handler only covers the body).
+if (typeof Native !== "undefined" && Native.auth && typeof document !== "undefined") {
+  document.addEventListener("click", (event) => {
+    const hit = (selector) => event.target && event.target.closest && event.target.closest(selector);
+    if (hit("[data-action='native-signin']")) { event.preventDefault(); Native.auth.start(); }
+    else if (hit("[data-action='native-signin-cancel']")) { event.preventDefault(); Native.auth.cancel(); }
+    else if (hit("[data-action='native-signout'], #communitySignOut")) { event.preventDefault(); Native.auth.signOut(); }
+  });
+}
+
 const COMMUNITY_SIGNIN_DISMISSED_KEY = "ff-community-signin-dismissed-v1";
 
 function communityDismissSignin() {
@@ -4612,8 +5038,8 @@ function communityApplyHeader(account) {
   const signedIn = Boolean(account && account.signedIn);
   const url = signedIn ? communityAvatarUrl(account) : "";
   const iconHtml = url
-    ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
-    : appIconHtml("tree", "app-icon title-icon");
+    ? `<img class="account-avatar title-avatar" src="${escapeHtml(url)}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer" onerror="communityTitleAvatarFailed(this)">`
+    : headerUiIconHtml("community");
   // Redrawn only when it differs: replacing an identical icon detaches the node the screen (and a tap on it) holds.
   if (!(communityHeaderIcon && communityHeaderIcon.html === iconHtml && communityHeaderIcon.node.parentNode === els.inspectorTitleEmoji)) {
     els.inspectorTitleEmoji.innerHTML = iconHtml;
@@ -4625,9 +5051,9 @@ function communityApplyHeader(account) {
   if (signOut) signOut.hidden = !signedIn;
 }
 
-// A picture that cannot load gives the slot back to the tree.
+// A picture that cannot load gives the slot back to the community icon.
 function communityTitleAvatarFailed(image) {
-  if (image.parentNode) image.parentNode.innerHTML = appIconHtml("tree", "app-icon title-icon");
+  if (image.parentNode) image.parentNode.innerHTML = headerUiIconHtml("community");
 }
 
 // Writes into the account section drawn once by communityAccountHtml: the sentence, any note, and whether the
@@ -4640,21 +5066,23 @@ function communityRenderAccount(account, note = "") {
   const line = host.querySelector('[data-account="line"]');
   const noteEl = host.querySelector('[data-account="note"]');
   const recover = host.querySelector('[data-account="recover"]');
+  if (!note && Native.auth && !(account && account.signedIn)) note = communityNativeSigninNote();
   noteEl.innerHTML = note ? `<p class="community-account-note" role="status">${escapeHtml(note)}</p>` : "";
   line.classList.remove("is-loading");
   line.classList.remove("is-identity-failed");
   line.classList.toggle("community-account-quiet", !(account && account.signedIn));
-  // No sign-in inside the native app: see settingsAccountHtml (js/app.js).
+  // The app's sign-in controls (or none, without the plugins): see settingsAccountHtml (js/settings.js).
   // Signed in, the sentence and Sign out live in the title panel (communityApplyHeader), so the line is empty.
   line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
     ? ""
-    : (Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">Sign in to take your ${POINTS_CURRENCY.plural} with you</a>`);
+    : (Native.auth ? communityNativeSigninButtonHtml("community-signin-button", COMMUNITY_SIGNIN_LABEL)
+      : Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
 
 // Identity unknown while a signed-in account is remembered: no history is shown, but the account section
-// offers a way forward (re-run the check, or sign in again; no sign-in inside the native app).
+// offers a way forward (re-run the check, or sign in again; the app has its own sign-in button).
 const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
 
 function communityShowIdentityFailed() {
@@ -4666,7 +5094,7 @@ function communityShowIdentityFailed() {
   line.hidden = false;
   line.classList.remove("is-loading");
   line.classList.add("community-account-quiet", "is-identity-failed");
-  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
+  line.innerHTML = `<button class="community-link" type="button" data-action="community-identity-retry">Try again</button>${Native.auth ? `<button class="community-link" type="button" data-action="native-signin">Sign in</button>` : Native.isNative ? "" : `<a class="community-link" href="/api/auth/login?return=/community">Sign in</a>`}`;
 }
 
 async function communityIdentityRetry() {
@@ -4738,7 +5166,7 @@ function communityRefreshAccount() {
 // stands; the native app has no account; a browser with no one signed in has no one to show. A device link that
 // fails after the answer does not hold the nav: the Community screen shows the same scope (and says so in a note).
 function communityHudIdentityHeld() {
-  if (Native.isNative) return false;
+  if (communityNativeWithoutSignin()) return false;
   const known = communityReadAccount();
   if (!known || !known.signedIn) return false;
   if (communityScopeForeign) return true;
@@ -4806,18 +5234,39 @@ const COMMUNITY_NATIVE_ACCOUNT_NOTE = `Your ${POINTS_CURRENCY.plural} stay on th
 async function communityRefreshAccountOnce() {
   // The app has no sign-in (its cookie redirect cannot come back into the shell, and /api/auth/* is not
   // open to it), so there is no one to ask about: it is always this device, anonymously.
-  if (Native.isNative) {
+  if (communityNativeWithoutSignin()) {
     communityAccountMemory = { signedIn: false };
     communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
     return "ok";
   }
-  if (!navigator.onLine) return "offline";
+  // The app with no token has no one to ask about: signed out, with no request (and none while offline).
+  if (Native.auth) await Native.auth.ready;
+  const nobody = Boolean(Native.auth) && !Native.auth.token();
+  // No answer to be had (offline, a server error): the sign-in itself stands, so the account the token names is shown.
+  const rememberNativeAccount = () => {
+    const named = Native.auth && Native.auth.account;
+    const current = communityReadAccount();
+    if (!named || (current && current.signedIn && current.account === named.account)) return;
+    communityAccountMemory = named;
+    try { localStorage.setItem(COMMUNITY_ACCOUNT_KEY, JSON.stringify(named)); } catch {}
+    communityMarksInvalidate();
+  };
+  if (!navigator.onLine && !nobody) { rememberNativeAccount(); return "offline"; }
   let answered = false;
   try {
-    const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
-    if (!response.ok) { communityIdentityConfirmed = false; return "failed"; }
-    const account = await response.json();
+    let account = { signedIn: false };
+    if (!nobody) {
+      const response = await fetch("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      // A token the server refused was dropped by the fetch wrapper: that is an answer (signed out), not a failure.
+      const droppedToken = Boolean(Native.auth) && !Native.auth.token();
+      if (!response.ok && !droppedToken) {
+        communityIdentityConfirmed = false;
+        if (Native.auth) { rememberNativeAccount(); return "offline"; }
+        return "failed";
+      }
+      if (response.ok) account = await response.json();
+    }
     const previous = communityReadAccount();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
@@ -4876,6 +5325,7 @@ async function communityRefreshAccountOnce() {
   } catch {
     // A failure before the answer closes the nav; one after it (the device link throwing) does not take the answer back.
     if (!answered) communityIdentityConfirmed = false;
+    if (!answered && Native.auth && Native.auth.token()) { rememberNativeAccount(); return "offline"; }
     return "failed";
   }
 }
@@ -4891,7 +5341,7 @@ async function communityOpenContributions() {
   // Stale-while-revalidate: with something cached the screen is drawn from it straight away and the checks below run
   // behind it. Otherwise (or offline, which only ever draws from the device) it starts from the skeleton.
   // Never while an identity answer is being settled (communityAccountSwitching): the scope in storage is then undecided.
-  const fromCache = navigator.onLine && !Native.isNative && !communityAccountSwitching && communityHasCachedView();
+  const fromCache = navigator.onLine && !communityNativeWithoutSignin() && !communityAccountSwitching && communityHasCachedView();
   if (!navigator.onLine) communityRenderAccount(remembered);
   else if (fromCache) {
     // Nothing that names a remembered signed-in account (face, name, avatar request) until /api/auth/me confirms it:

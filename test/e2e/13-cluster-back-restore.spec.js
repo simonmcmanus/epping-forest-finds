@@ -10,12 +10,21 @@ test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, pe
 // preferSmall: the smallest tappable group, which zooms in far enough on expansion to split into
 // single pins that can be tapped on the map.
 const FIND_GROUP = (preferSmall) => `(() => {
+  // Pointers merge only where they overlap, so a view may hold no group a finger can open yet: zoom in
+  // about the centre, step by step as a user pinching would, until one is tappable.
+  const scan = () => {
   const dpr = pixelRatio();
+  // Only the part of the map a finger reaches: a cluster wholly under the sheet cannot be tapped until the map is panned.
+  const rect = bestVisibleCanvasRect();
   const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
   if (${preferSmall === "largest" ? "false" : Boolean(preferSmall)}) markers.sort((a, b) => a.items.length - b.items.length);
   if (${preferSmall === "largest"}) markers.sort((a, b) => b.items.length - a.items.length);
   for (const marker of markers) {
     if (marker.items.length < 2) continue;
+    // A group small enough to open and, once expanded, to tell apart in the Nearby list.
+    if (marker.items.length > ${preferSmall === "largest" ? 200 : 60}) continue;
+    // A group with room to hold a smaller one (the nested levels), unless the smallest is wanted.
+    if (${preferSmall === "nested"} && marker.items.length < 4) continue;
     const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
     // A spot on the badge's face that opens it: a lone pin drawn over the face takes the taps it
     // covers, so look for one no pin reaches.
@@ -23,12 +32,41 @@ const FIND_GROUP = (preferSmall) => `(() => {
     for (let y = box.top + box.height / 2; y < box.top + box.height && !point; y += 2 * dpr) {
       for (let x = box.left + 4 * dpr; x < box.left + box.width - 4 * dpr; x += 2 * dpr) {
         const spot = { x, y };
+        // (A touch within a finger's width of the sheet is the sheet's, not the map's.)
+        if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height - 30 * dpr) continue;
         const hit = findClusterHit(spot);
         if (hit && hit.items.length === marker.items.length && hit.items[0] === marker.items[0]
           && findHit(spot, screenToWorld(x, y)).type === "none") { point = spot; break; }
       }
     }
     if (point) return { point, count: marker.items.length };
+  }
+  return null;
+  };
+  // Zoom a step at a time, about the group a finger would pinch toward (the nearest to the middle that is small enough to
+  // open, else the biggest, which splits as it grows), never about an empty middle that no group is near.
+  const wanted = ${preferSmall === "nested"} ? 4 : 2;
+  for (let step = 0; step < 45; step++) {
+    const found = scan();
+    if (found) return found;
+    // The middle of the part of the map a finger reaches (on a phone the sheet covers the rest).
+    const reach = bestVisibleCanvasRect();
+    const centre = { x: reach.x + reach.width / 2, y: reach.y + (reach.height - 30 * pixelRatio()) / 2 };
+    const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter((m) => m.items.length >= 2);
+    const openable = groups.filter((m) => m.items.length >= wanted && m.items.length <= ${preferSmall === "largest" ? 200 : 60});
+    const pool = openable.length ? openable : groups.sort((a, b) => b.items.length - a.items.length).slice(0, 1);
+    pool.sort((a, b) => Math.hypot(a.screenPt.x - centre.x, a.screenPt.y - centre.y) - Math.hypot(b.screenPt.x - centre.x, b.screenPt.y - centre.y));
+    const world = pool.length ? pool[0].worldPt : screenToWorld(centre.x, centre.y);
+    state.viewport.scale *= 1.15;
+    for (let i = 0; i < 2; i++) {
+      const now = worldToScreen(world);
+      state.viewport.tx += centre.x - now.x;
+      state.viewport.ty += centre.y - now.y;
+    }
+    state.emojiScaleAnimated = zoomEmojiScaleTarget();
+    resetMarkerGroupMemory();
+    settleClusterJoinAnimations();
+    draw();
   }
   return null;
 })()`;
@@ -50,7 +88,7 @@ async function tapGroupOnMap(page, preferSmall = false) {
   await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
   const target = await page.evaluate(`(() => { stopViewportAnimation(); return ${FIND_GROUP(preferSmall)}; })()`);
-  expect(target, "a group badge is on screen at the default view").not.toBeNull();
+  expect(target, "a group badge is on screen at the default view or after zooming in").not.toBeNull();
   await tapCanvasPoint(page, target.point);
   await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(target.count);
   await waitForUiToSettle(page);
@@ -119,11 +157,25 @@ test.describe("Back returns to the expanded group", () => {
     const before = await page.evaluate(GROUP_SUMMARY);
     const pin = await page.evaluate(() => {
       stopViewportAnimation();
-      const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
-      for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
-        const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
-        const hit = findHit(point, screenToWorld(point.x, point.y));
-        if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
+      // The expanded group lands on its ordinary fit, which can still be sub-clusters only (pointers
+      // merge only where they overlap). Zoom in about the centre until a single pin stands on its own.
+      for (let step = 0; step < 14; step++) {
+        const iconSize = MAP_PNG_ICON_SIZE * pixelRatio() * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+        for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
+          const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
+          const hit = findHit(point, screenToWorld(point.x, point.y));
+          if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
+        }
+        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
+        const world = screenToWorld(centre.x, centre.y);
+        state.viewport.scale *= 1.4;
+        for (let i = 0; i < 2; i++) {
+          const now = worldToScreen(world);
+          state.viewport.tx += centre.x - now.x;
+          state.viewport.ty += centre.y - now.y;
+        }
+        state.emojiScaleAnimated = zoomEmojiScaleTarget();
+        draw();
       }
       return null;
     });
@@ -141,10 +193,11 @@ test.describe("Back returns to the expanded group", () => {
   test("two nested group levels retrace one at a time, ending on the reader's own radius", async ({ page }) => {
     await setup(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page);
+    await tapGroupOnMap(page, "nested");
     const outer = await page.evaluate(GROUP_SUMMARY);
     const innerCount = await drillIntoInnerGroup(page);
     await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(innerCount);
     const inner = await page.evaluate(GROUP_SUMMARY);
     expect(inner.keys.length).toBe(innerCount);
     await page.locator("#inspectorBody .nearest-item").first().click();
@@ -161,7 +214,7 @@ test.describe("Back returns to the expanded group", () => {
     expect(await page.evaluate(GROUP_SUMMARY)).toEqual(outer);
     await page.goBack();
     await expect.poll(() => page.evaluate(() => Boolean(state.clusterExpanded))).toBe(false);
-    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(realRadius);
+    await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes), { message: "the reader's own radius is back" }).toBe(realRadius);
   });
 });
 
@@ -428,7 +481,16 @@ test.describe("Back from a place picked inside nested groups", () => {
   test("two quick Back presses end on the outer group with its radius and the reader's own radius to give back", async ({ page }) => {
     await setup(page);
     const realRadius = await page.evaluate(() => state.walkingDistanceMinutes);
-    await tapGroupOnMap(page);
+    // A group that really nests: the 150 trees nearest the reader (within the history snapshot's member limit), whose
+    // nearest half is a smaller group of its own. The same call a tap on its badge makes.
+    await page.evaluate(() => {
+      const u = nearbyOrigin() && projectLonLat(nearbyOrigin().longitude, nearbyOrigin().latitude);
+      const items = [...buildNearbyIconLookup().tree]
+        .sort((a, b) => Math.hypot(a.point.x - u.x, a.point.y - u.y) - Math.hypot(b.point.x - u.x, b.point.y - u.y)).slice(0, 150);
+      focusNearbyOnClusterGroup({ items, itemsByType: { tree: items }, itemType: "tree" });
+    });
+    await expect.poll(() => page.evaluate(() => state.clusterExpanded?.items.length)).toBe(150);
+    await waitForUiToSettle(page);
     const outer = await page.evaluate(GROUP_SUMMARY);
     const outerPre = await page.evaluate(() => state.preClusterWalkingDistanceMinutes);
     await drillIntoInnerGroup(page);

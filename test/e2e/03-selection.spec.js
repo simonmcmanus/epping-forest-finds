@@ -59,6 +59,14 @@ test.describe("Selection and Inspector", () => {
       await expect(technical.locator("dt", { hasText: "Latin name" })).toBeVisible();
     });
 
+    test("tree details read the recorded form without underscores or a doubled Veteran", async ({ page }) => {
+      const cases = [["Veteran_Pollard", "Pollard"], ["Veteran pollard", "Pollard"], ["Veteran_ Multistem_pollard", "Multistem pollard"], ["V_ Multistem_pollard", "Multistem pollard"]];
+      for (const [treeForm, shown] of cases) {
+        await page.evaluate((treeForm) => showTreeDetails({ ...state.selected.item, treeForm }, 420, "Tree record"), treeForm);
+        await expect(page.locator("#inspectorType")).toHaveText(`Veteran tree · ${shown} form`);
+      }
+    });
+
     test("tree details show species artwork, a status icon and form beneath the title", async ({ page }) => {
       for (const status of ["Alive", "Dead"]) {
         await page.evaluate((status) => showTreeDetails({ ...state.selected.item, status, treeForm: "Veteran Pollard", girthMetres: 4, comments: "Recorded as a veteran tree." }, 420, "Tree record"), status);
@@ -127,7 +135,7 @@ test.describe("Selection and Inspector", () => {
       expect(tagFont).toBeGreaterThan(labelFont);
     });
 
-    test("estimated start year stays inline when it fits and wraps on a narrow screen", async ({ page }) => {
+    test("estimated start year stays inline when it fits and never overflows its column on a narrow screen", async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4 }, null, "Tree record"));
       // The inspector slides the new record in over ~310 ms; measure only once that has landed.
@@ -138,11 +146,14 @@ test.describe("Selection and Inspector", () => {
       const wideAge = await age.boundingBox();
       const wideYear = await year.boundingBox();
       expect(wideYear.x).toBeGreaterThanOrEqual(wideAge.x + wideAge.width);
+      // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
       await page.setViewportSize({ width: 320, height: 720 });
       await waitForUiToSettle(page);
       const narrowAge = await age.boundingBox();
       const narrowYear = await year.boundingBox();
-      expect(narrowYear.y).toBeGreaterThanOrEqual(narrowAge.y + narrowAge.height - 2);
+      const column = await page.locator("#inspectorBody .tree-measurements .row").first().boundingBox();
+      expect(narrowYear.x + narrowYear.width).toBeLessThanOrEqual(column.x + column.width + 1);
+      expect(narrowYear.y >= narrowAge.y + narrowAge.height - 2 || narrowYear.x >= narrowAge.x + narrowAge.width).toBe(true);
     });
 
     test("URL hash reflects the selected tree", async ({ page }) => {
@@ -223,8 +234,8 @@ test.describe("Selection and Inspector", () => {
 
     test("expanded inspector keeps the same height across navigation and screen changes", async ({ page }) => {
       const panelHeight = () => page.evaluate(() => document.getElementById("inspector").getBoundingClientRect().height);
-      // setup() closes the first-visit card, which grows the sheet from a third to half the screen over a transition:
-      // measure the footprint once it has landed.
+      // setup() closes the first-visit card, which leaves the sheet at half the screen:
+      // measure the footprint once things have settled.
       await waitForUiToSettle(page);
       const expectedHeight = await panelHeight();
       const panelGeometry = await page.evaluate(() => {
@@ -277,7 +288,7 @@ test.describe("Selection and Inspector", () => {
       // transitionInspectorBody() briefly creates two #inspectorTitle elements during the slide animation;
       // use waitForFunction with getElementById (returns first match) to avoid strict-mode violations
       await page.waitForFunction(
-        () => document.getElementById("inspectorTitle")?.textContent?.includes("Nearby")
+        () => document.getElementById("inspectorTitle")?.textContent?.includes("Epping Forest")
       );
     });
 
@@ -358,6 +369,28 @@ test.describe("Selection and Inspector", () => {
 
     test("inspector back button is visible in selected-detail mode", async ({ page }) => {
       await expect(page.locator("#inspectorBack")).toBeVisible();
+    });
+
+    test("on a 320px phone Back can be tapped anywhere in its widened tap area, without taking taps from the first tab", async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 720 });
+      await waitForUiToSettle(page);
+      await expect(page.locator("#inspectorBack")).toBeEnabled();
+      const box = await page.locator("#inspectorBack").boundingBox();
+      const tab = await page.locator(".inspector-actions > #nearbyToggle").boundingBox();
+      const y = box.y + box.height / 2;
+      const hits = await page.evaluate(({ from, y }) => {
+        const out = [];
+        for (let x = from; x < from + 43; x += 2) {
+          const el = document.elementFromPoint(x, y);
+          out.push(!!el && !!el.closest("#inspectorBack") ? true : `x=${x} hit ${el ? el.id || el.className || el.tagName : "nothing"}`);
+        }
+        return out;
+      }, { from: tab.x - 44 + 0.5, y });
+      expect(hits.filter((h) => h !== true), "every point in the Back tap area, from the screen edge to where the first tab begins, lands on Back").toEqual([]);
+      const onTab = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("#nearbyToggle"), { x: tab.x + 1, y });
+      expect(onTab, "the first tab's left edge still lands on the tab").toBe(true);
+      await page.mouse.click(box.x + box.width - 40, y);
+      await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveCount(0);
     });
   });
 });

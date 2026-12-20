@@ -8,7 +8,7 @@ filter-transport
 A red London double-decker in side profile, with two rows of windows and visible wheels
 
 filter-history
-A rolled historical scroll (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
+A Magna Carta parchment scroll with rolled ends and a small wax seal (no longer the History group's icon: the group is drawn with the blue plaque, `blue-plaques`, in the Nearby rail, the folded bar, the Filters screen and the static pages)
 
 filter-locations
 A map pin
@@ -50,7 +50,7 @@ filter-historic-places
 A classical building with columns
 
 filter-royal
-A crown
+A British royal crown with a cross finial, gold arches and a few muted jewels
 
 filter-ww2
 A British Brodie helmet, without a star or crossed weapons
@@ -237,6 +237,85 @@ A single field maple leaf with five compact lobes
 
 tree-ash
 A single ash compound leaf with paired leaflets
+
+walks-walking
+A cream walking figure in side profile with a forest-green outline, for the Walks chip and walk headings
+
+walks-waymarked
+A timber signpost post with a cream arrow plaque pointing right, for the Walks chip when a trail reads better than a walker
+
+town-loughton
+A red-brick Victorian hall with a grey slate roof, a clock-tower spire, an arched entrance and green shrubs either side, on a small grass base
+
+town-loughton-sign
+A text-free pub-style signpost showing the Loughton hall with an oak sprig, on a green arched board hung from a dark-brown scrolled bracket under a gold fleur-de-lis, on a brown post
+
+town-epping
+A grey stone church tower with a clock, crenellated top and cross, with the pitched nave beside it
+
+town-epping-sign
+A text-free pub-style signpost showing the Epping church tower with an oak leaf, on a green board with a gold ball finial, on a cream and gold post
+
+town-epping-forest-sign
+A dark noticeboard on two posts with a pedimented roof, carrying the City of London arms (a red cross shield held by two grey dragons) over a green band: the generic Epping Forest sign that heads the forest-wide Places screen (top left) and is reusable wherever the forest as a whole needs an icon
+
+town-buckhurst-hill
+A terrace of red-brick Edwardian shopfronts with bay windows and chimneys, stepping up a sloping street under a wooded hillside
+
+town-buckhurst-hill-sign
+A text-free pub-style signpost showing the Buckhurst Hill shopfronts under the wooded hill, on a green board with a gold fleur-de-lis, on a gold post
+
+town-theydon-bois
+A broad green oak tree beside a blue village pond on a grass base, with a small set of cricket stumps to its right
+
+town-theydon-bois-sign
+A text-free pub-style signpost showing a different scene from the landmark: an oak tree and a grazing black-and-white cow beside a pond under a blue sky, on a cream board on a dark-green column
+
+town-chingford
+A half-timbered Tudor house with a red roof, brick chimney and leaded windows (the hunting lodge), on grass beside a pond
+
+town-chingford-sign
+A text-free pub-style signpost showing the Tudor house on a green arched board with a gold fleur-de-lis, on a gold post
+
+town-woodford
+A bronze statue of a man in a long coat and waistcoat, one hand on his hip and the other on a cane, on a stone plinth, with a red-roofed pavilion behind
+
+town-woodford-sign
+A text-free pub-style signpost showing the bronze statue in front of a church with a clock tower and spire, with a tree behind, on a cream board with a scrolled top, hung from a brown post
+
+town-wanstead
+A rough stone arch (a grotto) of pale boulders over a blue pond with reeds, on a grass base
+
+town-wanstead-sign
+A text-free pub-style signpost showing the stone grotto arch above a pond with reeds, on a green board with a gold fleur-de-lis, on a green column
+
+town-leytonstone
+A cream film reel behind a green-and-cream clapperboard, with a London Underground roundel and a strip of coloured mosaic tiles in front
+
+town-leytonstone-sign
+A text-free pub-style signpost showing the film reel, clapperboard and Underground roundel, on a green arched board with a gold fleur-de-lis, on a gold post
+
+town-high-beach
+A grey stone church with a tall slender spire and a pitched slate roof, between two trees on a small grass base
+
+town-high-beach-sign
+A text-free pub-style signpost showing the spired church with an oak leaf, on a green board with a gold fleur-de-lis, on a gold post
+
+save-forest
+A curved cream bill-hook crossing a leafy branch, with two small impact marks (the lopping-rights history walk)
+
+pub-crawl
+A British nonic pint glass of amber ale with a dotted route of beads looping round it, ending in a green pin bead
+
+turpins-trail
+A dark-green tricorn hat with a gold buckle and braid over a black eye mask (the highwayman legend)
+
+boudica-hillforts
+A grassy Iron Age earthwork rampart cut away to show the earth bank, with a round shield (the Iron Age hillforts walk)
+
+royal-hunting-forest
+A stag's head in profile with green antlers and a gold hunting horn
+
 ## UK setting and small-size legibility
 
 Map artwork uses one recognisable subject, with no additional location pins,
@@ -298,13 +377,13 @@ visible artwork to a consistent 0.48 content radius while preserving alpha.
 256x256 through headless Chromium, and takes a name fragment to do one at a
 time. `data/icons/src/_palette.md` holds the house palette, sampled from the
 original set: deep forest `#284830` for every outline, cream `#f8f0d0`, sage
-`#80a068`, warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
+`#80a068` (and its shaded `#5f8a55`), warm tan `#c0a068`, stone `#c0c0b0`, heritage blue `#3e67c4` and
 poppy red `#b23a2e`.
 
 **Every drawing sits inside a circle of radius 128 on the 256 viewBox**, and
 the generator fails rather than writing a PNG that does not. The renderer
 paints artwork at 1.85x the pin head's radius (`drawPngMapIcon`), so content
-past `1/1.85 = 0.541` of its own half-width reaches outside the white pointer,
+past `1/1.85 = 0.541` of its own half-width reaches outside the pin head (white in light, dimmed white in dark),
 which is what made the old full-width plaque rectangle sit wrong among the
 others. `scripts/lib/icon-fit.js` holds that rule and the 0.52 ceiling both
 scripts measure against — under the spill point, with room for the
@@ -313,6 +392,27 @@ antialiased edge.
 Two shapes read at the 35 CSS pixels a pin actually occupies; four do not.
 The memorial went through a wreath-and-cross version that closed into a dark
 blob at map size before settling on cross, plinth and poppy.
+
+## Walk, activity and town icons
+
+Seven registry icons serve walks and the town pages (`data/towns.json`, see "Towns" in `spec-data-fetching.md`): `walks-walking`, `walks-waymarked` (the Walks chip; the town page may use either), and one illustration per themed walk, `save-forest`, `pub-crawl`, `turpins-trail`, `boudica-hillforts` and `royal-hunting-forest`. The Haunted forest and Forest at war walks reuse `ghost` and `wwII`; no new art was drawn for them. They are 256x256 RGBA PNGs in `data/icons/`, in the house style, with the artwork inside the 0.48 content radius, so the map-icon fit check covers them like any other registered icon. They are page and walk artwork, not map pins. Each is registered in `ICON_PATHS` (`js/categories.js`) and precached by `sw.js`. `walks-walking` and `walks-waymarked` sit beside the older `walking` and `waymarked`, which are unchanged. The five themed-walk illustrations keep their 1254px masters in `data/icons/src/` (`save-forest.png` and so on, 450 to 680 KB each), so `npm run gen:icons` rebuilds them to the same pixels as the committed PNGs; `walks-walking` and `walks-waymarked` have no master, so a redraw replaces those two PNGs directly.
+
+The walk map "you are here" arrow (`map-you-are-here`, `#townUserArrow`), the external link (`external-link`), difficulty (`difficulty-mountain`), stat (`walk-stat-stops`, `walk-stat-distance`, `walk-stat-time`) and Did you know (`did-you-know`) icons are registry PNGs in `data/icons/` with masters in `data/icons/src/`, listed in `ICON_PATHS` and `sw.js`. They render at the sizes the old inline SVGs had (28, 16, 14, 22 and 24px). Being images, they no longer follow `currentColor`, so the arrow and the stat and fact icons keep their drawn colours in light and dark themes.
+Walk badges in `data/icons/walk-badges/` keep their existing master PNG as the canonical source and also ship 96px, 192px and 384px aspect-preserving derivatives (`<id>-96.png`, `<id>-192.png`, `<id>-384.png`). `appIconHtml()` emits these through `srcset` and a context-specific `sizes` value so a card or panel requests the smallest suitable resource while retaining the same artwork. All three derivatives are listed in `WALK_BADGE_URLS` and are critical install assets: the service worker waits for them during its first install as well as later repairs, independently of the larger map-data hand-over.
+
+### Town icons
+
+Each of the nine first towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Chingford, Woodford, Wanstead, Leytonstone, High Beach) has four registry icons: a landmark, `town-<slug>`, a text-free pub-style signpost, `town-<slug>-sign`, and the square town badge, `town-<slug>-badge`, where `<slug>` is the town's slug in `data/towns.json` (so `town-high-beach`, `town-high-beach-sign` and `town-high-beach-badge`). The signpost repeats the landmark's subject on a hanging board and carries no lettering, so the town name always comes from page text and a screen reader never depends on the image. The badge is the sign artwork without its post, fitted to fill a square so its detail remains legible in the large transparent desktop map mark and in town rows. A town names them by registry name in its `icon` and `signpost` fields; `loadTowns()` rejects a name with no file behind it, and `test/towns.test.js` requires all nine towns to have both. `town-<slug>-sign-no-post` is the same sign without the post, for surfaces that need the sign shape. `townButtonIconName(signpost)` (`js/categories.js`) derives the badge first, then the no-post sign, so `data/towns.json` is unchanged. The sign with its post heads the towns map labels; the town sheet header and desktop map corner artwork use the badge. The badge is also used by the places list, the walks-by-town rows, walk-card town chips, the walks empty state, the Located in and Neighbouring places rows and the search town results. All 36 are 256x256 RGBA PNGs, fitted to the 0.48 content radius like every other registered icon, so the map-icon fit check (`test/map-icons.test.js`, `npm run audit:icons`) covers them and none needed an exemption in `UI_ONLY_ICONS`. Each is listed in `sw.js`'s opportunistic data-cache icon list.
+
+Town badges keep their canonical 256px PNG as the fallback and also ship 96px, 192px and 384px aspect-preserving derivatives. Town buttons and other `appIconHtml()` surfaces emit `srcset`/`sizes`, so a small row can use the 96px file while the enlarged town treatment can use 192px or 384px; all three sizes are included in `TOWN_BADGE_URLS` and warmed by the service worker with the walk badge derivatives.
+
+The 1024px masters are kept in `data/icons/src/` as `town-<slug>.png`, `town-<slug>-sign.png` and `town-<slug>-sign-no-post.png` (480 to 690 KB each), and `npm run gen:icons -- town-` rebuilds the 256px files from them; the generator fits each master's visible artwork to the 0.48 radius, which shrinks the landmark artwork a little (the masters fill 0.56 of their half-width). The artwork supplier's 48px copies are plain downscales of the same masters; no surface needs a 48px form, so they are not in the repo. `town-epping-forest-sign` is the one forest-wide sign, not a town: its master is `data/icons/src/town-epping-forest-sign.png` and it has no landmark twin. The icons for the later towns (Leyton, Abridge, Waltham Abbey) are not in the registry, the generator sources or the service worker's list until those towns launch.
+
+`epping-forest-sign` is the City of London's sign (the with-post version, 1024px master `data/icons/src/epping-forest-sign.png`, served at 256px like the town signs). It is the title icon of the forest-wide Nearby, Places and Walks panels in place of the nearby pin; town sheets keep their own town sign (the no-post one). In the header it uses the town-sheet header sign size (the shared 84px `--panel-icon` box and image, class `title-sign`). Registered in `ICON_PATHS` and listed in `sw.js`. The statically generated pages draw the same icon with the same classes (`app-icon title-icon title-sign`) before boot, and a town page's header shows the town's no-post sign (`townButtonIconName(town.signpost)`) as the live town sheet does, so the handoff to the live app does not change the header.
+
+Panel header controls use `headerUiIconHtml()` for Search, Settings and Community: restrained monochrome inline SVG glyphs in the same current-colour line language as Back and the dark forest sign. They are deliberately not illustrated PNGs, so they do not introduce a separate cartoon or bevelled visual language. The glyphs use the shared `title-icon-sm` treatment and are centred in the same 84px icon box; town, forest and walk signs retain their illustrated PNG artwork at `--panel-icon`. A signed-in Community avatar is identity artwork rather than a hero image: `.title-avatar` is a 40px round image centred in the 84px slot, with the monochrome Community glyph as its fallback.
+
+A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`; a `null` draws the generator's generic fallback icon.
 
 ## Optional destination motion
 
@@ -329,7 +429,7 @@ the animation. Neither the PNG nor its registry entry is rewritten.
 ## Fitting the original artwork
 
 The set the app shipped with was drawn without the pointer rule, and 18 of its
-icons genuinely poked out of the white head — the restaurant's cutlery, the
+icons genuinely poked out of the pin head — the restaurant's cutlery, the
 drinking-water tap, the museum's columns, the beer froth. They also ranged from
 0.43 to 0.67, so a gate pin read half again the size of an art pin beside it on
 the same map.
@@ -375,7 +475,7 @@ It used to be silent *and* conspicuous. The glyph was painted straight onto
 the map with no pointer behind it, so 609 of 6,048 places — memorials as a
 candle, plaques as a red pushpin, every bicycle parking stand as a bicycle —
 floated at a different visual weight from every other marker. Two things fixed
-that: `drawEmojiMapPin` now draws the same white pointer and puts the glyph
+that: `drawEmojiMapPin` now draws the same pointer and puts the glyph
 inside it, so a place without artwork is still the same kind of marker; and
 the categories that were falling through got artwork of their own, taking the
 count from 609 to 7. The seven left are OSM `building=yes` records with no
@@ -430,6 +530,14 @@ calling it, because the real function needs a canvas and live app state. If the
 renderer's order changes, the audit has to change with it or it stops
 describing the real map.
 
+## Icon inventory (design system)
+
+`/design-system/#icons` shows every icon in the project, by group (navigation, place categories, map pins and landmarks, trees, walks, status and rewards, towns, monarchs, brand and app icons, inline UI glyphs, emoji used as icons, source artwork). Each icon appears on a `--surface` panel and an `--ink` panel (a light and a dark ground in either theme) with its name, pixel size and the source files that use it; each group says what it is for and where a user meets it. Large families (monarchs, walk badges, stop plaques, badge and coin sizes, `data/icons/src`) collapse into one card.
+
+It is built from two files: `design-system/icon-catalogue.js` (hand-written groups, classification rules, the markup of every inline SVG and the emoji used as icons, each with a `marker` that must occur in its source file) and `design-system/icon-inventory.json` (generated by `node scripts/generate-icon-inventory.js`: slug, file, group, PNG size read from the header, `usedIn`). `usedIn` is a heuristic aid that regenerating refreshes; the freshness test compares only the structural fields (files, slugs, groups, sizes, families) and just checks that each `usedIn` path still exists, so unrelated edits never fail it. Every classification rule is explicit: a new image that matches no rule fails the test until it is given a rule or group. The inline-SVG ratchet covers `js/**`, `app.html` and `css/*.css` (`data:image/svg` masks) and compares each entry's path data with its source (`sample: true` marks a static sample of a data-built drawing). The emoji budget fails only on an increase; `UPDATE_ICON_BUDGET=1 node --test test/icon-inventory.test.js` lowers it. `usedIn` is a heuristic aid: a source file counts when it names the file or a quoted slug; names built at run time appear as `usedInBuilt`. `js/admin.js` charts are not icons and are listed as excluded with the reason.
+
+To add an icon: drop the file in `data/icons/`, add one line to `ICON_PATHS` in `js/categories.js`, add a classification rule in the catalogue if no existing rule covers it, then run `node scripts/generate-icon-inventory.js` and commit the JSON. A new inline `<svg>` in `js/*.js` or `app.html` needs an `inlineSvgs` entry in the catalogue; new emoji used as icons are refused (the emoji budget may only go down). `test/icon-inventory.test.js` fails until all of that is done.
+
 ## Inline UI glyphs
 
 The five main-navigation buttons in `app.html` use consistent inline SVG outline
@@ -442,19 +550,18 @@ columns keep all five labels visible on narrow phones. Charcoal icons become
 white on the solid charcoal current-screen tile. These navigation glyphs do
 not use the illustrated PNG registry assets; screen headings retain those
 illustrations. No external icon library is loaded. The nav's points total (`#navPoints`) is a pill above the Community tab with
-a small decorative inline-SVG star before the number. That star (and every other star beside a points count) is drawn by
-`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the star icon and the word "star".
+a small decorative coin image before the number. That coin (and every other coin beside a points count) is drawn by
+`pointsCurrencyIconHtml` in `js/points-currency.js`, the single source of the coin image (artwork: a gold coin with an oak leaf and an acorn, transparent PNGs in `data/icons/coin/` at 16, 32 and 64 px, each in `APP_SHELL`) and the word "coin". It is an `<img alt="" aria-hidden="true">`, not an SVG; the zero state greys it with a CSS filter. See "Coins" and "Coin motion" in `spec-community.md`.
 
 The map's Recentre control (`#recentreMapButton`) draws its 22px crosshair from
 the line-icon registry (`COMMUNITY_ICONS.recentre` in `js/community.js`, rendered
 by `renderRecentreMapIcon()` in `js/nav.js`); `app.html` holds no SVG for it.
 
-The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the star (`pointsCurrencyIconHtml`), the Nearby rail's chip circle and tick (`RAIL_CHIP_CHECK`, defined once in `js/categories.js` and shared by the live rail and `scripts/generate-find-pages.js`) and fold chevron (`RAIL_CHEVRON`, `js/app.js`; the static page draws an invisible placeholder instead), and the "How to identify" card's external-link and in-app chevron glyphs (inline SVG, `js/tree-guide.js`) and its Explore/Close pill chevron (a 12px `currentColor` CSS mask drawn from an inline data-URI SVG in `css/inspector.css`, so it can turn about its own centre; it falls back to `ButtonText` under forced colours). All use a 1.6 stroke. The card's closed-state photo stack, its Bark and Leaf row thumbnails and the viewer photo are the species photos (the stack and thumbnails are decorative, `alt=""`; the thumbnail's button carries the name), not icons; the enlarge glyph on each thumbnail, and the same glyph on the front photo of the closed stack, is another small `currentColor` UI glyph of this class. On the stack it is `aria-hidden`, `pointer-events: none` and purely visual (a tap on it is a tap on the photo), so the stack stays unfocusable and the summary's accessible name is unchanged; it stays on whichever photo is in front (the bark photo, or the single remaining photo when the other fails, so a leaf-only stack keeps its tap cue; it is hidden only when both fail and the stack goes) and sits on the photo's lower right at every size (the narrow and one-photo layouts move it with the photo).
+The registry (`js/categories.js` and the generated PNGs) holds illustrated artwork only. Monochrome `currentColor` UI glyphs are a separate, sanctioned inline-SVG class, listed here so none is mistaken for an ad-hoc icon: the five nav glyphs, the inspector Back arrow, the Search heading magnifier, the Nearby rail's chip circle and tick (`RAIL_CHIP_CHECK`, defined once in `js/categories.js` and shared by the live rail and `scripts/generate-find-pages.js`) and fold chevron (`RAIL_CHEVRON`, `js/app.js`; the static page draws an invisible placeholder instead), and the "How to identify" card's external-link and in-app chevron glyphs (inline SVG, `js/tree-guide.js`) and its Explore/Close pill chevron (a 12px `currentColor` CSS mask drawn from an inline data-URI SVG in `css/inspector.css`, so it can turn about its own centre; it falls back to `ButtonText` under forced colours). All use a 1.6 stroke. The card's photos are the species photos, not icons: the closed stack (Buds & fruit in front, then bark, then leaf), its Bark, Leaf and Buds & fruit row thumbnails and the viewer photo. The stack and thumbnail images are decorative (`alt=""`; the thumbnail's button carries the name). The enlarge glyph on each row thumbnail is another small `currentColor` UI glyph of this class (`aria-hidden`, drawn on the thumbnail's lower right; the thumbnail button carries the name). Only the row thumbnails of the open card carry it: the closed stack has no glyph (it would promise a viewer the stack does not open), and a tap on a stack photo toggles the card like a tap anywhere on the summary.
 
 The inspector's Back arrow remains inline SVG, with a 30px glyph in a 44px
 target beside the title. The Search heading retains `searchIconHtml()` in
-`js/app.js`; `app.html` contains markup only. The `ui-search` prompt remains
-unused. General `.nav-icon` glyphs remain 22px. Screen heading `.title-icon` artwork is 44px square, matching the Back button target even when Back is hidden; both scale with `--icon-scale`. Title icons are drawn bare: the 48px `.inspector-title-emoji` box has no border, tile or background behind the artwork. Text emoji headings use the same 44px font size;
+`js/map-search.js`; `app.html` contains markup only. General `.nav-icon` glyphs remain 22px. Screen heading artwork sits in the shared 84px panel slot; small UI glyphs are 42px within it and scale with `--icon-scale`. Title icons are drawn bare: the `.inspector-title-emoji` box has no border, tile or background behind the artwork. Panel heading text uses the shared `--panel-heading-font` Roboto Slab 700 face (see spec-data-rendering.md), with a Times-metric fallback and Georgia behind it if the font file is unavailable. Text emoji headings use the same 42px glyph treatment;
 the main navigation and Back override their glyph sizes as described above.
 
 The Filters screen has its own two sizes, each reusing a size already
@@ -520,13 +627,11 @@ top-left to #e2a13c bottom-right) and writes:
   92% of the height so it still reads at 16px in a browser tab.
   Linked from `app.html`, `terms.html` and the generated reports index.
 - `admin-favicon.png` (128px, rounded) and `admin-apple-touch-icon.png` (180px,
-  square and opaque) — the same oak, sizing and rounding as the two above on a
-  teal gradient tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of
-  gold. Measured at 16px (128px icon downscaled with LANCZOS, each leaf pixel
-  against the bare tile pixel, WCAG relative luminance): the leaf body is about
-  2.7:1 median (1.4:1 minimum, at its pale highlights) and the dark outline
-  about 5.3:1 median; the gold app icon measures 3.5:1 and 6.8:1. No 3:1 claim
-  is made for the body; the dark outline carries the shape. `admin.html` uses them as its
+  square and opaque) — the app's current mark (the flat upright leaf of
+  `favicon.png` and `apple-touch-icon.png`) recoloured onto a teal gradient
+  tile (#7fd1d6 top-left to #4aa7b5 bottom-right) instead of gold, with the
+  same sizing and rounding as the two above. The leaf has no oak-style dark
+  outline. `admin.html` uses them as its
   browser-tab favicon and iOS "Add to Home Screen" icon, so the admin is told
   apart from the app at a glance in a tab strip or on a home screen. The admin
   page has no manifest, so only iOS (via the Apple touch icon) uses the second
@@ -536,6 +641,19 @@ top-left to #e2a13c bottom-right) and writes:
 - `assets/home/favicon.png` and `assets/home/apple-touch-icon.png` —
   independent homepage copies of the favicon and Apple touch icon, since the
   homepage never loads app assets.
+
+- Native app icons — the installed iOS and Android icons are the same oak on the
+  same gold, written by the same script, so they never drift from the PWA's:
+  `native/resources/icon-only.png` (1024, opaque, full bleed, leaf 62%),
+  `icon-background.png` (1024 gold gradient) and `icon-foreground.png` (1024
+  transparent, leaf 50% to stay in Android's safe zone); the iOS
+  `AppIcon-512@2x.png` (1024, opaque); and per density (mdpi to xxxhdpi) the
+  Android `ic_launcher.png` (48dp-based, rounded gold tile), `ic_launcher_round.png`
+  (circle-cropped) and the 108dp-based adaptive `ic_launcher_background.png` /
+  `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone. The
+  native launch screen is the same tile (rounded, about 30% of the short side)
+  centred on #24382f, written to `native/resources/splash*.png` and every iOS and
+  Android splash image at its existing size.
 
 Re-run the script whenever the oak art changes, so the home screen icon never
 drifts from the homepage mark.
@@ -548,3 +666,65 @@ Tree detail headings reuse the species artwork shown on map pins and Nearby entr
 The status artwork uses `data/icons/tree.png` and `data/icons/tree-dead.png`; both follow the shared app-icon opportunistic data cache, so optional artwork cannot block installation. The dead-tree master is retained under `data/icons/src/` and uses the existing icon rasterisation/fitting pipeline. Native packaging includes the generated icons and excludes source masters.
 
 Plaque subtype tags (`memorial`, legacy `memorial:type`) take precedence over a broad historic memorial category. Blue plaques use the blue roundel; other plaques use the plaque artwork. Blue colour identifies a blue plaque only when the object is already classified as a plaque.
+
+### Tree history card icons
+
+The tree detail history card uses a decorative portrait selected from the same reign lookup that generates the sentence. Every reign from Edward the Confessor's accession in 1042 onward has a named portrait; there are no era-level portrait fallbacks. The pre-1042 event-only line remains the existing scroll because it has no monarch.
+
+| First year | Reign | Icon |
+| --- | --- | --- |
+| 1042 | Edward the Confessor | monarch-edward-the-confessor |
+| 1066 | William I | monarch-william-i |
+| 1087 | William II | monarch-william-ii |
+| 1100 | Henry I | monarch-henry-i |
+| 1135 | Stephen | monarch-stephen |
+| 1154 | Henry II | monarch-henry-ii |
+| 1189 | Richard I | monarch-richard-i |
+| 1199 | King John | monarch-king-john |
+| 1216 | Henry III | monarch-henry-iii |
+| 1272 | Edward I | monarch-edward-i |
+| 1307 | Edward II | monarch-edward-ii |
+| 1327 | Edward III | monarch-edward-iii |
+| 1377 | Richard II | monarch-richard-ii |
+| 1399 | Henry IV | monarch-henry-iv |
+| 1413 | Henry V | monarch-henry-v |
+| 1422 | Henry VI | monarch-henry-vi |
+| 1461 | Edward IV | monarch-edward-iv |
+| 1483 | Richard III | monarch-richard-iii |
+| 1485 | Henry VII | monarch-henry-vii |
+| 1509 | Henry VIII | monarch-henry-viii |
+| 1547 | Edward VI | monarch-edward-vi |
+| 1553 | Mary I | monarch-mary-i |
+| 1558 | Elizabeth I | monarch-elizabeth-i |
+| 1603 | James I | monarch-james-i |
+| 1625 | Charles I | monarch-charles-i |
+| 1649 | Commonwealth / Oliver Cromwell | monarch-oliver-cromwell |
+| 1660 | Charles II | monarch-charles-ii |
+| 1685 | James II | monarch-james-ii |
+| 1689 | William III and Mary II | monarch-william-iii-mary-ii |
+| 1702 | Queen Anne | monarch-anne |
+| 1714 | George I | monarch-george-i |
+| 1727 | George II | monarch-george-ii |
+| 1760 | George III | monarch-george-iii |
+| 1820 | George IV | monarch-george-iv |
+| 1830 | William IV | monarch-william-iv |
+| 1837 | Queen Victoria | monarch-queen-victoria |
+| 1901 | Edward VII | monarch-edward-vii |
+| 1910 | George V | monarch-george-v |
+| 1936 | George VI | monarch-george-vi |
+| 1952 | Elizabeth II | monarch-elizabeth-ii |
+| 2022 | Charles III | monarch-charles-iii |
+
+William III and Mary II share one combined portrait because their reign is represented by one history-card slot. The Commonwealth entry uses Oliver Cromwell's portrait even though it was not a monarchy. All portraits are transparent, left-facing, and use the approved illustrated family.
+
+### Monarch portrait assets
+
+The tree history card uses one named portrait asset for every reign from 1042 onward; there are no era-level portrait fallbacks. Every reign in the table above has a portrait, registered in `js/categories.js` as `monarch-<slug>` where `<slug>` is the file name in `data/icons/monarchs/` (for example `monarch-henry-viii`, `monarch-william-iii-mary-ii`, `monarch-anne`); the 41 keys are exactly the 41 reigns in the table (William III and Mary II share one). The 192px served files live in `data/icons/monarchs/`: each master is cropped to its artwork and fitted to 96% of the height of a transparent square (and, where the shoulders would otherwise reach the square's corners, to 88% of its width: `anne`, `king-john`, `william-ii`, `william-iii-mary-ii` at 80%, `william-iv`; `queen-victoria`, a tight close-up master, also at 88%), centred across and flush with the bottom edge, for the card's 64px box at up to 2x. `npm run gen:icons` skips them and the map-pin fit check exempts them. The transparent source masters live in `data/icons/src/monarchs/` with the same slug: 1024px, except `queen-victoria` and `william-iii-mary-ii` at 384px and 16 at 768px (`anne`, `edward-iii`, `edward-iv`, `george-i`, `george-ii`, `george-iv`, `george-vi`, `henry-i`, `henry-v`, `james-i`, `james-ii`, `king-john`, `mary-i`, `richard-i`, `william-ii`, `william-iv`). All use the approved left-facing illustrated style.
+
+A portrait is drawn on a round badge (`.tree-history-badge`, 64px, 56px at 340px and under) built from a disc (`.tree-history-disc`), a clip wrapper (`.tree-history-clip`) holding the image (`.tree-history-portrait`), a ring (`.tree-history-ring`) and a shine (`.tree-history-shine`). The disc and ring are centred 62% down the box and 76% as wide. In light mode the disc is "moonlit": a radial gradient from `#eef3f9` to `#9fb4c8` with a 1.5px `#8e9eaf` ring; in dark mode (`:root[data-theme="dark"]`) it is a frosted tint, `rgba(127, 160, 120, 0.28)` with a 1.5px `#285f41` ring. The clip masks the image to the disc's inner edge plus a column above it, so the served PNGs stay unmasked art, and the ring sits behind the head. The head and crown rise above the badge's top edge into the gap above the history row (there is no horizontal rule between the measurements and the sentence), which then needs little height beyond the text; the shoulders are clipped along the inside of the ring; the badge never reaches the age and girth values.
+
+The card plays one entrance when it is inserted, with motion allowed (`prefers-reduced-motion: no-preference`): the age, girth and sentence fade up in turn (0.35s from 0s, 0.35s from 0.11s, 0.38s from 0.25s); the badge pops (0.42s from 0.38s, overshooting to 1.1x); the disc grows from its centre (0.46s from 0.38s); the head rises (0.46s from 0.5s); the ring draws round (0.69s from 0.42s, a conic mask on `--tree-history-sweep`); a shine crosses the disc (0.69s from 0.92s). Only transform, opacity and the ring mask move, and each animation fills backwards only (the start state holds through its delay, and every end state is the resting style), so a finished entrance leaves nothing in `document.getAnimations()`. It is CSS only, so it plays when the card is rendered and never again when slots inside it or the layout change; there is no tap to replay. With reduced motion the finished state shows at once.
+
+## Transient load failures
+
+An icon that fails to load once (dropped request, 5xx) must not stay blank for the session. Map icons (`getMapImage` in `js/renderer.js`) keep the failed entry while they retry with backoff (0.8 s, 2.5 s, 7 s, 20 s) and redraw the map when the file arrives. Icon `<img>` elements anywhere in the app (list rows, chips, panels; a source under `data/icons/`) are retried the same way by a capturing `error` listener in `js/categories.js`. The service worker keeps an icon response only when it is OK and its content type is an image, so an HTML error page served with a 200 is never cached under a `.png` path. The e2e "icons recover on their own after one transient load failure" (`test/e2e/20-map-icons.spec.js`) aborts the first requests and expects both a list icon and a map icon to load.

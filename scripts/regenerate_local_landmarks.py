@@ -6,7 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 import math
-from landmark_corrections import load_corrections, corrected_properties
+from landmark_corrections import load_corrections, load_merged_duplicates, corrected_properties, corrected_coordinates
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -244,8 +244,11 @@ ref_lat_rad = math.radians(sum(lat_values) / max(1, len(lat_values)))
 projected_boundary_segments = project_segments(boundary_segments, ref_lat_rad)
 
 corrections = load_corrections(DATA)
+merged_duplicates = load_merged_duplicates(DATA)
 features = []
 for element in parsed.get("elements", []):
+    if f"{element.get('type')}/{element.get('id')}" in merged_duplicates:
+        continue
     tags = element.get("tags", {})
     lon = element.get("lon")
     lat = element.get("lat")
@@ -321,6 +324,12 @@ for element in parsed.get("elements", []):
 
 for feature in features:
     feature["properties"] = corrected_properties(feature["properties"], {}, corrections)
+    osm_coordinates = feature["geometry"]["coordinates"]
+    feature["geometry"]["coordinates"] = corrected_coordinates(feature["properties"]["id"], osm_coordinates, corrections)
+    # Inclusion used the OSM position above; the stored distance describes the final point.
+    if feature["geometry"]["coordinates"] is not osm_coordinates:
+        lon, lat = feature["geometry"]["coordinates"]
+        feature["properties"]["distanceToForestBoundaryMetres"] = round(nearest_boundary_distance_m(lon, lat, projected_boundary_segments, ref_lat_rad), 1)
 
 known_ids = {feature["properties"]["id"] for feature in features}
 preserved_manual_count = 0

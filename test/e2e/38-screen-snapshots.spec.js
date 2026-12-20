@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -509,6 +509,28 @@ test.describe("Free-panned map snapshot", () => {
     });
   }
 
+  test("snapshot: selected place with no walking route", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    // Only road in the data is ~1.5km from both the walker and the tree, so neither end can join a
+    // walkable path: there is no route to draw.
+    await page.route("**/data/local-roads.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [{
+        type: "Feature", properties: { highway: "residential", name: "Distant fixture road" },
+        geometry: { type: "LineString", coordinates: [[0.0450, 51.6800], [0.0460, 51.6800]] },
+      }] },
+    }));
+    await page.route("**/data/local-paths.geojson*", (route) => route.fulfill({
+      json: { type: "FeatureCollection", features: [] },
+    }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.trees.length > 0 && selectedCompassTarget());
+    await page.waitForFunction(() => state.routingGraphReady === true, { timeout: 20_000 });
+    await expect(page.locator('[data-live-field="distance"]').first()).toContainText("No walking route");
+    await waitForUiToSettle(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("selected-place-no-walking-route.png", { fullPage: false });
+  });
+
   test("snapshot: selected place panned away with Back to route", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
@@ -823,6 +845,72 @@ test.describe("External link snapshots", () => {
     await expect(page).toHaveScreenshot("place-detail-website-link.png", { fullPage: false });
   });
 
+  async function openFolkloreFixture(page, fixture) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture], link_titles: {} } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction((id) => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === id), fixture.id);
+    await page.locator("#inspectorBody .nearest-item", { hasText: fixture.name }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText(fixture.name);
+  }
+
+  test("snapshot: low-confidence legend place detail explains its confidence label", async ({ page }) => {
+    await openFolkloreFixture(page, {
+      id: "folklore-low-confidence-snapshot",
+      name: "The Snapshot Warren Ghost",
+      type: "folklore / ghost story",
+      category: ["legend", "folklore"],
+      area: "Wake Arms Roundabout / Epping New Road",
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture ghost story with a low-confidence location.",
+      confidence: "low-medium",
+    });
+    await expect(page.locator("#inspectorBody .place-detail")).toContainText("Low confidence");
+    await expect(page.locator("#inspectorBody .place-detail")).toContainText("not sure it belongs to this exact spot");
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-detail-legend-low-confidence.png", { fullPage: false });
+  });
+
+  test("snapshot: history place detail shows a Location row and no confidence", async ({ page }) => {
+    await openFolkloreFixture(page, {
+      id: "folklore-138",
+      name: "Hollow Ponds",
+      type: "history",
+      category: ["pond", "history"],
+      area: "Hollow Ponds, Leytonstone",
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture history record for the Hollow Ponds.",
+      confidence: "high",
+    });
+    const detail = page.locator("#inspectorBody .place-detail");
+    await expect(detail).toContainText("Hollow Ponds, Leytonstone");
+    await expect(detail).not.toContainText(/confidence/i);
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-detail-history-location.png", { fullPage: false });
+  });
+
+  test("snapshot: a contested History place carries its Disputed label", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const fixture = {
+      id: "history-disputed-snapshot",
+      name: "The Snapshot Disputed Camp",
+      type: "antiquarian claim / contested history",
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture contested claim.",
+      confidence: "low",
+    };
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "history-disputed-snapshot"));
+    await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Disputed Camp" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Disputed Camp");
+    await expect(page.locator("#inspectorBody")).toContainText("Disputed");
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-history-disputed.png", { fullPage: false });
+  });
+
   test("snapshot: folklore place with its sources and external links", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     const fixture = {
@@ -846,12 +934,20 @@ test.describe("External link snapshots", () => {
     await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "folklore-links-snapshot"));
     await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Links Oak" }).click();
     await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Links Oak");
-    const links = page.locator("#inspectorBody .story-list .ext-link");
+    const links = page.locator("#inspectorBody .place-detail > .sources-block .sources-row");
     await expect(links).toHaveCount(3);
     await expect(links.first()).toBeVisible();
     await expect(links.nth(0)).toContainText("The Legend of the Snapshot Oak");
     await expect(links.nth(1)).toContainText("untitled.test");
     await expect(links.nth(2)).toContainText("Forest folklore archive");
+    const order = await page.locator("#inspectorBody .place-detail").evaluate((panel) => {
+      const children = [...panel.children];
+      const sourceIndexes = children.map((child, index) => child.matches(".sources-block") ? index : -1).filter((index) => index >= 0);
+      const reportIndex = children.findIndex((child) => child.matches(".report-issue"));
+      return { sourceIndexes, reportIndex };
+    });
+    expect(order.sourceIndexes.length).toBe(2);
+    expect(order.sourceIndexes.every((index) => index > order.reportIndex), "sources are the final place panels").toBe(true);
     await links.last().scrollIntoViewIfNeeded();
     await settle(page);
     await expect(links.first()).toBeInViewport();
@@ -890,11 +986,17 @@ test.describe("External link snapshots", () => {
     });
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
-    const link = page.locator("#inspectorBody .named-tree .story-list .ext-link");
+    const link = page.locator("#inspectorBody .tree-detail > .sources-block .sources-row").first();
     await expect(link).toHaveCount(1);
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
-    await expect(page.locator("#inspectorBody .named-tree")).toContainText("Parish notebook, undated");
+    await expect(page.locator("#inspectorBody .tree-detail > .sources-block")).toContainText("Parish notebook, undated");
+    const order = await page.locator("#inspectorBody .tree-detail").evaluate((panel) => {
+      const children = [...panel.children];
+      const sourceIndex = children.findIndex((child) => child.matches(".sources-block"));
+      return { sourceIndex, lastIndex: children.length - 1 };
+    });
+    expect(order.sourceIndex).toBe(order.lastIndex);
     await settle(page);
     await expect(page).toHaveScreenshot("tree-named-tree-sources.png", { fullPage: false });
   });
@@ -917,6 +1019,37 @@ test("snapshot: place with community reports expanded to their GitHub link", asy
   await expect(page).toHaveScreenshot("place-community-reports-expanded.png", { fullPage: false });
 });
 
+// A pub's history card with its Sources section at the page bottom; the second has no monarch, so its card shows the generic history icon.
+for (const [name, pickPub, file] of [
+  ["its monarch history card", (e) => e.royal.monarch, "place-pub-monarch-history.png"],
+  ["its history card without a monarch portrait", (e) => !e.royal.monarch, "place-pub-history-no-portrait.png"],
+]) {
+  test(`snapshot: pub place page with ${name}`, async ({ page }) => {
+    const pub = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.royal && e.royal.sources && e.royal.sources.length && e.lat != null && pickPub(e));
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await setup(page, `/nearby#place=id:${pub.id}`);
+    const royal = page.locator("#inspectorBody [data-town-royal]");
+    await expect(royal).toContainText(pub.royal.fact);
+    const sources = page.locator("#inspectorBody .sources-block");
+    await expect(page.locator("#inspectorBody .sources-heading")).toHaveText("Sources");
+    await sources.scrollIntoViewIfNeeded();
+    await expect(sources).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  });
+}
+
+// A blue plaque's own /plaques/ page once the app has booted: the plaque header, its inscription, address and Sources.
+test("snapshot: plaque page", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await setup(page, "/plaques/ken-campbell/");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Ken Campbell");
+  await expect(page.locator("#inspectorType")).toHaveText("Blue plaque");
+  await expect(page.locator("#inspectorBody")).toContainText("Ken Campbell lived here");
+  await settle(page);
+  await expect(page).toHaveScreenshot("plaque-page.png", { fullPage: false });
+});
+
 // The public-page notice on the feedback and add-a-place forms (the tree form has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
 // scroll it into view rather than changing the existing form snapshots above.
 for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place"]]) {
@@ -931,3 +1064,45 @@ for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place
     await expect(page).toHaveScreenshot(`feedback-${name}-privacy-link.png`, { fullPage: false });
   });
 }
+
+// Underground and National Rail stations draw their own glyph on the pin head (white in light, dimmed white in dark,
+// see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the
+// walking radius shown, so every station stands alone and the scene does not depend on what else is nearby.
+test.describe("Station pin snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+  const STATIONS = [["Buckhurst Hill", "underground"], ["Highams Park", "national_rail"]];
+
+  async function openStationScene(page) {
+    await setup(page, "/nearby");
+    const lone = await page.evaluate((stations) => {
+      state.showAllOutsideRadius = true;
+      setOverviewFilters(["underground", "national_rail"], { persist: false });
+      selectOverview();
+      stopViewportAnimation();
+      const places = stations.map(([name, type]) => state.landmarks.find((p) => p.name === name && isTransportCategory(p) && getTransportType(p) === type));
+      fitToPoints(places.map((p) => p.point), false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+      state.emojiScaleAnimated = zoomEmojiScaleTarget();
+      resetMarkerGroupMemory();
+      const markers = buildActiveMapMarkers(worldToScreen);
+      return stations.map(([name]) => markers.some((m) => m.items.length === 1 && m.items[0].name === name));
+    }, STATIONS);
+    expect(lone, "the Underground and the National Rail station are each a single-item marker").toEqual([true, true]);
+    await page.evaluate(() => { settleClusterJoinAnimations(); });
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !mapPinFadeInProgress());
+    await settleMapIconsAndDraw(page);
+  }
+
+  test("snapshot: map, lone station pins", async ({ page }) => {
+    await openStationScene(page);
+    await expect(page).toHaveScreenshot("map-station-pins.png", { fullPage: false });
+  });
+
+  test("snapshot: dark, map, lone station pins", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-theme", "dark"));
+    await openStationScene(page);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
+    await expectDimmedPinHeads(page, "the station pins are drawn on the dark map");
+    await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
+  });
+});
