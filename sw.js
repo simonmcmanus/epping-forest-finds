@@ -991,7 +991,25 @@ async function notifyCommunityUpdated(data) {
   clients.forEach((client) => client.postMessage({ type: "COMMUNITY_UPDATED", data }));
 }
 
+// How much of "everything offline" (the app shell plus allDataUrls(), the single list) is actually in the caches right now.
+// The page shows this as "Saved for offline"; it is counted here, from the caches, never from what the page happened to load.
+async function precacheStatus() {
+  const held = new Set();
+  for (const name of [APP_CACHE_NAME, DATA_CACHE_NAME]) {
+    const cache = await caches.open(name);
+    (await cache.keys()).forEach((request) => held.add(request.url));
+  }
+  const wanted = [...new Set([...APP_SHELL, ...allDataUrls()].map((url) => new URL(url, self.location.href).href))];
+  const cached = wanted.filter((url) => held.has(url)).length;
+  return { type: "PRECACHE_STATUS", cached, total: wanted.length, complete: cached === wanted.length };
+}
+
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "PRECACHE_STATUS") {
+    event.waitUntil(precacheStatus().then((reply) => { if (event.source) event.source.postMessage(reply); }).catch(() => {}));
+    return;
+  }
+
   // The page asks which release a waiting worker carries, because browsers only compare sw.js
   // bytes and so can leave a worker of the already-running release waiting.
   if (event.data?.type === "VERSION") {
@@ -1020,6 +1038,7 @@ self.addEventListener("message", (event) => {
               changed: result.changed || 0,
               failed: result.failed || 0,
             });
+            return precacheStatus().then((reply) => event.source.postMessage(reply)).catch(() => {});
           }
         })
         .catch(() => {

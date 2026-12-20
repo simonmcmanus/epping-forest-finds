@@ -513,6 +513,56 @@ test.describe("Settings screen", () => {
     });
   });
 
+  test.describe("saved for offline", () => {
+    // The worker is blocked in these tests, so what it would post (its own count of cached files
+    // against its offline list) is delivered at the page boundary.
+    const workerStatus = (page, cached, total) => page.evaluate(([cached, total]) => {
+      navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
+        data: { type: "PRECACHE_STATUS", cached, total, complete: cached === total },
+      }));
+    }, [cached, total]);
+
+    test("Settings shows the worker's progress, then Saved for offline with a one-time toast", async ({ page }) => {
+      await workerStatus(page, 40, 100);
+      await expect(page.locator("#offlineSavedStatus")).toHaveText("Saving for offline: 40%");
+      await expect(page.locator("#offlineSavedToast")).toHaveCount(0);
+      await workerStatus(page, 100, 100);
+      await expect(page.locator("#offlineSavedStatus")).toHaveText("Saved for offline");
+      await expect(page.locator("#offlineSavedToast")).toBeVisible();
+      await page.click("#offlineSavedDismiss");
+      await workerStatus(page, 40, 100);
+      await workerStatus(page, 100, 100);
+      await expect(page.locator("#offlineSavedToast")).toHaveCount(0);
+    });
+
+    test("snapshot: settings saving for offline", async ({ page }) => {
+      await workerStatus(page, 40, 100);
+      await expect(page.locator("#offlineSavedStatus")).toHaveText("Saving for offline: 40%");
+      await page.locator("#offlineSavedStatus").scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+      await expect(page).toHaveScreenshot("settings-saving-for-offline.png", {
+        fullPage: false,
+        mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      });
+    });
+
+    test("snapshot: settings saved for offline", async ({ page }) => {
+      await workerStatus(page, 40, 100);
+      await workerStatus(page, 100, 100);
+      await expect(page.locator("#offlineSavedToast")).toBeVisible();
+      await page.locator("#offlineSavedStatus").scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
+      await expect(page).toHaveScreenshot("settings-saved-for-offline.png", {
+        fullPage: false,
+        mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      });
+    });
+  });
+
   test.describe("refresh scopes", () => {
     // Refreshes now keep the existing caches until the replacement is ready. The Cache Storage
     // and service-worker APIs are stubbed in the live page — Settings is already open at this

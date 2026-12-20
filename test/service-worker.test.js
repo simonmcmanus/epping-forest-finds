@@ -192,6 +192,20 @@ test.describe("installing", () => {
     assert.deepEqual([...badgeSizes(sw.requested.map((r) => r.url))], ["192"], "only that size is downloaded");
   });
 
+  test("the worker reports the map as saved for offline only once everything in its list is cached", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    const [before] = await sw.message({ type: "PRECACHE_STATUS" });
+    assert.equal(before.type, "PRECACHE_STATUS");
+    assert.equal(before.complete, false, "a fresh install has not saved the data files yet");
+    assert.ok(before.total > before.cached);
+    await sw.message({ type: "SYNC_DATA", devicePixelRatio: 2 });
+    const [after] = await sw.message({ type: "PRECACHE_STATUS" });
+    assert.equal(after.complete, true);
+    assert.equal(after.cached, after.total);
+  });
+
   test("a denser screen precaches the larger badge size instead", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");

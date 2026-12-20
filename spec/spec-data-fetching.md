@@ -611,3 +611,7 @@ const ROAD_BATCH_SIZE = 500;
 const ROAD_TIMEOUT_MS = 8000;
 const COW_TIMEOUT_MS = 7000;
 ```
+
+## Saved for offline
+
+The service worker answers a `PRECACHE_STATUS` message (and follows each `DATA_SYNC_COMPLETE`) with `{ cached, total, complete }`: how many files of the app shell plus `allDataUrls()` are in its caches. The page never infers this from what it loaded. Settings, in About, shows `Saved for offline` when complete and `Saving for offline: N%` (`Saving for offline…` before the first answer) while not; the page re-asks every 5 seconds until complete. When a session sees the count go from incomplete to complete, a one-time toast (`.beta-notice-toast`, dismissible) says the map is saved for offline; `ff-offline-saved-toast` in `localStorage` keeps it from showing again.

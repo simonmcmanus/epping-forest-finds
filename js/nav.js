@@ -309,6 +309,67 @@ function appUpdateStatusHtml() {
       </div>`;
 }
 
+// "Saved for offline": the worker counts what its caches hold against its own offline list (precacheStatus in sw.js) and the page
+// only shows that count. It never infers it from what this page loaded.
+const OFFLINE_SAVED_TOAST_KEY = "ff-offline-saved-toast";
+function offlineSavedText() {
+  const status = state.offlineSaved;
+  if (status && status.complete) return "Saved for offline";
+  if (!status || !status.total) return "Saving for offline…";
+  return `Saving for offline: ${Math.min(99, Math.floor((status.cached / status.total) * 100))}%`;
+}
+
+function offlineSavedStatusHtml() {
+  if (serviceWorkerDisabled || !("serviceWorker" in navigator)) return "";
+  const complete = Boolean(state.offlineSaved && state.offlineSaved.complete);
+  return `<p id="offlineSavedStatus" class="settings-description" data-status="${complete ? "saved" : "saving"}" role="status" aria-live="polite">${escapeHtml(offlineSavedText())}</p>`;
+}
+
+function showOfflineSavedToast() {
+  if (document.getElementById("offlineSavedToast")) return;
+  const toast = document.createElement("div");
+  toast.className = "beta-notice-toast";
+  toast.id = "offlineSavedToast";
+  toast.setAttribute("role", "status");
+  const text = document.createElement("p");
+  text.className = "beta-notice-toast-text";
+  text.textContent = "The map is saved for offline. You can use it without a signal.";
+  const dismiss = document.createElement("button");
+  dismiss.type = "button";
+  dismiss.className = "onboarding-skip-btn";
+  dismiss.id = "offlineSavedDismiss";
+  dismiss.textContent = "Dismiss";
+  dismiss.addEventListener("click", () => toast.remove());
+  toast.addEventListener("keydown", (event) => { if (event.key === "Escape") toast.remove(); });
+  toast.append(text, dismiss);
+  document.body.append(toast);
+}
+
+function applyPrecacheStatus(status) {
+  const wasSaving = !state.offlineSaved || !state.offlineSaved.complete;
+  state.offlineSaved = { cached: status.cached, total: status.total, complete: status.complete === true };
+  const row = document.getElementById("offlineSavedStatus");
+  if (row) {
+    row.textContent = offlineSavedText();
+    row.dataset.status = state.offlineSaved.complete ? "saved" : "saving";
+  }
+  if (!state.offlineSaved.complete || !wasSaving || !state.offlineSavedSeenIncomplete) {
+    if (!state.offlineSaved.complete) state.offlineSavedSeenIncomplete = true;
+    return;
+  }
+  let shown = false;
+  try { shown = localStorage.getItem(OFFLINE_SAVED_TOAST_KEY) === "1"; } catch {}
+  if (shown) return;
+  try { localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1"); } catch {}
+  showOfflineSavedToast();
+}
+
+function requestPrecacheStatus() {
+  const controller = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
+  if (!controller || serviceWorkerDisabled) return;
+  try { controller.postMessage({ type: "PRECACHE_STATUS" }); } catch {}
+}
+
 function renderAppUpdateStatus() {
   const container = document.getElementById("appUpdateStatus");
   if (!container) return;
@@ -922,6 +983,7 @@ function setupBackgroundDataSync() {
   const syncWhenVisible = () => {
     if (document.visibilityState === "hidden") return;
     requestBackgroundDataSync();
+    requestPrecacheStatus();
     requestAppUpdateCheck();
   };
   document.addEventListener("visibilitychange", syncWhenVisible);
@@ -929,6 +991,11 @@ function setupBackgroundDataSync() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("controllerchange", syncWhenVisible);
   setInterval(syncWhenVisible, BACKGROUND_DATA_SYNC_CHECK_INTERVAL_MS);
   syncWhenVisible();
+  // While the offline copy is still being saved, ask the worker how far it has got every few seconds.
+  const savingTimer = setInterval(() => {
+    if (state.offlineSaved && state.offlineSaved.complete) { clearInterval(savingTimer); return; }
+    requestPrecacheStatus();
+  }, 5000);
 }
 
 // The background sync found newer map data and has already cached it; it only becomes visible
@@ -984,6 +1051,7 @@ function setupPwa() {
 
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "DATA_UPDATED") _markDataUpdateAvailable();
+      if (event.data?.type === "PRECACHE_STATUS") applyPrecacheStatus(event.data);
     });
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {
