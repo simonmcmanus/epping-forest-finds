@@ -248,7 +248,7 @@
 .nearby-anchor-bar-text {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
   color: var(--ink);
@@ -5494,6 +5494,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-fact-text { flex: 1; min-width: 0; }
 .walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
+/* The lightbulb glows on a slow loop, so it shows whenever the fact is on screen, not only on a fresh page load. Off under reduced motion. */
+.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 8) var(--ease-in-out) infinite; }
+@keyframes walk-fact-bulb-glow {
+  0%, 30%, 100% { filter: drop-shadow(0 0 0 currentColor); }
+  12% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
+}
+@media (prefers-reduced-motion: reduce) { .walk-fact-icon { animation: none; } }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }
 .walk-complete-icon .app-icon { width: 56px; height: 56px; }
