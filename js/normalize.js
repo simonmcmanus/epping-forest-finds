@@ -561,7 +561,7 @@ function isEventLive(event, nowMs = Date.now()) {
 // counts or a walk's tree checkpoints. The credits their licences ask for are carried on each place (sourceCredit).
 const TOWN_TREE_CREDITS = {
   osm: "\u00a9 OpenStreetMap contributors",
-  "waltham-forest": "Contains public sector information licensed under the Open Government Licence v3.0",
+  "waltham-forest": "Contains public sector information licensed under the Open Government Licence v3.0. \u00a9 London Borough of Waltham Forest.",
 };
 function normalizeTownTrees(data) {
   const input = Array.isArray(data && data.trees) ? data.trees : [];

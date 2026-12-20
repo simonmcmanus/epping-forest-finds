@@ -63,7 +63,7 @@ function rounded(b) {
 
 function osmTree(row) {
   const tree = {
-    id: `osm:${row.osm_id}`,
+    id: `osm:${row.town}:${row.osm_id}`,
     source: "osm",
     town: row.town,
     lat: Number(row.lat),

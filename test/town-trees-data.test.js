@@ -48,3 +48,25 @@ test("town trees: every chunk file count matches its index entry", () => {
   }
   assert.equal(chunks.reduce((s, c) => s + c.entry.count, 0), 1857 + 385);
 });
+
+test("town trees: every tree id is unique across the whole index, including trees shared by two towns", () => {
+  const ids = trees.map((t) => t.id);
+  assert.equal(new Set(ids).size, ids.length);
+  const osmIds = {};
+  for (const t of trees.filter((x) => x.source === "osm")) {
+    const raw = t.id.split(":").pop();
+    (osmIds[raw] = osmIds[raw] || []).push(t);
+  }
+  const shared = Object.values(osmIds).filter((list) => list.length > 1);
+  assert.equal(shared.length, 7);
+  for (const list of shared) assert.equal(new Set(list.map((t) => t.id)).size, list.length);
+});
+
+test("town trees: the committed data/town-trees is exactly a fresh build", () => {
+  const committed = path.join(ROOT, "data", "town-trees");
+  const wanted = fs.readdirSync(outDir).sort();
+  assert.deepEqual(fs.readdirSync(committed).filter((f) => /^(chunk-|index\.json)/.test(f)).sort(), wanted);
+  for (const f of wanted) {
+    assert.ok(fs.readFileSync(path.join(committed, f)).equals(fs.readFileSync(path.join(outDir, f))), `${f} is stale: run npm run build:town-trees`);
+  }
+});

@@ -1,1 +1,1 @@
-{"dataset":"Town Trees","chunkKey":"lat5161_lon3","count":1,"bounds":{"minLat":51.6160813,"maxLat":51.6160813,"minLon":0.0307987,"maxLon":0.0307987},"trees":[{"id":"osm:4025760607","source":"osm","town":"woodford","lat":51.6160813,"lon":0.0307987}]}
+{"dataset":"Town Trees","chunkKey":"lat5161_lon3","count":1,"bounds":{"minLat":51.6160813,"maxLat":51.6160813,"minLon":0.0307987,"maxLon":0.0307987},"trees":[{"id":"osm:woodford:4025760607","source":"osm","town":"woodford","lat":51.6160813,"lon":0.0307987}]}

@@ -113,6 +113,18 @@ async function mapDataHandOverSettled() {
   while (pendingDataHandOvers.size) await Promise.allSettled([...pendingDataHandOvers]);
 }
 
+// The town trees (data/town-trees/): every chunk is fetched in parallel and the results are joined, so the caller adds them
+// to the map in one go. A chunk that fails to load loses only its own trees; a missing index gives none.
+async function loadTownTreePlaces(indexUrl, fetchJson) {
+  const index = await fetchJson(indexUrl, 20000);
+  const chunks = Array.isArray(index && index.chunks) ? index.chunks : [];
+  const loaded = await Promise.all(chunks.map((chunk) => Promise.resolve()
+    .then(() => fetchJson(chunk.url, 30000))
+    .then((data) => normalizeTownTrees(data || {}))
+    .catch(() => [])));
+  return loaded.flat();
+}
+
 // One JSON download, abandoned after timeoutMs. The timer runs until the body is read as well as the
 // headers: a server that sends its headers and then stalls must not hang the loader.
 async function loadJsonWithin(url, timeoutMs = 60000) {
@@ -593,14 +605,9 @@ async function loadMapData() {
     });
 
   // Town trees (data/town-trees/) are an optional extra: loaded once the places and veteran trees are in flight,
-  // never part of placesPromise, and a missing index or chunk just means fewer (or no) town trees.
+  // never part of placesPromise, and a missing index means no town trees and a missing chunk loses only its own.
   const townTreesPromise = (async () => {
-    const index = await fetchJson(TOWN_TREE_INDEX_URL, 20000);
-    const chunks = Array.isArray(index && index.chunks) ? index.chunks : [];
-    await Promise.all(chunks.map(async (chunk) => {
-      const data = await fetchJson(chunk.url, 30000);
-      appendLandmarks(normalizeTownTrees(data));
-    }));
+    appendLandmarks(await loadTownTreePlaces(TOWN_TREE_INDEX_URL, fetchJson));
   })().catch(() => {});
 
   const pathsPromise = fetchMapData(PATHS_URL)

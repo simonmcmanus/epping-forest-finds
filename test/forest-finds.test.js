@@ -878,6 +878,7 @@ globalThis.__forestFindsTest = {
   DEFAULT_FILTERS,
   normalizeEventLocations,
   normalizeTownTrees,
+  loadTownTreePlaces,
   TOWN_TREE_CREDITS,
   eventTimeWindow,
   isEventLive,
@@ -28477,12 +28478,27 @@ test("town trees: an OpenStreetMap tree reads as a Town tree and a Waltham Fores
   assert.match(tpo.description, /current/i);
   assert.match(ended.description, /ended/i);
   assert.match(osm.sourceCredit, /OpenStreetMap contributors/);
-  assert.match(tpo.sourceCredit, /Open Government Licence v3\.0/);
+  assert.equal(tpo.sourceCredit, "Contains public sector information licensed under the Open Government Licence v3.0. \u00a9 London Borough of Waltham Forest.");
+  assert.equal(osm.sourceCredit, "\u00a9 OpenStreetMap contributors");
   for (const tree of trees) {
     assert.equal(app.placeIconSlug(tree), "tree");
     assert.ok(Number.isFinite(tree.point.x));
     assert.notEqual(tree.dataSource, "veteran");
   }
+});
+
+test("town trees: all the good chunks arrive together and one failed chunk drops only its own trees", async () => {
+  const docs = {
+    "idx": { chunks: [{ url: "a" }, { url: "b" }, { url: "c" }] },
+    a: { trees: [{ id: "osm:t:1", source: "osm", town: "t", lat: 51.5, lon: 0.1 }] },
+    c: { trees: [{ id: "osm:t:3", source: "osm", town: "t", lat: 51.6, lon: 0.1 }] },
+  };
+  const places = await app.loadTownTreePlaces("idx", async (url) => {
+    if (url === "b") throw new Error("offline");
+    return docs[url] || null;
+  });
+  assert.equal(places.map((p) => p.id).join(), "osm:t:1,osm:t:3");
+  assert.equal((await app.loadTownTreePlaces("missing", async () => null)).length, 0);
 });
 
 runRegisteredTests().catch((error) => {
