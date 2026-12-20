@@ -1045,6 +1045,12 @@ function setupPwa() {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     state.installPrompt = event;
+    showInstallButton(true);
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.installPrompt = null;
+    showInstallButton(false);
   });
 
   if (els.installButton) els.installButton.addEventListener("click", async () => {
@@ -1052,7 +1058,15 @@ function setupPwa() {
     state.installPrompt.prompt();
     await state.installPrompt.userChoice;
     state.installPrompt = null;
+    showInstallButton(false);
   });
+}
+
+// The Install button is offered only while the browser has a deferred install prompt to open.
+function showInstallButton(visible) {
+  if (!els.installButton) return;
+  els.installButton.hidden = !visible;
+  syncInspectorToolsVisibility();
 }
 
 function setupUiZoomLock() {

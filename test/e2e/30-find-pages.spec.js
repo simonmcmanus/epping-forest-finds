@@ -314,7 +314,7 @@ test.describe("generated find/nearby pages", () => {
       // second, redundant paragraph in the visible body -- pubs already has a real itemized list.
       expect(staticHtml).not.toMatch(/<p>Find all [\d,]+ pubs/);
       expect(staticHtml).not.toContain("Showing things near High Beach");
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Pubs &amp; bars</h2>');
+      expect(staticHtml).toContain('<h1 id="inspectorTitle">Pubs &amp; bars</h1>');
       expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
       expect(staticHtml).toMatch(/<img class="app-icon title-icon title-sign" src="data\/icons\/epping-forest-sign\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);

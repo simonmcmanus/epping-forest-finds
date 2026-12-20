@@ -433,3 +433,11 @@ test("generated single-category pages headline the radius-free \"Nearest <Title>
   assert.match(html, /<p id="inspectorType" class="type">Nearest [^<]+ around High Beach<\/p>/);
   assert.doesNotMatch(html, /<p id="inspectorType" class="type">\d+ /);
 });
+
+test("a /nearby/<slug>/ category page has exactly one h1, the category's name", () => {
+  const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
+  const html = renderPage(pubs, APP_HTML);
+  const h1s = html.match(/<h1[\s>][^]*?<\/h1>/g) || [];
+  assert.equal(h1s.length, 1);
+  assert.match(h1s[0], /id="inspectorTitle"/);
+});

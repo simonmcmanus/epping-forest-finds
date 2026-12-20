@@ -598,7 +598,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, page.label, typeLine);
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
-  return html;
+  return titleAsH1(html);
 }
 
 /**

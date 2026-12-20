@@ -143,7 +143,7 @@ test("renderBusinessPage's no-JS panel carries the same headings and actions the
   const rules = loadAppRules();
   const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
 
-  assert.match(html, /<h2 id="inspectorTitle">The Forresters<\/h2>/);
+  assert.match(html, /<h1 id="inspectorTitle">The Forresters<\/h1>/);
   assert.match(html, /id="inspectorType"[^>]*>Pub<\/p>/);
   assert.match(html, /<a [^>]*href="https:\/\/maps\.google\.com[^"]*"[^>]*aria-label="Open in Maps"/);
   assert.match(html, /<button [^>]*data-action="share-location"[^>]*aria-label="Share link"/);
@@ -224,7 +224,7 @@ test("a plaque page names its subject, inscription, scheme and address in its ti
   for (const part of ["Ken Campbell lived here", "40 Baldwins Hill"]) assert.ok(description.includes(part), `description has ${part}`);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
-  assert.match(html, /<h2 id="inspectorTitle">Ken Campbell<\/h2>/);
+  assert.match(html, /<h1 id="inspectorTitle">Ken Campbell<\/h1>/);
   assert.match(html, /<p id="inspectorType" class="type">Blue plaque<\/p>/);
   assert.match(html, /<span id="inspectorTitleEmoji"[^>]*><img class="app-icon" src="data\/icons\/blue-plaques\.png"/);
   const body = html.slice(html.indexOf('id="inspectorBody"'));
@@ -312,4 +312,14 @@ test("a plaque page's title stays within 60 characters, dropping the town, then 
   assert.equal(plaquePageCopy(longName).titleTag, "Sir Alexander Fleming blue plaque | Epping Forest Finds");
   const longer = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Reverend Doctor Alexander Fleming Smith-Jones" } };
   assert.equal(plaquePageCopy(longer).titleTag, "Reverend Doctor Alexander Fleming Smith-Jones | Epping Forest Finds");
+});
+
+test("a generated place page and a plaque page each have exactly one h1, the subject's name", () => {
+  const rules = loadAppRules();
+  for (const [entry, name] of [[FAKE_INDEX[0], "The Forresters"], [PLAQUE_ENTRY, "Ken Campbell"]]) {
+    const html = renderBusinessPage(entry, APP_HTML, rules, [PLAQUE_ENTRY, ...FAKE_INDEX]);
+    const h1s = html.match(/<h1[\s>][^]*?<\/h1>/g) || [];
+    assert.equal(h1s.length, 1, `${name} page has one h1`);
+    assert.match(h1s[0], new RegExp(`>${name}</h1>`));
+  }
 });
