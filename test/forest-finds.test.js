@@ -5887,6 +5887,9 @@ test("radiusOffSurvey: a category landing surveys its filters; the plain Nearby 
   app.state.clusterExpanded = { members: [] };
   assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
   app.state.clusterExpanded = null;
+  app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
+  assert.equal(app.radiusOffSurvey(), false, "a browse point is not a survey");
+  app.state.nearbyAnchor = null;
   assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
   app.location.pathname = "/nearby/";
   app.state.overviewFiltersEphemeral = false;

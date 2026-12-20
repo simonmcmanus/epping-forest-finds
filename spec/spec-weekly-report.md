@@ -731,4 +731,5 @@ Georgia) and body copy uses Public Sans, from the same self-hosted variable woff
 marketing pages use (`/assets/home/fonts/`), declared with `@font-face` and `font-display: swap`
 inside each generated page and preloaded. Numbers and addresses that were set in JetBrains Mono now
 use the system monospace stack. Reports published before this change keep their old Google Fonts
-links until the weekly pipeline re-renders them.
+links until the weekly pipeline re-renders them. The italic `.eyebrow` and `.report-label`
+styles use Roboto Slab's synthesised italic, because only the upright file is self-hosted.
