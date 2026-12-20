@@ -405,6 +405,8 @@ async function loadMapData() {
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
     refreshOpenCommunityLog();
+    // A checkpoint panel on screen shows its tree's facts from these trees, so it is redrawn now they are here.
+    if (typeof walkScreen === "function" && walkScreen() && typeof renderWalkScreen === "function") renderWalkScreen({ inPlace: true });
 
     // A first GPS fix can arrive before the tree chunks. Re-derive the nearest tree once those
     // chunks land so location-triggered experiences, including the first-visit adventure, do not
