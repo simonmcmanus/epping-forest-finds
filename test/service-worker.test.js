@@ -65,6 +65,15 @@ function makeCacheStorage(failPuts = []) {
 // network: (url, init) => Response | throws. Defaults to 200 with the URL as the body.
 // update: an older worker is already active in this registration (an app or data release), as
 // opposed to a visitor's very first install.
+// Polls (bounded, yielding to the event loop) until the condition holds.
+const until = async (condition) => {
+  for (let i = 0; i < 1000; i += 1) {
+    if (await condition()) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.fail("condition was never met");
+};
+
 function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [] } = {}) {
   const handlers = {};
   const registration = { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: {} } : {}), ...(installing ? { installing: {} } : {}) };
@@ -641,8 +650,19 @@ test.describe("recently opened generated pages offline", () => {
   }
   // Lets the in-memory page write start (a macrotask turn runs every pending microtask), then waits
   // for the page cache's queue to run everything queued so far. No fixed delay.
-  const flushPageWrites = async (sw) => { await new Promise((resolve) => setImmediate(resolve)); await drainPagesQueue(sw); };
-  const open = async (sw, pathname) => { const { response } = await sw.request(pathname, { mode: "navigate" }); const text = await body(response); await flushPageWrites(sw); return text; };
+  // When the caller expects the page to be stored, it waits for that exact entry, then drains.
+  const flushPageWrites = async (sw, expected) => {
+    if (expected) await until(async () => (await storedBody(sw, expected.pathname)) === expected.text);
+    else await new Promise((resolve) => setImmediate(resolve));
+    await drainPagesQueue(sw);
+  };
+  // `stores: false` is for pages that must NOT be stored (nothing to wait for). The shell fallback is never stored either.
+  const open = async (sw, pathname, { stores = true } = {}) => {
+    const { response } = await sw.request(pathname, { mode: "navigate" });
+    const text = await body(response);
+    await flushPageWrites(sw, stores && text !== "cached shell" ? { pathname, text } : undefined);
+    return text;
+  };
 
   test("a find page the visitor opened is served from its stored copy when the network is down, not the generic shell", async () => {
     const net = switchable();
@@ -705,14 +725,6 @@ test.describe("recently opened generated pages offline", () => {
   });
 
   const drainPagesQueue = (sw) => sw.constant("inPagesQueue")(async () => {});
-  // Polls (bounded, yielding to the event loop) until the condition holds.
-  const until = async (condition) => {
-    for (let i = 0; i < 1000; i += 1) {
-      if (await condition()) return;
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    assert.fail("condition was never met");
-  };
   const storedBody = async (sw, pathname) => {
     const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
     const hit = await store.match(`${ORIGIN}${pathname.replace(/\/+$/, "")}`);
@@ -763,7 +775,7 @@ test.describe("recently opened generated pages offline", () => {
     const net = switchable();
     const sw = loadServiceWorker({ network: net.network, waiting: true });
     await withShell(sw);
-    await open(sw, "/find/during-update/");
+    await open(sw, "/find/during-update/", { stores: false });
     assert.equal(await storedBody(sw, "/find/during-update/"), undefined);
   });
 
@@ -771,7 +783,7 @@ test.describe("recently opened generated pages offline", () => {
     const net = switchable();
     const sw = loadServiceWorker({ network: net.network, installing: true });
     await withShell(sw);
-    await open(sw, "/find/during-install/");
+    await open(sw, "/find/during-install/", { stores: false });
     await drainPagesQueue(sw);
     assert.equal(await storedBody(sw, "/find/during-install/"), undefined);
   });
@@ -809,7 +821,7 @@ test.describe("recently opened generated pages offline", () => {
     };
     for (const [pathname, answer] of Object.entries(cases)) {
       net.answer = answer;
-      await open(sw, pathname);
+      await open(sw, pathname, { stores: false });
     }
     net.online = false;
     for (const pathname of Object.keys(cases)) assert.equal(await open(sw, pathname), "cached shell", `${pathname} was not stored`);
@@ -824,7 +836,7 @@ test.describe("recently opened generated pages offline", () => {
     const redirected = html("signin");
     Object.defineProperty(redirected, "redirected", { value: true });
     net.answer = () => redirected;
-    await open(sw, "/find/redirected/");
+    await open(sw, "/find/redirected/", { stores: false });
     const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
     assert.equal((await store.keys()).length, 0);
   });
@@ -834,7 +846,7 @@ test.describe("recently opened generated pages offline", () => {
     const sw = loadServiceWorker({ network: net.network });
     await withShell(sw);
     await sw.request("/api/community/overlay");
-    await open(sw, "/settings");
+    await open(sw, "/settings", { stores: false });
     const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
     assert.equal((await store.keys()).length, 0);
   });
@@ -1341,7 +1353,8 @@ test.describe("saving for offline: one badge size per device", () => {
     const url = "/data/icons/town-epping-badge-384.png";
     const first = await sw.request(url);
     assert.equal(first.response.status, 200);
-    await sw.settle();
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await until(async () => Boolean(await dataCache.match(url)));
     offline = true;
     const served = await sw.request(url);
     assert.equal(served.response.status, 200, "the copy kept on first use is served with no network");
