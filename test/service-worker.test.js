@@ -31,6 +31,9 @@ function makeCacheStorage(failPuts = []) {
           body: await response.clone().text(),
         });
       },
+      async delete(key) {
+        return entries.delete(absolute(key));
+      },
       async keys() {
         return [...entries.keys()].map((url) => ({ url }));
       },
@@ -618,6 +621,134 @@ test.describe("serving requests", () => {
     await sw.request("/api/community/overlay");
     await sw.settle();
     assert.deepEqual(sw.posted, [], "an unchanged overlay does not notify");
+  });
+});
+
+test.describe("recently opened generated pages offline", () => {
+  const page = (name) => `<!doctype html><html><head><script src="js/app-cache-version.js"></script></head><body>${name}</body></html>`;
+  const html = (name, init = {}) => new Response(page(name), { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, ...init });
+  // A network that can be switched off after the visitor has opened some pages.
+  function switchable() {
+    const state = { online: true, answer: (url) => html(new URL(url).pathname) };
+    state.network = (url) => { if (!state.online) throw new TypeError("offline"); return state.answer(url); };
+    return state;
+  }
+  async function withShell(sw) {
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("cached shell"));
+    return appCache;
+  }
+  const open = async (sw, pathname) => { const { response } = await sw.request(pathname, { mode: "navigate" }); const text = await body(response); await sw.settle(); return text; };
+
+  test("a find page the visitor opened is served from its stored copy when the network is down, not the generic shell", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    const appCache = await withShell(sw);
+    assert.match(await open(sw, "/find/the-forresters/"), /\/find\/the-forresters\//);
+    net.online = false;
+    assert.match(await open(sw, "/find/the-forresters/"), /\/find\/the-forresters\//, "the page's own content");
+    assert.equal(await open(sw, "/find/never-opened/"), "cached shell", "a page never opened still gets the shell");
+    assert.equal((await appCache.keys()).length, 1, "the shared shell slot holds only app.html");
+  });
+
+  test("a stored page is also served when the network hangs past the wait", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: (url) => (net.online ? net.network(url) : new Promise(() => {})), fastTimers: true });
+    await withShell(sw);
+    await open(sw, "/places/loughton/");
+    net.online = false;
+    assert.match(await open(sw, "/places/loughton/"), /\/places\/loughton\//);
+  });
+
+  test("a stored page is served when the origin answers 5xx", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    await open(sw, "/nearby/pubs/");
+    net.answer = () => new Response("bad gateway", { status: 502 });
+    assert.match(await open(sw, "/nearby/pubs/"), /\/nearby\/pubs\//);
+  });
+
+  test("online, the freshest page is served and replaces the stored copy", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    net.answer = () => html("version one");
+    await open(sw, "/plaques/ken-campbell/");
+    net.answer = () => html("version two");
+    assert.match(await open(sw, "/plaques/ken-campbell/"), /version two/);
+    net.online = false;
+    assert.match(await open(sw, "/plaques/ken-campbell/"), /version two/);
+  });
+
+  test("at the cap the page opened longest ago is dropped, and opening a page again keeps it", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    const cap = sw.constant("PAGES_CACHE_MAX_ENTRIES");
+    assert.ok(cap >= 20 && cap <= 40, "about 30 pages");
+    for (let i = 0; i < cap; i += 1) await open(sw, `/find/place-${i}/`);
+    net.online = false;
+    await open(sw, "/find/place-0/"); // opened again, now the most recent
+    net.online = true;
+    await open(sw, "/find/one-too-many/");
+    net.online = false;
+    assert.match(await open(sw, "/find/place-0/"), /place-0/, "the re-opened page survives");
+    assert.equal(await open(sw, "/find/place-1/"), "cached shell", "the least recently opened page was dropped");
+    assert.match(await open(sw, "/find/one-too-many/"), /one-too-many/);
+    const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
+    assert.equal((await store.keys()).length, cap);
+  });
+
+  test("only real 200 HTML pages from this app are stored", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    const cases = {
+      "/find/not-found/": () => html("missing", { status: 404 }),
+      "/find/broken/": () => new Response("bad gateway", { status: 502 }),
+      "/find/json/": () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+      "/find/portal/": () => new Response("<html><body>Sign in to the wifi</body></html>", { status: 200, headers: { "content-type": "text/html" } }),
+    };
+    for (const [pathname, answer] of Object.entries(cases)) {
+      net.answer = answer;
+      await open(sw, pathname);
+    }
+    net.online = false;
+    for (const pathname of Object.keys(cases)) assert.equal(await open(sw, pathname), "cached shell", `${pathname} was not stored`);
+    const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
+    assert.equal((await store.keys()).length, 0);
+  });
+
+  test("a redirect answer is never stored", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    const redirected = html("signin");
+    Object.defineProperty(redirected, "redirected", { value: true });
+    net.answer = () => redirected;
+    await open(sw, "/find/redirected/");
+    const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
+    assert.equal((await store.keys()).length, 0);
+  });
+
+  test("API calls and app screens never land in the page cache", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    await sw.request("/api/community/overlay");
+    await open(sw, "/settings");
+    const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
+    assert.equal((await store.keys()).length, 0);
+  });
+
+  test("activating removes the page cache of an older release and keeps this one's", async () => {
+    const sw = loadServiceWorker();
+    for (const name of ["forest-finds-pages-0", sw.constant("PAGES_CACHE_NAME")]) await sw.cacheStorage.open(name);
+    await sw.dispatchLifecycle("activate");
+    const remaining = await sw.cacheStorage.keys();
+    assert.ok(remaining.includes(sw.constant("PAGES_CACHE_NAME")));
+    assert.ok(!remaining.includes("forest-finds-pages-0"));
   });
 });
 

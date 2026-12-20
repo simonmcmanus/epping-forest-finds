@@ -23,6 +23,13 @@ const DATA_CACHE_NAME = `forest-finds-data-${DATA_CACHE_VERSION}`;
 const COMMUNITY_CACHE_VERSION = 1;
 const COMMUNITY_CACHE_NAME = `forest-finds-community-v${COMMUNITY_CACHE_VERSION}`;
 const COMMUNITY_OVERLAY_PATH = "/api/community/overlay";
+// Generated pages (/find/<slug>/, /nearby/<slug>/, /places/**, /plaques/<slug>/, /walks/*) a visitor has
+// actually opened, so a revisit works offline with that page's own content. Named from
+// APP_CACHE_VERSION on purpose: a stored page carries the scripts of the release that served it, so each
+// release starts this cache empty and the activate cleanup removes the previous one. Kept apart from the
+// shared ./app.html slot, which must stay generic. Capped; the least recently opened page goes first.
+const PAGES_CACHE_NAME = `forest-finds-pages-${APP_CACHE_VERSION}`;
+const PAGES_CACHE_MAX_ENTRIES = 30;
 
 // APP_SHELL: Critical app code only — install blocks until all succeed
 // "./" is deliberately absent: after the alpha URL split it resolves to the
@@ -648,10 +655,61 @@ function isGeneratedPageNavigation(pathname) {
 // shown. Longer than a healthy mobile round trip, shorter than the app's own 4 s towns.json bound.
 const GENERATED_PAGE_TIMEOUT_MS = 3000;
 
+// One key per page: the query, hash and trailing slash do not make a different page.
+function pageCacheKey(url) {
+  const parsed = new URL(url);
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "") || "/"}`;
+}
+
+// Cache API order is oldest-written first, so a page's place in keys() is its recency: opening a page
+// removes and rewrites its entry (no network involved) and the cap drops from the front.
+let pagesCacheQueue = Promise.resolve();
+function inPagesQueue(task) {
+  const run = pagesCacheQueue.then(task, task);
+  pagesCacheQueue = run.catch(() => {});
+  return run;
+}
+
+async function storePage(request, response) {
+  // Only a real page: 200, same origin, not a redirect (a captive portal's usual answer), HTML, and
+  // carrying this app's own scripts (a portal's sign-in page can answer 200 HTML for any URL).
+  const type = response.headers.get("content-type") || "";
+  if (response.status !== 200 || response.redirected || response.type === "opaque" || !/^text\/html/i.test(type)) return;
+  const copy = response.clone();
+  const text = await copy.clone().text();
+  if (!text.includes("js/app-cache-version.js")) return;
+  const key = pageCacheKey(request.url);
+  await inPagesQueue(async () => {
+    const cache = await caches.open(PAGES_CACHE_NAME);
+    await cache.delete(key);
+    await cache.put(key, copy);
+    const keys = await cache.keys();
+    for (const old of keys.slice(0, Math.max(0, keys.length - PAGES_CACHE_MAX_ENTRIES))) await cache.delete(old);
+  });
+}
+
+async function storedPage(request) {
+  const cache = await caches.open(PAGES_CACHE_NAME);
+  const key = pageCacheKey(request.url);
+  const saved = await cache.match(key);
+  if (!saved) return undefined;
+  // Opening it again makes it the most recent.
+  const touch = saved.clone();
+  inPagesQueue(async () => {
+    await cache.delete(key);
+    await cache.put(key, touch);
+  }).catch(() => {});
+  return saved;
+}
+
 function generatedPageResponse(request, cachedShell) {
   const network = fetch(request);
   // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
   network.catch(() => {});
+  // The page the visitor opened before, then the generic shell.
+  const fallback = async () => (await storedPage(request).catch(() => undefined)) || (await cachedShell().catch(() => undefined));
+  // A page that answers is remembered, even after the timeout has already shown a stored copy.
+  network.then((response) => storePage(request, response)).catch(() => {});
   return new Promise((resolve) => {
     let settled = false;
     const settle = (value) => {
@@ -660,19 +718,19 @@ function generatedPageResponse(request, cachedShell) {
       resolve(value);
     };
     const timer = setTimeout(async () => {
-      const shell = await cachedShell().catch(() => undefined);
+      const shell = await fallback();
       if (shell) settle(shell);
     }, GENERATED_PAGE_TIMEOUT_MS);
     network.then(
       async (response) => {
         clearTimeout(timer);
         // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
-        const shell = response.status >= 500 ? await cachedShell().catch(() => undefined) : undefined;
+        const shell = response.status >= 500 ? await fallback() : undefined;
         settle(shell || response);
       },
       async () => {
         clearTimeout(timer);
-        const shell = await cachedShell().catch(() => undefined);
+        const shell = await fallback();
         // Offline with no shell cached: surface the network's own failure, as before.
         if (shell) settle(shell);
         else settle(network);
@@ -841,7 +899,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME)
+          .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME && key !== PAGES_CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     ).then(() => self.clients.claim())
