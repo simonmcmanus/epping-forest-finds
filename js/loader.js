@@ -342,6 +342,13 @@ async function bootPlacesAreCurrent(boot, fetcher = fetchMapData) {
   return matches.every(Boolean);
 }
 
+// The boot path adds the town trees to the places already on the map, after them and in order. An id already there is never
+// added twice.
+function mergeTownTreePlaces(current, trees) {
+  const have = new Set(current.map((place) => place.id));
+  return current.concat(trees.filter((place) => !have.has(place.id)));
+}
+
 // The town trees (data/town-trees/): every chunk is fetched in parallel and the results are joined, so the caller adds them
 // to the map in one go. A chunk that fails to load loses only its own trees; a missing index gives none.
 async function loadTownTreePlaces(indexUrl, fetchJson) {
@@ -811,13 +818,12 @@ async function loadMapData() {
     // The boot file has no town trees, and the source path (which carries them as a slot) only runs when the boot file is
     // stale, so the trees are added here as their own optional step. Ids already on the map are never added twice.
     loadTownTreePlaces(TOWN_TREE_INDEX_URL, fetchJson).catch(() => []).then((places) => {
-      const have = new Set(state.landmarks.map((place) => place.id));
-      const fresh = places.filter((place) => !have.has(place.id));
-      if (!fresh.length) return;
-      state.landmarks = state.landmarks.concat(fresh);
+      const merged = mergeTownTreePlaces(state.landmarks, places);
+      if (merged.length === state.landmarks.length) return;
+      state.landmarks = merged;
       pruneBeyondMapReach({ trees: false, cows: false });
       notifyInteractiveDataChange();
-    });
+    }).catch(() => {});
     return eventsDataPromise.then(applyEventLocations);
   });
   // The Places step finishes with the place sources alone, not with trees, paths or roads.

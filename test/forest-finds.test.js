@@ -883,6 +883,7 @@ globalThis.__forestFindsTest = {
   normalizeEventLocations,
   normalizeTownTrees,
   loadTownTreePlaces,
+  mergeTownTreePlaces,
   TOWN_TREE_CREDITS,
   eventTimeWindow,
   isEventLive,
@@ -28775,6 +28776,17 @@ test("town trees: all the good chunks arrive together and one failed chunk drops
   });
   assert.equal(places.map((p) => p.id).join(), "osm:t:1,osm:t:3");
   assert.equal((await app.loadTownTreePlaces("missing", async () => null)).length, 0);
+});
+
+test("town trees: the boot path adds trees after the existing places and never twice", () => {
+  const current = [{ id: "a" }, { id: "b" }];
+  const added = app.mergeTownTreePlaces(current, [{ id: "osm:t:1" }, { id: "osm:t:2" }]);
+  assert.equal(added.map((p) => p.id).join(), "a,b,osm:t:1,osm:t:2");
+  const dup = app.mergeTownTreePlaces(current, [{ id: "b" }, { id: "osm:t:1" }]);
+  assert.equal(dup.map((p) => p.id).join(), "a,b,osm:t:1");
+  const none = app.mergeTownTreePlaces(current, []);
+  assert.equal(none.length, current.length);
+  assert.equal(none.map((p) => p.id).join(), "a,b");
 });
 
 runRegisteredTests().catch((error) => {
