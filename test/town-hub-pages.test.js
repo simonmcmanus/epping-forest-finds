@@ -42,7 +42,7 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   generateTownHubPages(root);
   const html = fs.readFileSync(path.join(root, "places", "loughton", "index.html"), "utf8");
   const inspector = html.slice(html.indexOf('id="inspectorBody"'));
-  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab" href="\/places\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><a class="town-tab is-on" href="\/places\/loughton\/" data-town-tab="places" aria-current="page">About<\/a><\/nav>/);
+  assert.match(inspector, /<nav class="town-tabs"[^>]*><a class="town-tab is-on" href="\/places\/loughton\/" data-town-tab="places" aria-current="page">About<\/a><a class="town-tab" href="\/places\/loughton\/nearby\/" data-town-tab="nearby">Nearby<\/a><\/nav>/);
   assert.doesNotMatch(inspector, /<h[1-6](?![^>]*sr-only)[^>]*>About Loughton/, "the About tab has no visible title of its own");
   assert.match(inspector, /<h2 class="sr-only">About Loughton<\/h2>/, "but a visually hidden heading, so heading navigation reaches it");
   assert.match(inspector, /<section class="town-about" aria-label="About Loughton">/);
@@ -242,14 +242,14 @@ test("every generated town page describes its social image for assistive technol
   }
 });
 
-test("the shared tab strip lists Nearby, Places, Walks in that order for a town and for the forest, and marks the current one", () => {
+test("the shared tab strip lists About, Nearby, Walks for a town and Nearby, Places, Walks for the forest, and marks the current one", () => {
   const { townTabsMarkup } = require("../js/towns.js");
   const { sectionTabsMarkup } = require("../js/section-tabs.js");
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   const labels = (html) => [...html.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
   const town = { slug: "loughton", name: "Loughton" };
-  assert.deepEqual(labels(townTabsMarkup(town, "places", esc)), ["Nearby", "About", "Walks"]);
-  assert.deepEqual(labels(townTabsMarkup(town, "nearby", esc, { walks: false })), ["Nearby", "About"], "no Walks tab with the beta off");
+  assert.deepEqual(labels(townTabsMarkup(town, "places", esc)), ["About", "Nearby", "Walks"]);
+  assert.deepEqual(labels(townTabsMarkup(town, "nearby", esc, { walks: false })), ["About", "Nearby"], "no Walks tab with the beta off");
   const on = townTabsMarkup(town, "nearby", esc);
   assert.match(on, /<a class="town-tab is-on" href="\/places\/loughton\/nearby\/" data-town-tab="nearby" aria-current="page">Nearby<\/a>/);
   assert.equal((on.match(/aria-current/g) || []).length, 1);

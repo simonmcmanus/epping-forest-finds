@@ -1,5 +1,5 @@
 /**
- * The town page's tabs (Nearby | Places | Walks), leaving a town, and the towns page.
+ * The town page's tabs (About | Nearby | Walks), leaving a town, and the towns page.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -286,7 +286,7 @@ test.describe("town tabs on a phone, with the category rail open", () => {
         await waitForUiToSettle(page);
         await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
         const links = tabs(page).getByRole("link");
-        await expect(links).toHaveText(["Nearby", "About", "Walks"]);
+        await expect(links).toHaveText(["About", "Nearby", "Walks"]);
         const check = async (label) => {
           const report = await page.evaluate(() => {
             const sheet = document.getElementById("inspector").getBoundingClientRect();
@@ -804,7 +804,7 @@ test.describe("town page tabs", () => {
   test("a town opens on About; the tabs About, Nearby and Walks each change the page and the address", async ({ page }) => {
     await open(page, "/places/loughton/");
     await expect(page.locator(TITLE)).toContainText("Loughton");
-    await expect(tabs(page).getByRole("link")).toHaveText(["Nearby", "About", "Walks"]);
+    await expect(tabs(page).getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
     await expect(tabs(page).locator("[aria-current='page']")).toHaveText("About");
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);

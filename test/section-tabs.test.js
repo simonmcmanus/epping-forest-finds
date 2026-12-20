@@ -9,7 +9,7 @@ const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;
 const hrefs = { places: "/places/", nearby: "/nearby", walks: "/walks" };
 const linksOf = (html) => [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[2], m[1]]);
 
-test("the shared tab strip reads Nearby, Places, Walks (Nearby first) and marks the current one", () => {
+test("the forest tab strip reads Nearby, Places, Walks (Nearby first) and marks the current one", () => {
   const html = sectionTabsMarkup({ current: "nearby", hrefs, label: "Epping Forest sections", escape });
   assert.deepEqual(linksOf(html), [["Nearby", "/nearby"], ["Places", "/places/"], ["Walks", "/walks"]]);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
@@ -21,9 +21,9 @@ test("the shared tab strip leaves the Walks tab out when walks are off", () => {
   assert.deepEqual(linksOf(html).map(([label]) => label), ["Nearby", "Places"]);
 });
 
-test("a town page's second tab is About (Nearby comes first), at the town's own address", () => {
+test("a town page's strip reads About, Nearby, Walks, at the town's own addresses", () => {
   const html = townTabsMarkup({ slug: "loughton", name: "Loughton" }, "about", escape);
-  assert.deepEqual(linksOf(html), [["Nearby", "/places/loughton/nearby/"], ["About", "/places/loughton/"], ["Walks", "/places/loughton/walks/"]]);
+  assert.deepEqual(linksOf(html), [["About", "/places/loughton/"], ["Nearby", "/places/loughton/nearby/"], ["Walks", "/places/loughton/walks/"]]);
   assert.match(html, /aria-current="page">About</);
 });
 

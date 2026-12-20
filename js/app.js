@@ -4420,7 +4420,7 @@ function townPageTab() {
   return context.def ? "nearby" : state.townTab;
 }
 
-// The tab strip along the top of a place, town or walk page: Nearby | Places | Walks, each its own address (js/towns.js sectionTabsMarkup).
+// The tab strip along the top of a place, town or walk page: Nearby | Places | Walks on the forest, About | Nearby | Walks on a town, each its own address (js/towns.js sectionTabsMarkup).
 // On a town page Places is the town's own page; on the forest-wide /places/ and /walks pages it is the forest's.
 function townTabsHtml() {
   const context = townCategoryContext();

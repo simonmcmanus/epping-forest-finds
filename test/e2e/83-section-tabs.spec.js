@@ -22,11 +22,11 @@ test.describe("the shared section tabs", () => {
     ["/walks", "Walks", "/places/"],
     ["/places/loughton/", "About", "/places/loughton/"],
   ]) {
-    test(`${path} shows Nearby | Places | Walks with ${current} current`, async ({ page }) => {
+    test(`${path} shows ${path === "/places/loughton/" ? "About | Nearby | Walks" : "Nearby | Places | Walks"} with ${current} current`, async ({ page }) => {
       await open(page, path);
-      await expect(strip(page).getByRole("link")).toHaveText(["Nearby", path === "/places/loughton/" ? "About" : "Places", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText(path === "/places/loughton/" ? ["About", "Nearby", "Walks"] : ["Nearby", "Places", "Walks"]);
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(current);
-      await expect(strip(page).getByRole("link").nth(1)).toHaveAttribute("href", places);
+      await expect(strip(page).getByRole("link").nth(path === "/places/loughton/" ? 0 : 1)).toHaveAttribute("href", places);
     });
   }
 
@@ -74,8 +74,8 @@ test.describe("the shared section tabs", () => {
     expect(bar.x).toBe(before.x);
     expect(bar.y).toBe(before.y);
     const incoming = await page.locator("#inspectorBody > .filter-rail, #inspectorBody > .nearby-category-results").first().boundingBox();
-    // Nearby sits left of About, so its content comes in from the left (direction follows tab order).
-    expect(incoming.x, "the new content is still sliding in from the side").toBeLessThan(bar.x - 20);
+    // Nearby sits right of About on a town strip, so its content comes in from the right (direction follows tab order).
+    expect(incoming.x, "the new content is still sliding in from the side").toBeGreaterThan(bar.x + 20);
     await page.evaluate(() => window.__slides.forEach((animation) => animation.finish()));
     await expect(layer).toHaveCount(0);
     expect((await page.locator("#inspectorBody > .filter-rail").first().boundingBox()).x).toBe(before.x);

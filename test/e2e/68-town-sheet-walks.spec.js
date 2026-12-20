@@ -40,7 +40,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    // The Walks tab of the town's Nearby | Places | Walks strip is the current one (the rail has no Walks chip).
+    // The Walks tab of the town's About | Nearby | Walks strip is the current one (the rail has no Walks chip).
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();
@@ -114,7 +114,7 @@ test.describe("town sheet and walks", () => {
       await within(page.locator(SHEET_TITLE));
       await within(page.locator("#inspectorBody .filter-rail"));
       // On the short phone the first card may begin below the half-height sheet and is reached by scrolling.
-      // The tab strip (Nearby | About | Walks) is part of the first view at both phone sizes.
+      // The tab strip (About | Nearby | Walks) is part of the first view at both phone sizes.
       await within(page.locator("#inspectorBody .town-tab").first());
       const before = await sheet.evaluate((el) => el.getBoundingClientRect().height);
       await page.locator('#inspectorBody .rail-ico[data-rail-key="food"]').click();
