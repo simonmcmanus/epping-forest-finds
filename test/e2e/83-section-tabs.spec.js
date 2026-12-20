@@ -1,5 +1,5 @@
 /**
- * The shared Places | Nearby | Walks tabs (js/section-tabs.js): the strip on the homepage (Places and Nearby only: walks are gated), the forest places page, a town page,
+ * The shared Nearby | Places | Walks tabs (js/section-tabs.js): the strip on the homepage (Places and Nearby only: walks are gated), the forest places page, a town page,
  * the forest-wide Nearby screen and /walks. Not sticky: it scrolls away with the content.
  */
 

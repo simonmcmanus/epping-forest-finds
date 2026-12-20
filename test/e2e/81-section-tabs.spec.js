@@ -1,5 +1,5 @@
 /**
- * The one tab strip on every place, town and walk page: Places | Nearby | Walks, scrolling away with the list.
+ * The one tab strip on every place, town and walk page: Nearby | Places | Walks, scrolling away with the list.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
