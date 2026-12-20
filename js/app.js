@@ -1517,9 +1517,13 @@ function locateUser({ initial, preserveSelection = false }) {
   if (abandonPendingLocationRequest) abandonPendingLocationRequest.cancelTimer();
   abandon.cancelTimer = () => clearTimeout(abandonTimer);
   abandonPendingLocationRequest = abandon;
+  // Replaced by a newer request (not merely given up on: a late fix after giving up still applies).
+  const superseded = () => !settled && abandonPendingLocationRequest !== abandon;
   abandonTimer = setTimeout(abandon, LOCATION_REQUEST_ABANDON_MS);
   Native.geolocation.getCurrentPosition(
     (position) => {
+      // A newer request has replaced this one and will answer for itself.
+      if (superseded()) return;
       settled = true;
       clearTimeout(abandonTimer);
       if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
@@ -1574,8 +1578,8 @@ function locateUser({ initial, preserveSelection = false }) {
       requestDraw();
     },
     (error) => {
-      if (settled) {
-        // Given up on already, but a real refusal arriving late is still the reader's answer: remember it, say nothing.
+      if (settled || superseded()) {
+        // Given up on or replaced already, but a real refusal arriving late is still the reader's answer: remember it, say nothing.
         if (error && error.code === 1) rememberLocationChoice("declined");
         return;
       }

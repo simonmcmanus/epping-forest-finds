@@ -1684,6 +1684,7 @@ test.describe("A location request that nothing answers", () => {
     await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
+
   test("a fix that arrives after the request was given up on still draws the Nearby list", async ({ page }) => {
     await page.clock.install();
     await skipOnboarding(page);
@@ -1722,6 +1723,24 @@ test.describe("A location request that nothing answers", () => {
     await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
   });
 
+  test("a late answer from a request a newer one replaced leaves the newer request's loading state alone", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+      locateUser({ initial: false });
+    });
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await page.evaluate(() => window.__answers[0].fail({ code: 2, message: "late" }));
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+  });
+
   test("a refusal that arrives after the request was given up on is still remembered", async ({ page }) => {
     await page.clock.install();
     await skipOnboarding(page);
@@ -1733,7 +1752,10 @@ test.describe("A location request that nothing answers", () => {
       locateUser({ initial: false });
     });
     await page.clock.fastForward(60 * 1000);
+    const statusBefore = await page.locator("#inspectorStatus").innerText();
     await page.evaluate(() => window.__answers[0].fail({ code: 1, message: "denied" }));
     expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).toBe("declined");
+    await expect(page.locator("#inspectorStatus")).toHaveText(statusBefore);
+    await expect(page.getByText("Location is off")).toHaveCount(0);
   });
 });
