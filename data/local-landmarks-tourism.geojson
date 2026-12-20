@@ -3882,6 +3882,39 @@
         "distanceToForestBoundaryMetres": 449.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/theydon-bois-earthworks-sculpture-and-woodland",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.1073,
+          51.6623
+        ]
+      },
+      "properties": {
+        "id": "manual/theydon-bois-earthworks-sculpture-and-woodland",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Theydon Bois Earthworks Sculpture and Woodland",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/theydon-bois-earthworks-sculpture-and-woodland-p1641731",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 976.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }
