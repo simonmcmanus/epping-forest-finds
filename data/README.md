@@ -92,4 +92,4 @@ Built by `npm run build:town-trees` from the CSVs in `data/town-trees/source/`. 
 - Waltham Forest tree preservation order points inside the current Leytonstone border: 269 records, 233 current (no end date); the source CSV has a `town` column assigned by the same rule. Each record also carries the TPO point's address and the date the order was made (`address`, `order_date` columns), taken from the national planning dataset at planning.data.gov.uk (tree dataset, organisation 366, Waltham Forest), joined on the point reference. Licence: Open Government Licence v3.0. Contains public sector information licensed under the Open Government Licence v3.0.
 - Woodland Trust and Redbridge data are NOT used.
 
-Seven OSM trees on the Wanstead/Leytonstone border appear in both towns' source rows, so `osm:<id>` is unique per town rather than globally.
+Each OSM tree is listed once, under the first town in `data/towns.json` order whose border contains it, so every id is unique.
