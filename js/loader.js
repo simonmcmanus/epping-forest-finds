@@ -5,6 +5,15 @@ function treesOrPlacesLoading() {
   return loadStepStatus.get("trees") === "loading" || loadStepStatus.get("places") === "loading";
 }
 
+// True once every map dataset has arrived or failed (the location and cows steps are not datasets, and a pending GPS fix
+// must not hold work back). Work that reads every dataset at once, the search index, waits for this rather than being rebuilt
+// over each partial arrival.
+const MAP_DATASET_STEPS = ["trees", "places", "paths", "roads", "environment", "forest"];
+function mapDatasetsSettled() {
+  return MAP_DATASET_STEPS
+    .every((key) => loadStepStatus.has(key) && loadStepStatus.get(key) !== "loading" && loadStepStatus.get(key) !== "pending");
+}
+
 // Only the trees step: the Nearby ring can look empty just because the nearest tree chunk is
 // missing (js/nav.js walkingRadiusGrowBackMinutes). Places land much later and do not matter there.
 function treesLoading() {
@@ -70,7 +79,9 @@ function setLoadStep(key, status, count) {
     bar.parentElement?.setAttribute("aria-valuenow", String(percent));
   }
   // Every dataset has arrived (or failed): what the nav screens are built from will not change again at load.
-  if (steps.length > 0 && complete === steps.length && typeof prepareNavScreensWhenIdle === "function") prepareNavScreensWhenIdle();
+  // Also when the last dataset settles while a step that is not one (a slow location fix) is still open: the idle work only needs data.
+  const datasetsJustSettled = MAP_DATASET_STEPS.includes(key) && status !== "loading" && mapDatasetsSettled();
+  if (steps.length > 0 && (complete === steps.length || datasetsJustSettled) && typeof prepareNavScreensWhenIdle === "function") prepareNavScreensWhenIdle();
 }
 
 // A visitor's first visit: the service worker has just been registered but does not control this

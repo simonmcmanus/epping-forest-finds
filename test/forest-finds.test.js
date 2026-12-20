@@ -28438,6 +28438,41 @@ test("searching folklore finds History items as well as legends", () => {
   assert.ok(found.some((match) => match.item === place), "a History item is found by folklore");
 });
 
+test("filtering the same places again does no tag normalising, and gives the same answers", () => {
+  // Every dataset that lands re-runs the place filters over every place. A place's tags are normalised once, not
+  // once per filter per pass: that repeated work was about a second of every boot on a phone.
+  const context = vm.createContext({ console });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "categories.js"), "utf8"), context, { filename: "js/categories.js" });
+  const keys = [...vm.runInContext("PLACE_FILTER_KEYS", context)];
+  assert.ok(keys.length > 10);
+  const makePlaces = () => Array.from({ length: 300 }, (_, i) => ({
+    name: `Place ${i}`,
+    category: ["pub", "cafe", "plaque", "memorial", "station", "bus_stop", "camp_site", "church"][i % 8],
+    memorial: i % 8 === 2 ? "plaque" : undefined,
+    colour: i % 16 === 2 ? "blue" : undefined,
+    categoryTags: i % 3 === 0 ? ["historic_site", "local_history"] : ["amenity"],
+    folkloreTopics: i % 5 === 0 ? ["blue_plaque", "ww2"] : [],
+  }));
+  const places = makePlaces();
+  const answers = (list) => list.map((place) => keys.map((key) => context.matchesPlaceFilter(place, key)));
+  const first = answers(places);
+
+  let normalised = 0;
+  const original = context.normalizeTag;
+  context.normalizeTag = (value) => { normalised += 1; return original(value); };
+  const second = answers(places);
+  context.normalizeTag = original;
+
+  assert.equal(normalised, 0, "a second pass over places already classified normalises nothing");
+  assert.deepEqual(second, first, "the second pass answers exactly as the first");
+  assert.deepEqual(answers(makePlaces()), first, "a copy of the places classifies the same way");
+
+  // A replaced place object (the loader rebuilds a place when its business details arrive) is classified afresh.
+  const renamed = { ...places[2], category: "pub", memorial: undefined, colour: undefined };
+  assert.equal(context.matchesPlaceFilter(places[2], "pubs"), false);
+  assert.equal(context.matchesPlaceFilter(renamed, "pubs"), true, "a new place object is not served another place's cached answer");
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 runRegisteredTests().catch((error) => {
   console.error(error);

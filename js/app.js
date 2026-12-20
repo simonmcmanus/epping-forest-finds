@@ -1263,7 +1263,8 @@ function prepareNavScreensWhenIdle() {
   _navScreensPrepareQueued = true;
   const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
   const steps = [
-    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    // Not over partial data: it is rebuilt as each dataset lands, and costs ~1s on a phone. Search builds it itself when opened first.
+    () => { if (state.dataLoaded && mapDatasetsSettled()) ensureSearchIndex(); },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
     () => { if (state.dataLoaded) warmWalksPage(); },
   ];

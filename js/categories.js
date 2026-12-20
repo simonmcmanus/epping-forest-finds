@@ -1078,7 +1078,28 @@ const BLUE_PLAQUE_EXCLUDED_FILTER_KEYS = new Set([
   "theatre", "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
 ]);
 
+// A place's answer for each filter key, worked out once per place object. The filters re-run over every place each time a
+// dataset lands and on every Nearby refresh, and each answer re-normalised the place's tags every time. Places are not
+// edited after they are built (the loader replaces a place with a new object when its details change), so the object
+// itself is the cache key and a replaced place starts afresh. Held weakly: a pruned place takes its answers with it.
+const PLACE_FILTER_MATCHES = new WeakMap();
+
 function matchesPlaceFilter(place, filterKey) {
+  if (!place || typeof place !== "object") return computePlaceFilterMatch(place, filterKey);
+  let matches = PLACE_FILTER_MATCHES.get(place);
+  if (!matches) {
+    matches = new Map();
+    PLACE_FILTER_MATCHES.set(place, matches);
+  }
+  let answer = matches.get(filterKey);
+  if (answer === undefined) {
+    answer = computePlaceFilterMatch(place, filterKey);
+    matches.set(filterKey, answer);
+  }
+  return answer;
+}
+
+function computePlaceFilterMatch(place, filterKey) {
   if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey) && isBluePlaqueCategory(place)) return false;
   switch (filterKey) {
     case "events": return isEventCategory(place);
