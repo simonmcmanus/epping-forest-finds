@@ -179,7 +179,10 @@ test("the score view shows the coins earned and the coins still to earn across t
   const text = markup.replace(/<[^>]+>/g, "");
   assert.match(text, /2 coins earned · 7 coins still to earn · \d+ of \d+ done/);
   assert.match(text, /Coins show in the app only\./);
-  assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc, () => 0, (target) => totals[target.id] || 0), "", "nothing started and no coins: no block");
+  const idle = walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc, () => 0, (target) => totals[target.id] || 0).replace(/<[^>]+>/g, "");
+  assert.match(idle, /Walk progress/, "nothing started but checkpoint totals known: the block shows");
+  assert.match(idle, /0 coins earned · 9 coins still to earn · 0 of \d+ done/);
+  assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc, () => 0, () => 0), "", "no checkpoint totals loaded yet: no block");
 });
 
 test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {

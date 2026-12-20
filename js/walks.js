@@ -922,7 +922,7 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
     `${tiles}${nextCard}<div class="walk-actions"><button class="walk-btn" type="button" data-walk-share>Share</button>${primary}</div></article>`;
 }
 
-/** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
+/** "Walk progress": coins earned and walks done, shown above the walks list once checkpoint coin totals are known, even when no walk is started. */
 function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0, checkpointCoinTotalOf = () => 0) {
   let coins = 0;
   let remaining = 0;
@@ -938,7 +938,7 @@ function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0
     started += 1;
     if (progress.status === "complete") done += 1;
   }
-  if (!started && !coins) return "";
+  if (!(walks || []).length || (!started && !coins && !remaining)) return "";
   return `<section class="walk-score" aria-labelledby="walkScoreHeading"><h3 id="walkScoreHeading">Walk progress</h3>` +
     `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned${remaining > 0 ? ` · ${escape(walkCoinsPhrase(remaining))} still to earn` : ""} · ${done} of ${(walks || []).length} done</p>` +
     `<p class="walk-score-note">Coins show in the app only.</p></section>`;
