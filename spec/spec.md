@@ -1026,6 +1026,17 @@ Besides positions and taps, `js/tracker.js` queues three first-party navigation 
 
 Every event of one journey carries the same non-null `navId`: the place's id, or, if it has none, its coordinates to five decimal places. `walkedM` sums the straight-line steps between consecutive fresh fixes and ignores any step where the fixes are more than three minutes apart. There is no "Found it?" prompt: arrival is inferred from position only.
 
+### Walk events
+`js/tracker.js` `trackWalkEvent(kind, walkId, stageIndex, stageCount)` queues three first-party walk events through `trackerSendEvent`, so nothing is stored or sent without usage-analytics consent and they share the existing queue and batching. They are emitted by `walkReachCurrentStop` (`js/app.js`) when a stop is checked in:
+
+- `walk_start`: once per attempt, when the first stop of a walk is reached (the walk had no reached stops, so it matches walk-progress `startedAt`). It is sent with the first `walk_stage`.
+- `walk_stage`: each time a stop is newly reached (`stageIndex`, zero-based; `stageCount`, the walk's stop count). Reaching a stop already reached sends nothing.
+- `walk_complete`: once, when the last stop is reached and `markWalkComplete` stamps the walk (`stageIndex` is the last stop, `stageCount` the stop count). Reopening a completed walk, or reaching its stops again, sends nothing more.
+
+**Start again** (`resetWalk`) clears the progress, so the next first stop is a new attempt and sends `walk_start` again. A stop whose progress could not be saved on the device sends no event.
+
+The payload is only `walkId` (the walk's id in `data/walks.json`), `stageIndex` and `stageCount`, with the usual `type`, `ts` and `uid`. Never a coordinate or the device position. The existing navigation and journey events are unchanged. The server keeps them in their own `walk` type (see `spec-admin.md` `POST /api/track`) and the admin Walks page counts them.
+
 ### Consent
 Usage analytics is its own question, never folded into the location ask (see "Permissions and Consent"). Agreeing sets `ff-track-v1` to `1` and analytics cookies to granted; refusing sets `0` and denied (`analyticsChoice()`/`setAnalyticsConsent()`, `js/tracker.js`), so a refusal is remembered rather than read as never asked. Nothing is stored on the device for usage analytics without `1` — the anonymous device id (`ff-uid`) is created only when the first consented event is queued (`trackerSendEvent`), never while an event is built — and nothing is sent without it. Withdrawing in **Settings → Privacy** discards any queued, unsent events, deletes the device id and the `_ga` cookies. While analytics is on, Settings → Privacy shows the device id, which an access or erasure request quotes (terms.html § 7).
 

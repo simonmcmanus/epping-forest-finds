@@ -5312,13 +5312,19 @@ function walkReachCurrentStop() {
     refreshWalkReachZone();
     return;
   }
-  const wasComplete = walkProgressOf(walk).status === "complete";
+  const before = walkProgressOf(walk);
+  const wasComplete = before.status === "complete";
   let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
   if (!progress.saved) {
     // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
     const live = document.getElementById("walkLive");
     if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
     return;
+  }
+  // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
+  if (typeof trackWalkEvent === "function" && !before.reached.includes(screen.stopIndex)) {
+    if (!before.reached.length) trackWalkEvent("start", walk.id, screen.stopIndex, walk.stops.length);
+    trackWalkEvent("stage", walk.id, screen.stopIndex, walk.stops.length);
   }
   if (progress.count >= walk.stops.length && !progress.completedAt) {
     progress = markWalkComplete(walk.id, walk.stops.length);
@@ -5328,6 +5334,7 @@ function walkReachCurrentStop() {
       if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
       return;
     }
+    if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
   }
   if (typeof appHaptic === "function") appHaptic("reward");
   const finished = progress.status === "complete" && !wasComplete;

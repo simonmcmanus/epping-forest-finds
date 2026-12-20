@@ -11,10 +11,16 @@
 // few MB rather than tens of thousands of small blobs.
 const { mapLimit } = require("./map-limit");
 
-const TYPES = ["location", "click", "navigation"];
+const TYPES = ["location", "click", "navigation", "walk"];
 // Explicit navigation events (navigation_start, navigation_arrive, navigation_end) share one storage type.
 const NAV_KINDS = ["start", "arrive", "end"];
-const storageType = (event) => (event && typeof event.type === "string" && event.type.startsWith("navigation_") ? "navigation" : event && event.type);
+// Walk events (walk_start, walk_stage, walk_complete) share one "walk" storage type the same way.
+const WALK_KINDS = ["start", "stage", "complete"];
+const storageType = (event) => {
+  const type = event && event.type;
+  if (typeof type !== "string") return type;
+  return type.startsWith("navigation_") ? "navigation" : type.startsWith("walk_") ? "walk" : type;
+};
 const DAY_MS = 24 * 60 * 60 * 1000;
 const READ_CONCURRENCY = 25;
 // The app queues events offline (js/tracker.js keeps the newest 500), so a batch can arrive late,
@@ -51,6 +57,12 @@ const MAX_METRES = 1_000_000;
 function metres(value) {
   const n = number(value);
   return n == null || n < 0 || n > MAX_METRES ? null : Math.round(n * 10) / 10;
+}
+
+// A whole number from 0 to 1000 (a stop index or count), else unknown.
+function whole(value) {
+  const n = number(value);
+  return n == null || !Number.isInteger(n) || n < 0 || n > 1000 ? null : n;
 }
 
 function coord(value, limit) {
@@ -125,6 +137,16 @@ function sanitizeEvent(event, { now = Date.now(), maxAgeMs = MAX_EVENT_AGE_MS } 
     };
   }
 
+  const walkKind = typeof event.type === "string" && event.type.startsWith("walk_") ? event.type.slice(5) : null;
+  if (WALK_KINDS.includes(walkKind)) {
+    // Only the walk's data id and how far through it: never a position.
+    const walkId = text(event.walkId, 80);
+    const stageIndex = whole(event.stageIndex);
+    const stageCount = whole(event.stageCount);
+    if (!walkId || stageCount == null || stageCount < 1 || stageIndex == null || stageIndex >= stageCount) return null;
+    return { ...base, walkId, stageIndex, stageCount };
+  }
+
   return null;
 }
 
@@ -135,8 +157,10 @@ const CLICK_FIELDS = ["userLat", "userLng", "targetLat", "targetLng", "itemType"
 
 const NAVIGATION_FIELDS = ["navId", "navName", "navType", "targetLat", "targetLng", "userLat", "userLng", "routeM", "walkedM", "remainingM", "reason"];
 
+const WALK_FIELDS = ["walkId", "stageIndex", "stageCount"];
+
 function fieldsFor(type) {
-  return type === "location" ? LOCATION_FIELDS : type === "navigation" ? NAVIGATION_FIELDS : CLICK_FIELDS;
+  return type === "location" ? LOCATION_FIELDS : type === "navigation" ? NAVIGATION_FIELDS : type === "walk" ? WALK_FIELDS : CLICK_FIELDS;
 }
 
 function packEvents(type, events) {
@@ -155,6 +179,8 @@ function packEvents(type, events) {
     const row = [indexOf(uidIndex, uids, event.uid, event.uid), eventMs(event), ...fields.map((f) => event[f] ?? null)];
     // A navigation row ends with its kind (start, arrive or end) so one table holds all three.
     if (type === "navigation") row.push(String(event.type).slice(11));
+    // A walk row ends with its kind (start, stage or complete).
+    if (type === "walk") row.push(String(event.type).slice(5));
     if (type === "location") {
       const nav = event.navTarget;
       row.push(nav ? indexOf(targetIndex, targets, JSON.stringify(nav), nav) : -1);
@@ -176,6 +202,7 @@ function unpackEvents(packed) {
   return packed.rows.map((row, index) => {
     const event = { type, uid: packed.uids[row[0]], ts: new Date(row[1]).toISOString() };
     if (type === "navigation") event.type = `navigation_${row[fields.length + 2]}`;
+    if (type === "walk") event.type = `walk_${row[fields.length + 2]}`;
     fields.forEach((field, i) => { event[field] = row[i + 2]; });
     if (type === "location") {
       const t = row[fields.length + 2];
@@ -189,7 +216,7 @@ function unpackEvents(packed) {
 // A crash between writing a daily file and deleting the batches it absorbed would merge those
 // batches twice on the next run; an event's own fields identify it well enough to drop the copy.
 function eventIdentity(event) {
-  return [event.type, event.uid, event.ts, event.lat ?? event.userLat, event.lng ?? event.userLng, event.itemId ?? event.navId ?? ""].join("|");
+  return [event.type, event.uid, event.ts, event.lat ?? event.userLat, event.lng ?? event.userLng, event.itemId ?? event.navId ?? event.walkId ?? "", event.stageIndex ?? ""].join("|");
 }
 
 function mergeEvents(...lists) {
@@ -293,6 +320,7 @@ async function readDay(adapter, type, day, deadline, clock) {
 function packedSize(event) {
   if (event.type === "location") return 48;
   if (storageType(event) === "navigation") return 120 + JSON.stringify([event.navId, event.navName, event.navType, event.reason]).length;
+  if (storageType(event) === "walk") return 80 + String(event.walkId).length;
   return 64 + JSON.stringify([event.itemType, event.itemId, event.itemName, event.source]).length;
 }
 
@@ -317,7 +345,7 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
   const rolling = Number.isFinite(windowDays) && !calendar;
   const cutoff = rolling ? now - windowDays * DAY_MS : null;
   const days = Array.from({ length: rolling ? windowDays + 1 : windowDays }, (_, i) => dayOf(now - i * DAY_MS));
-  const kept = { location: [], click: [], navigation: [] };
+  const kept = { location: [], click: [], navigation: [], walk: [] };
   let bytes = 0;
   let partial = false;
   let oldestDay = null;
@@ -328,11 +356,11 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
     if (clock() > deadline) { partial = true; break; }
     const group = days.slice(i, i + dayGroup);
     const results = await Promise.all(group.map(async (day) => {
-      const [location, click, navigation] = await Promise.all(TYPES.map((type) => readDay(adapter, type, day, deadline, clock)));
-      return { day, location, click, navigation };
+      const [location, click, navigation, walk] = await Promise.all(TYPES.map((type) => readDay(adapter, type, day, deadline, clock)));
+      return { day, location, click, navigation, walk };
     }));
     for (const result of results) {
-      const events = [...result.location.events, ...result.click.events, ...result.navigation.events]
+      const events = [...result.location.events, ...result.click.events, ...result.navigation.events, ...result.walk.events]
         .filter((event) => cutoff == null || eventMs(event) == null || eventMs(event) >= cutoff)
         .sort(newestFirst);
       for (const event of events) {
@@ -342,11 +370,11 @@ async function readWindow(adapter, { windowDays, now = Date.now(), budgetMs = 70
         kept[storageType(event)].push(event);
       }
       oldestDay = result.day;
-      if (result.location.partial || result.click.partial || result.navigation.partial) { partial = true; oldestDayIncomplete = true; break outer; }
+      if (result.location.partial || result.click.partial || result.navigation.partial || result.walk.partial) { partial = true; oldestDayIncomplete = true; break outer; }
     }
   }
 
-  return { locations: kept.location.reverse(), clicks: kept.click.reverse(), navigation: kept.navigation.reverse(), partial, oldestDay, oldestDayIncomplete };
+  return { locations: kept.location.reverse(), clicks: kept.click.reverse(), navigation: kept.navigation.reverse(), walks: kept.walk.reverse(), partial, oldestDay, oldestDayIncomplete };
 }
 
 // ---- Compaction (track-compact-scheduled.js) ----
@@ -407,7 +435,7 @@ async function compact(adapter, { now = Date.now(), budgetMs = 20000, clock = Da
     for (const { events } of read) {
       for (const raw of events) {
         // Old batches predate the age check, so keep them whatever their date.
-        const event = sanitizeEvent({ ...raw, type: type === "navigation" ? raw.type : type }, { now, maxAgeMs: Number.POSITIVE_INFINITY });
+        const event = sanitizeEvent({ ...raw, type: type === "navigation" || type === "walk" ? raw.type : type }, { now, maxAgeMs: Number.POSITIVE_INFINITY });
         if (!event) continue;
         const day = dayOf(eventMs(event));
         if (!byDay.has(day)) byDay.set(day, []);

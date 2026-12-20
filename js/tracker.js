@@ -202,6 +202,23 @@ function trackerSendEvent(event) {
   if (queued >= TRACKER_FLUSH_AT && navigator.onLine) trackerFlushQueue();
 }
 
+// --- Walk events ---
+//
+// walk_start (the first stop of an attempt is reached), walk_stage (any stop is reached) and
+// walk_complete (every stop is reached). They carry the walk's data id and how far through it the
+// walker is, and nothing else: never a coordinate or the device position. They go through
+// trackerSendEvent, so they need usage-analytics consent and use the same queue as everything else.
+function trackWalkEvent(kind, walkId, stageIndex, stageCount) {
+  if (!["start", "stage", "complete"].includes(kind) || typeof walkId !== "string" || !walkId) return;
+  trackerSendEvent({
+    type: `walk_${kind}`,
+    ts: new Date().toISOString(),
+    walkId,
+    stageIndex: Number.isInteger(stageIndex) ? stageIndex : null,
+    stageCount: Number.isInteger(stageCount) ? stageCount : null,
+  });
+}
+
 // --- Nav target (resolved from state.selected at event time) ---
 
 function _getNavTarget() {
