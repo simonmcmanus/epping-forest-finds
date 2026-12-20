@@ -483,7 +483,7 @@ business list is capped at the same 10-item display limit as the live list, whil
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
-**One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), the same `<h1>` that `app.html` carries, so the live app and every generated page share one heading element and one set of panel-header styles (the shared panel heading size and weight, no per-element override), and boot keeps it in place (the live app only changes its text). Covered by `test/business-pages.test.js` and `test/e2e/30-find-pages.spec.js`.
+**One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), the same `<h1>` that `app.html` carries, so the live app and every generated page share one heading element and one set of panel-header styles (the shared panel heading size and weight, no per-element override), and boot keeps it in place (the live app only changes its text). The `/design-system/` specimen keeps an `h2` because that page has its own single `h1`. Covered by `test/business-pages.test.js` and `test/e2e/30-find-pages.spec.js`.
 
 **Governing principle: progressive enhancement, with the static and live
 renders matching as closely as possible.** Every one of these pages must work
@@ -880,7 +880,9 @@ linking every plaque page, so no plaque depends on the capped nearest-ten list o
 town list to be crawlable. A plaque whose approximate coordinates fall outside every
 town border is left out of the town lists (the town rule is the point-in-border test),
 so the hub list is its guaranteed inbound link; correcting its coordinates is a data
-change. Covered by `test/plaque-hub-links.test.js`. Sitemap `lastmod` for `/find/<slug>/` is the record's `verifiedAt` date when
+change. The hub list and its links are covered by `test/plaque-hub-links.test.js`.
+
+Sitemap `lastmod` for `/find/<slug>/` is the record's `verifiedAt` date when
 `data/business-slugs.json` has one, otherwise the build date; plaque records carry no
 date, so their `lastmod` stays the build date.
 

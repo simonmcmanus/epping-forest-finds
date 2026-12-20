@@ -968,12 +968,17 @@ test("the page title is the one h1, on a generated page before boot and in the l
   const staticTitle = staticPage.locator("h1#inspectorTitle");
   await expect(staticTitle).toBeVisible();
   const staticText = (await staticTitle.textContent()).trim();
+  const titleStyle = (loc) => loc.evaluate((el) => { const s = getComputedStyle(el); return { fontSize: s.fontSize, fontWeight: s.fontWeight }; });
+  const staticStyle = await titleStyle(staticTitle);
   await context.close();
 
   await skipOnboarding(page);
   await gotoAndWaitForMap(page, "/find/" + EXAMPLE_PUB.slug + "/");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h1#inspectorTitle")).toHaveText(staticText);
+  expect(await titleStyle(page.locator("h1#inspectorTitle"))).toEqual(staticStyle);
+  // Both are the shared panel heading size (1.45rem = 23.2px), not a smaller h1-only override.
+  expect(staticStyle.fontSize).toBe("23.2px");
 
   // The live app's own screens (no generated page behind them) carry the same single h1.
   await gotoAndWaitForMap(page, "/nearby/filter");
