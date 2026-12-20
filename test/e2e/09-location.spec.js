@@ -511,14 +511,14 @@ test.describe("Location and GPS — happy path", () => {
       expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).not.toBe("declined");
     });
 
-    test("Nearby is centred on High Beach rather than on the visitor, and shows the radius pill row instead of the summary sentence", async ({ page }) => {
+    test("Nearby is centred on High Beach rather than on the visitor, and shows the summary sentence with no radius chip", async ({ page }) => {
       await backToNearby(page);
       const origin = await page.evaluate(() => ({ lat: nearbyOrigin().latitude, lon: nearbyOrigin().longitude, you: state.userLocation.latitude }));
       expect(origin.lat).toBeCloseTo(51.667591, 4);
       expect(origin.lon).toBeCloseTo(0.037454, 4);
       expect(origin.you).toBeCloseTo(51.508, 3);
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
-      await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("around High Beach");
     });
 
     test("while browsing a spot the bar keeps its wording but offers no 'Use my location' button", async ({ page }) => {
@@ -998,10 +998,9 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
     });
 
-    test("while the High Beach stand-in is active the list shows the radius pill row, not the summary sentence", async ({ page }) => {
-      // The pill row replaces the "Nearest ... around X" summary sentence whenever the list has places to show.
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
-      await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
+    test("while the High Beach stand-in is active the list shows the summary sentence and no radius chip", async ({ page }) => {
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("around High Beach");
     });
 
     test("the walking radius keeps the ordinary 5-minute default while the anchor is temporary", async ({ page }) => {
