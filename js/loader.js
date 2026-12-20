@@ -18,6 +18,7 @@ function treesLoading() {
 let interactiveDataChangeNotifier = null;
 // Drops a Nearby refresh a dataset arrival has queued (set by the loader); the skeleton release has just drawn the list.
 let cancelOverviewRefreshAfterData = () => {};
+let overviewRefreshPending = () => false;
 function refreshAfterLateData() {
   if (interactiveDataChangeNotifier) interactiveDataChangeNotifier();
 }
@@ -454,6 +455,7 @@ async function loadMapData() {
   const OVERVIEW_REFRESH_MAX_WAIT_MS = 400;
   let overviewRefreshTimer = null;
   let overviewRefreshFirstAt = 0;
+  overviewRefreshPending = () => overviewRefreshTimer !== null;
   cancelOverviewRefreshAfterData = () => {
     clearTimeout(overviewRefreshTimer);
     overviewRefreshTimer = null;

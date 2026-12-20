@@ -1,7 +1,7 @@
 // @ts-check
 // BDD: a walker beside something that is not on the Nearby list can say so from the list itself.
 const { test, expect } = require("@playwright/test");
-const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, settleMapIconsAndDraw, waitForUiToSettle, waitForFrames, waitForNearbyListStable } = require("./helpers");
 
 const HERE = { latitude: 51.66512345678, longitude: 0.04512345678, accuracy: 10 };
 const toggle = (page) => page.getByRole("button", { name: "Something missing from here?" });
@@ -544,6 +544,8 @@ async function openNearbyList(page, { located = true } = {}) {
   // Without a fix there is no walking-distance list yet, only the footer control to wait on.
   if (located) await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   else await expect(toggle(page)).toBeVisible();
+  // Late dataset arrivals rebuild the list (and the footer toggle); wait for that to finish before touching it.
+  await waitForNearbyListStable(page);
 }
 
 test.describe("Nearby missing snapshots", () => {
