@@ -6902,6 +6902,7 @@
     },
     {
       "id": "woodford-anti-air-war-memorial",
+      "osm_id": "node/5398965157",
       "name": "Anti-Air War Memorial, Woodford Green",
       "aliases": [
         "Anti-Abyssinian War Memorial",
@@ -6925,7 +6926,7 @@
       "location_description": "The memorial stands in High Road, Woodford Green.",
       "story": "The socialist suffragist Sylvia Pankhurst commissioned and erected the memorial in 1935 as a protest against war in the air. It is described as Britain's first anti-war memorial and is Grade II listed. It was unveiled on 20 October 1935 by R. P. Zaphiro of the Imperial Ethiopian Legation, vandalised on its first night and later stolen; a replacement by the designer Eric Benfield was unveiled on 4 July 1936. One inscription dedicates it to those who in 1932 upheld the right to use aerial weapons. It was refurbished in 2014.",
       "historical_status": "Documented; listed Grade II (National Heritage List for England entry 1081040, as given by Wikipedia).",
-      "notes": "Verified 2026-12-20 from the Wikipedia article on the Anti-Air War Memorial, which was opened for this record. Kept as a separate record, not linked by osm_id, because the OpenStreetMap memorial point is a plain map point.",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on the Anti-Air War Memorial, which was opened for this record. Linked by osm_id to the OpenStreetMap memorial node/5398965157 (Anti-Air War Memorial, heritage=2): same name, and its point is within a metre of the Wikipedia coordinate, so the map shows one place, not two.",
       "confidence": "high: facts and coordinate agree between the opened Wikipedia page and the OpenStreetMap point",
       "sources": [
         "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial"
@@ -6934,50 +6935,6 @@
         {
           "title": "Wikipedia: Anti-Air War Memorial",
           "url": "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial",
-          "type": "reference_source"
-        }
-      ],
-      "has_more_detail_links": true
-    },
-    {
-      "id": "theydon-bois-st-mary-church",
-      "name": "St Mary the Virgin, Theydon Bois",
-      "aliases": [
-        "Theydon Bois parish church",
-        "St Mary's Church Theydon Bois"
-      ],
-      "type": "church history",
-      "area": "Piercing Hill, Theydon Bois",
-      "category": [
-        "church",
-        "Victorian architecture",
-        "local history",
-        "Theydon Bois"
-      ],
-      "coordinates": {
-        "latitude": 51.67359,
-        "longitude": 0.09332,
-        "accuracy": "OpenStreetMap point for the church (way/142269053, Piercing Hill, CM16 7JN), looked up through Nominatim on 2026-12-20; building-level."
-      },
-      "location_precision": "building_level",
-      "location_description": "Piercing Hill, Theydon Bois, CM16 7JN.",
-      "story": "The medieval parish church stood beside Theydon Hall and was demolished in 1843. Its replacement, built nearer the centre of the population, was consecrated on 5 June 1844 but proved defective, and by 1849 the fabric was judged unsound. The present church of St Mary, designed by Sydney Smirke, opened for worship on 9 February 1851. Three bells and a set of hatchments, including a royal coat of arms of James I, were brought from the old church.",
-      "historical_status": "Documented in the Wikipedia article on Theydon Bois, which draws on the Victoria County History.",
-      "notes": "Verified 2026-12-20 from the Wikipedia article on Theydon Bois (Churches section), opened for this record. Coordinate from the OpenStreetMap object named St. Mary the Virgin, Theydon Bois.",
-      "confidence": "high for the history (one page opened); the church position is an OpenStreetMap building point",
-      "sources": [
-        "https://en.wikipedia.org/wiki/Theydon_Bois",
-        "https://www.openstreetmap.org/way/142269053"
-      ],
-      "external_links": [
-        {
-          "title": "Wikipedia: Theydon Bois",
-          "url": "https://en.wikipedia.org/wiki/Theydon_Bois",
-          "type": "reference_source"
-        },
-        {
-          "title": "OpenStreetMap: St Mary the Virgin",
-          "url": "https://www.openstreetmap.org/way/142269053",
           "type": "reference_source"
         }
       ],
