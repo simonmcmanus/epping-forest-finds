@@ -160,6 +160,11 @@ test("renderEventsIndexPage lists every event with its date and source link", ()
   assert.match(html, /href="https:\/\/example\.com\/fair"/);
 });
 
+test("the events index carries exactly one h1", () => {
+  const html = renderEventsIndexPage(APP_HTML, [{ title: "Walk", date: "2026-05-01", body: "x" }]);
+  assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
+});
+
 test("renderEventsIndexPage handles an empty event list without crashing", () => {
   const html = renderEventsIndexPage(APP_HTML, []);
   assert.match(html, /No events are currently listed/);

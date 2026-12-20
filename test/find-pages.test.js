@@ -443,7 +443,6 @@ test("the plaques hub links every plaque page, not only the nearest ten, so each
   const hrefs = new Set([...html.matchAll(/href="(\/plaques\/[^"/]+\/)"/g)].map((m) => m[1]));
   for (const plaque of plaques) assert.ok(hrefs.has(`/plaques/${plaque.slug}/`), `${plaque.slug} is linked from /nearby/plaques/`);
   assert.match(html, /<h3[^>]*>All plaques<\/h3>/);
-  assert.ok(hrefs.has("/plaques/epping-jaundice-research/"), "the Epping Jaundice research plaque has an inbound link");
 });
 
 test("only the plaques hub carries the all-plaques list", () => {
