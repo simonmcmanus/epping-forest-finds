@@ -500,6 +500,7 @@ function draw() {
     _frameFade = null;
     _frameViewScope = false;
     _frameViewMemo = null;
+    endTiltFrame();
   }
 }
 
@@ -940,6 +941,8 @@ function drawFrame() {
   resetMapLabelHitRegions();
   const ctx = els.canvas.getContext("2d");
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
+  // From here the frame only paints: tiltActive() is answered once and reused for every vertex (see tilt.js).
+  beginTiltFrame();
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   const animatedEmojiScale = updateAnimatedEmojiScale();

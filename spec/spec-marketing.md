@@ -457,6 +457,8 @@ business list is capped at the same 10-item display limit as the live list, whil
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
+**One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), styled by id in `css/inspector.css` exactly as the live `<h2>` was, and kept in place by boot (the live app only changes its text). Covered by `test/business-pages.test.js`.
+
 **Governing principle: progressive enhancement, with the static and live
 renders matching as closely as possible.** Every one of these pages must work
 and read as real, specific content with no JS at all — a crawler or a
@@ -847,6 +849,14 @@ inscription note, the Address row, Places close by, Nearby, Related (Plaques
 and History) and one Sources section, then External links. Every internal link
 to a plaque (Places close by on any page, `/nearby/plaques/`, `/nearby/history/`,
 the town History pages, the sitemap) is its `/plaques/<slug>/` address.
+`/nearby/plaques/` also ends with an "All plaques" list (name-only cards, A to Z)
+linking every plaque page, so no plaque depends on the capped nearest-ten list or a
+town list to be crawlable. A plaque whose approximate coordinates fall outside every
+town border is left out of the town lists (the town rule is the point-in-border test),
+so the hub list is its guaranteed inbound link; correcting its coordinates is a data
+change. Sitemap `lastmod` for `/find/<slug>/` is the record's `verifiedAt` date when
+`data/business-slugs.json` has one, otherwise the build date; plaque records carry no
+date, so their `lastmod` stays the build date.
 
 In the app, a selected plaque's address is `/plaques/<slug>/` (the loader
 attaches `plaqueSlug`; `urlPartsForRouteValue` writes it and

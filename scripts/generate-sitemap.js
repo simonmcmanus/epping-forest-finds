@@ -68,6 +68,17 @@ function escapeXml(value) {
     .replace(/'/g, "&apos;");
 }
 
+/** slug -> ISO date (YYYY-MM-DD) a business record was verified, from data/business-slugs.json. Plaque records carry no date. */
+function businessVerifiedDates(siteRoot) {
+  const file = path.join(siteRoot, "data", "business-slugs.json");
+  const dates = new Map();
+  if (!fs.existsSync(file)) return dates;
+  for (const entry of JSON.parse(fs.readFileSync(file, "utf8")).entries || []) {
+    if (entry.slug && /^\d{4}-\d{2}-\d{2}$/.test(String(entry.verifiedAt || ""))) dates.set(entry.slug, entry.verifiedAt);
+  }
+  return dates;
+}
+
 /**
  * Builds the list of URLs to publish: the fixed pages that exist in the
  * checkout, then every published report newest first.
@@ -121,11 +132,13 @@ function collectUrls(siteRoot, now = Date.now()) {
   // would otherwise dilute crawl budget away from the pages that actually drive discovery (see
   // spec-marketing.md "SEO impact" discussion). The events index gets the category pages' own
   // priority: it's a hub, not one of the 1,500.
+  const verifiedBySlug = businessVerifiedDates(siteRoot);
   for (const slug of listBusinessSlugs(siteRoot)) {
     const isEventsIndex = slug === "events";
     urls.push({
       loc: `/find/${slug}/`,
-      lastmod: isoDate(now),
+      // The record's own verified date when the data has one (a stable, real change date); build date otherwise.
+      lastmod: verifiedBySlug.get(slug) || isoDate(now),
       changefreq: isEventsIndex ? "weekly" : "monthly",
       priority: isEventsIndex ? "0.5" : "0.3",
     });
