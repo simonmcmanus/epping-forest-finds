@@ -822,7 +822,6 @@ test.describe("Nearby row clue snapshots", () => {
         return { serialNo: `far-cow-${index}`, latitude, longitude, point: projectLonLat(longitude, latitude) };
       });
       state.walkingDistanceMinutes = 30;
-      state.showAllOutsideRadius = false;
       state.nearestItemsCount = 1000;
       setOverviewFilters(["pubs", "cows"]);
       selectOverview();
@@ -855,7 +854,6 @@ test.describe("Nearby row clue snapshots", () => {
       const longitude = Number(state.userLocation.longitude);
       state.userLocation = { latitude, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, latitude) };
       state.walkingDistanceMinutes = 30;
-      state.showAllOutsideRadius = false;
       setOverviewFilters(["trees"]);
       // Another tree's report, so the row under test is a different one from the row read inside the radius.
       const [nearest] = nearestOverviewEntriesForFilter("trees", latitude, longitude, 3);

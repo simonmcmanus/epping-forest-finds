@@ -2978,7 +2978,7 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
-// With the radius off (state.showAllOutsideRadius, a survey/landing state) no radius is applied, so the ring and its wash fade
+// With the radius off (walkingRadiusOff(), a survey/landing state) no radius is applied, so the ring and its wash fade
 // out; the radius coming back on fades them in. Driven from the state on each draw, with its own fade so it
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
@@ -6073,10 +6073,8 @@ function lonePinOpacity(type, item) {
 const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
 const _outOfRingMemo = new WeakMap();
 
-// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed: with the
-// ring off ("All" distances) there is nothing to be outside of. Resolved once per draw pass.
+// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
 function ringOutsideSet() {
-  if (state.showAllOutsideRadius) return null;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
   return outside && outside.size ? outside : null;

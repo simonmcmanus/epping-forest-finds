@@ -1363,7 +1363,6 @@ function resetData(app) {
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
   app.state.walkingDistanceMinutes = 5;
-  app.state.showAllOutsideRadius = false;
   app.state.overviewOutsideRadiusFallback = false;
   app.state.transportLookupCache = new Map();
   app.state.transportLookupRequests = new Map();
@@ -2121,9 +2120,7 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     return calls;
   };
   const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
-  const previousAll = app.state.showAllOutsideRadius;
   try {
-    app.state.showAllOutsideRadius = false;
     const alphas = (calls, names) => calls.filter((c) => names.includes(c.name)).map((c) => c.alpha);
     const dimmed = paint();
     const footprint = alphas(dimmed, ["fill"]);
@@ -2150,33 +2147,25 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     assert.ok(faint(paint()) > midway, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
     lookup.outOfRadius = new Set([out1, out2, out3]);
     assert.ok(faint(paint()) < midway, "and out again dims it again");
-    app.state.showAllOutsideRadius = true;
-    assert.ok(faint(paint()) > midway, "with All distances nothing is dimmed");
   } finally {
-    app.state.showAllOutsideRadius = previousAll;
     app.swapGlobalFunction("activeIconLookup", original);
   }
 });
 
-test("a cluster wholly outside the walking ring is drawn quieter; one straddling it, the All radius and a lone pin are not", () => {
+test("a cluster wholly outside the walking ring is drawn quieter; one straddling it and a lone pin are not", () => {
   const inside = markerItem("tree", "in", 0, 0).item;
   const out1 = markerItem("tree", "o1", 500, 0).item;
   const out2 = markerItem("tree", "o2", 510, 0).item;
   const lookup = { tree: new Set([inside, out1, out2]), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set([out1, out2]) };
   const groupOf = (items) => ({ items, itemsByType: { tree: items }, itemType: "tree", screenPt: { x: 0, y: 0 }, worldPt: items[0].point });
   const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
-  const previousAll = app.state.showAllOutsideRadius;
   try {
-    app.state.showAllOutsideRadius = false;
     const outside = app.groupOpacity(groupOf([out1, out2]));
     assert.ok(outside < 1 && outside >= 0.4, `wholly outside the ring: quieter but still legible (${outside})`);
     assert.equal(app.groupOpacity(groupOf([inside, out1])), 1, "a group straddling the ring is a group you can reach: not dimmed");
     assert.equal(app.groupOpacity(groupOf([inside, markerItem("tree", "in2", 5, 0).item])), 1, "a group inside the ring is not dimmed");
     assert.equal(app.lonePinOpacity("tree", out1), 1, "a lone pin outside the ring is not dimmed");
-    app.state.showAllOutsideRadius = true;
-    assert.equal(app.groupOpacity(groupOf([out1, out2])), 1, "with the ring off (All) there is no outside to dim");
   } finally {
-    app.state.showAllOutsideRadius = previousAll;
     app.swapGlobalFunction("activeIconLookup", original);
   }
 });
@@ -5560,7 +5549,7 @@ const townFixturePlace = (kind, name, latitude, longitude, extra = {}) => ({ id:
 function withTownCategory(app, body, { path = "/places/loughton/pubs/", filters = ["pubs"], places = null } = {}) {
   const saved = {
     landmarks: app.state.landmarks, filters: app.state.overviewFilters, userLocation: app.state.userLocation,
-    compassHeading: app.state.compassHeading, nearbyListHeading: app.state.nearbyListHeading, showAll: app.state.showAllOutsideRadius,
+    compassHeading: app.state.compassHeading, nearbyListHeading: app.state.nearbyListHeading,
     registry: { ...app.townsRegistry },
   };
   const location = app.windowStub.location;
@@ -5578,7 +5567,6 @@ function withTownCategory(app, body, { path = "/places/loughton/pubs/", filters 
     app.state.userLocation = saved.userLocation;
     app.state.compassHeading = saved.compassHeading;
     app.state.nearbyListHeading = saved.nearbyListHeading;
-    app.state.showAllOutsideRadius = saved.showAll;
     app.townsRegistry.towns = saved.registry.towns;
     app.townsRegistry.failed = saved.registry.failed;
     app.loadStepStatus.delete("places");
@@ -5617,13 +5605,10 @@ test("a town category measures from the town centre until the reader has a real 
   });
 });
 
-test("walkingRadiusOff follows the reader's own All toggle off a town path", () => {
+test("walkingRadiusOff keeps the radius on an ordinary Nearby path off a town path", () => {
   withTownCategory(app, () => {
     app.windowStub.location.pathname = "/nearby/pubs/";
-    app.state.showAllOutsideRadius = false;
-    assert.equal(app.walkingRadiusOff(), false, "an ordinary landing keeps its radius");
-    app.state.showAllOutsideRadius = true;
-    assert.equal(app.walkingRadiusOff(), true, "and the reader's All switches it off");
+    assert.equal(app.walkingRadiusOff(), false, "an ordinary Nearby list keeps its radius");
   });
 });
 
@@ -5876,7 +5861,6 @@ test("categoryLandingSurvey: a category landing browsing a #near= spot is places
   app.state.overviewFiltersEphemeral = true;
   app.state.selected = null;
   app.state.clusterExpanded = null;
-  app.state.showAllOutsideRadius = false;
   app.state.nearbyAnchor = null;
   assert.equal(app.categoryLandingSurvey(), true, "the bare landing surveys the category");
   app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
@@ -5885,7 +5869,7 @@ test("categoryLandingSurvey: a category landing browsing a #near= spot is places
   app.state.nearbyAnchor = null;
 });
 
-test("radiusOffSurvey: the all-distances setting shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+test("radiusOffSurvey: a category landing surveys its filters; the plain Nearby list, an expanded cluster and a browse point do not", () => {
   resetData(app);
   addFixtureData(app);
   app.location.pathname = "/nearby/";
@@ -5894,19 +5878,20 @@ test("radiusOffSurvey: the all-distances setting shares the category landing's s
   app.state.overviewFiltersEphemeral = false;
   app.state.selected = null;
   app.state.clusterExpanded = null;
-  app.state.showAllOutsideRadius = false;
+  app.refreshAddress();
   assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
-  app.state.showAllOutsideRadius = true;
-  assert.equal(app.radiusOffSurvey(), true, "all distances surveys the active filters");
+  app.location.pathname = "/nearby/plaques/";
+  app.state.overviewFiltersEphemeral = true;
+  app.refreshAddress();
+  assert.equal(app.radiusOffSurvey(), true, "a category landing surveys the active filters");
   app.state.clusterExpanded = { members: [] };
   assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
   app.state.clusterExpanded = null;
-  app.state.selected = { type: "landmark", item: {} };
-  assert.equal(app.radiusOffSurvey(), false, "a selection frames itself");
-  app.state.selected = null;
   assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
-  app.state.showAllOutsideRadius = false;
-  assert.equal(app.radiusOffSurvey(), false, "a radius back on restores the ring framing");
+  app.location.pathname = "/nearby/";
+  app.state.overviewFiltersEphemeral = false;
+  app.refreshAddress();
+  assert.equal(app.radiusOffSurvey(), false, "leaving the landing restores the ring framing");
 });
 
 test("a category landing applies no walking radius and with or without a real location; an edited filter or another screen restores both", () => {
@@ -9150,13 +9135,18 @@ test("the nearby heading names the walking radius, not just the filter", () => {
   assert.equal(html, "1 Trees around you", "the count and category, with no radius in it");
   assert.ok(!/walk|min/.test(html), "the subtitle does not name the radius");
 
-  // With the radius toggled off the count has nothing to count within, so it says nearest.
-  app.state.showAllOutsideRadius = true;
+  // On the category landing the radius is off, so the count has nothing to count within and it says nearest.
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
   assert.equal(app.overviewHeadingText(), "Nearest Trees around you");
-  app.state.showAllOutsideRadius = false;
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
 });
 
-test("the nearby heading says 'around this spot' while browsing from an anchor, with the radius on or off", () => {
+test("the nearby heading says 'around this spot' while browsing from an anchor, keeping the radius", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.nearbyAnchor = makePoint(app, 0.01, 0);
@@ -9164,13 +9154,11 @@ test("the nearby heading says 'around this spot' while browsing from an anchor, 
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
   assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
-  app.state.showAllOutsideRadius = true;
-  assert.equal(app.overviewHeadingText(), "Nearest Trees around this spot");
-  app.state.showAllOutsideRadius = false;
+  assert.equal(app.walkingRadiusOff(), false, "browsing from an anchor keeps the radius");
   app.state.nearbyAnchor = null;
 });
 
-test("showing all distances lists at least every place the walking radius showed", () => {
+test("a category landing lists at least every place the walking radius showed", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.walkingDistanceMinutes = 30;
@@ -9180,10 +9168,15 @@ test("showing all distances lists at least every place the walking radius showed
   }
   const within = app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius);
   assert.equal(within.length, 25, "sanity: the radius holds all 25");
-  app.state.showAllOutsideRadius = true;
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
   const all = app.overviewItemsForActiveFilter();
   assert.equal(app.overviewItemsForActiveFilter(), all, "the full list is reused until something it depends on changes, not re-sorted every frame");
-  app.state.showAllOutsideRadius = false;
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
   assert.ok(all.length >= within.length, `all distances (${all.length}) must not show fewer than the radius (${within.length})`);
 });
 
@@ -9224,9 +9217,14 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   app.state.walkingDistanceMinutes = 75;
   assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
-  app.state.showAllOutsideRadius = true;
+  app.location.pathname = "/nearby/cows/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
   assert.equal(app.overviewHeadingText(), "Nearest Cows around you");
-  app.state.showAllOutsideRadius = false;
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
 });
 
 test("untagged trees each keep their own identity instead of collapsing onto one another", () => {
@@ -10383,9 +10381,15 @@ test("the automatic grow-back stands off gestures and open selections", () => {
   assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "an open selection must not be replaced by the nearby list");
   app.state.selected = null;
 
-  app.state.showAllOutsideRadius = true;
-  assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "showing all distances has no empty ring to fix");
-  app.state.showAllOutsideRadius = false;
+  app.state.overviewFilters = ["trees"];
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
+  assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "a category landing has no empty ring to fix");
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
 
   assert.equal(app.state.walkingDistanceMinutes, 0.5, "none of the above changed the radius");
 
@@ -18796,7 +18800,12 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
     ...makePoint(app, 51.65, 0.07),
   };
   app.state.trees.push(tree);
-  app.state.showAllOutsideRadius = true;
+  // The /nearby/trees/ category landing lists every tree, whatever its distance: the pin is drawn although it is past the ring.
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFilters = ["trees"];
+  app.state.overviewFiltersEphemeral = true;
   app.state.map3dEnabled = false;
   app.selectOverview();
   app.state.viewport = { scale: 100000, tx: 0, ty: 0 };
@@ -18827,7 +18836,12 @@ test("far from the forest, a location beyond the nearest area opens rather than 
     ...makePoint(app, 51.65, 0.07),
   };
   app.state.trees.push(tree);
-  app.state.showAllOutsideRadius = true;
+  // The /nearby/trees/ category landing lists every tree, whatever its distance: the pin is drawn although it is past the ring.
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFilters = ["trees"];
+  app.state.overviewFiltersEphemeral = true;
   app.state.map3dEnabled = false;
   app.selectOverview();
   app.state.viewport = { scale: 100000, tx: 0, ty: 0 };
