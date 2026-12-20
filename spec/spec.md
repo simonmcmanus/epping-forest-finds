@@ -344,8 +344,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   with the inspector assumed open) with extra room above the points (`SURVEY_PIN_HEADROOM_PX`), because a pin is drawn above
   its point and would otherwise be cut off at the top edge; it is never
   narrower than about 1.5 km, so a few clustered monuments still show the ground round them. A category such as food, pubs or
-  trees therefore fills the visible map area, rather than a third of it. No ring is drawn, the radius pill
-  is not shown, and the Nearby list is the "All" list (nearest first from the real fix when shared, else from High Beach, with the usual list cap, so
+  trees therefore fills the visible map area, rather than a third of it. No ring is drawn, and the Nearby list is the "All" list (nearest first from the real fix when shared, else from High Beach, with the usual list cap, so
   `/nearby/trees` with ~25k points stays cheap; the fit points are cached per filter set). Datasets that
   arrive after the first reveal (trees, water, places) refit the camera once when they add points,
   unless the reader has already panned or zoomed it (or a free pan or manual override holds it); the
@@ -357,10 +356,10 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   (`overviewFollowsUser`). A
   category with nothing located falls back to the ring. The static heading the generator writes for
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
-  selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view, ring and pill; the plain Nearby
+  selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view and ring; the plain Nearby
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
-- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()` or the plain Nearby
-  overview with the radius pill set to All (no selection, no expanded cluster, not another screen). Either way the camera
+- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()`, `walksPageSurvey()` or the plain Nearby
+  overview with `state.showAllOutsideRadius` set (no control sets it; no selection, no expanded cluster, not another screen). Either way the camera
   frames every located point of the active filters (same cached fit box, nothing clamped out), draws no ring, and
   never recentres or follows on a GPS fix (the blue dot just moves); a late-data refit respects a camera the reader has
   panned or zoomed. A compass heading never turns or tilts it: the survey stays north-up and flat. That holds through the first reveal with a real fix and a raised phone, and after opening a place and coming Back to the survey (the pill's ring view before All may tilt). Tapping the pill back to a radius restores the ring framing with the usual animated refit. Unlike a

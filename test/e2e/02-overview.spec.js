@@ -242,12 +242,11 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     });
 
-    test("Nearby with one filter heads the panel with its name and shows the walking scope in the pill under the filter rail", async ({ page }) => {
+    test("Nearby with one filter heads the panel with its name and has no walking-radius chip", async ({ page }) => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // One filter selected: the panel title names the kind, the results heading says "Trees nearby", and the
-      // radius pill beside it carries the "5 min" (there is no sub-line sentence any more).
+      // One filter selected: the panel title names the kind and the results heading says "Trees nearby".
       await page.evaluate(() => {
         state.walkingDistanceMinutes = 5;
         setOverviewFilters(["trees"]);
@@ -255,9 +254,10 @@ test.describe("Overview / Nearby screen", () => {
       });
 
       await expect(page.locator("#inspectorTitle")).toHaveText("Trees");
-      await expect(page.locator("#inspectorType")).toBeEmpty();
+      await expect(page.locator("#inspectorType")).toContainText("Trees around");
       await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Trees nearby");
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toContainText("5 min");
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     });
 
     test("distant fallback cows are not counted as within the walking radius", async ({ page }) => {
@@ -275,7 +275,6 @@ test.describe("Overview / Nearby screen", () => {
       });
 
       await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Cows nearby");
-      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toContainText("30 min");
       await expect(page.locator("#inspectorBody")).toContainText("Nothing found within 30 min walking distance");
       await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });
@@ -289,18 +288,12 @@ test.describe("Overview / Nearby screen", () => {
       await expect(walkInfo).toContainText(/\b(?:\d+\s*m|\d+(?:\.\d+)?\s*km)\s*·\s*(?:<\s*1\s*min|\d+\s*min|\d+h(?:\s*\d+min)?)/);
     });
 
-    test("the walking-radius pill in the Nearby body switches between the walk time and All", async ({ page }) => {
+    test("the Nearby list has no walking-radius chip, and its heading sentence shows instead", async ({ page }) => {
       await setup(page);
-      const chip = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
-      await expect(page.locator(".inspector-title-section [data-action='toggle-radius']"), "the pill is not in the header").toHaveCount(0);
-      await expect(chip).toBeVisible();
-      await expect(page.locator("#inspectorType"), "the pill replaces the sub-line sentence; only the forest's tagline sits under the title").toHaveText("Explore the forest and its history");
-      await expect(page.locator("#inspectorBody .nearby-summary"), "no Nearest ... around you sentence beside the pill").toHaveCount(0);
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
-      await expect(chip).not.toContainText("All");
-      await chip.click();
-      await expect(chip).toContainText("All");
-      await expect(chip).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+      await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
     });
 
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {

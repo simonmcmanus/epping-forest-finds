@@ -516,7 +516,6 @@ globalThis.__forestFindsTest = {
   toPathFeature,
   extractWaterFeatures,
   overviewNearestHtml,
-  overviewRadiusChipHtml,
   walkingRadiusOff,
   radiusOffSurvey,
   categoryLandingSurvey,
@@ -5832,18 +5831,17 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius pill is the first row of the Nearby list area, under the rail and above the list", () => {
+test("the Nearby list has no walking-radius chip row: the heading sentence sits under the rail and above the list", () => {
   resetData(app);
-  app.state.overviewFilters = ["pubs"];
-  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = [];
+  app.location.pathname = "/nearby/";
   addFixtureData(app);
   app.state.userLocation = makePoint(app, 0.12, 0);
-  app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
-  assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  assert.equal(queryHtmlAll(html, '.nearby-radius-row button[data-action="toggle-radius"]').length, 1, "one radius toggle in the pill row");
-  assert.ok(html.indexOf("nearby-radius-row") < html.indexOf("overview-list"), "the pill row sits above the list");
-  app.state.showAllOutsideRadius = false;
+  assert.equal(queryHtmlAll(html, ".nearby-radius-row").length, 0, "no chip row");
+  assert.equal(queryHtmlAll(html, '[data-action="toggle-radius"]').length, 0, "no radius toggle in the list");
+  assertHasElement(html, ".nearby-summary", "the heading sentence shows instead");
+  assert.ok(html.indexOf("nearby-summary") < html.indexOf("overview-list"), "the heading sits above the list");
 });
 
 test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
@@ -5864,7 +5862,7 @@ test("categoryLandingSurvey: a category landing browsing a #near= spot is places
   app.state.nearbyAnchor = null;
 });
 
-test("radiusOffSurvey: the plain Nearby All pill shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+test("radiusOffSurvey: the all-distances setting shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
   resetData(app);
   addFixtureData(app);
   app.location.pathname = "/nearby/";
@@ -5876,7 +5874,7 @@ test("radiusOffSurvey: the plain Nearby All pill shares the category landing's s
   app.state.showAllOutsideRadius = false;
   assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
   app.state.showAllOutsideRadius = true;
-  assert.equal(app.radiusOffSurvey(), true, "the All pill surveys the active filters");
+  assert.equal(app.radiusOffSurvey(), true, "all distances surveys the active filters");
   app.state.clusterExpanded = { members: [] };
   assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
   app.state.clusterExpanded = null;
@@ -5885,11 +5883,10 @@ test("radiusOffSurvey: the plain Nearby All pill shares the category landing's s
   app.state.selected = null;
   assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
   app.state.showAllOutsideRadius = false;
-  assert.equal(app.radiusOffSurvey(), false, "the pill back on a radius restores the ring framing");
-  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the pill stays on the plain Nearby screen");
+  assert.equal(app.radiusOffSurvey(), false, "a radius back on restores the ring framing");
 });
 
-test("a category landing applies no walking radius and offers no radius pill, with or without a real location; an edited filter or another screen restores both", () => {
+test("a category landing applies no walking radius and with or without a real location; an edited filter or another screen restores both", () => {
   resetData(app);
   addFixtureData(app);
   app.state.overviewFilters = ["plaques"];
@@ -5898,7 +5895,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.refreshAddress(); // the address changed outside history
   app.state.userLocation = makePoint(app, 0.12, 0);
   app.state.userLocation.isDefault = true;
-  assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
   assert.equal(app.walkingRadiusOff(), true, "the radius is off, so the list is every plaque nearest first");
 
   // Any other category landing is a survey too, single subfilter or whole group.
@@ -5906,7 +5902,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs"];
   assert.equal(app.walkingRadiusOff(), true, "pubs landing");
-  assert.equal(app.overviewRadiusChipHtml(), "");
   app.location.pathname = "/nearby/food/";
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
@@ -5924,7 +5919,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs"];
   app.state.userLocation.isDefault = false;
-  assert.equal(app.overviewRadiusChipHtml(), "", "a real fix keeps the survey: still no pill");
   assert.equal(app.walkingRadiusOff(), true, "a real fix keeps the survey: still no radius");
   assert.equal(app.nearbyNavigationAnchorActive(), false, "a real fix does not anchor the camera on the reader");
   app.location.search = "?radius=10";
@@ -5936,7 +5930,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.state.userLocation.isDefault = true;
   app.location.pathname = "/nearby/";
   app.refreshAddress(); // the address changed outside history
-  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the plain Nearby screen keeps its radius pill");
   app.location.pathname = "/";
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFiltersEphemeral = false;
@@ -9131,8 +9124,8 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assert.equal(html, "1 Trees around you", "the count and category, with the radius left to the pill");
-  assert.ok(!/walk|min/.test(html), "the subtitle does not repeat the radius the pill shows");
+  assert.equal(html, "1 Trees around you", "the count and category, with no radius in it");
+  assert.ok(!/walk|min/.test(html), "the subtitle does not name the radius");
 
   // With the radius toggled off the count has nothing to count within, so it says nearest.
   app.state.showAllOutsideRadius = true;

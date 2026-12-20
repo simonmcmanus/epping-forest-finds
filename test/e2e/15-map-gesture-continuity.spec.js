@@ -423,7 +423,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     await expect.poll(() => page.evaluate(() => state.lastLocationUpdateAt)).toBeGreaterThan(lastFix);
     await waitForUiToSettle(page);
     await expect.poll(() => page.evaluate(() => state.trees.length)).toBe(2);
-    await expect(page.locator("#inspectorBody .nearby-radius-row .walk-time")).toHaveText("5 min");
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(5);
     const near = page.locator("#inspectorBody .nearest-item").filter({ hasText: "Pinch near tree" });
     const far = page.locator("#inspectorBody .nearest-item").filter({ hasText: "Pinch far tree" });
     await expect(near).toBeVisible();
@@ -482,7 +482,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
     await expect(near).toBeVisible();
     await expect(far).toBeVisible();
-    await expect(page.locator("#inspectorBody .nearby-radius-row .walk-time")).toHaveText("27 min");
+    expect(await page.evaluate(() => Math.round(state.walkingDistanceMinutes))).toBe(27);
 
     const pins = await page.evaluate(() => ({ during: window.__duringGesture, after: window.__pins }));
     expect(pins.after.length, "the pins are back after the gesture").toBeGreaterThan(0);
