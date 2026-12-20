@@ -983,6 +983,7 @@ function hasHistoricTypeTag(place) {
 function isHistoryCategory(place) {
   return Boolean(place) && (
     hasHistoricTypeTag(place)
+    || place.historyChip === true
     || place.folkloreCategory === "history"
     || place.category === "history"
     || ["historic", "memorial", "monument", "archaeological_site", "ruins", "castle", "boundary_stone", "roman_road", "museum", "folly"].includes(place.category)
