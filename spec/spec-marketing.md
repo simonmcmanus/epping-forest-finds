@@ -1294,15 +1294,17 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--tree-deep` | `#1d4a2f` | Hero panel |
 | `--bark` | `#9c6b34` | Offline-step accent |
 
-Theme colour stays `#24382f`. Headings, the eyebrow, step numbers and the
+Theme colour stays `#24382f`. The homepage hero headline (`h1`, including its tagline) uses
+self-hosted `Fraunces` (`--display-font`, weight 600, then Georgia), preloaded from
+`index.html`; every other heading, the eyebrow, step numbers and the
 ledger headings use `Roboto Slab` (the app's panel-heading face, `--panel-heading-font`:
 Roboto Slab, then the Times-metric `Roboto Slab Fallback`, then Georgia) and body
 copy uses `Public Sans`. Both are self-hosted variable latin woff2 files in
-`assets/home/fonts/` (Roboto Slab, Public Sans), declared with `@font-face` and
+`assets/home/fonts/` (Fraunces, Roboto Slab, Public Sans), declared with `@font-face` and
 `font-display: swap` in `assets/home/home.css` (and inline in `terms.html` and
 `beta.html`) and preloaded from each page, so no marketing page makes a request to
 `fonts.googleapis.com` or `fonts.gstatic.com` and the text shows in the fallback at
-once. Their SIL Open Font Licences sit beside the files (`OFL-RobotoSlab.txt`,
+once. Their SIL Open Font Licences sit beside the files (`OFL-Fraunces.txt`, `OFL-RobotoSlab.txt`,
 `OFL-PublicSans.txt`). The public `/contribute`, `/terms.html` and `/beta` pages use
 the same two faces and body stack, so every public page reads as one site. Marketing
 still never imports app CSS or JS; the Roboto Slab file is a separate copy of the
