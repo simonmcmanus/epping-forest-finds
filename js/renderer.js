@@ -17,8 +17,8 @@ const mapImageCache = new Map();
 // white (#cfd4da) in dark, so PNG icons that assume a pale ground stay legible without a halo in both.
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
-  layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
-  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
+  layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(45, 120, 112, 0.5)", width: 1 },
+  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(52, 104, 70, 0.55)", width: 1 },
   forestOverviewFill: "rgba(79, 139, 98, 0.42)",
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
@@ -37,7 +37,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
-  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)", townBadgeGlow: "rgba(255, 252, 240, 1)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
@@ -50,14 +50,18 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
+// The forest edge (layerMain/layerBuffer strokes) is a 1 px line in the fill's own hue, so the detailed edge reads as the
+// flat forestOverviewFill silhouette it fades into, rather than a heavy dark outline appearing as you zoom in.
+// These strokes are area-edge tone, deliberately exempt from the 3:1 information-line floor, so they read as the flat forestOverviewFill silhouette.
 // Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
 // mid-luminance paths and roads in a clear hierarchy, soft tonal land areas whose fill (not outline) carries them, a
 // deeper readable blue for water, quiet buildings with no bright outline, and soft off-white labels with a dark halo
-// (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information).
+// (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information, and the
+// forest edge strokes (layerMain, layerBuffer) are area-edge tone, deliberately exempt from the 3:1 floor so they read as the flat forestOverviewFill silhouette).
 const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
-  layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
-  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
+  layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 175, 182, 0.5)", width: 1 },
+  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(110, 180, 145, 0.5)", width: 1 },
   forestOverviewFill: "rgba(80, 150, 120, 0.36)",
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
@@ -76,7 +80,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
-  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)", townBadgeGlow: "rgba(255, 240, 190, 0.7)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
@@ -1885,7 +1889,7 @@ const _townLabelSprites = new Map();
 function townLabelSprite(box, spot, tier, dpr) {
   const image = townLabelImage(box.town, tier, dpr);
   const hot = box.current || box.hover;
-  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
+  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
   let sprite = _townLabelSprites.get(key);
   if (sprite) return sprite;
   if (_townLabelSprites.size > 120) _townLabelSprites.clear();
@@ -1925,6 +1929,13 @@ function townLabelSprite(box, spot, tier, dpr) {
   }
   const badgeOnlyHot = hot && !spot.named;
   if (image) {
+    // A soft white-gold halo lifts the badge off the map in both themes. It is baked into this cached sprite, so it costs nothing per frame.
+    c.save();
+    c.shadowColor = MP.townBadgeGlow;
+    c.shadowBlur = 12 * dpr;
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.restore();
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;

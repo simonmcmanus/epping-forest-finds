@@ -135,6 +135,7 @@ module.exports = defineConfig({
         "**/08-onboarding.spec.js",
         "**/09-*.spec.js",
         "**/10-secondary-screen-camera.spec.js",
+        "**/105-places-load-reveal.spec.js",
         "**/13-*.spec.js",
         "**/29-cookie-consent.spec.js",
         "**/39-permission-asks.spec.js",

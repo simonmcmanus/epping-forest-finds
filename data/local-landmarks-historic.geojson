@@ -712,7 +712,10 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 25.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "aliasIds": [
+          "woodford-anti-air-war-memorial"
+        ]
       }
     },
     {
