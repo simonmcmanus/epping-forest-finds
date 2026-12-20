@@ -727,6 +727,12 @@ async function loadMapData() {
         state.landmarks = reconcileLinkedLandmarks(landmarkSources);
         pruneBeyondMapReach({ trees: false, cows: false });
         attachBusinessMetadata();
+        // An open place still holds the pre-swap object: point it at the swapped-in place with the same id.
+        const selected = state.selected;
+        if (selected?.type === "landmark") {
+          const swappedIn = state.landmarks.find((place) => place.id === selected.item.id);
+          if (swappedIn && swappedIn !== selected.item) showLandmarkDetails(swappedIn, distanceFromUser(swappedIn));
+        }
         setLoadStep("places", "loading", state.landmarks.length);
         notifyInteractiveDataChange();
       }
