@@ -7,6 +7,7 @@ const els = {
   overlayCanvas: document.getElementById("overlayCanvas"),
   mapStage: document.querySelector(".map-stage"),
   recentreMapButton: document.getElementById("recentreMapButton"),
+  walkBackButton: document.getElementById("walkBackButton"),
   compassArrow: document.getElementById("compassArrow"),
   compassCalibrationBanner: document.getElementById("compassCalibrationBanner"),
   compassCalibrationBannerText: document.getElementById("compassCalibrationBannerText"),

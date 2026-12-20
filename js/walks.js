@@ -1,0 +1,1028 @@
+// Walks in the app: the pure rules and markup builders for the Walks chip's list (spec/spec-data-rendering.md "Walks").
+// A classic script like js/towns.js, loaded before js/app.js and `require`d by the unit tests. The walks themselves are
+// data/walks.json (loaded by js/loader.js into the registry below); progress is js/walk-progress.js. A walk and a quest are
+// one thing: this is the list of them, and the next stage's walk detail, stop panel, share and completion build on it.
+// No DOM, no network, no app state: distance and pace come in as arguments.
+
+// The walks the app has loaded (data/walks.json), or null until the file arrives (or when it could not be read).
+const walksRegistry = { walks: null, settled: false };
+
+// `settled` is true once a first attempt has come back (with the file or without it), so the list can say "not available"
+// instead of "finding walks" for ever when the file is unreadable offline.
+function validLonLat(lon, lat) {
+  return Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
+
+// A walk the list can draw: an id, title and town; a start; two or more well-formed stops; and, when it has one, a route of
+// at least two [lon, lat] pairs. Anything else is dropped here rather than letting a render throw on it.
+function isUsableWalk(walk) {
+  if (!walk || typeof walk.id !== "string" || typeof walk.title !== "string" || typeof walk.town !== "string") return false;
+  if (!walk.start || typeof walk.start.name !== "string" || !walk.start.name.trim() || !validLonLat(walk.start.lon, walk.start.lat)) return false;
+  if (!Array.isArray(walk.stops) || walk.stops.length < (walk.routeKind ? 1 : 2)) return false; // a trail walk (official route or start marker) has its start as its one stop
+  if (!walk.stops.every((stop) => stop && typeof stop.name === "string" && validLonLat(stop.lon, stop.lat))) return false;
+  if (walk.route != null && !(Array.isArray(walk.route) && walk.route.length >= 2
+    && walk.route.every((point) => Array.isArray(point) && validLonLat(point[0], point[1])))) return false;
+  if (walk.routeGaps != null) {
+    const n = Array.isArray(walk.route) ? walk.route.length : 0;
+    if (!Array.isArray(walk.routeGaps) || !walk.routeGaps.every((gap, i, all) => Number.isInteger(gap) && gap >= 1 && gap < n && (i === 0 || gap > all[i - 1]))) return false;
+  }
+  return true;
+}
+
+function setLoadedWalks(doc) {
+  walksRegistry.settled = true;
+  const list = doc && Array.isArray(doc.walks) ? doc.walks.filter(isUsableWalk) : null;
+  walksRegistry.walks = list && list.length ? list : null;
+}
+
+// Walks are a beta feature: every walks surface (the chip, start pins, the Walks tab and page, "On these walks" rows, the walk
+// screen) reads walks through loadedWalks(), which is null for anyone without the beta (Community on). Outside the app (the
+// unit tests load this file alone) there is no gate.
+function walksEnabled() {
+  return typeof communityEnabled === "function" ? communityEnabled() : true;
+}
+
+function loadedWalks() {
+  return walksEnabled() ? walksRegistry.walks : null;
+}
+
+function loadedWalkById(id) {
+  const walks = loadedWalks();
+  return walks ? walks.find((walk) => walk.id === id) || null : null;
+}
+
+/**
+ * The "On the <walk>" row on a place that is a stop of a walk: icon, title, "Stop N of M · X.X km · about N min", and the
+ * stop's own label ("tradition, location approximate") whenever it has one. The whole tile is one link to the walk (/walks/<id>), named by its words; a chevron marks it as a link.
+ */
+function walkStopRowMarkup(walk, stopIndex, summaryAfterStops, iconHtml, escape) {
+  const label = walkStopLabel(walk.stops[stopIndex]);
+  return `<a class="place-walk-row" href="/walks/${encodeURIComponent(walk.id)}" data-walk-id="${escape(walk.id)}" data-walk-open="list">${iconHtml || ""}` +
+    `<span class="place-walk-text"><span class="place-walk-title">On the ${escape(walk.title)}</span>` +
+    `<span class="place-walk-meta">Stop ${stopIndex + 1} of ${walk.stops.length}</span><span class="place-walk-meta">${escape(summaryAfterStops)}</span>` +
+    `${label ? `<span class="place-walk-label">${escape(label)}</span>` : ""}</span>` +
+    `<span class="place-walk-chev" aria-hidden="true">›</span></a>`;
+}
+
+/** The walks that start in a town, in file order (a walk's `town` is the town its first stop is in). */
+function walksStartingInTown(walks, townSlug) {
+  return (walks || []).filter((walk) => walk.town === townSlug);
+}
+
+/** The walks that pass through a town: every walk whose `towns` names it (else, with no list, its starting town). */
+function walksForTown(walks, townSlug) {
+  return (walks || []).filter((walk) => (Array.isArray(walk.towns) && walk.towns.length ? walk.towns : [walk.town]).includes(townSlug));
+}
+
+/**
+ * The /walks page's groups: [{ town, walks }] for each town (in the towns' own order) with at least one walk through it, a walk
+ * appearing under every town it passes. A walk naming a town the file does not know sits under its starting town's group, or
+ * is dropped from grouping only when that is unknown too.
+ */
+function walksGroupedByTown(walks, towns) {
+  return (towns || [])
+    .map((town) => ({ town, walks: walksForTown(walks, town.slug) }))
+    .filter((group) => group.walks.length);
+}
+
+/**
+ * Walks nearest start first, as [{ walk, metres }] (ties by title). `origin` is { latitude, longitude }: the reader's real
+ * position when location is on, otherwise the town centre (or the forest default) the rest of Nearby measures from.
+ * With `townSlug` only the walks starting in that town are listed.
+ */
+function walksByStartDistance(walks, origin, distanceMetres, townSlug) {
+  const pool = townSlug ? walksForTown(walks, townSlug) : walks || [];
+  return pool
+    .map((walk) => ({ walk, metres: origin ? distanceMetres(origin.latitude, origin.longitude, walk.start.lat, walk.start.lon) : Infinity }))
+    .sort((a, b) => (a.metres - b.metres) || a.walk.title.localeCompare(b.walk.title));
+}
+
+// One colour per walk: a fixed palette handed out by the walk's place in the walks file (routes only), so a walk is the same colour on
+// its card and on the map. Light is for the light theme, dark a lifted tone for the dark map.
+const WALK_COLOURS = [
+  { light: "#1f5f8b", dark: "#6fb4e6" }, { light: "#b4452a", dark: "#ff8a6b" }, { light: "#6a3d9a", dark: "#b99be0" },
+  { light: "#1f7a4d", dark: "#5fcf8f" }, { light: "#a8641a", dark: "#e0a15a" }, { light: "#b0306b", dark: "#ff7fb2" },
+  { light: "#0f7a82", dark: "#4fd0d8" }, { light: "#7a6a00", dark: "#d6c248" }, { light: "#4a4fb0", dark: "#8f94f0" },
+  { light: "#8a3b3b", dark: "#e08a8a" },
+];
+/** { light, dark } for a walk: the palette entry at its index among the walks that have a route (stable file order). */
+function walkColourFor(walk, walks) {
+  const source = walks || (typeof loadedWalks === "function" ? loadedWalks() : null) || [];
+  // One id -> palette index map per walks array (it is asked per walk, per card and per map frame).
+  let entry = _walkColourIndex.get(source);
+  if (!entry || entry.length !== source.length) {
+    const ids = new Map();
+    let index = 0;
+    for (const item of source) if (!isStartOnlyWalk(item) && !ids.has(item.id)) ids.set(item.id, index++);
+    entry = { length: source.length, ids };
+    _walkColourIndex.set(source, entry);
+  }
+  const index = entry.ids.get(walk.id) || 0;
+  return WALK_COLOURS[index % WALK_COLOURS.length];
+}
+const _walkColourIndex = new WeakMap();
+
+/** The label a stop must carry wherever its text is shown: a tradition or approximate stop is never plain fact. */
+function walkStopLabel(stop) {
+  return (stop && stop.locationNote) || "";
+}
+
+function walkRoutePoints(walk) {
+  return walk.route && walk.route.length >= 2 ? walk.route : walk.stops.map((stop) => [stop.lon, stop.lat]);
+}
+
+/**
+ * The runs of the walk's route that are drawn, each a list of [lon, lat]. A leg with no walkable route is a gap (walk.routeGaps
+ * lists the route indexes that start a new run), so nothing is drawn across it; a walk with no route at all has no run and shows
+ * its stops only. Never a straight line between stops.
+ */
+const _walkRoutePiecesMemo = new WeakMap();
+function walkRoutePieces(walk) {
+  if (!walk || typeof walk !== "object") return walkRoutePiecesUncached(walk);
+  const route = walk.route;
+  const gaps = walk.routeGaps;
+  const hit = _walkRoutePiecesMemo.get(walk);
+  if (hit && hit.route === route && hit.gaps === gaps && hit.routeLength === (route ? route.length : 0)) return hit.pieces;
+  const pieces = walkRoutePiecesUncached(walk);
+  _walkRoutePiecesMemo.set(walk, { route, gaps, routeLength: route ? route.length : 0, pieces });
+  return pieces;
+}
+function walkRoutePiecesUncached(walk) {
+  const route = walk && Array.isArray(walk.route) ? walk.route : [];
+  const gaps = walk && Array.isArray(walk.routeGaps) ? walk.routeGaps : [];
+  const pieces = [];
+  let start = 0;
+  for (const gap of [...gaps, route.length]) {
+    if (gap > start) pieces.push(route.slice(start, gap));
+    start = gap;
+  }
+  return pieces.filter((piece) => piece.length >= 2);
+}
+
+/** A start marker with no route: the walk is only a point on the map (data/walks-trails.json routeKind "start-only"). */
+function isStartOnlyWalk(walk) {
+  return Boolean(walk) && walk.routeKind === "start-only";
+}
+
+function walkLengthKm(walk, distanceMetres) {
+  if (Number.isFinite(walk.km) && walk.km > 0) return walk.km;
+  // Only the drawn runs count: a leg with no walkable route is not a length, and a walk with none has no length.
+  let metres = 0;
+  for (const points of walkRoutePieces(walk)) {
+    for (let i = 1; i < points.length; i += 1) metres += distanceMetres(points[i - 1][1], points[i - 1][0], points[i][1], points[i][0]);
+  }
+  return metres / 1000;
+}
+
+/** "about 45 min", "about 1 hr", "about 1 hr 10 min" (the same wording as the town page). */
+function walkTimeText(km, metresPerMinute) {
+  const minutes = km > 0 ? Math.max(1, Math.round((km * 1000) / metresPerMinute)) : 0;
+  if (minutes < 60) return `about ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `about ${hours} hr${rest ? ` ${rest} min` : ""}`;
+}
+
+/** "about 30 minutes" from a source's "Approximately 30 minutes"; "" when the data gives none. */
+function walkSourceDuration(walk) {
+  const text = walk && typeof walk.durationText === "string" ? walk.durationText.trim() : "";
+  return text ? text.replace(/^approximately\s+/i, "about ") : "";
+}
+
+/**
+ * "X.X km · about N min" for a walk's length and time, never "0.0 km": a trail walk's own figures win (its km, else the distance
+ * and duration the source states in words), a walk with neither says nothing rather than guess from one start marker.
+ */
+function walkLengthTimeText(walk, distanceMetres, metresPerMinute) {
+  if (walk.routeKind) {
+    const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : 0;
+    const length = km ? `${km.toFixed(1)} km` : (typeof walk.distanceText === "string" ? walk.distanceText.trim() : "");
+    const time = walkSourceDuration(walk) || (km ? walkTimeText(km, metresPerMinute) : "");
+    return [length, time].filter(Boolean).join(" \u00b7 ");
+  }
+  const km = walkLengthKm(walk, distanceMetres);
+  if (!(km > 0)) return "";
+  return `${km.toFixed(1)} km \u00b7 ${walkTimeText(km, metresPerMinute)}`;
+}
+
+/** "5 stops · 1.2 km · about 14 min" (a trail walk, which is its start and a source's figures: "6.4 km · about 1 hr 20 min"). */
+function walkSummaryText(walk, distanceMetres, metresPerMinute) {
+  const lengthTime = walkLengthTimeText(walk, distanceMetres, metresPerMinute);
+  if (walk.routeKind) return lengthTime || "Length not stated";
+  const count = walk.stops.length;
+  return [`${count} ${count === 1 ? "stop" : "stops"}`, lengthTime].filter(Boolean).join(" \u00b7 ");
+}
+
+function normalisedStopName(text) {
+  return String(text || "").toLowerCase().replace(/^blue plaque:\s*/, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// Whether a stop's name and a place's normalised name share a word of four letters or more ("Crown" in "The Crown" and
+// "Crown Inn"): the renamed-duplicate case. A nameless place or an unrelated neighbour on the same spot shares none.
+function sharesDistinctiveWord(stopName, normalisedPlaceName) {
+  const words = new Set(normalisedPlaceName.split(" ").filter((word) => word.length >= 4));
+  return normalisedStopName(stopName).split(" ").some((word) => word.length >= 4 && words.has(word));
+}
+
+/**
+ * The walks a place is a stop of: [{ walk, stopIndex }] in file order. A place is a stop when it is within `toleranceMetres`
+ * of the stop and shares its name (the stop's own or the data name it was built from), or when it sits on the very same
+ * spot (3 m) and shares a distinctive word with it, so a renamed duplicate still matches but an unrelated neighbour does not.
+ */
+function walksForPlace(walks, place, placeName, distanceMetres, toleranceMetres = 30) {
+  const found = [];
+  const name = normalisedStopName(placeName);
+  if (!place || !Number.isFinite(Number(place.latitude)) || !Number.isFinite(Number(place.longitude))) return found;
+  for (const walk of walks || []) {
+    walk.stops.forEach((stop, stopIndex) => {
+      const metres = distanceMetres(Number(place.latitude), Number(place.longitude), stop.lat, stop.lon);
+      if (!(metres <= toleranceMetres)) return;
+      const sameName = [stop.name, stop.dataName].some((candidate) => candidate && normalisedStopName(candidate) === name);
+      const sameSpot = metres <= 3 && name && [stop.name, stop.dataName].some((candidate) => sharesDistinctiveWord(candidate, name));
+      if (sameName || sameSpot) found.push({ walk, stopIndex });
+    });
+  }
+  return found;
+}
+
+// --- Markup ---------------------------------------------------------------------------------------------------
+
+const WALK_THUMB_SIZE = 96;
+
+/** A small square SVG of the walk's route (no map tiles: the thumbnail works offline), a ring on the start. */
+function walkThumbnailSvg(walk) {
+  const points = walkRoutePoints(walk);
+  const lons = points.map((p) => p[0]);
+  const lats = points.map((p) => p[1]);
+  const west = Math.min(...lons);
+  const east = Math.max(...lons);
+  const south = Math.min(...lats);
+  const north = Math.max(...lats);
+  const pad = 14;
+  const inner = WALK_THUMB_SIZE - pad * 2;
+  const lonScale = Math.cos(((south + north) / 2) * Math.PI / 180);
+  const spanX = Math.max((east - west) * lonScale, 1e-9);
+  const spanY = Math.max(north - south, 1e-9);
+  const scale = inner / Math.max(spanX, spanY);
+  const offsetX = (WALK_THUMB_SIZE - spanX * scale) / 2;
+  const offsetY = (WALK_THUMB_SIZE - spanY * scale) / 2;
+  const project = ([lon, lat]) => [offsetX + (lon - west) * lonScale * scale, offsetY + (north - lat) * scale];
+  const path = walkRoutePieces(walk).map((piece) => piece.map((point, index) => {
+    const [x, y] = project(point);
+    return `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join("")).join("");
+  const [startX, startY] = project(points[0]);
+  return `<svg class="walk-thumb-svg" viewBox="0 0 ${WALK_THUMB_SIZE} ${WALK_THUMB_SIZE}" aria-hidden="true" focusable="false">` +
+    `<rect width="${WALK_THUMB_SIZE}" height="${WALK_THUMB_SIZE}" rx="10" class="walk-thumb-bg"/>` +
+    `${path ? `<path d="${path}" class="walk-thumb-route" fill="none"/>` : ""}` +
+    `<circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="4.5" class="walk-thumb-start"/></svg>`;
+}
+
+const WALK_RING_RADIUS = 18;
+
+/** The progress ring "1/4"; complete is a full ring with "Done". Nothing before the walk is started (a card shows progress only once there is some). */
+function walkProgressMarkup(progress, escape) {
+  if (!progress || progress.status === "not-started") return "";
+  const total = progress.total || progress.count;
+  const complete = progress.status === "complete";
+  const fraction = complete ? 1 : total ? Math.min(progress.count / total, 1) : 0;
+  const circumference = 2 * Math.PI * WALK_RING_RADIUS;
+  const label = complete ? "Done" : `${progress.count}/${total}`;
+  const spoken = complete ? "Completed" : `${progress.count} of ${total} stops reached`;
+  return `<span class="walk-progress walk-progress-ring${complete ? " is-complete" : ""}" role="img" aria-label="${escape(spoken)}">` +
+    `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="false"><circle class="walk-ring-track" cx="22" cy="22" r="${WALK_RING_RADIUS}" fill="none"/>` +
+    `<circle class="walk-ring-fill" cx="22" cy="22" r="${WALK_RING_RADIUS}" fill="none" stroke-dasharray="${(circumference * fraction).toFixed(2)} ${circumference.toFixed(2)}" transform="rotate(-90 22 22)"/></svg>` +
+    `<span class="walk-progress-text">${escape(label)}</span></span>`;
+}
+
+const WALK_PREVIEW_W = 320;
+const WALK_PREVIEW_H = 150;
+const WALK_PREVIEW_MIN_STEP = 0.8;
+const WALK_PREVIEW_MARGIN = 24;
+const WALK_ROAD_WIDTH = { motorway: 4, trunk: 4, primary: 3.4, secondary: 3, tertiary: 2.6, residential: 2, service: 1.4, alley: 1.1, unclassified: 1.8 };
+
+/**
+ * The large map preview on a walk card: the route over the forest, water, road and path shapes from our own data (no tiles,
+ * so it works offline). `backdrop` is { forest: [ring], water: [ring], waterLines: [line], roads: [{ type, line }], paths: [line] }
+ * with every point a [x, y] in the same planar world `project` ([lon, lat] -> [x, y]) gives the route; without it the card
+ * shows the route alone. The frame is the route's box with a margin, widened to the preview's shape.
+ */
+function walkMapPreviewSvg(walk, backdrop, project) {
+  const lonLat = walkRoutePoints(walk);
+  const toWorld = typeof project === "function" ? project : ([lon, lat]) => [lon * Math.cos((lat * Math.PI) / 180), lat];
+  const pts = lonLat.map(toWorld);
+  const pieces = walkRoutePieces(walk).map((piece) => piece.map(toWorld));
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  let minX = Math.min(...xs); let maxX = Math.max(...xs); let minY = Math.min(...ys); let maxY = Math.max(...ys);
+  const spanX = Math.max(maxX - minX, 1e-9);
+  const spanY = Math.max(maxY - minY, 1e-9);
+  const aspect = WALK_PREVIEW_W / WALK_PREVIEW_H;
+  let width = spanX * 1.3;
+  let height = spanY * 1.3;
+  if (width / height < aspect) width = height * aspect; else height = width / aspect;
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  minX = cx - width / 2; maxX = cx + width / 2; minY = cy - height / 2; maxY = cy + height / 2;
+  const scale = WALK_PREVIEW_W / width;
+  const at = (p) => `${((p[0] - minX) * scale).toFixed(1)} ${((maxY - p[1]) * scale).toFixed(1)}`;
+  const overlaps = (list) => {
+    const known = list.bbox;
+    if (known) return known.maxX >= minX && known.minX <= maxX && known.maxY >= minY && known.minY <= maxY;
+    let lo = Infinity; let hi = -Infinity; let left = Infinity; let right = -Infinity;
+    for (const p of list) { if (p[0] < left) left = p[0]; if (p[0] > right) right = p[0]; if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+    return right >= minX && left <= maxX && hi >= minY && lo <= maxY;
+  };
+  // A preview is 320 px wide: a point less than WALK_PREVIEW_MIN_STEP px from the last one kept draws nothing a reader can see, so the
+  // backdrop's thousands of map points collapse to the few that shape each line (the last point is always kept, so a line still ends where it did).
+  const pathOf = (list, close, decimals = 0) => {
+    let d = ""; let kx = NaN; let ky = NaN; let heldSide = 0; let held = null;
+    for (let i = 0; i < list.length; i++) {
+      const x = (list[i][0] - minX) * scale; const y = (maxY - list[i][1]) * scale;
+      const last = i === list.length - 1;
+      // A run of points all well beyond the same edge of the card is outside the picture whatever it does: only the run's ends are kept.
+      const side = (x < -WALK_PREVIEW_MARGIN ? 1 : x > WALK_PREVIEW_W + WALK_PREVIEW_MARGIN ? 2 : 0) | (y < -WALK_PREVIEW_MARGIN ? 4 : y > WALK_PREVIEW_H + WALK_PREVIEW_MARGIN ? 8 : 0);
+      if (side && side === heldSide && !last) { held = [x, y]; continue; }
+      if (held && held !== null) { d += `L${held[0].toFixed(decimals)} ${held[1].toFixed(decimals)}`; kx = held[0]; ky = held[1]; held = null; }
+      heldSide = side;
+      if (i && !last && Math.abs(x - kx) < WALK_PREVIEW_MIN_STEP && Math.abs(y - ky) < WALK_PREVIEW_MIN_STEP) continue;
+      d += `${i ? "L" : "M"}${x.toFixed(decimals)} ${y.toFixed(decimals)}`; kx = x; ky = y;
+    }
+    return d + (close ? "Z" : "");
+  };
+  const limit = (list, max) => (list.length > max ? list.slice(0, max) : list);
+  const b = backdrop || {};
+  let back = "";
+  // One <path> per kind of backdrop (roads: per width), not one per feature: a walks list of 55 cards used to put ~20,000 path
+  // elements in the page, which is what made opening it slow. Same fills and strokes, so the card looks the same.
+  const merged = (cls, list, close, attrs = "") => (list.length ? `<path class="${cls}"${attrs} d="${list.map((line) => pathOf(line, close)).join("")}"${close ? "" : ' fill="none"'}/>` : "");
+  back += merged("walk-map-forest", limit((b.forest || []).filter(overlaps), 40), true);
+  back += merged("walk-map-water", limit((b.water || []).filter(overlaps), 40), true);
+  back += merged("walk-map-stream", limit((b.waterLines || []).filter(overlaps), 40), false);
+  back += merged("walk-map-path", limit((b.paths || []).filter(overlaps), 120), false);
+  const roadsByWidth = new Map();
+  for (const road of limit((b.roads || []).filter((r) => overlaps(r.line)), 160)) {
+    const width = WALK_ROAD_WIDTH[road.type] || 1.8;
+    if (!roadsByWidth.has(width)) roadsByWidth.set(width, []);
+    roadsByWidth.get(width).push(road.line);
+  }
+  for (const [width, lines] of roadsByWidth) back += merged("walk-map-road", lines, false, ` stroke-width="${width}"`);
+  const routeD = pieces.map((piece) => pathOf(piece, false, 1)).join("");
+  const [startX, startY] = at(pts[0]).split(" ");
+  const [endX, endY] = at(pts[pts.length - 1]).split(" ");
+  return `<svg class="walk-map-svg" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">` +
+    `<rect width="${WALK_PREVIEW_W}" height="${WALK_PREVIEW_H}" class="walk-map-ground"/><g class="walk-map-back">${back}</g>` +
+    `${pieces.length ? `<path d="${routeD}" class="walk-map-route-casing" fill="none"/><path d="${routeD}" class="walk-map-route" fill="none"/>` : ""}` +
+    `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="4" class="walk-map-start"/></svg>`;
+}
+
+/**
+ * One walk card, full width: a large map preview with the walk's icon sitting on it, then the title, "N stops · X.X km · about
+ * N min", its difficulty and coin chips, and the progress. A button, so the whole card is the target. `summary` is
+ * walkSummaryText, `progress` is progressFor; `extra` is { iconHtml, backdrop, project, checkpointCoins, coinHtml }; the coin chip shows only when checkpointCoins > 0.
+ */
+/** A decorative registry icon (spec-icons.md "Drawing an icon") at a fixed rendered size. */
+function walkIconImg(name, className, size) {
+  const src = typeof iconPath === "function" && iconPath(name) ? iconPath(name) : `data/icons/${name}.png`;
+  return `<img class="${className}" src="${src}" width="${size}" height="${size}" alt="" aria-hidden="true">`;
+}
+
+/** The registry mountain icon in front of a difficulty chip (class .walk-difficulty-icon). */
+function walkDifficultyIconSvg() {
+  return walkIconImg("difficulty-mountain", "walk-difficulty-icon", 20);
+}
+
+/**
+ * The places a walk goes through. On the walk page (`heading: true` with a `tile` builder) a list of standard place tiles; in the stop and checkpoint panels ONE tidy row of big town shields, each a link to that town's page (named "<Town> town page") with
+ * the town's name small beneath it. It ends the walk page (with a small "Places" heading, `heading: true`) and is pinned at the very
+ * bottom of every stop and checkpoint panel (no heading). A town with no shield is a name-only link; a place with no page is a plain,
+ * non-link item.
+ */
+function walkPlacesMarkup(towns, escape, { heading = false, tile = null } = {}) {
+  if (!Array.isArray(towns) || !towns.length) return "";
+  if (heading && typeof tile === "function") {
+    // The walk page: the standard place tile (`tile(town)`, the shared town row) in the same list as Neighbouring places.
+    return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards">` +
+      towns.map((town) => `<li>${tile(town)}</li>`).join("") + `</ul></section>`;
+  }
+  const labelAttr = heading ? ` aria-labelledby="walk-places-heading"` : ` aria-label="Places this walk goes through"`;
+  return `<section class="walk-places"${labelAttr}>${heading ? `<h3 class="detail-section-heading" id="walk-places-heading">Places</h3>` : ""}<ul class="walk-places-row">` +
+    towns.map((town) => {
+      const tag = town.href ? "a" : "div";
+      return `<li><${tag} class="walk-place-item${town.href ? "" : " walk-place-static"}"${town.href ? ` href="${escape(town.href)}" aria-label="${escape(town.name)} town page"` : ""}>` +
+        `${town.iconHtml ? `<span class="walk-place-shield" aria-hidden="true">${town.iconHtml}</span>` : ""}` +
+        `<span class="walk-place-name">${escape(town.name)}</span></${tag}></li>`;
+    }).join("") + `</ul></section>`;
+}
+
+function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
+  // A list tile names no places: its chips are the difficulty and the coin total (the walk page shows the town shields).
+  // The difficulty and the coin total are the walk page's chips (.walk-chip: icon, then label).
+  const chipBadge = (html) => `<span class="walk-chip-icon" aria-hidden="true">${html}</span>`;
+  const coinTotal = Number(extra.coinTotal) || 0;
+  const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
+    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkEarnHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
+  const ring = walkProgressMarkup(progress, escape);
+  const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
+  return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
+    `<span class="walk-card-map">${walkMapPreviewSvg(walk, extra.backdrop, extra.project)}` +
+    `${ring ? `<span class="walk-card-progress">${ring}</span>` : ""}` +
+    `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
+    `<span class="walk-card-foot">` +
+    `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
+    `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
+}
+
+// The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
+// hundreds of backdrop points. A card is rebuilt only when what it shows changes: one remembered card per walk, valid for the same
+// walk object, progress, summary, town names, icon and `extra.backdropKey` (the map data behind its preview). `extra.backdrop`
+// may be a function so a hit never even gathers the backdrop.
+const walkCardMemo = new Map();
+function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
+  const key = [
+    extra.backdropKey == null ? "" : extra.backdropKey,
+    progress ? `${progress.status}/${progress.count}/${progress.total}/${(progress.reached || []).join(",")}` : "",
+    summary,
+    extra.iconHtml || "",
+    extra.coinTotal || 0,
+    extra.coinIconHtml || "",
+    extra.colour ? extra.colour.light : "",
+  ].join("\u0002");
+  const hit = walkCardMemo.get(walk.id);
+  if (hit && hit.walk === walk && hit.escape === escape && hit.key === key) return hit.markup;
+  const backdrop = typeof extra.backdrop === "function" ? extra.backdrop() : extra.backdrop;
+  const markup = walkCardMarkup(walk, progress, summary, escape, { ...extra, backdrop });
+  walkCardMemo.set(walk.id, { walk, escape, key, markup });
+  return markup;
+}
+
+// --- Walks as quests (the walk screen, the stop panel, completion, the score view, sharing) -------------------------------
+// Every walk is a quest: it earns coins (the walk's own `coins` in data/walks.json, which publicWalk() strips from every public
+// page) and a progress ring. Coins here are kept on this device with the progress; they are shown in the app only.
+
+/** "10 coins", "1 coin": the points currency's own wording when js/points-currency.js is loaded, else the plain word. */
+function walkCoinsPhrase(n) {
+  return typeof pointsCurrencyPhrase === "function" ? pointsCurrencyPhrase(n) : `${n} ${Number(n) === 1 ? "coin" : "coins"}`;
+}
+
+/** The first stop not yet reached after `fromIndex`, wrapping to the start; null when every stop is reached. */
+function walkNextStopIndex(walk, progress, fromIndex = -1) {
+  const total = walk.stops.length;
+  for (let step = 1; step <= total; step += 1) {
+    const index = (((fromIndex + step) % total) + total) % total;
+    if (!progress.reached.includes(index)) return index;
+  }
+  return null;
+}
+
+/** The next walk to offer once this one is done: an unfinished walk in the same town after it (wrapping), else any unfinished walk, else null. */
+function nextWalkAfter(walks, walk, progressOf) {
+  // A start-only or trail walk has no quest to carry on with (no stops to check in at), so it is never offered as the next one.
+  const others = (walks || []).filter((candidate) => candidate.id !== walk.id && !candidate.routeKind && progressOf(candidate).status !== "complete");
+  const here = others.filter((candidate) => candidate.town === walk.town);
+  const position = (walks || []).findIndex((candidate) => candidate.id === walk.id);
+  const after = here.find((candidate) => (walks || []).indexOf(candidate) > position);
+  return after || here[0] || others[0] || null;
+}
+
+/** "Walk · History · Loughton". */
+function walkKickerText(walk, townName) {
+  const tag = walk.tag ? walk.tag.charAt(0).toUpperCase() + walk.tag.slice(1) : "";
+  return ["Walk", tag, townName].filter(Boolean).join(" · ");
+}
+
+function walkLabelMarkup(stop, escape) {
+  const label = walkStopLabel(stop);
+  return label ? `<span class="walk-stop-label">${escape(label)}</span>` : "";
+}
+
+/** What a walk can still earn, in the one earn format (the coin, then "+N": pointsCurrencyEarnHtml). `coinIconHtml` is the walk's own coin picture. */
+function walkEarnHtml(n, coinIconHtml = "", options = {}) {
+  if (typeof pointsCurrencyEarnHtml === "function") return pointsCurrencyEarnHtml(n, { ...options, coinHtml: coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : "" });
+  return `<span class="points-earn" role="img" aria-label="earn ${n} ${Number(n) === 1 ? "coin" : "coins"}">${coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : ""}+${n}</span>`;
+}
+
+function walkCoinIconMarkup(coinIconHtml) {
+  return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
+}
+
+/** A compact weathered round waymark. The plaque is image-led; the number stays live text so every stop can be generated. */
+function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy", justReached = false) {
+  const number = String(stopNumber);
+  const stopIndex = Math.max(1, Number.parseInt(number, 10) || 1) - 1;
+  const tilt = (stopIndex % 7) + 1;
+  const groundVariants = [
+    "--walk-ground-size: 96%; --walk-ground-position: 8%; --walk-ground-offset: -1%; --walk-ground-rotation: -1deg",
+    "--walk-ground-size: 104%; --walk-ground-position: 100%; --walk-ground-offset: 1%; --walk-ground-rotation: .7deg",
+    "--walk-ground-size: 98%; --walk-ground-position: 50%; --walk-ground-offset: 0%; --walk-ground-rotation: 0deg",
+    "--walk-ground-size: 94%; --walk-ground-position: 76%; --walk-ground-offset: 1%; --walk-ground-rotation: -1.2deg",
+  ];
+  const ground = groundVariants[stopIndex % groundVariants.length];
+  const classes = [
+    className,
+    number.length > 1 ? "is-double-digit" : "",
+    reached ? "is-reached" : "",
+    justReached ? "is-just-reached" : "",
+    `walk-stop-tilt-${tilt}`,
+  ].filter(Boolean).join(" ");
+  const label = reached ? "Stop " + number + ", reached" : "Stop " + number;
+  const rewardBurst = justReached
+    ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
+    : "";
+  return `<span class="${classes}" style="${ground}" role="img" aria-label="${escape(label)}">` +
+    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="async">` +
+    `<span class="walk-stop-number" aria-hidden="true">${escape(number)}</span>` +
+    `<span class="walk-stop-ground" aria-hidden="true"></span>` +
+    (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + rewardBurst + "</span>";
+}
+
+/**
+ * What a trail walk (an official route or a start marker, data/walks-trails.json) shows in place of a numbered list of stops: where
+ * it starts, its terrain and highlights, the route's status ("Official route, simplified" or "Route approximate / see source"),
+ * and the source's attribution and links. "" for a walk with stops of its own.
+ */
+function trailWalkMarkup(walk, escape) {
+  if (!walk.routeKind) return "";
+  const stop = walk.stops[0];
+  const label = walkLabelMarkup(stop, escape);
+  const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
+  const status = walk.geometryStatus || (walk.routeKind === "start-only" ? "Route approximate / see source" : "");
+  const assets = Array.isArray(walk.sourceAssets) ? walk.sourceAssets.filter((asset) => asset && /^https:\/\//.test(asset.url) && asset.label) : [];
+  const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+  const rows = links.map((href, index) => ({ url: href, title: index ? "More about the route" : "Route source" })).concat(assets.map((asset) => ({ url: asset.url, title: asset.label })));
+  const sourcesMarkup = build(rows, { heading: "Sources", kind: "sources", level: 3 });
+  const assetNote = assets.length ? `<p class="source-note">Link only; owned by the publisher</p>` : "";
+  const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
+  return `<div class="walk-trail">` +
+    `<p class="walk-trail-start"><strong>Starts at</strong> ${escape(stop.name)}${label}</p>` +
+    `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
+    `${status ? `<p class="walk-trail-status">${escape(status)}</p>` : ""}` +
+    `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}` +
+    `${walk.attribution && walk.attribution.text ? `<p class="source-note">${escape(walk.attribution.text)}</p>` : ""}` +
+    `${sourcesMarkup}${assetNote}</div>`;
+}
+
+/** The registry icon for a walk figure (stops, distance or time), a PNG from data/icons. */
+function walkStatIconSvg(label) {
+  const name = /^Stops?$/.test(label) ? "walk-stat-stops" : label === "Distance" ? "walk-stat-distance" : "walk-stat-time";
+  return walkIconImg(name, "walk-stat-icon", 22);
+}
+
+/**
+ * The three figures at the top of a walk's screen, [{ label, value }]: Stops, Distance, Time. A trail walk shows only the figures
+ * its source gives (no stop count of its own); a walk with none shows no tiles.
+ */
+function walkStatTiles(walk, distanceMetres, metresPerMinute) {
+  const tiles = [];
+  if (!walk.routeKind) tiles.push({ label: walk.stops.length === 1 ? "Stop" : "Stops", value: String(walk.stops.length) });
+  const [length, time] = walkLengthTimeText(walk, distanceMetres, metresPerMinute).split(" \u00b7 ");
+  if (length) tiles.push({ label: "Distance", value: length.replace(/ km$/, " km") });
+  if (time) tiles.push({ label: "Time", value: time.replace(/^about /, "") });
+  return tiles;
+}
+
+/**
+ * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
+ * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
+ */
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", justReachedStopIndex = null }, escape) {
+  const complete = progress.status === "complete";
+  // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
+  let badge = "";
+  // The difficulty and the coin figure are the place page's square-cornered stat chip (.walk-chip), side by side in one row.
+  const difficultyChip = walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "";
+  if (checkpointCoinTotal > 0) {
+    const all = coinsEarned >= checkpointCoinTotal;
+    const main = all ? `${walkCoinIconMarkup(coinIconHtml)}<span class="walk-chip-values"><strong>${escape(walkCoinsPhrase(checkpointCoinTotal))} earned</strong>` : `<span class="walk-chip-values"><strong>${walkEarnHtml(checkpointCoinTotal, coinIconHtml)}</strong>`;
+    const side = !all && coinsEarned ? `${coinsEarned} earned so far` : "";
+    badge = `<span class="walk-chip walk-chip--ready walk-coins-badge">${main}${side ? ` <span class="walk-coins-note">${escape(side)}</span>` : ""}</span></span>`;
+  }
+  const stops = walk.stops.map((stop, index) => {
+    const reached = progress.reached.includes(index);
+    const justReached = justReachedStopIndex === index;
+    return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-stop="${index}">` +
+      `${walkStopBadgeMarkup(index + 1, reached, escape, "walk-stop-num", "lazy", justReached)}` +
+      `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(stop.name)}</span>` +
+      `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +
+      `${walkLabelMarkup(stop, escape)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button></li>`;
+  }).join("");
+  const trail = trailWalkMarkup(walk, escape);
+  const primary = complete
+    ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
+    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start><span class="walk-btn-icon-slot" aria-hidden="true">${startIconHtml || walkIconImg("walk-start-large", "walk-start-icon", 32)}</span><span>${progress.count ? "Continue the walk" : "Start the walk"}</span></button>`;
+  // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and every chip (difficulty, coins) follows them, with Start
+  // directly below the chips (a little more space above it).
+  const figures = Array.isArray(stats) && stats.length
+    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
+    : `<p class="walk-detail-summary">${escape(summary)}</p>`;
+  return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
+    `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
+    `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
+    // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
+    `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}</article>`;
+}
+
+// The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its
+// recorded girth (never an invented age). A bend, the start, the end or a far point has nothing to add, so it returns "" and the
+// panel shows no fact box at all.
+function checkpointFactText(cp) {
+  const feature = (cp && cp.feature) || {};
+  if (feature.type !== "veteran-tree") return "";
+  const parts = [];
+  if (feature.name && feature.latin) parts.push(`${feature.latin}.`);
+  const girth = Number(feature.girthMetres);
+  if (Number.isFinite(girth) && girth > 0) parts.push(`This tree has a girth of ${girth} m.`);
+  return parts.join(" ");
+}
+
+function checkpointTitleText(cp) {
+  const feature = cp.feature || {};
+  if (feature.name) return feature.name;
+  if (feature.type === "veteran-tree") return "Veteran tree";
+  if (feature.type === "corner") return `Checkpoint ${cp.order}`;
+  return "Landmark";
+}
+
+// A checkpoint's own panel, opened by a tap on its row: its number and name, then the same yellow "Did you know" box a stop shows.
+// A checkpoint earns its coin only when it is a veteran tree with a register record (the one a walker can verify).
+function checkpointEarnsCoin(cp) {
+  return !!(cp && cp.feature && cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
+}
+
+// The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
+function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
+  if (!Array.isArray(checkpoints)) return 0;
+  return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
+}
+
+/** How many coins a walk's checkpoints can pay in all (the most checkpointCoinsEarned can count): the tile and the stage page both show this one number. */
+function walkCheckpointCoinTotal(checkpoints) {
+  return Array.isArray(checkpoints) ? checkpoints.filter(checkpointEarnsCoin).length : 0;
+}
+
+// The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.
+function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
+  if (!checkpointEarnsCoin(cp)) return '<span class="walk-stop-done">Reached</span>';
+  const coin = coinIconHtml ? '<span class="walk-checkpoint-coin" aria-hidden="true">' + coinIconHtml + "</span>" : "";
+  return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">Coin earned</span></span>';
+}
+
+// A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
+// tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], placesHtml = "", justReachedIds = [] } = {}) {
+  const list = checkpoints.length ? checkpoints : [cp];
+  const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
+  const reachedCount = list.filter(isReached).length;
+  return walkPanelMarkup({
+    cls: "walk-checkpoint-panel",
+    segments: {
+      groupLabel: `Checkpoints: ${reachedCount} of ${list.length} reached`,
+      current: Math.max(0, list.findIndex((item) => item.order === cp.order)),
+      currentReached: reached,
+      items: list.map((item, index) => ({
+        attr: `data-walk-checkpoint="${item.order}"`,
+        reached: isReached(item),
+        label: `Checkpoint ${index + 1} of ${list.length}: ${checkpointTitleText(item)}${isReached(item) ? ", reached" : ""}`,
+      })),
+    },
+    badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager", justReachedIds.includes(`${walk.id}#${cp.order}`)),
+    title: checkpointTitleText(cp),
+    sub: `Checkpoint ${cp.order}`,
+    headExtra: `${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
+    back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
+    body: `${walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
+  }, escape);
+}
+
+// The shared shell of a stop panel and a checkpoint panel, so a trail walk and a story walk look and behave the same.
+function walkSegmentsMarkup({ items, current, currentReached, groupLabel, stepArrows, lead = "" }, escape) {
+  const bars = items.map((item, index) => `<button class="walk-segment${item.reached ? " is-reached" : ""}${index === current ? " is-here" : ""}" type="button" ${item.attr} aria-label="${escape(item.label)}"${index === current ? ' aria-current="step"' : ""}><span class="walk-segment-bar" aria-hidden="true"></span></button>`).join("");
+  const marker = `<span class="walk-segments-marker${currentReached ? " is-reached" : ""}" data-index="${current}" style="--n:${items.length};--i:${current}" aria-hidden="true"></span>`;
+  const strip = `<div class="walk-segments" role="group" aria-label="${escape(groupLabel)}">${bars}${marker}</div>`;
+  if (!stepArrows) return strip;
+  const stepArrow = (direction, label, disabled) => `<button class="walk-step-arrow" type="button" data-walk-step="${direction}" aria-label="${escape(label)}"${disabled ? " disabled" : ""}><span aria-hidden="true">${direction < 0 ? "\u2039" : "\u203a"}</span></button>`;
+  return `<div class="walk-segments-row">${lead}${stepArrow(-1, "Previous stop", stepArrows.prevDisabled)}${strip}${stepArrow(1, "Next stop", stepArrows.nextDisabled)}</div>`;
+}
+
+function walkFactMarkup(labelId, text, escape) {
+  if (!text) return "";
+  return `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="${labelId}"><span class="walk-fact-text"><span class="walk-fact-label" id="${labelId}">Did you know</span>${escape(text)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>`;
+}
+
+// `back.inRow` puts the back button at the left of the progress row (a stop, which has step arrows); otherwise it sits at the end of the
+// title row, or on a line of its own with `back.ownLine`.
+function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = "", back, between = "", body = "" }, escape) {
+  const backBtn = `<button class="walk-end${back.ownLine ? " walk-end-own-line" : ""}" type="button" ${back.attr}><span class="walk-end-back" aria-hidden="true">\u2039</span> ${escape(back.label)}</button>`;
+  const inRow = !!back.inRow;
+  return `<article class="walk-stop-panel${cls ? " " + cls : ""}">${walkSegmentsMarkup(inRow ? { ...segments, lead: backBtn } : segments, escape)}<div class="walk-stop-body">` +
+    `<div class="walk-stop-head">${badge}<div class="walk-stop-heading"><h2 class="walk-stop-title">${escape(title)}</h2>` +
+    `<p class="walk-stop-sub">${escape(sub)}</p>${headExtra}</div>${back.ownLine || inRow ? "" : backBtn}</div>${back.ownLine && !inRow ? backBtn : ""}${between}${body}</div></article>`;
+}
+
+/**
+ * The checkpoints of a trail walk: an ordered list, each marked Reached once the walker has come within 10 m of it. Nothing to
+ * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
+ * ids ("walk#order") already ticked. Empty when the walk has none.
+ */
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "", { justReachedIds = [] } = {}) {
+  if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
+  const items = checkpoints.map((cp) => {
+    const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
+    const justReached = justReachedIds.includes(`${walk.id}#${cp.order}`);
+    const feature = checkpointTitleText(cp);
+    // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
+    return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
+      `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy", justReached)}` +
+      `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
+      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
+  }).join("");
+  return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Checkpoints</h3>` +
+    `<ol class="nearest-list related-cards walk-stops">${items}</ol></section>`;
+}
+
+/** The "Stops along the way" heading (same style as Nearest and Related on a place page) over a list of stop rows. */
+function walkStopsSectionMarkup(listHtml) {
+  return `<section class="walk-stops-section" aria-labelledby="walk-stops-heading"><h3 class="detail-section-heading" id="walk-stops-heading">Stops along the way</h3>${listHtml}</section>`;
+}
+
+/**
+ * "Getting to the start": where the walk begins and how far it is when the reader's location is known. No control of its own:
+ * the single "Start the walk" button takes you to the first stop and starts directions.
+ */
+function walkStartCardMarkup(walk, startLine, escape) {
+  const start = walk.start || walk.stops[0];
+  return `<section class="walk-start-card" aria-labelledby="walkStartHeading"><h3 id="walkStartHeading" class="walk-start-heading">Getting to the start</h3>` +
+    `<p class="walk-start-name">${escape(start.name)}</p>` +
+    `${startLine ? `<p class="walk-start-line">${escape(startLine.replace(start.name + " \u00b7 ", ""))}</p>` : ""}</section>`;
+}
+
+/** The banner over the map when a stop is marked reached. Reaching a stop pays no coins (only verified checkpoints do), so `coins` is always empty. */
+function walkReachedBannerText() {
+  return { text: "Stop reached", coins: "" };
+}
+
+/** How close the reader must be to a stop to check in, in metres. */
+const WALK_STOP_RANGE_METRES = 75;
+
+/** Once in range the reader stays in it out to this far: GPS noise around the 75 m line must not flip the control back and forth. */
+const WALK_STOP_LEAVE_METRES = 90;
+
+/** Whether `metres` is in check-in range: 75 m to get in, and (once `wasInRange`) 90 m before it is lost again. */
+function walkStopInRange(metres, wasInRange = false) {
+  return Number.isFinite(metres) && metres <= (wasInRange ? WALK_STOP_LEAVE_METRES : WALK_STOP_RANGE_METRES);
+}
+
+/** A fix older than this is not where the reader is now (a stale position must not check them in). */
+const WALK_FIX_MAX_AGE_MS = 2 * 60 * 1000;
+
+/**
+ * Whether a location fix can be trusted to check someone in: the same rule as the arrival celebration (js/arrival.js) -- an
+ * unreported accuracy is trusted -- but the bar is the check-in range itself (75 m), and the fix must be recent.
+ */
+function walkFixTrusted(fix, now = Date.now()) {
+  if (!fix) return false;
+  if (Number.isFinite(fix.accuracy) && fix.accuracy > WALK_STOP_RANGE_METRES) return false;
+  if (Number.isFinite(fix.receivedAt) && now - fix.receivedAt > WALK_FIX_MAX_AGE_MS) return false;
+  return true;
+}
+
+/** Why a fix cannot check anyone in: "inaccurate", "stale", or null when it can (walkFixTrusted is the yes/no of this). */
+function walkFixIssue(fix, now = Date.now()) {
+  if (!fix) return "stale";
+  if (Number.isFinite(fix.accuracy) && fix.accuracy > WALK_STOP_RANGE_METRES) return "inaccurate";
+  if (Number.isFinite(fix.receivedAt) && now - fix.receivedAt > WALK_FIX_MAX_AGE_MS) return "stale";
+  return null;
+}
+
+/** Whether a fix is good enough to tick a walk checkpoint (the same rule as checking in at a stop). */
+function walkCheckpointFixUsable(fix, now = Date.now()) {
+  return walkFixIssue(fix, now) === null;
+}
+
+/** Milliseconds to wait before refetching walk checkpoints after `failures` failures in a row: 10 s doubling to 5 min; 0 with none. */
+function walkCheckpointRetryDelay(failures) {
+  if (!(failures > 0)) return 0;
+  return Math.min(300000, 10000 * 2 ** (failures - 1));
+}
+
+/** Which check-in control a stop shows: "here" (I'm here), "waiting" (in range, fix not trusted), "away" or "nolocation". */
+function walkReachZoneState(metres, fixTrusted = true, wasInRange = false) {
+  if (!Number.isFinite(metres)) return "nolocation";
+  if (!walkStopInRange(metres, wasInRange)) return "away";
+  return fixTrusted === true ? "here" : "waiting";
+}
+
+/**
+ * The check-in control at a stop that is not yet reached: "I'm here" only when `metres` (the reader's straight-line distance to
+ * the stop; null with no real location) is within range, otherwise what is stopping it, in words. `fixTrusted` is true, or false /
+ * "inaccurate" / "stale" (the reason, which picks what to do about it). None of the text is a live region: the one announcer is
+ * #walkLive, told only when the state changes.
+ */
+function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true, wasInRange = false) {
+  const name = escape(stop.name);
+  const state = walkReachZoneState(metres, fixTrusted, wasInRange);
+  if (state === "waiting") {
+    const text = fixTrusted === "stale" ? "Waiting for a clearer location fix. Your last fix is out of date: it updates when your phone reports a new one." : "Waiting for a clearer location fix. Move into the open for a clearer fix.";
+    return `<span class="walk-here walk-away" data-walk-here data-walk-zone="waiting">${text}</span>`;
+  }
+  if (state === "here") {
+    return `<span class="walk-here" data-walk-here data-walk-zone="here"><button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
+  }
+  if (state === "nolocation") {
+    return `<span class="walk-here" data-walk-here data-walk-zone="nolocation"><button class="walk-btn walk-btn-primary" type="button" data-walk-share-location>Use my location to check in</button></span>`;
+  }
+  const text = `${metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(metres))} m`} away \u00b7 get within ${WALK_STOP_RANGE_METRES} m to check in`;
+  return `<span class="walk-here walk-away" data-walk-here data-walk-zone="away">${escape(text)}</span>`;
+}
+
+/** What #walkLive says when the check-in state changes (not on every distance change); "" for no announcement. */
+function walkReachZoneAnnouncement(state, stopName) {
+  if (state === "here") return `You're at ${stopName}. You can check in.`;
+  if (state === "waiting") return "Waiting for a clearer location fix.";
+  if (state === "away") return `Out of range of ${stopName}.`;
+  return "";
+}
+
+/**
+ * Walking directions from where the reader is to a stop, as a link the phone's maps app takes over (no origin: the maps app
+ * starts from the device's own position). Apple Maps on Apple devices, Google Maps everywhere else.
+ */
+function walkDirectionsUrl(stop, apple = false) {
+  const point = `${stop.lat},${stop.lon}`;
+  return apple
+    ? `https://maps.apple.com/?daddr=${point}&dirflg=w`
+    : `https://www.google.com/maps/dir/?api=1&destination=${point}&travelmode=walking`;
+}
+
+/** The walking distance and time to a stop, the same figures a place shows (its distance and walking time), or "" with no fix. */
+function walkStopTravelMarkup(metres, escape) {
+  if (metres == null || !Number.isFinite(metres)) return "";
+  const distance = metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
+  const minutes = metres / (5000 / 60);
+  const time = minutes < 1 ? "< 1 min" : minutes < 60 ? `~${Math.round(minutes)} min` : `~${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}min`;
+  return `<p class="walk-travel"><span class="walk-chip walk-chip--ready"><span class="walk-chip-values">${escape(time)} \u00b7 ${escape(distance)}</span></span></p>`;
+}
+
+/**
+ * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
+ * name, progress segments, the reach / next action, and its fact. The map navigates to the stop on its own.
+ */
+function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, placesHtml = "", justReached = false }, escape) {
+  const stop = walk.stops[stopIndex];
+  const reached = progress.reached.includes(stopIndex);
+  const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
+  let action;
+  if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape, fixTrusted);
+  else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
+  else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
+  // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
+  // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
+  return walkPanelMarkup({
+    segments: {
+      groupLabel: `Stops: ${progress.count} of ${walk.stops.length} reached`,
+      current: stopIndex,
+      currentReached: reached,
+      // Back and forth arrows either side of the bars step to the previous and next stop (the ends are disabled).
+      stepArrows: { prevDisabled: stopIndex <= 0, nextDisabled: stopIndex >= walk.stops.length - 1 },
+      items: walk.stops.map((other, index) => ({
+        attr: `data-walk-segment="${index}"`,
+        reached: progress.reached.includes(index),
+        label: `Stop ${index + 1} of ${walk.stops.length}: ${other.name}${progress.reached.includes(index) ? ", reached" : ""}`,
+      })),
+    },
+    badge: walkStopBadgeMarkup(stopIndex + 1, reached, escape, "walk-stop-num walk-stop-badge", "eager", justReached),
+    title: stop.name,
+    sub: `Stop ${stopIndex + 1} of ${walk.stops.length}`,
+    back: { attr: "data-walk-end", label: "All stops", inRow: true },
+    // The app navigates to the stop by itself (the route is drawn once the reader has a location), so the panel carries only the
+    // check-in or the Next / Finish button.
+    body: `${reached ? "" : walkStopTravelMarkup(distanceMetres, escape)}<div class="walk-nav-row">${action}` +
+      `</div>` +
+      `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}${placesHtml || ""}`,
+  }, escape);
+}
+
+/** The walk-complete screen: the verified-tree checkpoint coins (if any), what comes next, Share and Next walk. */
+function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0 }, escape) {
+  // The only coins a walk gives are the checkpoint trees verified along the way.
+  const checkpointTile = checkpointCoins > 0 ? `<div class="walk-complete-tile"><strong>+${checkpointCoins}</strong><span>checkpoint coins</span></div>` : "";
+  const tiles = checkpointTile ? `<div class="walk-complete-tiles">${checkpointTile}</div>` : "";
+  const nextRemaining = next ? Math.max(0, next.stops.length - ((nextProgress && nextProgress.count) || 0)) : 0;
+  const nextCard = next
+    ? `<button class="walk-card walk-complete-next" type="button" data-walk-open-next="${escape(next.id)}">${nextIconHtml || ""}` +
+      `<span class="walk-card-body"><span class="walk-card-title">${escape(next.title)}</span><span class="walk-card-meta">${nextRemaining} ${nextRemaining === 1 ? "stop" : "stops"} to go</span></span>` +
+      `${walkProgressMarkup(nextProgress, escape)}</button>`
+    : "";
+  const primary = next
+    ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-open-next="${escape(next.id)}">Next walk</button>`
+    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-all>All walks</button>`;
+  return `<article class="walk-complete">${iconHtml ? `<div class="walk-complete-icon">${iconHtml}</div>` : ""}` +
+    `<h3 class="walk-complete-title">Walk complete</h3><p class="walk-complete-sub">${escape(walk.title)} · ${escape(summary)}</p>` +
+    `${tiles}${nextCard}<div class="walk-actions"><button class="walk-btn" type="button" data-walk-share>Share</button>${primary}</div></article>`;
+}
+
+/** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
+function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0) {
+  let coins = 0;
+  let started = 0;
+  let done = 0;
+  // Only verified-tree checkpoint coins score; walking the route itself earns none.
+  for (const walk of walks || []) coins += checkpointCoinsOf(walk) || 0;
+  walks = (walks || []).filter((walk) => !isStartOnlyWalk(walk));
+  for (const walk of walks) {
+    const progress = progressOf(walk);
+    if (progress.status === "not-started") continue;
+    started += 1;
+    if (progress.status === "complete") done += 1;
+  }
+  if (!started && !coins) return "";
+  return `<section class="walk-score" aria-labelledby="walkScoreHeading"><h3 id="walkScoreHeading">Walk progress</h3>` +
+    `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned · ${done} of ${(walks || []).length} done</p>` +
+    `<p class="walk-score-note">Coins show in the app only.</p></section>`;
+}
+
+/** The app address a shared walk opens on: the walk's own page, /walks/<id>. */
+function walkSharePath(walk) {
+  return `/walks/${encodeURIComponent(walk.id)}`;
+}
+
+/** The words that go with a shared link: the stop's fact (and its tradition label), or the walk's name. No coins. */
+function walkShareText(walk, stopIndex) {
+  const stop = Number.isInteger(stopIndex) ? walk.stops[stopIndex] : null;
+  if (!stop) return `Take the ${walk.title} walk in Epping Forest Finds.`;
+  const label = walkStopLabel(stop);
+  return `${stop.fact || stop.name}${label ? ` (${label})` : ""} Stop ${stopIndex + 1} of ${walk.stops.length}, ${walk.title}. Epping Forest Finds.`;
+}
+
+/** The card the share sheet previews: the route, the stop's fact (or the walk), and where it is from. */
+function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary }, escape) {
+  const stop = Number.isInteger(stopIndex) ? walk.stops[stopIndex] : null;
+  const kicker = stop ? `Stop ${stopIndex + 1} of ${walk.stops.length} · ${walk.title}` : `Walk · ${walk.title}`;
+  const headline = stop ? stop.fact || stop.name : summary || walk.title;
+  return `<div class="walk-share-card"><div class="walk-share-route">${walkThumbnailSvg(walk)}</div>` +
+    `<div class="walk-share-body"><p class="walk-share-kicker">${escape(kicker)}</p><p class="walk-share-fact">${escape(headline)}</p>` +
+    `${stop ? walkLabelMarkup(stop, escape) : ""}` +
+    `<p class="walk-share-by">${iconHtml || ""}<span>${escape(townName)} · Epping Forest Finds</span></p></div></div>`;
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    walksRegistry,
+    walkStopBadgeMarkup,
+    setLoadedWalks,
+    loadedWalks,
+    loadedWalkById,
+    walksStartingInTown,
+    walksForTown,
+    walksGroupedByTown,
+    walksByStartDistance,
+    walkStopLabel,
+    walkRoutePoints,
+    walkRoutePieces,
+    walkLengthKm,
+    walkTimeText,
+    walkSummaryText,
+    walkLengthTimeText,
+    trailWalkMarkup,
+    walksForPlace,
+    walkThumbnailSvg,
+    walkProgressMarkup,
+    walkCardMarkup,
+    walkPlacesMarkup,
+    walkCardMarkupMemoised,
+    walkColourFor,
+    WALK_COLOURS,
+    walkStopBadgeMarkup,
+    isStartOnlyWalk,
+    walkMapPreviewSvg,
+    walkStopRowMarkup,
+    walkNextStopIndex,
+    nextWalkAfter,
+    walkKickerText,
+    walkDetailMarkup,
+    walkCheckpointsMarkup,
+    walkCheckpointPanelMarkup,
+    checkpointCoinsEarned,
+    walkCheckpointCoinTotal,
+    checkpointFactText,
+    walkStatTiles,
+    walkStopPanelMarkup,
+    walkReachZoneMarkup,
+    walkFixTrusted,
+    walkFixIssue,
+    walkCheckpointFixUsable,
+    walkCheckpointRetryDelay,
+    walkReachZoneState,
+    walkReachZoneAnnouncement,
+    walkDirectionsUrl,
+    WALK_STOP_RANGE_METRES,
+    WALK_STOP_LEAVE_METRES,
+    walkStopInRange,
+    walkReachedBannerText,
+    walkCompleteMarkup,
+    walksScoreMarkup,
+    walkSharePath,
+    walkShareText,
+    walkShareCardMarkup,
+  };
+}

@@ -1,10 +1,13 @@
-// Layout of the selected place and cow detail screens: the details block comes first, and the
-// panels on the screen sit one shared gap apart (spec/spec-data-rendering.md, "Place Details" and
-// "Cow Details"). Runs on the phone project, where the inspector is the bottom sheet a visitor reads.
+// Layout of the selected place and cow detail screens: their panels sit one shared gap apart
+// (spec/spec-data-rendering.md, "Place Details" and "Cow Details"). Runs on the phone project,
+// where the inspector is the bottom sheet a visitor reads.
 const { test, expect } = require("@playwright/test");
 const { gotoAndWaitForMap, setup, skipOnboarding, waitForUiToSettle } = require("./helpers");
 
-const PANEL_GAP = 16;
+// The one shared gap between a panel and the next (--place-panel-gap), read from the panel stack itself.
+async function panelGap(panel) {
+  return panel.evaluate((el) => parseFloat(getComputedStyle(el).rowGap));
+}
 
 // The rendered distance between two panels, measured on the page. Subpixel rounding can move it by
 // a fraction of a pixel, so the assertion allows one pixel either way.
@@ -30,7 +33,7 @@ test.describe("Nearby return from a location page", () => {
     await page.locator("#nearbyToggle").click();
     await waitForUiToSettle(page);
 
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
     await expect(page.locator("#inspectorBody > .place-detail")).toHaveCount(0);
 
@@ -67,21 +70,25 @@ test.describe("Place detail panel layout", () => {
     expect(detailsBox.y).toBeLessThan(checkBox.y);
   });
 
-  test("every panel on the screen is one 16px gap below the one above it", async ({ page }) => {
+  test("every panel on the screen is one shared panel gap below the one above it", async ({ page }) => {
     const actions = page.locator("#inspectorBody .place-detail > .detail-top-row");
     const details = page.locator("#inspectorBody .place-detail > dl");
     const check = page.locator("#inspectorBody .community-check-place");
+    const related = page.locator("#inspectorBody .place-detail > .related-cards");
     const nearby = page.locator("#inspectorBody .place-detail > [data-live-nearby]");
     const report = page.locator("#inspectorBody .place-detail > .report-issue");
+    const panelGapPx = await panelGap(page.locator("#inspectorBody .place-detail"));
+    expect(panelGapPx).toBeGreaterThan(0);
 
+    // (The section headings between the check card and the related cards carry their own margins, so those two gaps are not panel gaps.)
     const gaps = [
       await gapBetween(actions, details),
       await gapBetween(details, check),
-      await gapBetween(check, nearby),
+      await gapBetween(related, nearby),
       await gapBetween(nearby, report),
     ];
     for (const gap of gaps) {
-      expect(Math.abs(gap - PANEL_GAP)).toBeLessThan(1);
+      expect(Math.abs(gap - panelGapPx)).toBeLessThan(1);
     }
   });
 });
@@ -107,10 +114,10 @@ test.describe("Cow detail panel layout", () => {
     await expect(panel.locator("dt")).toHaveCount(0);
   });
 
-  test("a cow's nearby lists sit one 16px gap below its details block", async ({ page }) => {
+  test("a cow's nearby lists sit one shared panel gap below its details block", async ({ page }) => {
     const details = page.locator("#inspectorBody .place-detail--cow > dl");
     const nearby = page.locator("#inspectorBody .place-detail--cow > [data-live-nearby]");
     const gap = await gapBetween(details, nearby);
-    expect(Math.abs(gap - PANEL_GAP)).toBeLessThan(1);
+    expect(Math.abs(gap - await panelGap(page.locator("#inspectorBody .place-detail--cow")))).toBeLessThan(1);
   });
 });

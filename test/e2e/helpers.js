@@ -364,6 +364,16 @@ async function waitForUiToSettle(page) {
 }
 
 /**
+ * Wait until every dataset has arrived and the Nearby list is no longer going to be rebuilt by a late data refresh
+ * (the debounced overview refresh in js/loader.js), so what is found in the list stays attached.
+ */
+async function waitForNearbyListStable(page) {
+  await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold && !overviewRefreshPending());
+  await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
+}
+
+/**
  * Let the app run n animation frames. For "nothing should happen" assertions, where there is no
  * positive signal to wait on: the app gets n real ticks to do the wrong thing, independent of
  * wall-clock speed.
@@ -417,6 +427,11 @@ async function waitForCameraStill(page) {
     else { window.__stillKey = key; window.__stillRuns = 0; }
     return window.__stillRuns >= 20;
   }, null, { polling: "raf", timeout: 15000 });
+}
+
+// Waits on observable state, not the clock or a frame count: until the camera has landed and held still.
+async function settleCamera(page) {
+  await waitForCameraStill(page);
 }
 
 // Samples a pure in-page function every intervalMs, entirely inside the page. The cadence is the
@@ -535,6 +550,7 @@ async function cameraMoves(page) {
 }
 
 module.exports = {
+  waitForNearbyListStable,
   startCameraTrace,
   cameraMoves,
   dimmedPinHeadPixels,
@@ -551,6 +567,7 @@ module.exports = {
   setup,
   waitForUiToSettle,
   waitForFrames,
+  settleCamera,
   sampleEvery,
   waitForViewportToSettle,
   skipOnboarding,

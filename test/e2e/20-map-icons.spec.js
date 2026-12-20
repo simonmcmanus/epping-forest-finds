@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup } = require("./helpers");
+const { setup, waitForNearbyListStable } = require("./helpers");
 
 // Every marker on the map is one pin family: the white pointer, with the
 // place's artwork inside its head. Memorials and plaques used to miss every
@@ -11,7 +11,57 @@ test.describe("Map pins", () => {
     await setup(page);
   });
 
+  test("icons recover on their own after one transient load failure", async ({ page }) => {
+    let failures = 0;
+    await page.route("**/data/icons/beer.png*", (route) => {
+      if (failures < 2) { failures++; return route.abort("failed"); }
+      return route.continue();
+    });
+    await page.evaluate(() => {
+      const row = document.createElement("div");
+      const src = iconPath("beer") + "?transient=1";
+      row.innerHTML = `<img class="app-icon" id="transientIcon" src="${src}" alt="">`;
+      document.body.appendChild(row);
+      window.__transientIconSrc = src;
+      getMapImage(src);
+    });
+    // The recovery is the app retrying after a failed load: wait on what the images report, not on a clock.
+    await expect.poll(() => page.evaluate(() => ({
+      list: document.getElementById("transientIcon").naturalWidth > 0,
+      map: getMapImage(window.__transientIconSrc).naturalWidth > 0,
+    })), { timeout: 15000 }).toEqual({ list: true, map: true });
+    // The poll proved both images loaded; the two aborted requests prove they recovered from a real failure.
+    expect(failures).toBe(2);
+  });
+
+  test("an icon that kept failing past every quick retry is asked for again later, and the map shows it once the network is back", async ({ page }) => {
+    let requests = 0;
+    let networkBack = false;
+    await page.route("**/data/icons/beer.png*", (route) => {
+      requests++;
+      if (!networkBack) return route.abort("failed");
+      return route.continue();
+    });
+    // The waits between attempts (0.8 s to a minute) pass a hundred times faster, so the test does not sit through them.
+    const src = await page.evaluate(() => {
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms >= 800 ? ms / 100 : ms, ...args);
+      const url = iconPath("beer") + "?persistent=1";
+      getMapImage(url);
+      return url;
+    });
+    // The quick retries all fail: the first request and four retries.
+    await expect.poll(() => requests, { timeout: 15000 }).toBe(5);
+    expect(await page.evaluate((url) => getMapImage(url).naturalWidth, src), "still broken while the network is down").toBe(0);
+    networkBack = true;
+    // A frame later on asks again (the map draws on every move) and the pin appears.
+    await expect.poll(() => page.evaluate((url) => { requestDraw(); return getMapImage(url).naturalWidth > 0; }, src), { timeout: 15000 }).toBe(true);
+    expect(requests).toBeGreaterThan(5);
+  });
+
   test("roads and railway lines use the same illustrated icons in search and details", async ({ page }) => {
+    // The detail is shown by a direct call with nothing selected, so a still-pending data refresh would redraw the overview over it.
+    await waitForNearbyListStable(page);
     for (const type of ["road", "railway"]) {
       const searchIcon = await page.evaluate(type => {
         const item = type === "road" ? { name: "Forest Road", roadType: "primary" } : { properties: { name: "Forest railway", railway: "rail" } };

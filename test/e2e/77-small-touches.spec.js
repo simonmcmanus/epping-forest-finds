@@ -109,6 +109,10 @@ test.describe("Nearby sunset line", () => {
       Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
     }, state);
+    // Any Nearby redraw (a late data or location refresh) reads the clock, so one landing while the page is hidden would
+    // bring the line up to date without the foreground resume, and the line would no longer prove the resume does it.
+    // Redraws are switched off here so the resume is the only thing that can move the line.
+    await page.evaluate(() => { window.selectOverview = () => {}; });
     await setVisibility("hidden");
     await page.clock.fastForward(50 * 60_000);
     await expect(page.locator(SUNSET_LINE)).toContainText("About 1 hour 20 minutes");

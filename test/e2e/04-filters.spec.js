@@ -58,6 +58,8 @@ test.describe("Map setup", () => {
     await setup(page, "/nearby/food");
     const listedNames = page.locator("#inspectorBody .nearest-item .nearest-name");
     await expect(listedNames.first()).toBeVisible();
+    // The landing's first rows are the shipped placeholder; the real list replaces them once the places have arrived.
+    await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold);
     const listBefore = await listedNames.allTextContents();
     expect(listBefore.length, "the landing lists places before Map setup opens").toBeGreaterThan(0);
     const urlBefore = page.url();
@@ -211,7 +213,7 @@ test.describe("Map setup", () => {
 
   test("keeps the Nearby panel in place behind the setup dialog", async ({ page }) => {
     await openMapSetup(page);
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     await expect(page.locator("#inspector")).toHaveClass(/nearby-overview/);
   });
 
@@ -223,7 +225,7 @@ test.describe("Map setup", () => {
     await chip.click();
     await page.locator("#onboardingOverlay").click({ position: { x: 4, y: 4 } });
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     expect(await page.evaluate((filterKey) => state.overviewFilters.includes(filterKey), key)).toBe(false);
   });
 
@@ -236,7 +238,7 @@ test.describe("Map setup", () => {
     await chip.click();
     await page.keyboard.press("Escape");
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
     expect(await page.evaluate((filterKey) => state.overviewFilters.includes(filterKey), key)).toBe(false);
   });
 

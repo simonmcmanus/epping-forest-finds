@@ -73,6 +73,7 @@ test("robots.txt points crawlers at the sitemap and keeps them out of the dashbo
   assert.ok(robots.includes(`Sitemap: ${SITE_ORIGIN}/${SITEMAP_FILE_NAME}`));
   assert.ok(robots.includes("Disallow: /admin.html"));
   assert.ok(robots.includes("Disallow: /api/"));
+  assert.ok(robots.includes("Disallow: /walks$") && robots.includes("Disallow: /walks/") && robots.includes("Disallow: /places/*/walks/"), "the beta walks pages, including each walk, are kept out of search");
   assert.ok(robots.includes("Allow: /"));
 });
 
@@ -124,4 +125,12 @@ test("robots.txt's /nearby disallow never swallows a /nearby/<slug> category pag
   // in DISALLOWED_PATHS is what keeps the gated screen and the public category pages apart.
   const robots = buildRobotsTxt();
   assert.ok(!/^Disallow: \/nearby$/m.test(robots), "the /nearby disallow line must be end-anchored");
+});
+
+test("the sitemap leaves out the design system page even when the site has it", () => {
+  const dir = makeSite();
+  fs.mkdirSync(path.join(dir, "design-system"));
+  fs.writeFileSync(path.join(dir, "design-system", "index.html"), "<html></html>");
+  const xml = buildSitemapXml(collectUrls(dir));
+  assert.ok(!xml.includes("design-system"));
 });

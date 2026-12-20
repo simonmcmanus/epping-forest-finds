@@ -19,8 +19,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { listReportFiles } = require("./generate-reports-index.js");
-const { listFindSlugs } = require("./generate-find-pages.js");
-const { listBusinessSlugs } = require("./generate-business-pages.js");
+const { listFindSlugs, listTownPagePaths } = require("./generate-find-pages.js");
+const { listBusinessSlugs, listPlaqueSlugs } = require("./generate-business-pages.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITEMAP_FILE_NAME = "sitemap.xml";
@@ -53,7 +53,7 @@ const STATIC_PAGES = [
 // pages (scripts/generate-find-pages.js) live under that same /nearby/ prefix and must stay
 // crawlable, so "Disallow: /nearby" alone would silently swallow every one of them too.
 // /admin.html, /api/ and /.netlify/ have no such children to protect, so they stay bare.
-const DISALLOWED_PATHS = ["/admin.html", "/nearby$", "/nearby/search$", "/nearby/filter$", "/settings$", "/feedback$", "/community$", "/reports/tree-report$", "/api/", "/.netlify/"];
+const DISALLOWED_PATHS = ["/admin.html", "/nearby$", "/nearby/search$", "/nearby/filter$", "/settings$", "/feedback$", "/community$", "/walks$", "/walks/", "/places/*/walks/", "/reports/tree-report$", "/api/", "/.netlify/"];
 
 function isoDate(ms) {
   return new Date(ms).toISOString().slice(0, 10);
@@ -107,6 +107,14 @@ function collectUrls(siteRoot, now = Date.now()) {
     urls.push({ loc: `/nearby/${slug}/`, lastmod: isoDate(now), changefreq: "weekly", priority: "0.5" });
   }
 
+  // Town pages and, once their stage writes them, town category pages (scripts/generate-find-pages.js):
+  // exactly the pages already on disk. A town page is a hub like the category pages, so it shares their
+  // priority; a town category page is the app page itself under a town URL, like /nearby/<slug>/.
+  for (const loc of listTownPagePaths(siteRoot)) {
+    const isTownPage = loc.split("/").filter(Boolean).length <= 2;
+    urls.push({ loc, lastmod: isoDate(now), changefreq: "weekly", priority: isTownPage ? "0.6" : "0.5" });
+  }
+
   // Individual business/location pages (scripts/generate-business-pages.js) and the events
   // index, same build-time lastmod as the category pages above. Priority is lower than the
   // category pages (0.5) and reports (0.6) -- 1,500+ of these next to a few dozen category pages
@@ -121,6 +129,11 @@ function collectUrls(siteRoot, now = Date.now()) {
       changefreq: isEventsIndex ? "weekly" : "monthly",
       priority: isEventsIndex ? "0.5" : "0.3",
     });
+  }
+
+  // Plaque pages (/plaques/<slug>/): public and indexable, at the business pages' priority.
+  for (const slug of listPlaqueSlugs(siteRoot)) {
+    urls.push({ loc: `/plaques/${slug}/`, lastmod: isoDate(now), changefreq: "monthly", priority: "0.3" });
   }
 
   return urls;

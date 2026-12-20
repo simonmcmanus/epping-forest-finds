@@ -1,0 +1,43 @@
+name: Reset visual evidence
+
+# Every push leaves the PR description's screenshots one commit behind, and draft pushes run no CI,
+# so nothing else would clear them. This removes evidence from superseded commits as soon as the
+# head moves; `Publish visual snapshots` refills it once CI finishes on the new head.
+#
+# pull_request_target is safe here because the job checks out ONLY the default branch and never
+# the PR head, so no PR-controlled code runs with the write token. The PR contributes only its
+# number and head sha (read through the API), which are used as data.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: reset-visual-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the trusted default branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Clear screenshots from earlier commits
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const { resetStale } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/update-visual-description.cjs`);
+            await resetStale({
+              github, context, log: (message) => core.info(message),
+              prNumber: Number(process.env.PR_NUMBER),
+              expectedSha: process.env.HEAD_SHA,
+            });

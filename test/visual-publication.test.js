@@ -295,7 +295,7 @@ test('reporter retains final retry outcome and images without collisions, and in
   assert.deepEqual(contents, ['another screen', 'final attempt', 'new image']);
 });
 
-const { updateDescription } = require('../.github/scripts/update-visual-description.cjs');
+const { updateDescription, resetStale } = require('../.github/scripts/update-visual-description.cjs');
 function githubFixture() {
   const pr = { state: 'open', head: { sha: 'current', repo: { full_name: 'owner/repo' } }, body: 'Human summary\n\n<!-- preview-links:start -->\nhttps://preview.example/app?nuke=true\n<!-- preview-links:end -->\n<!-- visual-failures:start -->\nold screenshots\n<!-- visual-failures:end -->' };
   const updates = [];
@@ -385,4 +385,88 @@ test('malformed test entries and nonstring image paths are reported as unavailab
     assert.match(section, /mobile: capture unavailable/);
     assert.doesNotMatch(section, /!\[/);
   }
+});
+
+function staleFixture(testedSha, files = []) {
+  const fixture = githubFixture();
+  fixture.pr.head.sha = 'newhead1234567';
+  fixture.pr.base = { sha: 'basesha', repo: { full_name: 'owner/repo' } };
+  fixture.pr.body = [
+    'Human summary',
+    '<!-- visual-diffs:start -->\n### Visual changes\n\n| old | row |\n<!-- visual-diffs:end -->',
+    `<!-- visual-failures:start -->\n### Visual review\n\nTested commit: \`${testedSha}\` · old screenshots\n<!-- visual-failures:end -->`,
+  ].join('\n\n');
+  fixture.github.paginate = async () => files;
+  return fixture;
+}
+test('a push replaces screenshots from an earlier commit with a pending notice and rebuilds the changes table', async () => {
+  const fixture = staleFixture('oldhead7654321', [{ filename: 'test/e2e/__screenshots__/home.png', status: 'modified' }]);
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.doesNotMatch(fixture.pr.body, /old screenshots|old \| row/);
+  assert.match(fixture.pr.body, /Pending: no visual run has finished on commit `newhead1234567`/);
+  assert.match(fixture.pr.body, /\/newhead1234567\/test\/e2e\/__screenshots__\/home\.png/);
+  assert.match(fixture.pr.body, /Human summary/);
+});
+test('evidence already stamped with the current commit is left untouched', async () => {
+  const fixture = staleFixture('newhead1234567');
+  const before = fixture.pr.body.replace(/<!-- visual-diffs:start -->[\s\S]*?<!-- visual-diffs:end -->/, '<!-- visual-diffs:start -->\n\n<!-- visual-diffs:end -->');
+  fixture.pr.body = before;
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.match(fixture.pr.body, /Tested commit: `newhead1234567` · old screenshots/);
+  assert.doesNotMatch(fixture.pr.body, /Pending/);
+  assert.equal(fixture.updates.length, 0);
+});
+test('evidence stamped with a short prefix of the current commit (7+ characters) is left untouched', async () => {
+  const fixture = staleFixture('newhead');
+  fixture.pr.body = fixture.pr.body.replace(/<!-- visual-diffs:start -->[\s\S]*?<!-- visual-diffs:end -->/, '<!-- visual-diffs:start -->\n\n<!-- visual-diffs:end -->');
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.match(fixture.pr.body, /Tested commit: `newhead` · old screenshots/);
+  assert.doesNotMatch(fixture.pr.body, /Pending/);
+  assert.equal(fixture.updates.length, 0);
+});
+test('a visual review block with no commit stamp is left untouched', async () => {
+  const fixture = staleFixture('oldhead7654321');
+  fixture.pr.body = fixture.pr.body.replace(/Tested commit: `oldhead7654321` · /, '');
+  fixture.pr.body = fixture.pr.body.replace(/<!-- visual-diffs:start -->[\s\S]*?<!-- visual-diffs:end -->/, '<!-- visual-diffs:start -->\n\n<!-- visual-diffs:end -->');
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.match(fixture.pr.body, /old screenshots/);
+  assert.doesNotMatch(fixture.pr.body, /Pending/);
+  assert.equal(fixture.updates.length, 0);
+});
+test('a pending notice for the current commit is not rewritten, and one for an older commit is replaced', async () => {
+  const fixture = staleFixture('oldhead7654321');
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  const settled = fixture.updates.length;
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.equal(fixture.updates.length, settled);
+  assert.match(fixture.pr.body, /Pending: no visual run has finished on commit `newhead1234567`/);
+  fixture.pr.head.sha = 'newerhead7654321';
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newerhead7654321' });
+  assert.match(fixture.pr.body, /commit `newerhead7654321`/);
+  assert.doesNotMatch(fixture.pr.body, /commit `newhead1234567`/);
+});
+test('a pending notice is replaced by fresh evidence stamped with the current commit', async () => {
+  const fixture = staleFixture('oldhead7654321');
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.match(fixture.pr.body, /Pending: no visual run/);
+  await updateDescription({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567', section: '### Visual review\n\nTested commit: `newhead1234567` · fresh screenshots' });
+  assert.match(fixture.pr.body, /fresh screenshots/);
+  assert.doesNotMatch(fixture.pr.body, /Pending/);
+  assert.match(fixture.pr.body, /Human summary/);
+});
+test('the stale reset skips a closed PR and a head that has moved on', async () => {
+  const fixture = staleFixture('oldhead7654321');
+  const original = fixture.pr.body;
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'someone-elses-head' });
+  fixture.pr.state = 'closed';
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.equal(fixture.updates.length, 0);
+  assert.equal(fixture.pr.body, original);
+});
+test('the stale reset does not add a visual review block to a description that has none', async () => {
+  const fixture = staleFixture('oldhead7654321');
+  fixture.pr.body = 'Human summary only';
+  await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
+  assert.equal(fixture.pr.body, 'Human summary only');
+  assert.equal(fixture.updates.length, 0);
 });

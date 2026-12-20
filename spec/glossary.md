@@ -23,7 +23,7 @@ The default inspector state: shows the nearest items list and filter controls. "
 Inspector state when a specific tree, landmark, cow, path, street, or railway is selected. Shows full item detail; the Nearby rail is not shown.
 
 **Search screen**
-Inspector state when the search magnifier is open (`state.searchScreenOpen = true`). A query field over the whole dataset — trees by species or tag, places, roads, trails, water, railway lines and cows — listing matches as Nearby-style rows that open the location when chosen (`openSearchScreen()`, `searchMapFeatures()`, `openSearchResult()`). One of the four secondary screens; shares `secondaryScreenActive()` navigation behaviour with Filter, Settings and Feedback.
+Inspector state when the search magnifier is open (`state.searchScreenOpen = true`). A query field over the whole dataset — trees by species or tag, places, roads, trails, water, railway lines and cows, plus towns and (with the walks beta) walks by name, each walk shown as the standard walk card the walks list uses (`walkCardTileHtml()`, map preview, title, summary and chips, sized to the results box with no horizontal overflow), and opening that walk — listing matches as Nearby-style rows that open the location when chosen (`openSearchScreen()`, `searchMapFeatures()`, `openSearchResult()`). One of the four secondary screens; shares `secondaryScreenActive()` navigation behaviour with Filter, Settings and Feedback.
 
 **Map setup**
 The guided filter configuration dialog opened by the **Map setup** row in Settings, or by the compatibility route `/nearby/filter`. It is a modal over Nearby, not a secondary inspector screen. Its first step explains that the choices control visible map pins and the Nearby list, and its clickable group summaries jump to their category steps. It starts from the saved filters, stages chip changes locally, and applies them on Done; the top-right close button, backdrop, and Escape close it while preserving staged edits. GPS updates and cow refreshes do not close it.
@@ -74,6 +74,15 @@ A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, c
 
 **Cow**
 A live animal position from the Nofence open data API. Refreshed every 5 minutes.
+
+**Town**
+One of the nine v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
+
+**Walk**
+A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group.
+
+**Walk progress**
+Which stops of a walk this device has reached, kept only on the device (`ff-walk-progress-v1`); shown on a walk card as "Not started", a ring such as 1/4, or Done.
 
 **Walking radius**
 The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map. Configurable via a continuous Settings slider (its floor–60 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.

@@ -31,17 +31,23 @@ Check, in this order:
 1. **Consistency.** Spacing, type sizes, radii, shadows and colours match the nearby components and
    the existing tokens. A one-off value that is almost, but not quite, an existing one is a finding.
    Hard-coded hex values where a token exists are a finding.
-2. **Reuse.** A new class that duplicates an existing one, or a new component that re-implements a
+2. **Design system.** The change is built only from `/design-system/` (`design-system/index.html`,
+   tokens at the top of `css/base.css`). Each of these is a finding: a new hard-coded hex/rgb/hsl colour,
+   a padding/margin/gap px value off the `--space-1..5` scale, a raw duration or easing instead of
+   `--motion-*`/`--ease-*`, and a new shared component or token that is not added to
+   `design-system/index.html` and `design-system/js` in the same change. Check the implementer's report
+   names the design-system components it reused. `test/design-system.test.js` must not need a raised baseline.
+3. **Reuse.** A new class that duplicates an existing one, or a new component that re-implements a
    pattern already in `css/`.
-3. **Hierarchy and layout.** The most important thing on each screen is the most prominent. Content
+4. **Hierarchy and layout.** The most important thing on each screen is the most prominent. Content
    is not crowded, clipped or overflowing at phone width. No horizontal page scroll. Safe-area insets
    are respected on notched phones.
-4. **States.** Loading, empty, error and success states look deliberate, not like a blank panel.
-5. **Dark mode.** Anything that sets colour responds to the existing dark-mode handling, and
+5. **States.** Loading, empty, error and success states look deliberate, not like a blank panel.
+6. **Dark mode.** Anything that sets colour responds to the existing dark-mode handling, and
    contrast still holds there.
-6. **Icons.** Correct registry icon, correct size, consistent stroke weight and optical alignment
+7. **Icons.** Correct registry icon, correct size, consistent stroke weight and optical alignment
    with text.
-7. **Brand voice (marketing and copy).** Copy matches the approved phrase bank and tone in
+8. **Brand voice (marketing and copy).** Copy matches the approved phrase bank and tone in
    `spec/spec-marketing.md`. No unapproved claims.
 
 Follow `docs/agents/review-contract.md` for findings, evidence and verdicts. Static code review
