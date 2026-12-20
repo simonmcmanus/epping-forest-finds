@@ -27317,6 +27317,32 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
+test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
+  const root = path.join(__dirname, "..");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const shown = (selector) => {
+    const [img] = queryHtmlAll(html, selector);
+    assert.ok(img, `the marketing inventory has ${selector}`);
+    return img.attrs.get("src");
+  };
+  const rows = [
+    ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
+    ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
+    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
+    ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
+  ];
+  for (const [label, selector, appArt] of rows) {
+    const src = shown(selector);
+    assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
+    const file = path.join(root, src);
+    assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
+    assert.ok(
+      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
+      `${label} image matches the app art data/icons/${appArt}`
+    );
+  }
+});
+
 test("memoised tag and search normalisation return identical output on repeated calls", () => {
   const tagInputs = ["Blue Plaque", "Place of Worship", "  Pubs & Bars ", "café/bar", "", null, undefined, 0, 42, "___x___"];
   const tagExpected = ["blue_plaque", "place_of_worship", "pubs_and_bars", "caf_bar", "", "", "", "", "42", "x"];
