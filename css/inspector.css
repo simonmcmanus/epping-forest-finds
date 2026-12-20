@@ -3917,7 +3917,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* Tree record: compact cards and clear text hierarchy. */
 .inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { background: transparent; }
-.tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
+.tree-detail, .tree-embedded { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
 .tree-facts dt { color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.015em; }
@@ -4201,7 +4201,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .community-check .community-range { padding: 4px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); }
 .tree-detail .community-check .community-range strong { font-size: 0.75rem; font-weight: 500; }
 .tree-detail .community-check .community-range svg { width: 15px; height: 15px; }
-.tree-detail > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
+.tree-detail > .technical-details, .tree-embedded > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
 /* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
    right of the same card, centred against it. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
@@ -4269,7 +4269,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 }
 @media (max-width: 340px) {
-  .tree-detail { --tree-inset: 10px; }
+  .tree-detail, .tree-embedded { --tree-inset: 10px; }
   :root { --monarch-pic: 64px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
@@ -5118,6 +5118,8 @@ body.nearby-missing-open { overflow: hidden; }
 }
 /* The compass corner (a selected place, tree or walk) keeps its room at the right. */
 .panel-header:has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
+/* A walk's stop or checkpoint keeps that room whether or not the arrow is up (it is gone at a reached stop and back at the next), so the title never changes width, re-wraps and moves the heading between stops. */
+.inspector.is-walk-stop .panel-header { padding-right: calc(var(--space-4) + 44px); }
 .panel-header > .inspector-title-emoji {
   grid-column: 1; grid-row: 1; align-self: center;
   width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0 calc(var(--space-3) / 2) 0 0;
@@ -5490,7 +5492,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The fact's text on the left, a small outline lightbulb on the right. */
 .walk-fact { display: flex; align-items: flex-start; gap: 10px; }
 .walk-fact-text { flex: 1; min-width: 0; }
-.walk-fact-icon { flex: none; width: 24px; height: 24px; color: #806100; }
+.walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }
