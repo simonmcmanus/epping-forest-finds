@@ -678,14 +678,21 @@ async function storePage(request, response) {
   const copy = response.clone();
   const text = await copy.clone().text();
   if (!text.includes("js/app-cache-version.js")) return;
+  // A newer release is waiting: this page already references its scripts, which this release's
+  // cache must not hold (the page cache is named from this release's version).
+  if (self.registration && self.registration.waiting) return;
   const key = pageCacheKey(request.url);
   await inPagesQueue(async () => {
     const cache = await caches.open(PAGES_CACHE_NAME);
     await cache.delete(key);
     await cache.put(key, copy);
-    const keys = await cache.keys();
-    for (const old of keys.slice(0, Math.max(0, keys.length - PAGES_CACHE_MAX_ENTRIES))) await cache.delete(old);
+    await trimPages(cache);
   });
+}
+
+async function trimPages(cache) {
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - PAGES_CACHE_MAX_ENTRIES))) await cache.delete(old);
 }
 
 async function storedPage(request) {
@@ -694,10 +701,14 @@ async function storedPage(request) {
   const saved = await cache.match(key);
   if (!saved) return undefined;
   // Opening it again makes it the most recent.
-  const touch = saved.clone();
+  // The refresh runs in the queue and re-reads the entry there: a fresher copy stored meanwhile is
+  // kept as is, and an entry evicted meanwhile is not brought back.
   inPagesQueue(async () => {
+    const current = await cache.match(key);
+    if (!current) return;
     await cache.delete(key);
-    await cache.put(key, touch);
+    await cache.put(key, current);
+    await trimPages(cache);
   }).catch(() => {});
   return saved;
 }
