@@ -764,17 +764,7 @@ window.addEventListener("online", () => {
   loadBuildingsIfNeeded();
 });
 
-// Lazily builds the road/path routing graph used by the selected-route line (js/routing.js,
-// selectedRoutePoints in js/renderer.js). Not a network fetch like loadBuildingsIfNeeded above --
-// state.roads/state.paths are already in memory from loadMapData -- but kept here for the same
-// reason: a derived piece of state that most sessions never need (a user who never selects a
-// specific tree/landmark never pays for it) and that must never block the caller, so building it
-// is handed off to buildRoutingGraphAsync (js/routing.js), which yields to the main thread
-// between batches rather than doing the ~120k-node build in one blocking call. Guarded by
-// state.routingGraphBuilding/state.routingGraphReady exactly like state.buildingsLoading/
-// state.buildingsLoaded, so repeated calls (it's called on every drawSelectedRoute) are free
-// once building has started.
-// Starts that build once the map data is in and the browser is idle, so the graph is ready before a place is
+// Starts the routing graph build (ensureRoutingGraph below) once the map data is in and the browser is idle, so the graph is ready before a place is
 // picked: on a tilted heading-up map every yield of the build waits behind a full 3D frame, and building only
 // after a pick made the walking route arrive seconds late. requestIdleCallback keeps it out of boot and
 // first-draw work; its timeout still starts it if a busy map never goes idle. The build itself stays chunked.
@@ -784,6 +774,16 @@ function ensureRoutingGraphWhenIdle() {
   else setTimeout(start, 1000);
 }
 
+// Builds the road/path routing graph used by the selected-route line (js/routing.js,
+// selectedRoutePoints in js/renderer.js). Not a network fetch like loadBuildingsIfNeeded above --
+// state.roads/state.paths are already in memory from loadMapData -- but kept here for the same
+// reason: a derived piece of state that must never block the caller. It is started at idle
+// once the map data has loaded (ensureRoutingGraphWhenIdle above) and is also safe to call on demand, so building it
+// is handed off to buildRoutingGraphAsync (js/routing.js), which yields to the main thread
+// between batches rather than doing the ~120k-node build in one blocking call. Guarded by
+// state.routingGraphBuilding/state.routingGraphReady exactly like state.buildingsLoading/
+// state.buildingsLoaded, so repeated calls (it's called on every drawSelectedRoute) are free
+// once building has started.
 function ensureRoutingGraph() {
   if (state.routingGraphReady || state.routingGraphBuilding) return;
   state.routingGraphBuilding = true;
