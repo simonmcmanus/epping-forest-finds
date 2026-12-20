@@ -5962,13 +5962,9 @@ function setupTownHoverRows() {
   });
 }
 
-// The points that frame a town: its cameraBounds (else its bounds) widened to take in its bounds, so the camera always
-// shows the whole town whoever is where, even when the drawn area reaches past the all-towns frame.
+// The points that frame a town: its cameraBounds (else its bounds), so the camera shows the whole town whoever is where.
 function townFitPoints(context) {
-  const { bounds, cameraBounds } = context.town;
-  const [west, south, east, north] = cameraBounds
-    ? [Math.min(cameraBounds[0], bounds[0]), Math.min(cameraBounds[1], bounds[1]), Math.max(cameraBounds[2], bounds[2]), Math.max(cameraBounds[3], bounds[3])]
-    : bounds;
+  const [west, south, east, north] = context.town.cameraBounds || context.town.bounds;
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 

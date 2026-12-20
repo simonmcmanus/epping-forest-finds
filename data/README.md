@@ -37,7 +37,7 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 
 - `towns.json`
   - Source: hand-curated (see "Towns (build-time)" in `spec/spec-data-fetching.md`). Borders marked `osm_polygon` are OpenStreetMap administrative boundaries (ODbL, attribute OpenStreetMap contributors), rounded to 6 decimal places and otherwise unsimplified; `ons_ward_union` borders are unions of ONS Wards (December 2023) Boundaries UK BGC (Open Government Licence v3.0, contains National Statistics data © Crown copyright and database right 2025), rounded to 6 decimals: Chingford = Chingford Green, Endlebury, Larkswood, Hatch Lane & Highams Park North, Hale End & Highams Park South; Woodford = Monkhams, South Woodford and Churchfields (which joins the two); Wanstead = Wanstead Village, Wanstead Park; Leytonstone = Leytonstone, Cann Hall, Grove Green and Cathall (shared edges dissolved into one ring). `approximate` borders (High Beach's circle) are hand-built shapes.
-  - The four ward-union towns also carry `cameraBounds`, their pre-ward-union frame, so the map cameras (all towns, and a single town) do not move.
+  - The four ward-union towns also carry `cameraBounds`. Chingford, Woodford and Wanstead keep their pre-ward-union frame, so their cameras do not move; Leytonstone's is the union of its old frame and its widened bounds, so its town page shows the whole town.
   - Read at build time by `scripts/lib/towns.js`; never holds counts or place facts.
 
 - `walks.json`
