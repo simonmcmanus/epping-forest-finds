@@ -6775,7 +6775,7 @@ function overviewPlacesListHtml() {
   if (!allEntries.length) {
     // "None found" would be untrue while the trees are still on their way.
     const treesNote = nearbyTreesLoadingHtml();
-    if (treesNote) return `${navigationBase}${overviewSummaryHtml(false)}${overviewCategoryContentHtml(treesNote)}`;
+    if (treesNote) return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml(false)}${overviewCategoryContentHtml(treesNote)}`;
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;

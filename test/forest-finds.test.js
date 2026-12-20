@@ -10472,6 +10472,16 @@ test("the walking radius is left alone when trees land and no fix has been seen"
   assert.equal(app.state.walkingDistanceMinutes, 0.5);
 });
 
+test("the walking radius is left alone when trees land and only the High Beach stand-in is shown", () => {
+  // The stand-in is not a fix: growing the ring around it would hand the real position a ring nobody chose.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
+  assert.equal(app.state.walkingDistanceMinutes, 0.5);
+});
+
 // A wheel event as the canvas handler reads it: deltaY in whichever unit deltaMode names, plus
 // the ctrlKey every browser sets for a trackpad pinch.
 function wheelEvent(deltaY, options = {}) {

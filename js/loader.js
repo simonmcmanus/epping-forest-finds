@@ -105,7 +105,10 @@ function refreshOpenCommunityLog() {
 // once the trees are in state (not at the "done" step, which fires before they are: the ring would
 // still read as empty). Only with a real fix, as before: without one nothing ever grew the ring.
 function resumeWalkingRadiusGrowBackAfterTrees() {
-  if (!state.userLocation || typeof ensureWalkingRadiusCoversNearest !== "function") return false;
+  // The High Beach stand-in shown until the first fix is not a fix: growing the ring around it would leave the
+  // reader's real position (which arrives a moment later) with a ring they never chose.
+  if (typeof hasRealLocation !== "function" ? !state.userLocation : !hasRealLocation()) return false;
+  if (typeof ensureWalkingRadiusCoversNearest !== "function") return false;
   return ensureWalkingRadiusCoversNearest();
 }
 
@@ -725,6 +728,12 @@ async function loadMapData() {
         state.landmarks = reconcileLinkedLandmarks(landmarkSources);
         pruneBeyondMapReach({ trees: false, cows: false });
         attachBusinessMetadata();
+        // An open place still holds the pre-swap object: point it at the swapped-in place with the same id.
+        const selected = state.selected;
+        if (selected?.type === "landmark") {
+          const swappedIn = state.landmarks.find((place) => place.id === selected.item.id);
+          if (swappedIn && swappedIn !== selected.item) showLandmarkDetails(swappedIn, distanceFromUser(swappedIn));
+        }
         setLoadStep("places", "loading", state.landmarks.length);
         notifyInteractiveDataChange();
       }
