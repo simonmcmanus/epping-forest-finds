@@ -42,7 +42,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 (data / 'landmark-corrections.json').write_text(json.dumps({'corrections': {
                     'node/1': {'properties': {'memorial': 'blue_plaque', 'aliasIds': ['folklore-1']}, 'source': 'https://example.org/survey', 'verifiedOn': '2026-10-31',
                                 'coordinates': [0.0505, 51.6505], 'coordinatesReason': 'OSM point is on the wrong building'}
-                }}))
+                }, 'mergedDuplicates': {'node/5': {'mergedInto': 'node/1', 'source': 'https://example.org/survey', 'verifiedOn': '2026-12-20'}}}))
                 tags = [
                     {'historic': 'memorial'},
                     {'historic': 'memorial', 'memorial': 'plaque', 'colour': 'blue'},
@@ -50,7 +50,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                     {'historic': 'memorial', 'memorial': 'statue', 'colour': 'blue'},
                 ]
                 (data / 'local-landmarks.overpass.json').write_text(json.dumps({'elements': [
-                    {'type': 'node', 'id': i + 1, 'lon': 0.05, 'lat': 51.65, 'tags': tag} for i, tag in enumerate(tags)
+                    {'type': 'node', 'id': i + 1, 'lon': 0.05, 'lat': 51.65, 'tags': tag} for i, tag in enumerate(tags + [{'historic': 'memorial'}])
                 ]}))
                 for _ in range(2):
                     run = subprocess.run([executable, str(ROOT / 'scripts' / script), '--use-cache'], cwd=root, capture_output=True, text=True, timeout=15)
@@ -69,6 +69,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                     self.assertEqual(places['node/3']['memorial:type'], 'plaque')
                     self.assertEqual(places['node/4']['category'], 'memorial')
                     self.assertEqual(places['node/1']['historic'], 'memorial')
+                    self.assertNotIn('node/5', places, 'a merged duplicate must not return on refresh')
                     (data / 'local-landmarks.geojson').write_text('{}')
 
     def test_malformed_or_implausible_coordinate_overrides_keep_the_osm_point(self):
