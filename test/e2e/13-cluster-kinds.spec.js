@@ -23,9 +23,15 @@ test.describe("Per-kind map clusters", () => {
     const kinds = await page.evaluate(() => {
       stopViewportAnimation();
       // Zoomed out a step, as a reader looking over the forest sees it.
-      state.viewport.scale *= 0.6;
-      resetMarkerGroupMemory();
-      return Array.from(new Set(buildActiveMapMarkers(worldToScreen).filter((m) => m.items.length > 1 && m.kind !== "_mixed").map((m) => m.kind)));
+      // (Further out until a second kind has a cluster of its own: how dense a kind is varies with the layout.)
+      let kinds = [];
+      for (const step of [0.6, 0.75, 0.75, 0.75, 0.75]) {
+        state.viewport.scale *= step;
+        resetMarkerGroupMemory();
+        kinds = Array.from(new Set(buildActiveMapMarkers(worldToScreen).filter((m) => m.items.length > 1 && m.kind !== "_mixed").map((m) => m.kind)));
+        if (kinds.length >= 2) break;
+      }
+      return kinds;
     });
     expect(kinds.length, "more than one kind has its own cluster when zoomed out").toBeGreaterThanOrEqual(2);
     await settleMapIconsAndDraw(page);
@@ -37,7 +43,7 @@ test.describe("Per-kind map clusters", () => {
     // Zoom about the middle of the screen until two clusters of different kinds visibly share ground.
     const found = await page.evaluate(() => {
       stopViewportAnimation();
-      state.viewport.scale *= 0.25;
+      state.viewport.scale *= 0.12;
       resetMarkerGroupMemory();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
       const shared = () => {

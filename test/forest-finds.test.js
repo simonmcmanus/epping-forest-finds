@@ -2190,6 +2190,32 @@ test("a dense patch is shown as a grid of clusters each about one pin wide: ever
   }
 });
 
+test("a dense patch the size of a phone screen is never reduced to one or two clusters", () => {
+  for (const spread of [250, 300, 380, 420]) {
+    for (const types of [["tree"], ["tree", "landmark", "cow"]]) {
+      const items = markerScatter(1200, spread, types);
+      app.resetMarkerGroupMemory();
+      const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+      assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, "every place is counted");
+      assertNoPaintedMarkerCovered(markers, `spread ${spread}`);
+      assert.ok(markers.length >= 3, `spread ${spread}px, ${types.length} kind(s): ${markers.length} clusters is too few to show the distribution`);
+    }
+  }
+});
+
+test("a dense phone-sized patch lays out the same with grouping memory as from scratch, and a pan keeps it spread", () => {
+  const items = markerScatter(1200, 300, ["tree"]);
+  const sizes = (markers) => markers.map((m) => m.items.length).sort((a, b) => a - b).join(",");
+  app.resetMarkerGroupMemory();
+  const fresh = sizes(app.buildMapMarkers(markerLookup(items), markerScreen));
+  const again = sizes(app.buildMapMarkers(markerLookup(items), markerScreen));
+  assert.equal(again, fresh, "a rebuild with memory matches the first build");
+  app.resetMarkerGroupMemory();
+  const panned = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + 211, y: p.y - 95 }));
+  assert.ok(panned.length >= 3, `a pan keeps the patch spread over several clusters (${panned.length})`);
+  app.resetMarkerGroupMemory();
+});
+
 test("zooming in subdivides the clusters of a dense patch, and no two faces ever overlap at any zoom", () => {
   const items = markerScatter(2000, 900, ["tree"]);
   let previousCount = 0;
@@ -2275,24 +2301,24 @@ function groupingFingerprint(markers) {
   return `${markers.length}:${require("node:crypto").createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
 }
 const GROUPING_GOLDEN = {
-  "dense-mixed@0.2/limit24": "3:b0e1c4fda0a3f817 3:83f5a2a9ee0de762 3:f53b0f50dc4dc608",
+  "dense-mixed@0.2/limit24": "1:b013ada3c07c727c 1:c5cd6b8ae75380a7 1:045c028655e8b8c3",
   "dense-mixed@0.2/limit1": "1:b013ada3c07c727c 1:c5cd6b8ae75380a7 1:045c028655e8b8c3",
-  "dense-mixed@1/limit24": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
-  "dense-mixed@1/limit1": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
-  "dense-mixed@3/limit24": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
-  "dense-mixed@3/limit1": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
-  "town-trees@0.2/limit24": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
-  "town-trees@0.2/limit1": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
-  "town-trees@1/limit24": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
-  "town-trees@1/limit1": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
-  "town-trees@3/limit24": "1183:a253ba2228853a49 1183:646f7de5bb76fef0 1183:e5275763e6ec0672",
-  "town-trees@3/limit1": "1177:84f485f3a38da46d 1177:ad3f907e4fac47c0 1177:66b3a30e738f3bc2",
+  "dense-mixed@1/limit24": "31:d0e35c5ddf067701 31:4b64cfda1baad7d3 31:5e8305beb829cd05",
+  "dense-mixed@1/limit1": "31:d0e35c5ddf067701 31:4b64cfda1baad7d3 31:5e8305beb829cd05",
+  "dense-mixed@3/limit24": "127:3a33b6fb70482d16 127:43aa9587526f6640 127:5a7efe8191901883",
+  "dense-mixed@3/limit1": "127:3a33b6fb70482d16 127:43aa9587526f6640 127:5a7efe8191901883",
+  "town-trees@0.2/limit24": "12:4fd8ae098b63820b 12:d1d09c26cc68a820 12:ebcb4275c0669622",
+  "town-trees@0.2/limit1": "12:4fd8ae098b63820b 12:d1d09c26cc68a820 12:ebcb4275c0669622",
+  "town-trees@1/limit24": "177:3a865b9dd026023c 177:6679007c23ba6d83 177:d26bb05c51ca5bda",
+  "town-trees@1/limit1": "177:3a865b9dd026023c 177:6679007c23ba6d83 177:d26bb05c51ca5bda",
+  "town-trees@3/limit24": "1189:637df53ed7ed2065 1189:709b059ea6748341 1189:b08f30122099508e",
+  "town-trees@3/limit1": "1183:735ab46ebb3550e5 1183:75418478cdeb9d99 1183:01666b2a84c36388",
   "one-spot-heaps@0.2/limit24": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
   "one-spot-heaps@0.2/limit1": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
   "one-spot-heaps@1/limit24": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
   "one-spot-heaps@1/limit1": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
-  "one-spot-heaps@3/limit24": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
-  "one-spot-heaps@3/limit1": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
+  "one-spot-heaps@3/limit24": "8:86a976614e9d3aae 8:4d76af24a1d1e4e6 8:52dc6094db58bdc0",
+  "one-spot-heaps@3/limit1": "8:86a976614e9d3aae 8:4d76af24a1d1e4e6 8:52dc6094db58bdc0",
   "sparse-trees@0.2/limit24": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
   "sparse-trees@0.2/limit1": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
   "sparse-trees@1/limit24": "672:031d66fd802f3519 672:a85a68a8775bf9b7 672:a6b341d469a024a7",
@@ -2335,12 +2361,12 @@ test("the map groups places into exactly the same clusters as before its cost wa
 });
 
 const FOOTPRINT_GOLDEN = {
-  "town@0.4": "9:56792ca3e857f196 9:55e5b912c47ae126 9:b2c1ab7c95276588",
-  "town@1": "61:c6013f9d0669dab3 61:63a560a7e6f2edf3 61:e01fcfb24f4f2fbb",
-  "town@2.5": "201:a9b0912c4895f7f6 201:2beb065b0e87b80a 201:2fb7290bd5340b65",
-  "mixed@0.4": "2:2c13265b56253b4f 2:9d54e8f3dfa29e09 2:7a64af83dd78234a",
-  "mixed@1": "4:5c7300505a5b0436 4:cf1ae50c853fdd91 4:955993bc3dca3700",
-  "mixed@2.5": "35:f1dc0a45faf0d792 35:f99f51a7ee13c400 35:f7b2b043a945e9e2",
+  "town@0.4": "13:0044223880c81e22 13:9433289e1794b770 13:29b6ffcba4611a2a",
+  "town@1": "80:655ff441934e132d 80:7dcec4a9e234862d 80:4f1da522a9639e11",
+  "town@2.5": "212:52e84dba3c95eb94 212:72367059a144dc14 212:48d22379c0d8a3b7",
+  "mixed@0.4": "3:73c64246a85320be 3:76024dfb9310a107 3:61d6644e316f8473",
+  "mixed@1": "11:9ffe23285efcd265 11:c1ed841642fcd274 11:18fff2805fc146c4",
+  "mixed@2.5": "45:7dd128958d02d865 45:b189b5f073db2ea0 45:1a413651748c5549",
   "heaps@0.4": "1:1ad7e5a08f7fefd3 1:7ac389890f0f0dfe 1:2e13de1cf8ff5bb3",
   "heaps@1": "1:4b96e7990442cb0c 1:cdf8501b2932743c 1:f14c94c88ce72fc2",
   "heaps@2.5": "1:0eccde00396ca1ab 1:c34fbaa7adef0d5b 1:22a72c7d747d47a9",
@@ -2390,7 +2416,7 @@ test("probing how far a group must zoom to fall apart answers exactly as before,
   if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(answers));
   assert.deepEqual(answers, SPLIT_GOLDEN);
 });
-const SPLIT_GOLDEN = {"trees":  [0.9795881028715668, 0.9802027332603777, 1.1371698584075833], "mixed":  [0.16755708541801237, 0.4100407340208021, 0.4931046426290805], "spread":  [14.075122419816351, null, 40]};
+const SPLIT_GOLDEN = {"trees":[0.9795881028715668,0.9802027332603777,1.1371698584075833],"mixed":[0.1751053345157286,0.36031780269899255,0.4001451242302989],"spread":[14.075122419816351,null,40]};
 
 test("in a tilted view, group faces and pins drawn at their tilt scales never cover one another", () => {
   const items = markerScatter(300, 600, ["tree", "landmark", "cow"]);
@@ -27990,6 +28016,9 @@ const footprintInvariants = (markers, toScreen, label) => {
       const at = toScreen(other.worldPt);
       const face = app.clusterMarkerRect(at.x, at.y, other.items.length, dpr, 1);
       if (face.right < Math.min(...polygon.map((p) => p.x)) || face.left > Math.max(...polygon.map((p) => p.x))) continue;
+      // A face may sit over a place of this cluster (the face is painted above the footprint): the footprint must keep that
+      // place, so it may run under the face only there.
+      if (marker.items.some((item) => { const q = toScreen(item.point); return q.x > face.left && q.x < face.right && q.y > face.top && q.y < face.bottom; })) continue;
       const box = [{ x: face.left, y: face.top }, { x: face.right, y: face.top }, { x: face.right, y: face.bottom }, { x: face.left, y: face.bottom }];
       const hit = app.footprintClipConvex(polygon, box);
       if (hit.length >= 3) underFace = Math.max(underFace, polygonArea(hit));
