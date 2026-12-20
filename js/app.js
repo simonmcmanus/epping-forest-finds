@@ -1286,6 +1286,7 @@ function prepareNavScreensWhenIdle() {
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
     () => (state.dataLoaded ? warmWalksPage() : undefined),
   ];
+  let deferrals = 0;
   const next = () => {
     const step = steps.shift();
     if (!step) {
@@ -1294,12 +1295,15 @@ function prepareNavScreensWhenIdle() {
       return;
     }
     // Not while something is moving: the step waits for the move to end rather than costing it a frame.
-    if (typeof document !== "undefined" && typeof document.getAnimations === "function"
+    // After a few deferrals it runs anyway, so a long finite animation cannot hold warm-up back for good.
+    if (deferrals < 5 && typeof document !== "undefined" && typeof document.getAnimations === "function"
       && document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getComputedTiming().iterations !== Infinity)) {
+      deferrals += 1;
       steps.unshift(step);
       idle(next);
       return;
     }
+    deferrals = 0;
     try { const more = step(); if (typeof more === "function") steps.unshift(more); } catch (error) { console.error(error); }
     idle(next);
   };
