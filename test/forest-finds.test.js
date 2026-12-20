@@ -28820,6 +28820,17 @@ test("town trees: the boot path adds trees after the existing places and never t
   assert.equal(none.map((p) => p.id).join(), "a,b");
 });
 
+test("town trees: a Waltham Forest protected tree shows its address and the date the order was made", () => {
+  const [tree, bare] = app.normalizeTownTrees({ trees: [
+    { id: "tpo:A", source: "waltham-forest", town: "leytonstone", lat: 51.568, lon: 0.008, tpoReference: "TPO 1", current: true, address: "Tesco, 5 Gainsborough Road", orderDate: "2025-10-30" },
+    { id: "tpo:B", source: "waltham-forest", town: "leytonstone", lat: 51.569, lon: 0.009, tpoReference: "TPO 2", current: true },
+  ] });
+  assert.match(tree.description, /Address: Tesco, 5 Gainsborough Road\./);
+  assert.match(tree.description, /Order made 30 Oct 2025\./);
+  assert.ok(tree.description.indexOf("current") < tree.description.indexOf("Address:"));
+  assert.doesNotMatch(bare.description, /Address|Order made/);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

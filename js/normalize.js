@@ -574,6 +574,12 @@ function townTreeTownName(slug) {
   if (!slug) return null;
   return TOWN_TREE_TOWN_NAMES[slug] || String(slug).split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
+const TOWN_TREE_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function formatTownTreeOrderDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  return `${Number(m[3])} ${TOWN_TREE_MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+}
 function normalizeTownTrees(data) {
   const input = Array.isArray(data && data.trees) ? data.trees : [];
   return input
@@ -589,6 +595,9 @@ function normalizeTownTrees(data) {
         const reference = item.tpoReference || item.reference;
         if (reference) facts.push(`Tree preservation order ${reference}`);
         if (typeof item.current === "boolean") facts.push(item.current ? "The order is current" : "The order has ended");
+        if (item.address) facts.push(`Address: ${String(item.address).trim().replace(/[,\s]+$/, "")}`);
+        const orderMade = formatTownTreeOrderDate(item.orderDate);
+        if (orderMade) facts.push(`Order made ${orderMade}`);
       } else {
         if (item.leafType) facts.push(`${item.leafType.charAt(0).toUpperCase()}${item.leafType.slice(1)} tree`);
         if (item.species) facts.push(`Species: ${item.species}`);

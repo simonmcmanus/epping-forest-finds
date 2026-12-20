@@ -78,7 +78,7 @@ function osmTree(row) {
 }
 
 function wfTree(row) {
-  return {
+  const tree = {
     id: `tpo:${row.reference}`,
     source: "waltham-forest",
     town: "leytonstone",
@@ -88,6 +88,9 @@ function wfTree(row) {
     tpoReference: row.tpo,
     current: row.end_date === "",
   };
+  if (row.address) tree.address = row.address;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(row.order_date)) tree.orderDate = row.order_date;
+  return tree;
 }
 
 function main() {
