@@ -44341,6 +44341,40 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-theydon-oak",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08771,
+          51.67357
+        ]
+      },
+      "properties": {
+        "id": "manual/the-theydon-oak",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Theydon Oak",
+        "category": "pub",
+        "categoryLabel": "Pub",
+        "amenity": "pub",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/food-and-drink/pubs-and-bars/theydon-oak",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 60.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

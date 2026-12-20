@@ -7173,6 +7173,40 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-church",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00347,
+          51.68758
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-church",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey Church (Church of the Holy Cross and St Lawrence)",
+        "category": "place_of_worship",
+        "categoryLabel": "Place Of Worship",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/waltham-abbey-church",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1301.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

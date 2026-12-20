@@ -3915,6 +3915,237 @@
         "distanceToForestBoundaryMetres": 976.7,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/epping-forest-district-museum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.00036,
+          51.68667
+        ]
+      },
+      "properties": {
+        "id": "manual/epping-forest-district-museum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Epping Forest District Museum",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/epping-forest-district-museum",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1081.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/royal-gunpowder-mills",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00845,
+          51.69766
+        ]
+      },
+      "properties": {
+        "id": "manual/royal-gunpowder-mills",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Royal Gunpowder Mills",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/the-royal-gunpowder-mills",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 661.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/national-jazz-archive",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.05899,
+          51.64913
+        ]
+      },
+      "properties": {
+        "id": "manual/national-jazz-archive",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "National Jazz Archive",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/the-national-jazz-archive",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 24.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/north-weald-and-district-miniature-railway",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.13882,
+          51.74109
+        ]
+      },
+      "properties": {
+        "id": "manual/north-weald-and-district-miniature-railway",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "North Weald & District Miniature Railway",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/north-weald-and-district-miniature-railway",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2160.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/high-beech-riding-school",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.02825,
+          51.66935
+        ]
+      },
+      "properties": {
+        "id": "manual/high-beech-riding-school",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "High Beech Riding School",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/activities/high-beech-riding-school",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 68.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/redwings-ada-cole-horse-sanctuary",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0605,
+          51.74494
+        ]
+      },
+      "properties": {
+        "id": "manual/redwings-ada-cole-horse-sanctuary",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Redwings Ada Cole Horse Sanctuary",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/redwings-ada-cole-horse-sanctuary",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1897.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roding-valley-meadows",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.07842,
+          51.63015
+        ]
+      },
+      "properties": {
+        "id": "manual/roding-valley-meadows",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roding Valley Meadows",
+        "category": "attraction",
+        "categoryLabel": "Attraction",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "attraction",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/roding-valley-meadows-p1762771",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2377.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }
