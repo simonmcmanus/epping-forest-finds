@@ -143,6 +143,8 @@
   }, { rootMargin: "0px 0px -8% 0px" });
 
   Array.prototype.forEach.call(targets, function (el) {
+    // The screenshot twin for the other colour scheme is not rendered, so it would never reveal.
+    if (el.tagName === "IMG" && !el.getClientRects().length) return;
     // Siblings in a row arrive one after another, capped so nothing lags.
     // A screenshot's phone and caption move as two objects: the caption
     // trails its phone, so they read as separate pieces.

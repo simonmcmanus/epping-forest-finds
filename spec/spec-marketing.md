@@ -231,7 +231,7 @@ Sections, in order:
    that routes try to favour scenic forest paths and alleyways, without
    guaranteeing them. The screenshots are interim real captures from the app
    (`app-search.jpg`, `app-nearby-route.png`, `app-tree-age.png`), at
-   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each is framed as a
+   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each has a dark twin (`app-search-dark.jpg`, `app-nearby-route-dark.png`, `app-tree-age-dark.png`, captured by `scripts/capture-home-dark-app-shots.js`) in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page itself stays light and does not read the app's theme. Each is framed as a
    phone with a 4px dark-green rounded border and no card around it; its white
    caption card, exactly the phone's width, tucks behind the bottom of the
    phone, and the three caption cards stretch to a common height on wide

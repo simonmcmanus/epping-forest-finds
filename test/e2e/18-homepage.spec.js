@@ -238,6 +238,7 @@ test.describe("the marketing homepage", () => {
   });
 
   test("explains finding a specific tree by its tag and treating its age as an estimate", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
     const trees = page.locator("#find-trees");
     await expect(trees.getByRole("heading", { name: "What’s with the tree tags?" })).toBeVisible();
@@ -252,12 +253,14 @@ test.describe("the marketing homepage", () => {
       "2. Find your way there. Get a route that aims to favour forest paths and alleyways. Check the tag when you arrive.",
       "3. See its estimated age. An estimate from recorded girth and species, where available — not an exact birthday."
     ]);
-    await expect(trees.locator(".app-shot img")).toHaveCount(3);
-    const shots = await trees.locator(".app-shot img").evaluateAll(images => images.map(img => img.getAttribute("src")));
+    // Pinned to light above; each phone shows exactly one of its two images.
+    const visibleShots = trees.locator(".app-shot img:visible");
+    await expect(visibleShots).toHaveCount(3);
+    const shots = await visibleShots.evaluateAll(images => images.map(img => img.getAttribute("src")));
     expect(shots).toEqual(["assets/home/app-search.jpg", "assets/home/app-nearby-route.png", "assets/home/app-tree-age.png"]);
     for (const figure of await trees.locator(".app-shot").all()) {
       const tucked = await figure.evaluate(el => {
-        const phone = el.querySelector("img").getBoundingClientRect();
+        const phone = [...el.querySelectorAll("img")].find(img => img.getClientRects().length).getBoundingClientRect();
         const caption = el.querySelector("figcaption").getBoundingClientRect();
         return caption.top < phone.bottom && caption.bottom > phone.bottom
           && Math.abs(caption.width - phone.width) < 1 && Math.abs(caption.left - phone.left) < 1;
@@ -265,6 +268,34 @@ test.describe("the marketing homepage", () => {
       expect(tucked).toBe(true);
     }
     await expect(trees.locator(".steps")).toHaveCount(0);
+  });
+
+  for (const [scheme, files] of [
+    ["light", ["app-search.jpg", "app-nearby-route.png", "app-tree-age.png"]],
+    ["dark", ["app-search-dark.jpg", "app-nearby-route-dark.png", "app-tree-age-dark.png"]],
+  ]) {
+    test(`shows the ${scheme} app screenshots to a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      const visible = page.locator("#find-trees .app-shot img:visible");
+      await expect(visible).toHaveCount(3);
+      expect(await visible.evaluateAll(images => images.map(img => img.getAttribute("src"))))
+        .toEqual(files.map(file => "assets/home/" + file));
+      // The hidden twin is out of the accessibility tree: one named image per phone, whichever scheme.
+      await expect(page.locator("#find-trees .app-shot").getByRole("img", { name: /^The app’s/ })).toHaveCount(3);
+    });
+  }
+
+  test("snapshot: homepage tag story, dark colour scheme", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+    await page.goto("/");
+    const story = page.locator("#find-trees .tag-story");
+    await story.scrollIntoViewIfNeeded();
+    const shots = story.locator(".app-shot img:visible");
+    await expect(shots).toHaveCount(3);
+    await expect(shots.first()).toHaveAttribute("src", "assets/home/app-search-dark.jpg");
+    await expect.poll(() => shots.evaluateAll(images => images.every(i => i.complete && i.naturalWidth > 0))).toBe(true);
+    await expect(story).toHaveScreenshot("homepage-tag-story-dark.png");
   });
 
   test("places the circular tag beside the introduction on desktop and above it on mobile", async ({ page }) => {
@@ -409,14 +440,14 @@ test.describe("the marketing homepage", () => {
     // A screenshot's caption trails its phone, so the two read as separate objects.
     const shot = page.locator(".app-shot").last();
     const [phoneDelay, captionDelay] = await shot.evaluate(fig =>
-      [fig.querySelector("img"), fig.querySelector("figcaption")].map(el => parseFloat(el.style.transitionDelay) || 0));
+      [[...fig.querySelectorAll("img")].find(i => i.getClientRects().length), fig.querySelector("figcaption")].map(el => parseFloat(el.style.transitionDelay) || 0));
     expect(captionDelay, "the caption trails the phone").toBeGreaterThan(phoneDelay);
     await shot.scrollIntoViewIfNeeded();
     await expect(shot.locator(".reveal")).toHaveCount(0);
     if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
       await shot.hover();
       const lift = el => new DOMMatrix(getComputedStyle(el).transform).m42;
-      await expect.poll(() => shot.locator("img").evaluate(lift)).toBeLessThan(0);
+      await expect.poll(() => shot.locator("img:visible").evaluate(lift)).toBeLessThan(0);
       await expect.poll(() => shot.locator("figcaption").evaluate(lift)).toBeLessThan(0);
     }
 
@@ -511,11 +542,12 @@ test.describe("the marketing homepage", () => {
       expect(pathname === "/cookie-consent.js" || /^\/assets\/home\//.test(pathname)).toBe(true);
     }
     await expect(page.locator(".hero-photo img")).toBeVisible();
-    for (const image of await page.locator('img[loading="lazy"]').all()) {
+    // Only rendered images: the app screenshot for the other colour scheme is display:none and never fetched.
+    for (const image of await page.locator('img[loading="lazy"]:visible').all()) {
       await image.scrollIntoViewIfNeeded();
       await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     }
-    await expect.poll(() => page.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
+    await expect.poll(() => page.locator("img:visible").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
     expect(requests.filter(path => /^\/(js|css|data)\//.test(path))).toEqual([]);
   });
 
