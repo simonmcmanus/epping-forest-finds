@@ -28752,6 +28752,17 @@ test("town trees: an OpenStreetMap tree reads as a Town tree and a Waltham Fores
   }
 });
 
+test("town trees: the place panel description names the town the tree is in", () => {
+  const [osm, tpo, theydon] = app.normalizeTownTrees({ trees: [
+    { id: "osm:2", source: "osm", town: "leytonstone", lat: 51.568, lon: 0.008, leafType: "broadleaved", species: "Quercus robur" },
+    { id: "tpo:WF/14", source: "waltham-forest", town: "leytonstone", lat: 51.569, lon: 0.009, tpoReference: "TPO 14", current: true },
+    { id: "osm:3", source: "osm", town: "theydon-bois", lat: 51.67, lon: 0.1, leafType: "needleleaved" },
+  ] });
+  assert.match(osm.description, /^In Leytonstone\. Broadleaved tree\./);
+  assert.match(tpo.description, /^In Leytonstone\. Tree preservation order TPO 14\./);
+  assert.match(theydon.description, /^In Theydon Bois\./);
+});
+
 test("town trees: all the good chunks arrive together and one failed chunk drops only its own trees", async () => {
   const docs = {
     "idx": { chunks: [{ url: "a" }, { url: "b" }, { url: "c" }] },

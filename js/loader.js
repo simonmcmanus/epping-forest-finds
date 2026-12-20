@@ -808,6 +808,16 @@ async function loadMapData() {
     if (!boot) return loadPlacesFromSources();
     bootPlaces = boot;
     applyBootPlaces(boot);
+    // The boot file has no town trees, and the source path (which carries them as a slot) only runs when the boot file is
+    // stale, so the trees are added here as their own optional step. Ids already on the map are never added twice.
+    loadTownTreePlaces(TOWN_TREE_INDEX_URL, fetchJson).catch(() => []).then((places) => {
+      const have = new Set(state.landmarks.map((place) => place.id));
+      const fresh = places.filter((place) => !have.has(place.id));
+      if (!fresh.length) return;
+      state.landmarks = state.landmarks.concat(fresh);
+      pruneBeyondMapReach({ trees: false, cows: false });
+      notifyInteractiveDataChange();
+    });
     return eventsDataPromise.then(applyEventLocations);
   });
   // The Places step finishes with the place sources alone, not with trees, paths or roads.

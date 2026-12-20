@@ -563,6 +563,17 @@ const TOWN_TREE_CREDITS = {
   osm: "\u00a9 OpenStreetMap contributors",
   "waltham-forest": "Contains public sector information licensed under the Open Government Licence v3.0. \u00a9 London Borough of Waltham Forest.",
 };
+const TOWN_TREE_TOWN_NAMES = {
+  leytonstone: "Leytonstone",
+  wanstead: "Wanstead",
+  woodford: "Woodford",
+  "theydon-bois": "Theydon Bois",
+  epping: "Epping",
+};
+function townTreeTownName(slug) {
+  if (!slug) return null;
+  return TOWN_TREE_TOWN_NAMES[slug] || String(slug).split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
 function normalizeTownTrees(data) {
   const input = Array.isArray(data && data.trees) ? data.trees : [];
   return input
@@ -572,6 +583,8 @@ function normalizeTownTrees(data) {
       if (latitude == null || longitude == null || !item.id) return null;
       const protectedTree = item.source === "waltham-forest";
       const facts = [];
+      const townName = townTreeTownName(item.town);
+      if (townName) facts.push(`In ${townName}`);
       if (protectedTree) {
         const reference = item.tpoReference || item.reference;
         if (reference) facts.push(`Tree preservation order ${reference}`);
