@@ -4446,6 +4446,9 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
     selectOverview(enterAnimated);
     if (restoredFilters && typeof announceNearbyResultStatus === "function") announceNearbyResultStatus();
   }
+  // The address is about to be rewritten to plain /nearby, which names no card. Pin the card this render derived from the
+  // landing's path now, or any later render of the list (a late data refresh) would derive from /nearby and close it.
+  if (render && !closeCard && nearbyRailGroup()) pinRailGroup();
   springInspectorBack();
   // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
   // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.

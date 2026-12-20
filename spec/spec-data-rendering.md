@@ -2136,7 +2136,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     as well as on a reload. The first-visit invite does not unfold it. A card
     can only be opened from an unfolded rail in the UI; if `toggleRailPeek()` is asked to open one while folded it
     unfolds (and remembers it) first. The reader's own fold on a landing pins "no card" and is respected until
-    the next arrival re-derives from the path. The static `/nearby/<slug>/` landings render unfolded (their card is open). The plain `/nearby` static page is drawn
+    the next arrival re-derives from the path. `goToInitialView()` (a return to the landing that is not the Nearby tab) rewrites the address to plain `/nearby`, so once it has rendered the landing's card it pins that card, and a later redraw of the list (a late data refresh) keeps it open. The static `/nearby/<slug>/` landings render unfolded (their card is open). The plain `/nearby` static page is drawn
     unfolded too, so without JavaScript, or in a browser that ignores the script below, every category link is reachable. Its `.rail-ph` stand-in
     bar carries the default selection's summary and chevron (inert, `aria-hidden`, normally invisible). A tiny inline script in that page's
     `<head>` (generated pages only; `RAIL_START_FOLDED_SCRIPT` in `scripts/generate-find-pages.js`) adds `rail-start-folded` to `<html>`

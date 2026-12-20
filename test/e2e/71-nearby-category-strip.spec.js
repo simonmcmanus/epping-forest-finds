@@ -3,7 +3,7 @@
 // its icon. Tapping an icon only opens the card; the card's chips save the filter set.
 // See spec-data-rendering.md "Nearby filter rail".
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox, waitForNearbyListStable } = require("./helpers");
 
 // A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -759,6 +759,10 @@ test.describe("Nearby category strip", () => {
     await page.evaluate(() => goToInitialView());
     await expect(rail(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    // The address now reads plain /nearby; a later redraw of the list (a data refresh arriving late) must keep the card.
+    await waitForNearbyListStable(page);
+    await page.evaluate(() => selectOverview(false));
+    await expect(card(page), "a later redraw keeps the landing's card").toHaveAttribute("data-rail-peek", "food");
     await page.locator("#nearbyToggle").click();
     await expect(card(page), "only the Nearby tab closes a landing's card outright").toHaveCount(0);
   });
