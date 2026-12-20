@@ -1306,8 +1306,8 @@ once. Their SIL Open Font Licences sit beside the files (`OFL-RobotoSlab.txt`,
 `OFL-PublicSans.txt`). The public `/contribute`, `/terms.html` and `/beta` pages use
 the same two faces and body stack, so every public page reads as one site. Marketing
 still never imports app CSS or JS; the Roboto Slab file is a separate copy of the
-app's. The weekly Ledger reports and their `/reports` index still load Fraunces from
-Google Fonts and are tracked separately.
+app's. The weekly Ledger reports, their `/reports` index and the community tree report use the
+same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
 No new colours. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette

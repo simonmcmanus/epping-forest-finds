@@ -55,7 +55,7 @@ REPORT_CSS = """
   header.masthead h1.title{margin-bottom:0;}
   header.masthead > .banner{grid-column:1 / -1;max-width:none;margin:0;padding:0 28px 28px;}
   .eyebrow{color:#c9dfc9;font-size:.82rem;font-weight:600;letter-spacing:.06em;margin:0 0 16px;}
-  h1.title{font-family:"Fraunces",serif;font-weight:600;font-size:clamp(2.6rem,5vw,4rem);letter-spacing:-.04em;line-height:1.05;margin:0 0 20px;text-wrap:balance;}
+  h1.title{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;font-weight:600;font-size:clamp(2.6rem,5vw,4rem);letter-spacing:-.04em;line-height:1.05;margin:0 0 20px;text-wrap:balance;}
   .meta-row{display:flex;flex-direction:column;gap:10px;font-size:.9rem;color:#d8e5d3;}
   .meta-row .coverage{font-size:.78rem;line-height:1.6;}
   .ledger-name{margin:0 0 12px;font-size:.85rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#d8e5d3;}
@@ -139,7 +139,7 @@ REPORT_CSS = """
 
   section{margin:48px 0;}
   h2.section-title{
-    font-family:"Fraunces", serif;
+    font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;
     font-weight:600;
     font-size:1.5rem;
     margin:0 0 4px;
@@ -190,7 +190,7 @@ REPORT_CSS = """
     text-anchor:middle;
     dominant-baseline:central;
   }
-  .compass text{font-family:"Fraunces",serif; font-size:12px; fill:var(--ink-soft); font-weight:600;}
+  .compass text{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif; font-size:12px; fill:var(--ink-soft); font-weight:600;}
   .compass line{stroke:var(--ink-soft); stroke-width:1;}
 
   .legend{
@@ -263,7 +263,7 @@ REPORT_CSS = """
   .pin-chip.warning{background:var(--status-warning); color:var(--status-warning-ink);}
   .pin-chip.event{background:var(--status-event);}
   /* Small flex-basis lets the title wrap beside the icons instead of being pushed to its own row. */
-  .card h3{font-family:"Fraunces", serif; font-weight:600; font-size:1.12rem; margin:0; line-height:1.25; flex:1 1 12ch; min-width:0;}
+  .card h3{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif; font-weight:600; font-size:1.12rem; margin:0; line-height:1.25; flex:1 1 12ch; min-width:0;}
   .status-label{
     font-size:0.72rem;
     font-weight:700;
@@ -306,7 +306,7 @@ REPORT_CSS = """
     font-size:0.86rem;
   }
   footer.sources h4{
-    font-family:"Fraunces", serif;
+    font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;
     font-weight:600;
     color:var(--ink-soft);
     font-size:0.95rem;
@@ -525,7 +525,7 @@ REPORT_CSS = """
     font-size:0.88rem;
   }
   .ai-note h4{
-    font-family:"Fraunces", serif;
+    font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;
     font-weight:600;
     font-size:0.95rem;
     color:var(--ink);
@@ -535,8 +535,14 @@ REPORT_CSS = """
   .ai-note p:last-child{margin-bottom:0;}
 """
 
+# Self-hosted, same files as the marketing pages (assets/home/fonts/, OFL): no third-party font host, works offline.
+# JetBrains Mono is no longer loaded; .mono falls back to the system monospace stack.
 FONT_LINKS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-    '<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,340;0,9..144,480;0,9..144,600;0,9..144,720;1,9..144,480;1,9..144,600&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">'
+    '<link rel="preload" href="/assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>\n'
+    '<link rel="preload" href="/assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>\n'
+    '<style>\n'
+    '@font-face{font-family:"Roboto Slab";font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/home/fonts/RobotoSlab-latin-var.woff2") format("woff2");}\n'
+    '@font-face{font-family:"Public Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/home/fonts/PublicSans-latin-var.woff2") format("woff2");}\n'
+    '@font-face{font-family:"Roboto Slab Fallback";font-weight:400 800;src:local("Times New Roman"),local("Liberation Serif"),local("Times");size-adjust:110%;ascent-override:98%;descent-override:26%;line-gap-override:0%;}\n'
+    '</style>'
 )
