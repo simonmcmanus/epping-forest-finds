@@ -1004,6 +1004,8 @@ globalThis.__forestFindsTest = {
   ledgerMentionHtml,
   openFiltersScreen,
   openSettings,
+  openTownPicker,
+  dismissTownPicker,
   openReportModal,
   goToInitialView,
   applySelectionFromHash,
@@ -10131,6 +10133,23 @@ test("select_map_item GA event carries a specific venue category for landmarks, 
     for (const value of Object.values(call[2])) {
       assert.notEqual(typeof value, "number", "GA item events must never carry raw coordinates");
     }
+  }
+});
+
+test("opening the Places map sends one GA screen_view, without coordinates", () => {
+  const calls = [];
+  const originalGtag = app.windowStub.gtag;
+  app.windowStub.gtag = (...args) => calls.push(args);
+  const names = () => calls.filter((c) => c[1] === "screen_view").map((c) => c[2].screen_name);
+  try {
+    withTownCategory(app, () => {
+      try { app.openTownPicker(null); } catch (_) { /* the stub DOM may stop a later step; the view is sent first */ }
+      assert.deepEqual(names(), ["Places"], "Places sends screen_view exactly once");
+      for (const c of calls) for (const v of Object.values(c[2] || {})) assert.notEqual(typeof v, "number");
+      try { app.dismissTownPicker({ refit: false, render: false, keepUrl: true }); } catch (_) { /* nothing to close */ }
+    });
+  } finally {
+    app.windowStub.gtag = originalGtag;
   }
 });
 

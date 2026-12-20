@@ -4752,6 +4752,7 @@ function walksPageGroupsHtml(walks) {
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
 function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walks");
   // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
@@ -5407,6 +5408,7 @@ function openWalkShare(opener) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || walkShareState.overlay) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walk share");
   const stopIndex = Number.isInteger(screen.stopIndex) ? screen.stopIndex : null;
   const title = stopIndex == null ? "Share this walk" : "Share this fact";
   const url = walkShareUrl(walk);
@@ -5582,6 +5584,7 @@ function restorePageBehind(overlay) {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");
   overlay.className = "town-picker town-choose-bar";
   overlay.setAttribute("role", "region");
@@ -5704,6 +5707,7 @@ if (history.state && history.state.townPicker) history.replaceState({ ...history
 // the picker's own history entry). "" is the whole forest: no town.
 function chooseTown(slug) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
+  if (next && typeof trackGaScreenView === "function") trackGaScreenView("Town");
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.

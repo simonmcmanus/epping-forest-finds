@@ -1342,6 +1342,7 @@ function shakeInspectorSheet() {
 // The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
 function leaveTownForNearby() {
   if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
   state.townSlug = null;
   state.townTab = "about";
   state.townArrivalPending = false;
@@ -1382,6 +1383,7 @@ function setupFilterPanelHandlers() {
           return;
         }
       }
+      if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
       goToInitialView(true, { closeCard: true });
     });
   }
