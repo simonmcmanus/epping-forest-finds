@@ -1422,7 +1422,7 @@
         "id": "node/10005216805",
         "osmType": "node",
         "osmId": 10005216805,
-        "name": "Baden-Powell\u2019s Boot",
+        "name": "Baden-Powell’s Boot",
         "category": "monument",
         "categoryLabel": "Monument",
         "amenity": null,
@@ -2773,7 +2773,7 @@
         "railway": null,
         "barrier": null,
         "entrance": null,
-        "heritage": null,
+        "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000194",
         "phone": null,
         "address": null,
@@ -2975,7 +2975,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1140098",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 1060.2,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3008,7 +3008,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251016",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 1271.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3041,7 +3041,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251159",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 1168.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3074,7 +3074,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251161",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 958.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3107,7 +3107,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251162",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 1022.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3140,7 +3140,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1262902",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 995.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
@@ -3173,7 +3173,7 @@
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1329390",
         "phone": null,
         "address": null,
-        "distanceToForestBoundaryMetres": 797.4,
+        "distanceToForestBoundaryMetres": 1181.5,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     }

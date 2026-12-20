@@ -6463,8 +6463,8 @@
         "inscription_or_summary": "Former Chingford Fire Station Locally listed building The original home of the Chingford Voluntary Fire Brigade erected in 1899 by Chingford Urban District Council for the sum of £300. It remained in use until replaced by a new fire station in the Ridgeway in the late 1920's.",
         "public_location": true
       },
-      "notes": "OpenPlaques plaque 8299 (blue plaque). Inscription and GPS point from OpenPlaques.",
-      "confidence": "high for plaque/address, high for GPS (OpenPlaques)",
+      "notes": "OpenPlaques plaque 8299 (blue plaque). Inscription and GPS point from OpenPlaques. OpenPlaques lists this plaque as no longer current (is_current false), so it may have been removed; check on the ground.",
+      "confidence": "medium: OpenPlaques lists this plaque as no longer current; check on the ground",
       "sources": [
         "https://openplaques.org/plaques/8299"
       ],
