@@ -27,7 +27,7 @@ const body = (extra = {}) => ({ locations: [], clicks: [], navigation: [], ...ex
 const json = (route, status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
 
 async function openWalks(page, testInfo, { tracks = body(WALKS), route } = {}) {
-  await page.setViewportSize(testInfo.project.name === "mobile" ? { width: 393, height: 1400 } : { width: 1280, height: 1000 });
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await skipOnboarding(page);
   await page.clock.setFixedTime(new Date(NOW));
   await page.route(/\/api\/admin\/me/, (r) => json(r, 200, { signedIn: true, name: "Test Admin" }));
@@ -71,6 +71,15 @@ test.describe("Admin Walks", () => {
     await expect(page.locator("#adminWalks .walks-table")).toContainText("Save the forest");
     await settle(page);
     await expect(page).toHaveScreenshot("admin-walks-loaded.png");
+  });
+
+  test("snapshot: admin walks, phone width", async ({ page }, testInfo) => {
+    // Admin specs run only in the desktop project, so the phone layout is checked here at 390px.
+    await openWalks(page, testInfo);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator("#adminWalks .walks-table")).toContainText("Save the forest");
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-walks-phone.png");
   });
 
   test("snapshot: admin walks, none in the window", async ({ page }, testInfo) => {
