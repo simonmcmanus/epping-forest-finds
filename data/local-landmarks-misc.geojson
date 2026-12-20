@@ -7173,6 +7173,414 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-st-barnabas-and-st-james-the-greater",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.02108,
+          51.57685
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-st-barnabas-and-st-james-the-greater",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of St Barnabas and St James the Greater",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065600",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 858.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/united-free-church-woodford-green",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.02096,
+          51.61109
+        ]
+      },
+      "properties": {
+        "id": "manual/united-free-church-woodford-green",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "United Free Church",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081029",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 14.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-all-saints-1111135",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.04639,
+          51.74364
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-all-saints-1111135",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of All Saints",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1111135",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 2193.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-all-saints-1111168",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08897,
+          51.72074
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-all-saints-1111168",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of All Saints",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1111168",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1333.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/parish-church-of-st-mary-the-virgin-1165405",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08039,
+          51.62449
+        ]
+      },
+      "properties": {
+        "id": "manual/parish-church-of-st-mary-the-virgin-1165405",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Parish Church of St Mary the Virgin",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1165405",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 2486.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-all-saints-1169440",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.12719,
+          51.67391
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-all-saints-1169440",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of All Saints",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1169440",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1854.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-st-mary-the-virgin-1190948",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.05953,
+          51.54843
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-st-mary-the-virgin-1190948",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of St Mary the Virgin",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190948",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 845.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-st-mary-of-eton-with-st-augustine",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.03063,
+          51.5454
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-st-mary-of-eton-with-st-augustine",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of St Mary of Eton with St Augustine",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1226605",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 2932.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/parish-church-of-st-mary-the-virgin-1293623",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01505,
+          51.56379
+        ]
+      },
+      "properties": {
+        "id": "manual/parish-church-of-st-mary-the-virgin-1293623",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Parish Church of St Mary the Virgin",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1293623",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1165.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.06929,
+          51.55794
+        ]
+      },
+      "properties": {
+        "id": "manual/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Chapel, Ilford Hospital of St Mary and St Thomas of Canterbury",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1300587",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1240.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/midnight-chapel",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00244,
+          51.6881
+        ]
+      },
+      "properties": {
+        "id": "manual/midnight-chapel",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Midnight Chapel",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1337453",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1218.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/parish-church-of-st-marys-1357600",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0118,
+          51.58507
+        ]
+      },
+      "properties": {
+        "id": "manual/parish-church-of-st-marys-1357600",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Parish Church of St Mary’s",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357600",
+        "phone": null,
+        "address": null,
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 754.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

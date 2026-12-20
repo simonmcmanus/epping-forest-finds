@@ -2252,6 +2252,699 @@
         "distanceToForestBoundaryMetres": 460.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/latton-priory",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.12225,
+          51.73853
+        ]
+      },
+      "properties": {
+        "id": "manual/latton-priory",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Latton Priory",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017386",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1365.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/obelisk-325m-nw-of-cobbin-pond",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.03264,
+          51.6994
+        ]
+      },
+      "properties": {
+        "id": "manual/obelisk-325m-nw-of-cobbin-pond",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Obelisk 325m NW of Cobbin Pond",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002158",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 802.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/moated-site-known-as-marshalls",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.13359,
+          51.71865
+        ]
+      },
+      "properties": {
+        "id": "manual/moated-site-known-as-marshalls",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Moated site known as Marshalls, 290m south of Weald Place",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017249",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 104.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/purlieu-bank",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.09742,
+          51.68262
+        ]
+      },
+      "properties": {
+        "id": "manual/purlieu-bank",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Purlieu Bank",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1427620",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 3.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/world-war-ii-bombing-decoy-nazeing",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.05118,
+          51.73248
+        ]
+      },
+      "properties": {
+        "id": "manual/world-war-ii-bombing-decoy-nazeing",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "World War II bombing decoy Nazeing",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1020391",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 985.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-royal-gunpowder-factory",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01058,
+          51.69764
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-royal-gunpowder-factory",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey Royal Gunpowder Factory",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1016618",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 797.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/lippitts-hill-heavy-anti-aircraft-gunsite",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01701,
+          51.65504
+        ]
+      },
+      "properties": {
+        "id": "manual/lippitts-hill-heavy-anti-aircraft-gunsite",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Heavy Anti-aircraft gunsite including Anti-Tank Blocks on Lippitts Hill",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1019487",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 196.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-gatehouse-and-stoney-bridge",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00282,
+          51.68946
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-gatehouse-and-stoney-bridge",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey, including gatehouse and Stoney Bridge",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002181",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1207.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/moated-site-350m-south-of-dorrington-farm",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.10366,
+          51.73965
+        ]
+      },
+      "properties": {
+        "id": "manual/moated-site-350m-south-of-dorrington-farm",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Moated site 350m south of Dorrington Farm",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1016799",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 491.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/cheshunt-bofors-anti-aircraft-gun-platform",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01899,
+          51.70201
+        ]
+      },
+      "properties": {
+        "id": "manual/cheshunt-bofors-anti-aircraft-gun-platform",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "World War II Bofors Anti-aircraft gun platform 340m south east of Cheshunt railway station",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1021000",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 801.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roman-villa-300m-south-of-long-shaw",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.09405,
+          51.65606
+        ]
+      },
+      "properties": {
+        "id": "manual/roman-villa-300m-south-of-long-shaw",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roman villa 300m south of Long Shaw",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008896",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1019.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/eleanor-cross-waltham-cross",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.03298,
+          51.68583
+        ]
+      },
+      "properties": {
+        "id": "manual/eleanor-cross-waltham-cross",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Eleanor Cross, Waltham Cross",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017471",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2737,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/roman-villa-south-of-hill-farm",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.12782,
+          51.65834
+        ]
+      },
+      "properties": {
+        "id": "manual/roman-villa-south-of-hill-farm",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Roman villa south of Hill Farm",
+        "category": "archaeological_site",
+        "categoryLabel": "Archaeological Site",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "archaeological_site",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008893",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2335.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/valentines-park",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.06978,
+          51.56974
+        ]
+      },
+      "properties": {
+        "id": "manual/valentines-park",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Valentines Park",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000843",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1287.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/coopersale-house",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.13067,
+          51.69717
+        ]
+      },
+      "properties": {
+        "id": "manual/coopersale-house",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Coopersale House",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1001485",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 953.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/wanstead-park",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.0329,
+          51.56784
+        ]
+      },
+      "properties": {
+        "id": "manual/wanstead-park",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Wanstead Park",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000194",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 75,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/dr-barnardos-memorial",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08435,
+          51.58602
+        ]
+      },
+      "properties": {
+        "id": "manual/dr-barnardos-memorial",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Dr Barnardo’s Memorial at Barnardo’s",
+        "category": "memorial",
+        "categoryLabel": "Memorial",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "memorial",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081001",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 2971.7,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/valentines-mansion",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.06637,
+          51.57212
+        ]
+      },
+      "properties": {
+        "id": "manual/valentines-mansion",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Valentines Mansion",
+        "category": "historic",
+        "categoryLabel": "Historic",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081014",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1115.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/abbey-gateway",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00379,
+          51.68842
+        ]
+      },
+      "properties": {
+        "id": "manual/abbey-gateway",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Abbey Gateway",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1124156",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1303.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/raikes-mausoleum",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01978,
+          51.59809
+        ]
+      },
+      "properties": {
+        "id": "manual/raikes-mausoleum",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Raikes Mausoleum in St Mary’s Churchyard",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1183475",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 450.5,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/godfrey-monument",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.01986,
+          51.59778
+        ]
+      },
+      "properties": {
+        "id": "manual/godfrey-monument",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Godfrey Monument in St Mary’s Churchyard",
+        "category": "monument",
+        "categoryLabel": "Monument",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "monument",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357983",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 458.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }

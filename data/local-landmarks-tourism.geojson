@@ -3882,6 +3882,39 @@
         "distanceToForestBoundaryMetres": 449.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/the-water-house-william-morris-gallery",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.02038,
+          51.59126
+        ]
+      },
+      "properties": {
+        "id": "manual/the-water-house-william-morris-gallery",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "The Water House, Lloyd Park (William Morris Gallery)",
+        "category": "museum",
+        "categoryLabel": "Museum",
+        "amenity": null,
+        "shop": null,
+        "highway": null,
+        "tourism": "museum",
+        "historic": null,
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065620",
+        "phone": null,
+        "address": null,
+        "distanceToForestBoundaryMetres": 1272.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
     }
   ]
 }
