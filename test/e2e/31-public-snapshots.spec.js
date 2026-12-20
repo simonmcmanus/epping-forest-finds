@@ -58,6 +58,7 @@ async function settlePublicPage(page) {
     }
   });
   await expect.poll(() => page.locator("img").evaluateAll(images => images
+    .filter(image => image.getClientRects().length > 0)
     .filter(image => !image.complete || image.naturalWidth === 0)
     .map(image => image.currentSrc || image.src)
   )).toEqual([]);

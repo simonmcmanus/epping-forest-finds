@@ -1002,9 +1002,20 @@ function isRoyalCategory(place) {
   return hasFolkloreTopic(place, "royal");
 }
 
+// A place whose data carries an OSM `historic` or `heritage` type (a listed
+// building, a gate pier, a telephone kiosk, a church...) is a historic thing
+// in the area, even when no other rule recognises its category.
+function hasHistoricTypeTag(place) {
+  return Boolean(place) && [place.historic, place.heritage].some(
+    (value) => value !== null && value !== undefined && String(value).trim() !== "" && String(value).trim().toLowerCase() !== "no"
+  );
+}
+
 function isHistoryCategory(place) {
   return Boolean(place) && (
-    place.folkloreCategory === "history"
+    hasHistoricTypeTag(place)
+    || place.historyChip === true
+    || place.folkloreCategory === "history"
     || place.category === "history"
     || ["historic", "memorial", "monument", "archaeological_site", "ruins", "castle", "boundary_stone", "roman_road", "museum", "folly"].includes(place.category)
     || hasPlaceTag(place, "historic_site")

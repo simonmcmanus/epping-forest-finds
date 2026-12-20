@@ -2674,23 +2674,37 @@ test.describe("Nearby category rail fold motion", () => {
     await waitForUiToSettle(page);
   });
 
-  async function sampleListTop(page, trigger) {
-    await page.evaluate(() => {
+  // Samples the list's top on a deterministic clock: the click runs inside the page, every animation it starts is paused
+  // and stepped through its whole timeline by hand, and the list is measured at each step. A slow or starved CI frame
+  // loop can no longer skip the middle of the move, so a real jump in the motion is the only way a step can leap.
+  // Trade-off: the 20 uniform steps measure the animation's trajectory, so a too-fast or too-short glide is not caught
+  // by frame count, and real time-based jank during the glide is not sampled in this loop.
+  async function sampleListTop(page) {
+    const tops = await page.evaluate(async (steps) => {
       const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
-      window.__tops = [top()];
-      window.__sampling = true;
-      const tick = () => { window.__tops.push(top()); if (window.__sampling) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-    });
-    await trigger();
+      const out = [top()];
+      document.querySelector("#inspectorBody .rail-fold").click();
+      // Scoped to the inspector body (rail and list): a page-wide lookup would also pick up unrelated infinite animations (a spinner).
+      const anims = document.querySelector("#inspectorBody").getAnimations({ subtree: true })
+        .filter((anim) => Number.isFinite(anim.effect.getComputedTiming().endTime));
+      const end = Math.max(...anims.map((anim) => anim.effect.getComputedTiming().endTime));
+      anims.forEach((anim) => anim.pause());
+      for (let step = 1; step <= steps; step += 1) {
+        anims.forEach((anim) => { anim.currentTime = (end * step) / steps; });
+        out.push(top());
+      }
+      anims.forEach((anim) => anim.finish());
+      return out;
+    }, 20);
     await page.waitForFunction(() => document.querySelector("#inspectorBody .filter-rail").getAnimations({ subtree: true }).length === 0);
     await waitForFrames(page, 3);
-    return page.evaluate(() => { window.__sampling = false; return window.__tops; });
+    tops.push(await page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top));
+    return tops;
   }
 
   test("folding with a card open glides the list up in one continuous move, and unfolding gives the strip and a chip row back without the list rising", async ({ page }) => {
     await openCardSettled(page, "food");
-    const up = await sampleListTop(page, () => fold(page).click());
+    const up = await sampleListTop(page);
     const startUp = up[0];
     const endUp = up[up.length - 1];
     expect(startUp - endUp, "the card's room was given back").toBeGreaterThan(25);
@@ -2700,7 +2714,7 @@ test.describe("Nearby category rail fold motion", () => {
 
     // Unfolding gives back the strip and opens a group's chip row: the list moves down by about that much and never
     // rises above where it started.
-    const down = await sampleListTop(page, () => fold(page).click());
+    const down = await sampleListTop(page);
     for (const top of down) expect(top).toBeGreaterThanOrEqual(down[0] - 0.5);
     expect(down[down.length - 1] - down[0], "the strip is taller than the folded bar").toBeGreaterThanOrEqual(12);
     await expect(fold(page)).toBeFocused();

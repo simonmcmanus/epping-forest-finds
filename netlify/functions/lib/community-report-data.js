@@ -150,9 +150,6 @@ function renderReportHtml(report, { csvUrl = "?format=csv", geoJsonUrl = "?forma
   <meta name="robots" content="noindex">
   <title>Community-reported tree discrepancies | Epping Forest Finds</title>
   <link rel="icon" href="/assets/home/favicon.png" type="image/png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/home/home.css">
 </head>
 <body>

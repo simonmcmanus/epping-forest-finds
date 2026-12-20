@@ -414,7 +414,6 @@ const state = {
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
   // like the two-finger pinch does -- see startNearbyRadiusGesture, js/nav.js.
   gestureRadiusBaseMinutes: null,
-  showAllOutsideRadius: false,
   townChoosing: false,
   forestOutline: null,
   townHover: null,
@@ -728,6 +727,8 @@ let watchFirstFixMotionSetupDone = false;
 // towns file has not arrived (townCategoryPending says that last case). Asked for on every draw, so the answer is kept
 // until the path or the loaded towns change.
 let _townContext = null;
+// While a draw frame paints, the town context is answered once and reused (beginTownFrame/endTownFrame, called by draw()).
+let _townContextFrame;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
@@ -1680,7 +1681,7 @@ function openNearestTownWhenFar() {
   state.farTownPending = false;
   if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
   const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
-  if (town) chooseTown(town.slug);
+  if (town) chooseTown(town.slug, { automatic: true });
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -4293,7 +4294,17 @@ function townSheetFrameTown(slug) {
   const lat = item && Number(item.latitude);
   return Number.isFinite(lon) && Number.isFinite(lat) && pointInTown(named, lon, lat) ? named : null;
 }
+function beginTownFrame() {
+  _townContextFrame = undefined;
+  _townContextFrame = townCategoryContext();
+}
+
+function endTownFrame() {
+  _townContextFrame = undefined;
+}
+
 function townCategoryContext() {
+  if (_townContextFrame !== undefined) return _townContextFrame;
   const pathname = window.location.pathname;
   const towns = loadedTowns();
   const slug = state.townSlug;
@@ -4325,6 +4336,12 @@ function townSheetContext() {
 function townFrameScope() {
   // The frame follows the town, not the chips: changing the rail never leaves it.
   return townCategoryContext();
+}
+
+// Whether the map on screen is a town's: its frame, with no place open and no town chooser. Here the camera frames the town
+// and a wheel or pinch zooms it, the reader's radar cone is drawn larger, and the way back to the town is offered.
+function townMapShowing() {
+  return Boolean(townFrameScope() && !state.townChoosing && !state.selected);
 }
 
 // A reader's town choice: /places/<slug>/ or /walks/ on a fresh arrival, or the map choice. Validated against the towns when they have
@@ -4806,6 +4823,7 @@ function walksPageGroupsHtml(walks) {
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
 function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walks");
   // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
@@ -5227,14 +5245,34 @@ function markWalkMapExplored() {
 function syncWalkBackButton() {
   const button = els.walkBackButton;
   if (!button) return;
-  const show = walkMapExplored();
+  // The same pill is the way back to the town on a town's map the reader has moved.
+  const town = townMapShowing() ? townFrameScope() : null;
+  const townMoved = Boolean(town && state.townCameraMovedFor === town.town.slug);
+  const name = townMoved ? `Back to ${town.town.name}` : "Back to the walk";
+  if (button.title !== name) {
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    const label = button.querySelector(".walk-back-label");
+    if (label) label.textContent = name;
+  }
+  const show = walkMapExplored() || townMoved;
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
   if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
 }
 
+// The map the reader has moved goes back to the whole town, as it was framed on arrival.
+function backToTown() {
+  state.townCameraMovedFor = null;
+  stopViewportAnimation();
+  townFocusLive = true;
+  try { ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true }); } finally { townFocusLive = false; }
+  syncWalkBackButton();
+}
+
 function walkBackToRoute() {
+  if (townMapShowing()) return backToTown();
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
@@ -5384,13 +5422,19 @@ function walkReachCurrentStop() {
     refreshWalkReachZone();
     return;
   }
-  const wasComplete = walkProgressOf(walk).status === "complete";
+  const before = walkProgressOf(walk);
+  const wasComplete = before.status === "complete";
   let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
   if (!progress.saved) {
     // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
     const live = document.getElementById("walkLive");
     if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
     return;
+  }
+  // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
+  if (typeof trackWalkEvent === "function" && !before.reached.includes(screen.stopIndex)) {
+    if (!before.reached.length) trackWalkEvent("start", walk.id, screen.stopIndex, walk.stops.length);
+    trackWalkEvent("stage", walk.id, screen.stopIndex, walk.stops.length);
   }
   if (progress.count >= walk.stops.length && !progress.completedAt) {
     progress = markWalkComplete(walk.id, walk.stops.length);
@@ -5400,6 +5444,7 @@ function walkReachCurrentStop() {
       if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
       return;
     }
+    if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
   }
   if (typeof appHaptic === "function") appHaptic("reward");
   const finished = progress.status === "complete" && !wasComplete;
@@ -5480,6 +5525,7 @@ function openWalkShare(opener) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || walkShareState.overlay) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walk share");
   const stopIndex = Number.isInteger(screen.stopIndex) ? screen.stopIndex : null;
   const title = stopIndex == null ? "Share this walk" : "Share this fact";
   const url = walkShareUrl(walk);
@@ -5655,6 +5701,7 @@ function restorePageBehind(overlay) {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");
   overlay.className = "town-picker town-choose-bar";
   overlay.setAttribute("role", "region");
@@ -5775,8 +5822,10 @@ if (history.state && history.state.townPicker) history.replaceState({ ...history
 
 // A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (replacing
 // the picker's own history entry). "" is the whole forest: no town.
-function chooseTown(slug) {
+function chooseTown(slug, { automatic = false } = {}) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
+  // Counted when the visitor opens a different town, not for the automatic far-from-the-forest open or a repeat choice.
+  if (next && !automatic && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
@@ -5814,7 +5863,8 @@ function chooseTown(slug) {
 function allTownsFitPoints() {
   const points = [];
   for (const town of loadedTowns() || []) {
-    const [west, south, east, north] = town.bounds;
+    // cameraBounds keeps the all-towns frame (and so the zoom baseline) steady when a town's drawn area is tighter than its frame.
+    const [west, south, east, north] = town.cameraBounds || town.bounds;
     for (const [lon, lat] of [[west, south], [east, south], [east, north], [west, north]]) points.push(projectLonLat(lon, lat));
   }
   return points;
@@ -5869,9 +5919,9 @@ function setupTownHoverRows() {
   });
 }
 
-// The points that frame a town: its bounds, so the camera shows the whole town whoever is where.
+// The points that frame a town: its cameraBounds (else its bounds), so the camera shows the whole town whoever is where.
 function townFitPoints(context) {
-  const [west, south, east, north] = context.town.bounds;
+  const [west, south, east, north] = context.town.cameraBounds || context.town.bounds;
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
@@ -5881,8 +5931,9 @@ function townFocusRect() {
   return bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
 }
 
-// On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
-// the way from the town to them (the bearing, on the map as drawn); inside the town, or with no real fix, there is none.
+// On a town the camera frames the town alone. A reader whose marker is off the map as it is now (outside the town, or the
+// map moved away from them) gets an arrow on the edge of the free map area, pointing from the middle of what is on screen
+// to where they are, so it turns as the map is panned and zoomed; with the marker in view, or no real fix, there is none.
 function updateTownUserArrow() {
   const arrow = document.getElementById("townUserArrow");
   if (!arrow) return;
@@ -5890,17 +5941,16 @@ function updateTownUserArrow() {
   if (!state.dataLoaded) return hide();
   const scope = townFrameScope();
   const fix = state.userLocation;
-  if (!scope || state.townChoosing || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
-  const [west, south, east, north] = scope.town.bounds;
-  const inside = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
-  if (inside) return hide();
-  const centre = worldToScreen(projectLonLat(scope.town.centre.lon, scope.town.centre.lat));
+  // Once a place is open the map shows the reader as well as the place, so there is nothing to point towards.
+  if (!scope || state.townChoosing || state.selected || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
   const user = worldToScreen(projectLonLat(fix.longitude, fix.latitude));
   const rect = bestVisibleCanvasRect();
+  if (!rect || !Number.isFinite(user.x) || !Number.isFinite(user.y)) return hide();
+  if (user.x >= rect.x && user.x <= rect.x + rect.width && user.y >= rect.y && user.y <= rect.y + rect.height) return hide();
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
-  let dx = user.x - centre.x;
-  let dy = user.y - centre.y;
+  let dx = user.x - cx;
+  let dy = user.y - cy;
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return hide();
   const length = Math.hypot(dx, dy);
   dx /= length;
@@ -5912,8 +5962,11 @@ function updateTownUserArrow() {
   const stage = (els.mapStage || els.canvas).getBoundingClientRect();
   const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
   arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
-  const bearing = bearingDegrees(scope.town.centre.lat, scope.town.centre.lon, fix.latitude, fix.longitude);
-  arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
+  // A town's map is flat and north-up, so the screen direction is the compass bearing.
+  const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI);
+  const [west, south, east, north] = scope.town.bounds;
+  const inTown = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
+  arrow.setAttribute("aria-label", inTown ? `You are off the map to the ${bearingCardinal(bearing)}` : `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
   arrow.hidden = false;
 }
@@ -6108,22 +6161,20 @@ function refitCategorySurveyAfterData() {
   }
 }
 
-// The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
-// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
-// All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
+// The one "radius off" camera behaviour: a category landing or the all-walks page. Both frame
+// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix.
 function radiusOffSurvey() {
   const filters = state.overviewFilters;
-  const on = categoryLandingSurvey() || walksPageSurvey()
-    || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
+  const on = categoryLandingSurvey() || walksPageSurvey();
   // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
   if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
   return on;
 }
 
-// No walking radius applies: the reader's own "All" choice, or the category survey above.
+// No walking radius applies: a category survey, a town category or the all-walks page.
 function walkingRadiusOff() {
   // A town category also lists the whole town, whatever the radius; so does the all-walks page, which frames every route.
-  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
+  return categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
 }
 
 function allEntriesForActiveFilters() {
@@ -12086,6 +12137,15 @@ function formatWalkTime(metres) {
   return mins > 0 ? `~${hours} hr ${mins} mins walk` : `~${hours} hr walk`;
 }
 
+// Rewrites the walking figure only when its markup changes. A live refresh that changes nothing used to
+// replace the chip node anyway, detaching it under the reader's tap, a measure or a running animation.
+function setLiveWalkFigure(pill, html) {
+  if (pill._liveFigure === html) return false;
+  pill._liveFigure = html;
+  pill.innerHTML = html;
+  return true;
+}
+
 function updateSelectedDetailFields() {
   if (!state.selected || !state.userLocation) return;
   const item = selectedCompassTarget();
@@ -12102,10 +12162,10 @@ function updateSelectedDetailFields() {
   // The first figure replaces the loading chip and opens out into its slot (.walk-chip--enter). Later
   // updates only swap the numbers, so the chip never replays its entrance.
   // No shared location: there is no walking figure to show, so the slot stays empty.
-  if (distancePill && !hasRealLocation()) distancePill.innerHTML = "";
+  if (distancePill && !hasRealLocation()) setLiveWalkFigure(distancePill, "");
   // Off the map there is no route: walkInfoExpandableHtml gives the "Too far to walk" chip.
   if (distancePill && hasRealLocation() && !canGuideToPlaces() && Number.isFinite(metres)) {
-    distancePill.innerHTML = walkInfoExpandableHtml(metres);
+    setLiveWalkFigure(distancePill, walkInfoExpandableHtml(metres));
   }
   // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
@@ -12117,8 +12177,8 @@ function updateSelectedDetailFields() {
   }
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
-    distancePill.innerHTML = arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres);
-    if (isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
+    const changed = setLiveWalkFigure(distancePill, arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres));
+    if (changed && isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
   }
   updateCowTimeAgoField();
 }

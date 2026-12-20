@@ -1078,7 +1078,7 @@ test.describe("Station pin snapshots", () => {
   async function openStationScene(page) {
     await setup(page, "/nearby");
     const lone = await page.evaluate((stations) => {
-      state.showAllOutsideRadius = true;
+      state.walkingDistanceMinutes = 600;
       setOverviewFilters(["underground", "national_rail"], { persist: false });
       selectOverview();
       stopViewportAnimation();

@@ -575,6 +575,165 @@ test.describe("a town's frame with the reader elsewhere", () => {
   });
 });
 
+test.describe("a town's map the reader moves", () => {
+  test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
+  const ready = async (page) => {
+    await open(page, "/places/loughton/");
+    await page.waitForFunction(() => state.userLocation);
+    await settleCamera(page);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { for (const id of ["consentBanner", "locationInviteBanner"]) { const card = document.getElementById(id); if (card) card.hidden = true; } });
+  };
+  // A spot on the bare map (not under the sheet or the controls), where a reader would put a finger or the cursor.
+  const mapSpot = (page) => page.evaluate(() => {
+    for (let y = 120; y < innerHeight - 40; y += 30) for (let x = 40; x < innerWidth - 40; x += 30) {
+      const el = document.elementFromPoint(x, y);
+      if (el && el.id === "mapCanvas") return { x, y };
+    }
+    return null;
+  });
+  const townOnScreen = (page) => page.evaluate(() => {
+    const town = loadedTownBySlug("loughton");
+    const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+    return { x: Math.round(at.x), y: Math.round(at.y), scale: state.viewport.scale };
+  });
+  const dragAway = async (page) => {
+    const spot = await mapSpot(page);
+    expect(spot, "a bare spot on the map").toBeTruthy();
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.down();
+    await page.mouse.move(spot.x + 40, spot.y + 15, { steps: 4 });
+    await page.mouse.move(spot.x + 120, spot.y + 40, { steps: 6 });
+    await page.mouse.up();
+  };
+
+  test("the wheel zooms the town map in and back out, though the reader's location is known", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a wheel is a desktop input; the phone's pinch is the next test");
+    await ready(page);
+    const spot = await mapSpot(page);
+    expect(spot, "a bare spot on the map").toBeTruthy();
+    const start = (await townOnScreen(page)).scale;
+    await page.mouse.move(spot.x, spot.y);
+    for (let i = 0; i < 3; i += 1) await page.mouse.wheel(0, -120);
+    await page.waitForFunction((was) => state.viewport.scale > was * 1.3 && !state.zoomChase, start);
+    const zoomedIn = (await townOnScreen(page)).scale;
+    for (let i = 0; i < 6; i += 1) await page.mouse.wheel(0, 120);
+    await page.waitForFunction((was) => state.viewport.scale < was * 0.8 && !state.zoomChase, zoomedIn);
+  });
+
+  test("two fingers pinch the town map in and back out, though the reader's location is known", async ({ page }) => {
+    await ready(page);
+    const spot = await mapSpot(page);
+    expect(spot, "a bare spot on the map").toBeTruthy();
+    const start = (await townOnScreen(page)).scale;
+    // Two touches on the map, their gap set to `gap` CSS px (the first touch holds still).
+    const fingers = (type, gap) => page.evaluate(({ type, gap, spot }) => {
+      els.canvas.setPointerCapture = () => {};
+      els.canvas.releasePointerCapture = () => {};
+      const fire = (name, id, x) => els.canvas.dispatchEvent(new PointerEvent(name, { pointerId: id, clientX: x, clientY: spot.y, bubbles: true, cancelable: true, pointerType: "touch", isPrimary: id === 3001 }));
+      if (type === "down") { fire("pointerdown", 3001, spot.x); fire("pointerdown", 3002, spot.x + gap); }
+      else if (type === "move") fire("pointermove", 3002, spot.x + gap);
+      else { fire("pointerup", 3002, spot.x + gap); fire("pointerup", 3001, spot.x); }
+    }, { type, gap, spot });
+    await fingers("down", 40);
+    for (const gap of [60, 90, 130]) await fingers("move", gap);
+    await page.waitForFunction((was) => state.viewport.scale > was * 1.5, start);
+    const zoomedIn = (await townOnScreen(page)).scale;
+    for (const gap of [100, 60, 30, 20]) await fingers("move", gap);
+    await page.waitForFunction((was) => state.viewport.scale < was * 0.6, zoomedIn);
+    await fingers("up", 20);
+  });
+
+  test("a map moved away from the town offers Back to Loughton, and it puts the town back", async ({ page }) => {
+    await ready(page);
+    const back = page.getByRole("button", { name: "Back to Loughton" });
+    await expect(back, "nothing to go back to while the town is framed").toBeHidden();
+    const framed = await townOnScreen(page);
+    await dragAway(page);
+    await expect(back).toBeVisible();
+    await page.evaluate(() => { const card = document.getElementById("locationInviteBanner"); if (card) card.hidden = true; });
+    const moved = await townOnScreen(page);
+    expect(Math.hypot(moved.x - framed.x, moved.y - framed.y), "the map has moved").toBeGreaterThan(30);
+    await back.click();
+    await expect(back).toBeHidden();
+    await settleCamera(page);
+    const home = await townOnScreen(page);
+    expect(Math.abs(home.x - framed.x)).toBeLessThan(3);
+    expect(Math.abs(home.y - framed.y)).toBeLessThan(3);
+    expect(Math.abs(home.scale / framed.scale - 1)).toBeLessThan(0.01);
+  });
+
+  test("snapshot: town map panned away with Back to Loughton", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await ready(page);
+    await dragAway(page);
+    await expect(page.getByRole("button", { name: "Back to Loughton" })).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-map-back-to-town.png");
+  });
+
+  test("snapshot: town map with the reader's radar cone", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await ready(page);
+    await page.evaluate(() => { state.compassHeading = 60; state.compassHeadingTarget = 60; startCompassSmoothing(); requestDraw(); });
+    await page.waitForFunction(() => state.compassAnimationFrame == null);
+    await waitForUiToSettle(page);
+    const cone = await page.evaluate(() => {
+      const radii = [];
+      const ctx = els.overlayCanvas.getContext("2d");
+      const arc = ctx.arc;
+      ctx.arc = function (x, y, radius, ...rest) { radii.push(radius / pixelRatio()); return arc.call(this, x, y, radius, ...rest); };
+      drawUserRadarOverlay(ctx);
+      ctx.arc = arc;
+      return Math.max(0, ...radii);
+    });
+    expect(cone, "the cone is long enough to see at the town's zoom (CSS px)").toBeGreaterThan(48);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-map-radar-cone.png");
+  });
+});
+
+test.describe("the arrow towards the reader on a town map", () => {
+  test.use({ geolocation: { latitude: 51.70, longitude: 0.11, accuracy: 10 }, permissions: ["geolocation"] });
+  test("it goes once a place is opened, because the map then shows the reader", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    await page.waitForFunction(() => state.userLocation);
+    await settleCamera(page);
+    await expect(page.locator("#townUserArrow")).toBeVisible();
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await page.waitForFunction(() => Boolean(state.selected));
+    await settleCamera(page);
+    await expect(page.locator("#townUserArrow")).toBeHidden();
+  });
+
+  test("it turns to keep pointing at the reader when the map is panned away", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await page.waitForFunction(() => state.userLocation);
+    await settleCamera(page);
+    await page.evaluate(() => { for (const id of ["consentBanner", "locationInviteBanner"]) { const card = document.getElementById(id); if (card) card.hidden = true; } });
+    await expect(page.locator("#townUserArrow")).toBeVisible();
+    const bearing = () => page.evaluate(() => Number(document.getElementById("townUserArrow").dataset.bearing));
+    const before = await bearing();
+    const spot = await page.evaluate(() => {
+      for (let y = 120; y < innerHeight - 40; y += 30) for (let x = 80; x < innerWidth - 40; x += 30) {
+        const el = document.elementFromPoint(x, y);
+        if (el && el.id === "mapCanvas") return { x, y };
+      }
+      return null;
+    });
+    expect(spot, "a bare spot on the map").toBeTruthy();
+    // Drag the map up and to the left: the town, and the reader beyond it, move that way, so the reader is more nearly north.
+    await page.mouse.move(spot.x + 60, spot.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(spot.x + 20, spot.y + 40, { steps: 4 });
+    await page.mouse.move(spot.x - 40, spot.y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(bearing, "the arrow now points more nearly north").toBeLessThan(before - 3);
+    await expect(page.locator("#townUserArrow")).toBeVisible();
+  });
+});
+
 test.describe("the town About tab's crawl links", () => {
   test("the About tab ends with the neighbouring places, as signpost rows, the same on the generated page and after boot", async ({ page, browser, baseURL }) => {
     const readLinks = (target) => target.evaluate(() => [...document.querySelectorAll("#inspectorBody .town-about .town-neighbours a")].map((a) => `${a.querySelector(".nearest-name").textContent.trim()} -> ${a.getAttribute("href")}`));

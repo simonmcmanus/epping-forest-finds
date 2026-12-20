@@ -1,5 +1,5 @@
 /**
- * The shared Places | Nearby | Walks tabs (js/section-tabs.js): the strip on the homepage (Places and Nearby only: walks are gated), the forest places page, a town page,
+ * The shared Places | Nearby | Walks tabs (js/section-tabs.js): the forest places page, a town page,
  * the forest-wide Nearby screen and /walks. Not sticky: it scrolls away with the content.
  */
 
@@ -163,20 +163,10 @@ test.describe("the shared section tabs", () => {
     expect(position).not.toBe("sticky");
   });
 
-  test("the homepage has the Places and Nearby tabs under the header, with no Walks tab (walks are gated)", async ({ page }) => {
+  test("the homepage has no section tabs and keeps the What's on the map counts", async ({ page }) => {
     await page.goto("/");
-    const tabs = page.locator(".home-tabs");
-    await expect(tabs.getByRole("link")).toHaveText(["Places", "Nearby"]);
-    await expect(tabs.getByRole("link", { name: "Walks" })).toHaveCount(0);
-    const box = await tabs.boundingBox();
-    expect(box.height).toBe(44);
-    expect(await tabs.evaluate((el) => getComputedStyle(el).position)).not.toBe("sticky");
-  });
-
-  test("snapshot: homepage with the Places and Nearby tabs", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator(".home-tabs")).toBeVisible();
-    await expect(page).toHaveScreenshot("home-section-tabs.png");
+    await expect(page.getByRole("navigation", { name: "Epping Forest sections" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
   });
 
   for (const [name, path] of [["forest places page", "/places/"], ["Nearby page", "/nearby"], ["Walks page", "/walks"], ["town page", "/places/loughton/"]]) {

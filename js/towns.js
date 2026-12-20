@@ -75,7 +75,7 @@ function townCategoryPathFor(townSlug, def) {
 
 /**
  * "10 pubs in the parish", "1 pub in the parish". "In the area" for a place that is not a parish, and for any town whose
- * border is only approximate (it is not the parish's real border, so the count does not claim to be the parish's).
+ * border is not a parish border (an approximate shape or an ONS ward union).
  */
 function townCategoryCountLine(def, count, town) {
   const area = town && (town.parish === false || town.borderQuality === "approximate");

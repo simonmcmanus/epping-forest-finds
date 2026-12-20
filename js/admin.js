@@ -229,7 +229,7 @@ function shortUid(uid) {
 // ---- State ----
 
 // rawData is what the server returned; allData is what the dashboard shows (rawData, or only beta members' events when the beta filter is on).
-let rawData = { locations: [], clicks: [], navigation: [] };
+let rawData = { locations: [], clicks: [], navigation: [], walks: [] };
 let allData = rawData;
 let lastMeta = null;
 let selectedUid = null; // null = show all users
@@ -254,7 +254,7 @@ const rangeSignature = () => (tl.range ? `${tl.mode}:${tl.range.from}:${tl.range
 let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigation page is a separate page-level view, not a map mode)
 // Routes are `#<view>` or `#<view>/<param>`. Map views (tracks, heatmap) show the map; every other view is a page shown instead of it.
 // `#stats` is an old alias for Overview.
-const PAGE_VIEWS = ["overview", "people", "places", "navigation", "community", "beta"];
+const PAGE_VIEWS = ["overview", "people", "places", "navigation", "walks", "community", "beta"];
 const MAP_VIEWS = ["tracks", "heatmap"];
 let activePage = null; // one of PAGE_VIEWS while that page is shown instead of the map
 let routeSort = ""; // the `?sort=` of `#places?sort=taps`
@@ -2845,6 +2845,7 @@ function buildUserList({ reveal = false } = {}) {
   renderFocusChips();
   refreshScrollCues();
   refreshNavigationView();
+  refreshWalksView();
 }
 
 // Fade cue: mark the nav row and user strip with cue-start / cue-end while more of them is scrolled out of view at that edge.
@@ -3167,6 +3168,7 @@ const PACKED_FIELDS = {
   location: ["lat", "lng", "heading"],
   click: ["userLat", "userLng", "targetLat", "targetLng", "itemType", "itemId", "itemName", "source"],
   navigation: ["navId", "navName", "navType", "targetLat", "targetLng", "userLat", "userLng", "routeM", "walkedM", "remainingM", "reason"],
+  walk: ["walkId", "stageIndex", "stageCount"],
 };
 
 function unpackTrackingEvents(packed) {
@@ -3180,6 +3182,8 @@ function unpackTrackingEvents(packed) {
     fields.forEach((field, i) => { event[field] = row[i + 2]; });
     // A navigation row ends with its kind (start, arrive or end); it becomes navigation_<kind>.
     if (packed.type === "navigation") event.type = `navigation_${row[fields.length + 2]}`;
+    // A walk row ends with its kind (start, stage or complete); it becomes walk_<kind>.
+    if (packed.type === "walk") event.type = `walk_${row[fields.length + 2]}`;
     if (packed.type === "location") {
       const target = row[fields.length + 2];
       event.navTarget = target >= 0 ? packed.targets[target] : null;
@@ -3232,6 +3236,7 @@ async function loadData(requested = requestedWindow) {
   data.locations = unpackTrackingEvents(data.locations);
   data.clicks = unpackTrackingEvents(data.clicks);
   data.navigation = unpackTrackingEvents(data.navigation);
+  data.walks = unpackTrackingEvents(data.walks); // absent from an older server: no walks
   data.loadedWindow = loaded;
   return data;
 }
@@ -3251,7 +3256,7 @@ function userHasData(uid) {
 
 function applyDataFilter() {
   allData = betaOnly
-    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation) }
+    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []) }
     : rawData;
   // A selected user the filter or the new window hides would leave an empty map with no way to see why: clear the selection.
   if (selectedUid && !userHasData(selectedUid)) selectedUid = null;
@@ -3545,6 +3550,53 @@ function refreshNavigationView() {
   const sub = document.getElementById("adminNavigationSub");
   const windowText = AdminTools.windowPhrase(loadedDays());
   if (sub) sub.textContent = `Navigation journeys over ${windowText}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
+}
+
+// ---- Walks view (started, completed and completion per walk) ----
+
+// Walk titles by id, read once from data/walks.json (the app's own file). Best effort: until it arrives, or if it cannot be
+// read, a walk shows under its id. Never blocks the page.
+let walkNames = {};
+let walkIds = null; // Set of the ids in data/walks.json; null until read, when every id is shown (best effort).
+let walkNamesRequested = false;
+function loadWalkNames() {
+  if (walkNamesRequested) return;
+  walkNamesRequested = true;
+  fetchGeojson("data/walks.json").then((data) => {
+    const names = {};
+    for (const walk of Array.isArray(data && data.walks) ? data.walks : []) if (walk && typeof walk.id === "string" && typeof walk.title === "string") names[walk.id] = walk.title;
+    walkNames = names;
+    const ids = (Array.isArray(data && data.walks) ? data.walks : []).filter((w) => w && typeof w.id === "string").map((w) => w.id);
+    walkIds = ids.length ? new Set(ids) : null; // an empty or non-array list is unreadable: show every id
+    refreshWalksView();
+  }).catch(() => { walkNamesRequested = false; });
+}
+
+function walksViewHtml() {
+  const rows = AdminInsights.summariseWalks(allData.walks || [], { names: walkNames, knownIds: walkIds }).filter((r) => !selectedUid || (allData.walks || []).some((e) => e.uid === selectedUid && e.walkId === r.walkId));
+  if (!rows.length) return `<p class="nav-empty nav-empty-state">${betaOnly && !selectedUid ? "No beta user walks in this window yet. Activity from before beta users were marked isn't counted here." : `No walks started in this window${selectedUid ? " for the selected user" : ""}.`}</p>`;
+  const totals = rows.reduce((t, r) => ({ started: t.started + r.started, completed: t.completed + r.completed }), { started: 0, completed: 0 });
+  const rate = (r) => (r === null ? "—" : `${Math.round(r * 100)}%`);
+  const rateSr = (r) => (r === null ? "no walks started" : `${Math.round(r * 100)} percent`);
+  const body = rows.map((r) => `<tr><th scope="row">${escapeHtml(r.name)}</th><td class="num">${r.started}</td><td class="num">${r.completed}</td>`
+    + `<td class="num"><span aria-hidden="true">${rate(r.completionRate)}</span><span class="sr-only">${rateSr(r.completionRate)}</span></td>`
+    + `<td class="num">${r.avgStagesReached === null ? "—" : `${(Math.round(r.avgStagesReached * 10) / 10).toString()}${r.stageCount ? ` of ${r.stageCount}` : ""}`}</td></tr>`).join("");
+  return ppChips([["Walks started", String(totals.started)], ["Walks completed", String(totals.completed)], ["Completion", rate(totals.started ? Math.min(1, totals.completed / totals.started) : null)]])
+    + `<p class="nav-note">Started and completed count walks, not people. A walk started before this time frame can finish inside it.</p>`
+    + `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="Walks, scrollable"><table class="pp-table walks-table"><caption class="sr-only">Walks started in this time frame, most started first, ${rows.length} shown</caption>`
+    + `<thead><tr><th scope="col">Walk</th><th scope="col" class="num">Started</th><th scope="col" class="num">Completed</th><th scope="col" class="num">Completion</th><th scope="col" class="num">Typical stops reached</th></tr></thead>`
+    + `<tbody>${body}</tbody></table></div><p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
+}
+
+function refreshWalksView() {
+  const el = document.getElementById("adminWalks");
+  const body = document.getElementById("adminWalksBody");
+  if (!el || !body || el.hidden) return;
+  loadWalkNames();
+  body.innerHTML = walksViewHtml();
+  const sub = document.getElementById("adminWalksSub");
+  if (sub) sub.textContent = `Walks started and completed over ${AdminTools.windowPhrase(loadedDays())}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
+  refreshScrollCues();
 }
 
 // ---- Overview (the landing page: headlines, KPI tiles and charts) ----
@@ -4533,7 +4585,7 @@ async function adminBoot() {
     setRefreshing(false); // an answer still on its way is ignored, so it can no longer re-enable the button
     communityAction = null;
     communityResultStash = "";
-    rawData = { locations: [], clicks: [], navigation: [] };
+    rawData = { locations: [], clicks: [], navigation: [], walks: [] };
     allData = rawData;
     resetDataCaches(); // location pings must not stay in memory after sign-out
     loadedWindow = null;
@@ -4603,6 +4655,7 @@ async function adminBoot() {
     people: document.getElementById("peopleBtn"),
     places: document.getElementById("placesBtn"),
     navigation: document.getElementById("navigationBtn"),
+    walks: document.getElementById("walksBtn"),
     map: document.getElementById("mapBtn"),
     community: document.getElementById("communityBtn"),
     beta: document.getElementById("betaBtn"),
@@ -4616,6 +4669,7 @@ async function adminBoot() {
     people: { el: document.getElementById("adminPeople"), title: "adminPeopleTitle", link: navLinks.people, filters: true, label: "People" },
     places: { el: document.getElementById("adminPlaces"), title: "adminPlacesTitle", link: navLinks.places, filters: true, label: "Places" },
     navigation: { el: document.getElementById("adminNavigation"), title: "adminNavigationTitle", link: navLinks.navigation, filters: true, label: "Navigation" },
+    walks: { el: document.getElementById("adminWalks"), title: "adminWalksTitle", link: navLinks.walks, filters: true, label: "Walks" },
     community: { el: document.getElementById("adminCommunity"), title: "adminCommunityTitle", link: navLinks.community, filters: false, label: "Community" },
     beta: { el: document.getElementById("adminBeta"), title: "adminBetaTitle", link: navLinks.beta, filters: false, label: "Beta" },
   };
@@ -4662,7 +4716,7 @@ async function adminBoot() {
       setActiveView(name);
       focus.uid = name === "people" ? param : null;
       focus.placeKey = name === "places" ? param : null;
-      const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView };
+      const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView, walks: refreshWalksView };
       if (refreshers[name]) {
         refreshers[name]();
         if (ovChartNeedsWidth.has(`admin${name[0].toUpperCase()}${name.slice(1)}Body`)) refreshers[name](); // its charts were first drawn while hidden (no width): draw them again at the shown width

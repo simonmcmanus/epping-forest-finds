@@ -158,7 +158,7 @@ calendar icon.
 - First screen is the map.
 - App title: `Forest Finds`.
 - Inspector supports overview mode and selected-detail mode.
-- Install button stays hidden for now (issue #1064); the `beforeinstallprompt` wiring is kept for when it ships.
+- The Install button (`#installButton`, in the Nearby tools row) is hidden until the browser fires `beforeinstallprompt`; the event is deferred, the button appears, and tapping it opens the browser's install prompt. It hides again once the prompt is used or the app is installed (`appinstalled`). Browsers that never fire the event (installed app, iOS Safari) never show it.
 - The installed app is named "Forest Finds" on the home screen (manifest `name` and `short_name`; `apple-mobile-web-app-title` and `application-name`; the native apps' `appName`, Android `app_name` and iOS `CFBundleDisplayName`; in-app copy and page titles keep "Epping Forest Finds"; iOS's Add to Home Screen otherwise defaults to the page title). Its icon is the homepage's oak leaf on a gold tile (see "Generated app icon assets" in `spec-icons.md`).
 - Search is available from the inspector's main navigation (see "Search Screen").
 - Mobile layout keeps controls compact and avoids overflow.
@@ -358,8 +358,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
   selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view and ring; the plain Nearby
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
-- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()`, `walksPageSurvey()` or the plain Nearby
-  overview with `state.showAllOutsideRadius` set (no control sets it, so on plain Nearby this does not arise in practice; no selection, no expanded cluster, not another screen). Either way the camera
+- **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()` or `walksPageSurvey()`. Either way the camera
   frames every located point of the active filters (same cached fit box, nothing clamped out), draws no ring, and
   never recentres or follows on a GPS fix (the blue dot just moves); a late-data refit respects a camera the reader has
   panned or zoomed. A compass heading never turns or tilts it: the survey stays north-up and flat. That holds through the first reveal with a real fix and a raised phone, and after opening a place and coming Back to the survey. On plain Nearby the radius is always on (see "No in-list radius toggle" in spec-data-rendering.md), so the ring framing is the normal view there and the refit to it is animated as usual.
@@ -782,6 +781,7 @@ The Search, Filter, Settings, and Feedback screens all display the same fixed ma
   nearby match were removed because a fan of dotted lines to a dozen pins crowded the map and
   implied a walk the user had never chosen. A drawn route line always means "this is the
   destination you selected".
+- The walking-route network is built in the background once the map data is in and the browser is idle, not when a place is picked, so on a tilted map the route is already available the moment a place is chosen. Picking a place before it finishes still waits for it and then shows the route.
 - The selected-location compass arrow appears only when user location and a selected navigation target exist. It lives in the inspector title row, aligned to the far right edge of the modal and roughly three times the normal title-row arrow size; no separate top-of-screen title/distance box is shown.
 - The inspector panel title (`#inspectorTitle`) is one size, 1.25rem (20px), on every screen and every viewport, with one line-height and letter-spacing. Opening a place or tree record never resizes it, so the title does not jump when a screen swaps in. Covered by `test/e2e/67-inspector-title-size.spec.js`.
 - The user radar cone is drawn on the **overlay canvas** in all modes, keeping it aligned with the live user marker and other overlay artwork. The cone's centre line always points in the direction the user is facing — straight up on screen in heading-up mode (any target selected or not), or at the absolute compass heading in flat/north-up mode; it never swings to point at the selected destination (that bearing is shown by the dotted route line instead). It uses a soft blue fade, three progressively stronger curved range bands and a quiet centreline, keeping the direction readable without competing with pins. **In 3D tilt mode** (`tiltActive()` true), each arc point is explicitly projected through `projectCanvasPoint` (the same shared projection as overlay pins and the terrain), drawing the cone as 28 line-segment steps so it appears to lie flat on the tilted ground plane instead of as a vertical fin.
@@ -1009,8 +1009,9 @@ GA's own cookies (`_ga`, `_ga_*`) are not "strictly necessary", so UK PECR/GDPR 
 
 
 #### App usage events sent to GA
-Besides automatic pageviews, `js/tracker.js` fires two custom GA events via `gtag('event', ...)`, gated by the same cookie-consent state as everything else GA does — the analytics-cookie half of the usage-analytics answer:
-- `screen_view` with `screen_name` when **Map setup**, **Settings**, **Report**, or **Search** is opened (`js/app.js` `openFilterSetup`; `js/settings.js` `openSettings`; `js/report.js` `openReportModal`; `js/map-search.js` `openSearchScreen`).
+Besides automatic pageviews, `js/tracker.js` fires custom GA events via `gtag('event', ...)`, gated by the same cookie-consent state as everything else GA does — the analytics-cookie half of the usage-analytics answer:
+- `screen_view` with `screen_name`, sent once each time the screen is opened (not on re-render). The full list of names: `Map setup` (`openFilterSetup`), `Community` (`openCommunity`), `Walk` (`openWalk`), `Walks` (`openWalksPage`, the list), `Walk share` (`openWalkShare`), `Places` (`openTownPicker`, the towns map), `Town` (`chooseTown`, when the visitor opens a town other than the one already open; not for the automatic open of the nearest town when far from the forest, and not for choosing the same town again; the town's name is never sent), `Nearby` (the Nearby tab, not its re-tap refit), `Settings` (`js/settings.js` `openSettings`), `Report` (`js/report.js` `openReportModal`) and `Search` (`js/map-search.js` `openSearchScreen`). Names are screen kinds, never a walk, town or place name.
+- Generated pages (`/nearby/`, `/places/`, `/find/`, business and plaque pages) are templated off `app.html`, so they carry the same consent-default and `gtag('config', ...)` tag and load `cookie-consent.js`; `test/generated-pages-ga.test.js` guards this.
 - `select_map_item` with `item_type`, `item_category`, `item_id`, `item_name` and `source` when a map item is selected (`js/inspector.js` `trackSelectionClick`, the same chokepoint the first-party `trackClick` uses). `item_type` is the broad kind (`tree`/`landmark`/`path`/`water`/`cow`/`road`/`railway`); for a `landmark` that's too coarse to tell a cafe from a viewpoint apart, so `item_category` carries the specific filter chip kind instead (`resolvePlaceKind`, `js/app.js`) — for every other type it just repeats `item_type`. This is the dimension that shows which kind of venue, and which named one, gets the most traffic.
 
 Neither event ever includes the user's coordinates (their own position or the selected item's) — only which kind of place or screen was involved. GPS data stays entirely inside the first-party pipeline below, which never leaves this origin.
@@ -1023,6 +1024,17 @@ Besides positions and taps, `js/tracker.js` queues three first-party navigation 
 - `navigation_end`: when the place is cleared or replaced. `reason` is `arrived` (arrival had happened), `cleared` (cleared before arrival) or `changed` (replaced by another place before arrival; a new `navigation_start` follows). `stopped` is no longer emitted. Carries the last fix, `remainingM` (straight-line metres from it to the place, null with no fix) and `walkedM`.
 
 Every event of one journey carries the same non-null `navId`: the place's id, or, if it has none, its coordinates to five decimal places. `walkedM` sums the straight-line steps between consecutive fresh fixes and ignores any step where the fixes are more than three minutes apart. There is no "Found it?" prompt: arrival is inferred from position only.
+
+### Walk events
+`js/tracker.js` `trackWalkEvent(kind, walkId, stageIndex, stageCount)` queues three first-party walk events through `trackerSendEvent`, so nothing is stored or sent without usage-analytics consent and they share the existing queue and batching. They are emitted by `walkReachCurrentStop` (`js/app.js`) when a stop is checked in:
+
+- `walk_start`: once per attempt, when the first stop of a walk is reached (the walk had no reached stops, so it matches walk-progress `startedAt`). It is sent with the first `walk_stage`.
+- `walk_stage`: each time a stop is newly reached (`stageIndex`, zero-based; `stageCount`, the walk's stop count). Reaching a stop already reached sends nothing.
+- `walk_complete`: once, when the last stop is reached and `markWalkComplete` stamps the walk (`stageIndex` is the last stop, `stageCount` the stop count). Reopening a completed walk, or reaching its stops again, sends nothing more.
+
+**Start again** (`resetWalk`) clears the progress, so the next first stop is a new attempt and sends `walk_start` again. A stop whose progress could not be saved on the device sends no event.
+
+The payload is only `walkId` (the walk's id in `data/walks.json`), `stageIndex` and `stageCount`, with the usual `type`, `ts` and `uid`. Never a coordinate or the device position. The existing navigation and journey events are unchanged. The server keeps them in their own `walk` type (see `spec-admin.md` `POST /api/track`) and the admin Walks page counts them.
 
 ### Consent
 Usage analytics is its own question, never folded into the location ask (see "Permissions and Consent"). Agreeing sets `ff-track-v1` to `1` and analytics cookies to granted; refusing sets `0` and denied (`analyticsChoice()`/`setAnalyticsConsent()`, `js/tracker.js`), so a refusal is remembered rather than read as never asked. Nothing is stored on the device for usage analytics without `1` — the anonymous device id (`ff-uid`) is created only when the first consented event is queued (`trackerSendEvent`), never while an event is built — and nothing is sent without it. Withdrawing in **Settings → Privacy** discards any queued, unsent events, deletes the device id and the `_ga` cookies. While analytics is on, Settings → Privacy shows the device id, which an access or erasure request quotes (terms.html § 7).
