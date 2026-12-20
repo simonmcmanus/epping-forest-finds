@@ -3566,7 +3566,8 @@ function loadWalkNames() {
     const names = {};
     for (const walk of Array.isArray(data && data.walks) ? data.walks : []) if (walk && typeof walk.id === "string" && typeof walk.title === "string") names[walk.id] = walk.title;
     walkNames = names;
-    walkIds = new Set((Array.isArray(data && data.walks) ? data.walks : []).filter((w) => w && typeof w.id === "string").map((w) => w.id));
+    const ids = (Array.isArray(data && data.walks) ? data.walks : []).filter((w) => w && typeof w.id === "string").map((w) => w.id);
+    walkIds = ids.length ? new Set(ids) : null; // an empty or non-array list is unreadable: show every id
     refreshWalksView();
   }).catch(() => { walkNamesRequested = false; });
 }
