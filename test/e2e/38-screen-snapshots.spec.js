@@ -1106,3 +1106,45 @@ test.describe("Station pin snapshots", () => {
     await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
   });
 });
+
+// Town trees (data/town-trees/, normalizeTownTrees) open in the place panel with their kind label, description and licence credit.
+// The index and its one chunk are fixtures, so the panel is the same on every run.
+test.describe("Town tree place panel snapshots", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  const TOWN_TREES = {
+    osm: {
+      name: "Town tree", label: "Town tree", credit: /OpenStreetMap contributors/, file: "place-town-tree-osm.png",
+      tree: { id: "osm:9000000001", source: "osm", town: "loughton", lat: 51.6652, lon: 0.0452, leafType: "broadleaved", species: "Quercus robur" },
+    },
+    protected: {
+      name: "Protected tree", label: "Protected tree (Waltham Forest)", credit: /Open Government Licence v3\.0/, file: "place-town-tree-protected.png",
+      tree: { id: "tpo:WF/9000000002", source: "waltham-forest", town: "leytonstone", lat: 51.6652, lon: 0.0452, reference: "WF/2", tpoReference: "TPO 2", current: true },
+    },
+  };
+
+  async function openTownTree(page, fixture) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [] } }));
+    await page.route("**/data/town-trees/index.json", (route) => route.fulfill({ json: { dataset: "Town Trees", chunks: [{ key: "snapshot", url: "data/town-trees/chunk-snapshot.json", count: 1 }] } }));
+    await page.route("**/data/town-trees/chunk-snapshot.json", (route) => route.fulfill({ json: { dataset: "Town Trees", chunkKey: "snapshot", count: 1, trees: [fixture.tree] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction((id) => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === id), fixture.tree.id);
+    await page.locator("#inspectorBody .nearest-item", { hasText: fixture.name }).first().click();
+    await expect(page.locator("#inspectorTitle")).toContainText(fixture.name);
+    await expect(page.locator("#inspectorBody")).toContainText(fixture.label);
+    await expect(page.locator("#inspectorBody")).toContainText(fixture.credit);
+    await settle(page);
+  }
+
+  test("snapshot: town tree place panel (OpenStreetMap)", async ({ page }) => {
+    await openTownTree(page, TOWN_TREES.osm);
+    await expect(page).toHaveScreenshot(TOWN_TREES.osm.file, { fullPage: false });
+  });
+
+  test("snapshot: town tree place panel (Protected tree)", async ({ page }) => {
+    await openTownTree(page, TOWN_TREES.protected);
+    await expect(page).toHaveScreenshot(TOWN_TREES.protected.file, { fullPage: false });
+  });
+});
