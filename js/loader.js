@@ -16,14 +16,16 @@ function treesLoading() {
 // Set by loadMapData: the one redraw every data source that lands late goes through (search results, the open list, the map).
 // Data that is not part of the map load (the walk checkpoints) calls it through refreshAfterLateData.
 let interactiveDataChangeNotifier = null;
-// Drops a Nearby refresh a dataset arrival has queued (set by the loader); the skeleton release has just drawn the list.
+// Drops a Nearby refresh a dataset arrival has queued; the skeleton release has just drawn the list.
 // A burst of dataset arrivals rebuilds the Nearby list once, after the burst, not once per dataset: a trailing debounce
 // (each arrival re-arms it) with a maximum wait so a long burst still refreshes.
 const OVERVIEW_REFRESH_DEBOUNCE_MS = 150;
 const OVERVIEW_REFRESH_MAX_WAIT_MS = 400;
 let overviewRefreshTimer = null;
 let overviewRefreshFirstAt = 0;
-function overviewRefreshPending() { return overviewRefreshTimer !== null; }
+function overviewRefreshPending() {
+  return overviewRefreshTimer !== null || (dataChangePass !== null && dataChangePass.applies);
+}
 function cancelOverviewRefreshAfterData() {
   clearTimeout(overviewRefreshTimer);
   overviewRefreshTimer = null;
