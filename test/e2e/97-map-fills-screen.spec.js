@@ -73,7 +73,7 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
     await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed) < 5);
     await settleCamera(page);
     return page.evaluate(() => {
-      const rect = townMapBadgeFocusRect(); // the map the town is framed in (the sheet, nav and, on a desktop, the crest left out)
+      const rect = townFocusRect(); // the map the town is framed in (the sheet and nav left out)
       const [west, south, east, north] = townFrameScope().town.bounds;
       const centre = worldToScreen(projectLonLat((west + east) / 2, (south + north) / 2));
       const corners = [[west, north], [east, north], [east, south], [west, south]].map(([lon, lat]) => worldToScreen(projectLonLat(lon, lat)));
@@ -180,7 +180,12 @@ test.describe("a town map the reader has moved stays where they left it", () => 
     await page.mouse.down();
     for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 12 * i, from.y + 9 * i);
     await page.mouse.up();
+    // The baseline is taken once the drag's own aftermath (the sheet and pins settling on a slow runner) is over, so only the fix can move it.
+    await waitForUiToSettle(page);
     await settleCamera(page);
+    // A fix's marker glide is what slides a following map under the reader; it must leave a hand-moved town alone.
+    const slid = await page.evaluate(() => { const before = state.viewport.tx; panViewportWithUser({ x: 0, y: 0 }, { x: 30, y: 20 }); return state.viewport.tx - before; });
+    expect(slid, "a fix's marker glide does not slide the reader's town map").toBe(0);
     const moved = await page.evaluate(() => ({ tx: Math.round(state.viewport.tx), ty: Math.round(state.viewport.ty), off: townFrameOffScreen() }));
     expect(moved.off, "the drag took the town off its frame").toBe(true);
     await context.setGeolocation({ latitude: 51.6421, longitude: 0.0579, accuracy: 10 });

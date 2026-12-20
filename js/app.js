@@ -168,10 +168,6 @@ function cappedDevicePixelRatio() {
 }
 const APP_VERSION = APP_CACHE_VERSION; // Fallback shown before state.swVersion loads from caches.keys() (see setupPwa in nav.js).
 // The town badge is updated by the first boot draw, before the function declaration below is reached.
-let townMapBadgeHideTimer = null;
-let townMapBadgeKey = null;
-let townMapBadgeSettlePending = false;
-let townMapBadgePhoneQuery = null;
 const COMPASS_PERMISSION_KEY = "forest-finds-compass-permission-v1";
 // "declined" once the motion ask (showMotionPrompt) was refused, so it is not raised again on a later visit.
 const MOTION_CHOICE_KEY = "ff-motion-v1";
@@ -920,7 +916,7 @@ async function boot() {
   try { if (typeof pointsHudInit === "function") pointsHudInit(); } catch (error) { console.error(error); }
   try { if (typeof badgeMomentInit === "function") badgeMomentInit(); } catch (error) { console.error(error); }
   applyFeatureGates();
-  communityRefreshFeatures();
+  communityEnsureFeatures();
 
   // Start data loading immediately so it runs in parallel with location and onboarding
   const hasCachedCowData = applyCachedCowData();
@@ -1187,12 +1183,15 @@ async function boot() {
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
       if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
-    // Position is settled (a fix, a refusal or no request). The nearest trees arrive in chunks that
-    // reorder the list, so give them a short bound before the one real render replaces the skeleton.
-    Promise.race([
-      Promise.all([mapData.treePromise, mapData.placesPromise]).catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
-    ]).then(() => releaseNearbySkeleton());
+    // Position is settled (a fix, a refusal or no request). The places decide which rows exist, so the hold waits for
+    // them; the nearest trees arrive in chunks that reorder the list, so they get a short bound after that.
+    // The 8 s hold bound (NEARBY_SKELETON_MAX_MS) is the backstop.
+    Promise.resolve(mapData.placesPromise).catch(() => {})
+      .then(() => Promise.race([
+        Promise.resolve(mapData.treePromise).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, NEARBY_SKELETON_TREE_WAIT_MS)),
+      ]))
+      .then(() => releaseNearbySkeleton());
     // The map is up. With no real fix (declined, pending, unanswered) the fix branch above never offered
     // 3D; do it now unless a first-run or invite card holds the slot (it offers 3D when it leaves).
     // The native app's one-time sign-in card has first call on a free slot, then the 3D offer.
@@ -3109,7 +3108,7 @@ function townFrameOffScreen() {
   forgetPanVisibleRect();
   townFocusLive = true;
   let rect;
-  try { rect = townMapBadgeFocusRect(); } finally { townFocusLive = false; }
+  try { rect = townFocusRect(); } finally { townFocusLive = false; }
   if (!rect || !(rect.width > 0 && rect.height > 0)) return false;
   const points = townFitPoints(scope).map((point) => worldToScreen(point));
   const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
@@ -4130,8 +4129,7 @@ function overviewHeadingText() {
   if (state.walksPage) return "";
   const origin = nearbyOrigin();
   const activePointFilters = getActivePointFilterKeys();
-  // The walking-radius pill beside this line names the radius ("5 min" / "All"), so the line does not:
-  // it says what is listed and where from, and reads the same whichever way the pill is set.
+  // The line says what is listed and where from, not the radius (the ring on the map shows it).
   // Filter titles are stored lower case ("trees", "pubs and bars") because they read as a
   // fragment everywhere else they are used; at the head of a sentence they need a capital.
   const rawTitle = activePointFilters.length === 1
@@ -4462,7 +4460,7 @@ function townTabsHtml() {
 // The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -4477,6 +4475,48 @@ document.addEventListener("animationend", (event) => {
   if (mark.startsWith("about:") && event.target !== el) return;
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
+
+// The monarch's portrait (.tree-history-badge) replays its existing load animation once, the first time the card is scrolled into view for a
+// town (it already played on load, often off-screen). Replay = css ".town-royal--replay" switches the animations off for one reflow, then
+// comes off again so they restart; the class is added to the painted node after render, so the markup (and the keep-the-nodes comparison of
+// it) never changes. A card still arriving with the About entrance waits for that animation to end first. No IntersectionObserver or reduced
+// motion, nothing happens.
+// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
+// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
+let townRoyalObserver = null;
+function armTownRoyalShimmer(slug) {
+  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+  if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
+  requestAnimationFrame(() => {
+    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+    const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
+    if (!card || townEntered.royal.has(slug)) return;
+    const play = () => {
+      if (!card.isConnected || townEntered.royal.has(slug)) return;
+      townEntered.royal.add(slug);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      card.classList.add("town-royal--replay");
+      void card.offsetWidth; // commit the animation-less style so removing the class restarts the animations
+      card.classList.remove("town-royal--replay");
+    };
+    const seen = (entry) => {
+      if (!entry.isIntersecting) return false;
+      if (entry.intersectionRatio >= 0.6) return true;
+      const root = entry.rootBounds || { height: innerHeight };
+      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
+      if (!entries.some(seen)) return;
+      observer.disconnect();
+      if (townRoyalObserver === observer) townRoyalObserver = null;
+      const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
+      if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
+    }, { threshold: [0, 0.6, 1] });
+    townRoyalObserver = observer;
+    observer.observe(card);
+  });
+}
 
 // Redraws the town tab strip in place (the Walks tab when the beta answer changes), without touching the list under it.
 function syncTownTabsStrip() {
@@ -4512,6 +4552,7 @@ function townAboutHtml() {
   const stats = townStatEntries(town, townCategoryChipEntries(context));
   const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
   const enter = townEntranceAttrs("about", town.slug);
+  armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
 
@@ -4792,7 +4833,7 @@ function forestPanelHtml() {
   const towns = loadedTowns() || [];
   const fix = hasRealLocation() ? { latitude: state.userLocation.latitude, longitude: state.userLocation.longitude } : null;
   forestOrderAnchor = nextTownAnchor(forestOrderAnchor, fix, distanceMetres);
-  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town, metres }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), distance: metres === null ? "" : formatDistance(metres), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
+  const items = townsNearestFirst(towns, forestOrderAnchor, distanceMetres).map(({ town }) => `<li>${townRowMarkup({ slug: town.slug, name: town.name, tagline: townTagline(town), iconHtml: appIconHtml(townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon") }, escapeHtml)}</li>`).join("");
   return `${forestTabsHtml()}<section class="town-about forest-about" data-forest-panel aria-label="Places in Epping Forest"><ul class="nearest-list related-cards">${items}</ul></section>`;
 }
 
@@ -5168,7 +5209,12 @@ function walkBackToRoute() {
 // Screens whose map is always flat: a walk, the walks pages (/walks and a town's Walks tab), the forest-wide towns map and a town's own
 // page on any tab (and a place opened inside that town). The pitch eases to 0 there (the phone's own tilt is ignored) and the 3D view returns on leaving.
 function tiltFlatScreenActive() {
-  return Boolean(walkScreen()) || Boolean(state.townChoosing) || walksPageShowing() || Boolean(townFrameScope());
+  // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
+  // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
+  if (state.townChoosing || walksPageShowing() || walkScreen()) return true;
+  // Read the selection's type, not selectedCompassTarget(), which can create a walk stop's navTarget as a side effect.
+  const placeOpen = Boolean(state.selected) && state.selected.type !== "walk";
+  return Boolean(townFrameScope()) && !placeOpen;
 }
 
 function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
@@ -5663,8 +5709,12 @@ document.addEventListener("click", (event) => {
   const explore = event.target.closest && event.target.closest("[data-explore-forest]");
   const forestTown = event.target.closest && event.target.closest("[data-forest-town]");
   if (forestTown && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) { event.preventDefault(); chooseTown(forestTown.dataset.forestTown); return; }
-  if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); openTownPicker(explore); return; }
-  const opener = event.target.closest && event.target.closest("[data-town-picker-open]");
+  if (explore && loadedTowns() && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); openTownPicker(explore); return; }
+  // Towns not loaded yet (slow or failed): still an in-app navigation, never the browser following the href and reloading the
+  // document. The router draws /places/ in its loading or retry state, as a deep link to it does.
+  if (explore && explore.tagName === "A" && explore.target !== "_blank" && explore.getAttribute("href") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigateInApp(explore.getAttribute("href")); return; }
+  // The prerendered town name is a plain span until the Nearby list's first render swaps in the button; it opens the map choice all the same.
+  const opener = event.target.closest && event.target.closest("[data-town-picker-open], #inspectorTitle span.town-sheet-name");
   if (opener) openTownPicker(opener);
 });
 
@@ -5780,29 +5830,10 @@ function townFitPoints(context) {
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
-// The crest occupies the map's upper-left corner, so reserve that horizontal strip for the town frame. Keeping the full
-// vertical map area available matters on a short phone, where taking the badge's height out of the fit would clip the town
-// behind the sheet.
-let townFocusLive = false; // set while a town refit measures the map as it actually is, once the sheet has settled
-function townMapBadgeFocusRect() {
-  const focus = bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
-  if (townMapBadgeHiddenOnPhone()) return focus;
-  const badge = document.getElementById("townMapBadge");
-  const canvas = (els.canvas || els.mapStage);
-  if (!badge || badge.hidden || !canvas) return focus;
-  const badgeRect = badge.getBoundingClientRect();
-  const canvasRect = canvas.getBoundingClientRect();
-  if (!(badgeRect.width > 0) || !(badgeRect.height > 0) || !(canvasRect.width > 0) || !(state.canvasLogicalWidth > 0)) return focus;
-  const toCanvas = state.canvasLogicalWidth / canvasRect.width;
-  const gap = 8 * toCanvas;
-  const right = (badgeRect.right - canvasRect.left) * toCanvas + gap;
-  const x = Math.max(focus.x, right);
-  return {
-    x,
-    y: focus.y,
-    width: Math.max(1, focus.x + focus.width - x),
-    height: focus.height,
-  };
+// The map a town is framed in: the sheet and nav left out, measured once the sheet has settled when townFocusLive is set.
+let townFocusLive = false;
+function townFocusRect() {
+  return bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
 }
 
 // On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
@@ -5840,75 +5871,6 @@ function updateTownUserArrow() {
   arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
   arrow.hidden = false;
-}
-
-// A large, square town crest sits in the map's quiet upper-left corner while a town page or a place inside that town is open.
-// The town camera fits the whole boundary with breathing room, so the corner remains clear of the town itself; individual walk
-// screens own that corner for their route artwork and do not show the town crest.
-function townMapBadgeHiddenOnPhone() {
-  if (townMapBadgePhoneQuery === null) {
-    townMapBadgePhoneQuery = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 760px)") : false;
-  }
-  return Boolean(townMapBadgePhoneQuery && townMapBadgePhoneQuery.matches);
-}
-
-function updateTownMapBadge() {
-  const badge = document.getElementById("townMapBadge");
-  const image = document.getElementById("townMapBadgeImage");
-  if (!badge || !image) return;
-  // css/map-ui.css hides the crest on phones (same breakpoint), so the per-frame call from draw() does nothing there.
-  if (townMapBadgeHiddenOnPhone()) return;
-  const scope = typeof townFrameScope === "function" ? townFrameScope() : null;
-  const show = Boolean(state.dataLoaded && scope && !state.townChoosing && !(typeof walkScreen === "function" && walkScreen()));
-  const moving = Boolean(state.canvasMotion && state.canvasMotion.capped) || state.viewportAnimationFrame != null;
-  // draw() calls this every frame: nothing below changes unless one of these inputs has.
-  const key = [show, show ? scope.town.id || scope.town.name : "", moving, Boolean(state.selectionTransition?.mapHeld),
-    badge.hidden, badge.classList.contains("is-settled"), townMapBadgeHideTimer != null, townMapBadgeSettlePending].join("|");
-  if (key === townMapBadgeKey) return;
-  townMapBadgeKey = key;
-  if (!show) {
-    if (townMapBadgeHideTimer != null) return;
-    if (badge.hidden) return;
-    badge.classList.remove("is-settled");
-    townMapBadgeHideTimer = setTimeout(() => {
-      badge.hidden = true;
-      townMapBadgeHideTimer = null;
-    }, 430);
-    return;
-  }
-  if (townMapBadgeHideTimer != null) {
-    clearTimeout(townMapBadgeHideTimer);
-    townMapBadgeHideTimer = null;
-  }
-  const town = scope.town;
-  const icon = typeof townButtonIconName === "function" ? townButtonIconName(town.signpost) : null;
-  const src = icon && typeof iconPath === "function" ? iconPath(icon) : null;
-  if (!src) {
-    badge.hidden = true;
-    return;
-  }
-  if (image.getAttribute("src") !== src) image.src = src;
-  const label = `${town.name} town badge`;
-  if (badge.getAttribute("aria-label") !== label) badge.setAttribute("aria-label", label);
-  badge.hidden = false;
-  // Keep an already-visible town badge in place while a place-to-place camera tween runs. The map may
-  // move within the same town without changing the badge's subject; hiding it here made every nearby
-  // place transition flash the crest out and back in. A free map move still retreats the badge, and a
-  // newly shown badge still waits for motion to end because it has not acquired the settled class yet.
-  if (moving) {
-    if (!state.selectionTransition?.mapHeld) badge.classList.remove("is-settled");
-    return;
-  }
-  if (!badge.classList.contains("is-settled") && !townMapBadgeSettlePending) {
-    townMapBadgeSettlePending = true;
-    const settle = () => {
-      townMapBadgeSettlePending = false;
-      townMapBadgeKey = null;
-      if (!badge.hidden && townFrameScope() && !state.townChoosing) badge.classList.add("is-settled");
-    };
-    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(settle);
-    else setTimeout(settle, 16);
-  }
 }
 
 // Every place/tree/water matching one filter key, dataset order, no distance -- there is no
@@ -6611,23 +6573,6 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
-// The walking-radius pill of the list built last: it sits in a row at the top of the list (.nearby-radius-row), and is "" wherever the list has none (no location, no places).
-let lastOverviewRadiusChipHtml = "";
-
-// The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
-function overviewRadiusChipHtml() {
-  // On a town there is no radius to toggle: the town's tabs lead to its walks.
-  if (townCategoryContext()) return "";
-  if (categoryLandingSurvey()) return "";
-  const radiusActive = !walkingRadiusOff();
-  const radius = formatWalkingRadius(state.walkingDistanceMinutes);
-  const chipTitle = radiusActive
-    ? `Showing within ${radius} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${radius} walk`;
-  const chipLabel = radiusActive ? radius : "All";
-  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</button>`;
-}
-
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function overviewNearestListHtml() {
   const html = overviewPlacesListHtml();
@@ -6717,8 +6662,6 @@ function overviewSummaryHtml(withTreesLoading = true) {
 function overviewPlacesListHtml() {
   // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
   lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
-  // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
-  lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
   // A new town or filter set starts again at the first stretch, whatever the render goes on to show (an empty result included).
   const listSig = townScope ? `${townScope.town.slug}|${state.overviewFilters.join(",")}` : "";
@@ -6727,8 +6670,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
-  const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
+  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
   if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;
@@ -6813,9 +6755,7 @@ function overviewPlacesListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
-  // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
-  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}${nearbyTreesLoadingPillNoteHtml()}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -10917,7 +10857,6 @@ function ensureOverviewTargetsVisible(options = {}) {
   try { points = nearbyCameraFitPoints(); } finally { _ringOnlyFit = prevRingOnly; }
 
   if (points.length) {
-    if (townFrameScope() && typeof updateTownMapBadge === "function") updateTownMapBadge();
     if (townFrameScope() && !townFocusLive) scheduleTownFrameCheck();
     fitToPoints(points, false, {
       focusVisibleArea: true,
@@ -10928,7 +10867,7 @@ function ensureOverviewTargetsVisible(options = {}) {
       durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
       // A survey frames the category's own box (every point, see categorySurveyFramePoints) with the default
       // breathing room, extra room above for the pins, and no scale floor.
-      customFocusRect: townFrameScope() ? townMapBadgeFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
+      customFocusRect: townFrameScope() ? townFocusRect() : walksPageSurvey() ? walksPageFocusRect() : radiusOffSurvey() ? surveyFocusRect() : undefined,
       // The all-walks page stays at the scale where the forest fills the map; other surveys frame every point they hold.
       fillScreen: walksPageSurvey() || undefined,
       // A town frames its whole bounds, which the walking-radius scale floor would clip on a phone.

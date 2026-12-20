@@ -284,9 +284,13 @@ async function expectHistoryStoryLayout(page) {
   const text = history.locator("p");
   const icon = history.locator("img");
   await expect(rows).toHaveCount(2);
-  const [storyBox, ageBox, girthBox, historyBox, textBox, iconBox] = await Promise.all([
+  const measure = () => Promise.all([
     story.boundingBox(), rows.nth(0).boundingBox(), rows.nth(1).boundingBox(), history.boundingBox(), text.boundingBox(), icon.boundingBox(),
   ]);
+  // A resize (a narrower phone shrinks the portrait) reflows over a few frames: measure once two reads in a row agree.
+  let previous = "";
+  await expect.poll(async () => { const now = JSON.stringify(await measure()); const same = now === previous; previous = now; return same; }).toBe(true);
+  const [storyBox, ageBox, girthBox, historyBox, textBox, iconBox] = await measure();
   for (const box of [storyBox, ageBox, girthBox, historyBox, textBox, iconBox]) expect(box).not.toBeNull();
   const bottom = (box) => box.y + box.height;
   const right = (box) => box.x + box.width;
@@ -303,7 +307,8 @@ async function expectHistoryStoryLayout(page) {
   expect(iconBox.x).toBeGreaterThanOrEqual(right(textBox) - 1);
   expect(right(iconBox)).toBeLessThanOrEqual(right(storyBox) + 1);
   // A portrait's head may rise into the gap above the history row, but never reaches the age and girth values or the card's content above.
-  expect(iconBox.y).toBeGreaterThanOrEqual(historyBox.y - 24);
+  // (The badge is lifted by 31% of its own height, so a one-line sentence puts its top that far above the row.)
+  expect(iconBox.y).toBeGreaterThanOrEqual(historyBox.y - monarchSize * 0.31 - 1);
   expect(iconBox.y).toBeGreaterThanOrEqual(Math.max(bottom(ageBox), bottom(girthBox)) - 4);
   // The two groups read apart without a rule: the sentence starts a clear gap below the measurements.
   expect(textBox.y - Math.max(bottom(ageBox), bottom(girthBox))).toBeGreaterThanOrEqual(8);

@@ -3,7 +3,7 @@
 // its icon. Tapping an icon only opens the card; the card's chips save the filter set.
 // See spec-data-rendering.md "Nearby filter rail".
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox, waitForNearbyListStable } = require("./helpers");
 
 // A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -46,6 +46,12 @@ async function waitForSheetGeometry(page) {
     else { window.__sheetKey = key; window.__sheetCalm = 0; }
     return window.__sheetCalm >= 20;
   }, null, { polling: "raf" });
+}
+
+/** Puts the list at its top and lets it settle, so a test that measures "at rest" starts from the same place on every machine (on CI the list was found already scrolled some 400px, which these tests read as the rail having moved). */
+async function listAtTop(page) {
+  await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 0; });
+  await waitForUiToSettle(page);
 }
 
 async function seedFilters(page, filters) {
@@ -137,6 +143,7 @@ test.describe("Nearby category strip", () => {
 
   test("with the list scrolled the rail is not pinned: it has moved up with the content", async ({ page }) => {
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     // The rail's place in the scrolling list: its top from the scroller's own top, so the sheet's own position never counts.
     const inList = () => page.evaluate(() => {
       const scroller = document.querySelector(".inspector-scroll");
@@ -344,7 +351,10 @@ test.describe("Nearby category strip", () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await icon(page, "food").click();
     await expect(card(page)).toBeVisible();
-    await waitForUiToSettle(page);
+    await waitForSheetGeometry(page);
+    // CI finds the list already scrolled, which puts the rail off the screen and elementFromPoint answers null there.
+    await listAtTop(page);
+    await waitForStableBoundingBox(page.locator("#inspectorBody .rail-ico").first());
     /** Clicks 20px above and below the visual centre: both must land on the control (a 44px hit area). */
     const hitsAbove = async (selector) => page.evaluate((sel) => Array.from(document.querySelectorAll(sel), (el) => {
       const r = el.getBoundingClientRect();
@@ -742,10 +752,17 @@ test.describe("Nearby category strip", () => {
   test("a return to the landing that is not the Nearby tab (the report form's Cancel, a finished community check) re-derives its card instead of closing it", async ({ page }) => {
     await setup(page, "/nearby/food/");
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    // Those returns come after boot: a return while boot still waits on data ends the launch landing for good (the
+    // reader leaving it), which is a different behaviour from the one under test.
+    await page.waitForFunction(() => !routerBooting);
     // The same call those returns make; the address still names the landing, so its card is what Nearby shows.
     await page.evaluate(() => goToInitialView());
     await expect(rail(page)).toBeVisible();
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
+    // The address now reads plain /nearby; a later redraw of the list (a data refresh arriving late) must keep the card.
+    await waitForNearbyListStable(page);
+    await page.evaluate(() => selectOverview(false));
+    await expect(card(page), "a later redraw keeps the landing's card").toHaveAttribute("data-rail-peek", "food");
     await page.locator("#nearbyToggle").click();
     await expect(card(page), "only the Nearby tab closes a landing's card outright").toHaveCount(0);
   });
@@ -1875,6 +1892,7 @@ test.describe("Nearby category strip motion", () => {
       return { height: box.height, hits, railTop: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().top - scroller.top };
     });
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     const rest = await probe();
     expect(rest.missing, "the tab strip exists on this screen").toBeUndefined();
     // WebKit coverage rests on the computed box-shadow check below: its hit test cannot see a painted shadow.
@@ -2275,6 +2293,7 @@ test.describe("Nearby category rail fold", () => {
     // setup() closes the first-visit card, which leaves the sheet height alone:
     // measure where the strip's row is once things have settled.
     await waitForSheetGeometry(page);
+    await listAtTop(page);
     const open = await railHeight(page);
     // Measured from the scroller's top, so a sheet that resizes round its content does not count as the bar moving.
     const rowInList = () => fold(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector(".inspector-scroll").getBoundingClientRect().top);
@@ -2805,22 +2824,8 @@ test.describe("Nearby rail selected and unselected states", () => {
   });
 });
 
-// The walking-radius pill ("5 min" / "All") is the first row of the Nearby body, under the filter rail, never in the header.
-test.describe("Nearby radius pill in the panel body", () => {
-  const pill = (page) => page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
-  const tag = (page) => page.evaluate(() => {
-    const el = document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
-    const icon = el && el.querySelector("img, svg");
-    const pin = document.querySelector("#inspectorTitleEmoji img");
-    window.__pill = el; window.__pillIcon = icon; window.__pin = pin;
-    return Boolean(el && icon && pin);
-  });
-  const sameNodes = (page) => page.evaluate(() => ({
-    pill: window.__pill === document.querySelector("#inspectorBody .nearby-radius-row [data-action='toggle-radius']") && window.__pill.isConnected,
-    icon: window.__pillIcon === window.__pill.querySelector("img, svg") && window.__pillIcon.isConnected,
-    pin: window.__pin === document.querySelector("#inspectorTitleEmoji img") && window.__pin.isConnected,
-  }));
-
+// There is no walking-radius chip: the Nearby body goes from the filter rail straight to the heading sentence and the list.
+test.describe("Nearby has no walking-radius chip", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
     await setup(page, "/nearby");
@@ -2828,118 +2833,27 @@ test.describe("Nearby radius pill in the panel body", () => {
     await waitForUiToSettle(page);
   });
 
-  test("the pill sits in the Nearby body, not the header, and tapping it still toggles the radius", async ({ page }) => {
-    await expect(pill(page)).toBeVisible();
-    await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);
-    await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
-    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(0);
-    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
-    await expect(pill(page)).toHaveAttribute("title", /tap to show all/);
-    const widthOn = (await pill(page).boundingBox()).width;
-    await expect(pill(page)).toContainText("min");
-    await pill(page).click();
-    await expect(pill(page)).toContainText("All");
-    await expect(pill(page)).toHaveAttribute("aria-pressed", "false");
-    expect(Math.abs((await pill(page).boundingBox()).width - widthOn), "the pill keeps its width between 5 min and All").toBeLessThanOrEqual(1);
-    // The pill row sits under the rail and above the list.
-    const rows = await page.evaluate(() => ({ rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom, pill: document.querySelector("#inspectorBody .nearby-radius-row").getBoundingClientRect(), list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top }));
-    expect(rows.pill.top).toBeGreaterThanOrEqual(rows.rail - 1);
-    expect(rows.pill.bottom).toBeLessThanOrEqual(rows.list + 1);
+  test("the body has no radius chip; the heading sentence sits between the rail and the list", async ({ page }) => {
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
+    const rows = await page.evaluate(() => ({
+      rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom,
+      heading: document.querySelector("#inspectorBody .nearby-summary").getBoundingClientRect(),
+      list: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top,
+    }));
+    expect(rows.heading.top).toBeGreaterThanOrEqual(rows.rail - 1);
+    expect(rows.heading.bottom).toBeLessThanOrEqual(rows.list + 1);
   });
 
-  test("other screens' headers carry no pill", async ({ page }) => {
+  test("other screens' headers carry no chip either", async ({ page }) => {
     await page.locator("#settingsToggle").click();
     await expect(page.locator("#inspectorTitle")).toHaveText(/Settings/);
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });
 
-  test("the pill is gone on a place screen and back on Nearby after Back", async ({ page }) => {
-    await expect(pill(page)).toBeVisible();
-    await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
-    await expect(page.locator("#inspectorBack")).toBeEnabled();
-    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
-    await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
-    await page.locator("#inspectorBack").click();
-    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
-    await expect(pill(page)).toBeVisible();
-    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
-  });
-
-  test("the pill's tap area is at least 44px tall without making the pill bigger", async ({ page }) => {
-    await waitForSheetGeometry(page);
-    const box = await pill(page).boundingBox();
-    expect(box.height, "the pill itself keeps its size").toBeLessThan(44);
-    const cx = box.x + box.width / 2;
-    const isPill = (x, y) => page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest("[data-action='toggle-radius']"), [x, y]);
-    const mid = box.y + box.height / 2;
-    expect(await isPill(cx, mid - 21), "a point above the pill's centre is the pill").toBe(true);
-    expect(await isPill(cx, mid + 21), "a point below the pill's centre is the pill").toBe(true);
-  });
-
-  test("the pill and its walking icon are the same nodes after a sub-category toggle, a radius toggle and a GPS refresh", async ({ page, context }) => {
-    expect(await tag(page)).toBe(true);
-    await icon(page, "food").click();
-    await expect(card(page)).toBeVisible();
-    await chip(page, "cafes").click();
-    await waitForUiToSettle(page);
-    expect(await sameNodes(page), "after a sub-category toggle").toEqual({ pill: true, icon: true, pin: true });
-    await chip(page, "pubs").click();
-    await waitForUiToSettle(page);
-    expect(await sameNodes(page), "after a second toggle").toEqual({ pill: true, icon: true, pin: true });
-    await pill(page).click();
-    await expect(pill(page)).toContainText("All");
-    expect(await sameNodes(page), "after the radius toggle").toEqual({ pill: true, icon: true, pin: true });
-    const previous = await page.locator("#inspectorBody .nearest-list").innerHTML();
-    await expect.poll(() => walkOn(page, context)).not.toBe(previous);
-    await waitForUiToSettle(page);
-    expect(await sameNodes(page), "after a GPS refresh").toEqual({ pill: true, icon: true, pin: true });
-  });
-
-  for (const [label, size, bigText] of [["narrow phone, 320 wide", { width: 320, height: 640 }, false], ["phone, 390 wide, double text", { width: 390, height: 700 }, true], ["desktop", { width: 1280, height: 800 }, false]]) {
-    test(`at ${label} the body pill stays inside the panel`, async ({ page }) => {
-      await page.setViewportSize(size);
-      if (bigText) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-      await waitForUiToSettle(page);
-      const box = await page.evaluate(() => {
-        const r = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return { l: b.left, r: b.right }; };
-        return { pill: r("#inspectorBody .nearby-radius-row [data-action='toggle-radius']"), body: r("#inspectorBody") };
-      });
-      expect(box.pill.l).toBeGreaterThanOrEqual(box.body.l - 0.5);
-      expect(box.pill.r).toBeLessThanOrEqual(box.body.r + 0.5);
-    });
-  }
-
-  test("with the radius off (All) the walking-radius circle fades away, and comes back when it is switched on", async ({ page }) => {
-    const ring = () => page.evaluate(() => walkingRingRadiusOpacity());
-    await expect.poll(ring).toBe(1);
-    await pill(page).click();
-    await expect(pill(page)).toContainText("All");
-    await expect.poll(ring, "the circle and its wash are gone with no radius applied").toBe(0);
-    await pill(page).click();
-    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(ring, "the circle is back with the radius").toBe(1);
-  });
-
-  test("showing all distances highlights at least as many trees on the map as the walking radius did", async ({ page }) => {
-    const highlighted = () => page.evaluate(() => buildFullNearbyIconLookup().tree.size);
-    const within = await highlighted();
-    expect(within, "sanity: the radius highlights trees here").toBeGreaterThan(0);
-    await pill(page).click();
-    await expect(pill(page)).toContainText("All");
-    await waitForUiToSettle(page);
-    expect(await highlighted(), "All is never a smaller set than the radius").toBeGreaterThanOrEqual(within);
-  });
-
-  test("snapshot: Nearby radius pill row, walking radius on", async ({ page }) => {
-    await expect(pill(page)).toHaveAttribute("aria-pressed", "true");
+  test("snapshot: Nearby header and list start, no walking-radius chip", async ({ page }) => {
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-on.png");
-  });
-
-  test("snapshot: Nearby radius pill row, walking radius off (All)", async ({ page }) => {
-    await pill(page).click();
-    await expect(pill(page)).toContainText("All");
-    await waitForUiToSettle(page);
-    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-header-radius-off.png");
   });
 });
 

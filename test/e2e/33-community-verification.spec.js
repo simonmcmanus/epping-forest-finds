@@ -1917,7 +1917,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toHaveAttribute("data-same-node", "1");
   });
 
-  test("a failed cold feature request that nobody joined is not retried, so the clue stays off", async ({ page }) => {
+  test("a failed cold feature request on a first visit is retried by the boot check, and the clue appears once the retry answers", async ({ page }) => {
     let requests = 0;
     await page.route("**/api/features**", async (route) => {
       requests += 1;
@@ -1938,9 +1938,9 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toBeVisible();
-    await page.waitForFunction(() => communityFeaturesInflight === null);
-    expect(requests, "the failed boot request is the only one").toBe(1);
-    await expect(row.locator(CLUE)).toHaveText("");
+    // With no stored answer the boot check keeps asking (communityEnsureFeatures), so a first visitor in the beta still gets it.
+    await expect.poll(() => requests, { message: "the failed boot request is asked again" }).toBeGreaterThanOrEqual(2);
+    await expect(row.locator(CLUE)).toContainText("Verified by you");
   });
 
   test("a report saved while the list is open appears on the row without re-rendering it", async ({ page }) => {
@@ -2963,6 +2963,8 @@ test.describe("Reward on Nearby after a tree check", () => {
   test("the card promotion that was due during a press is applied after it", async ({ page }) => {
     await openTreeApproaching(page);
     const card = page.locator("#inspectorBody .community-check");
+    await card.locator(".community-title").scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
     const hb = await card.locator(".community-title").boundingBox();
     await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
     await page.mouse.down();

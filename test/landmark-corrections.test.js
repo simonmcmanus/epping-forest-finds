@@ -33,3 +33,21 @@ test("the plaque audit fails when a coordinate override is not what the landmark
   assert.deepEqual(run([0.05050000001, 51.65050000001]).errors, []);
   assert.ok(run([0.05, 51.65]).errors.some(e => e.includes("node/1") && e.includes("coordinate")));
 });
+
+test("every merged duplicate is gone from the landmark data and points at a place that exists", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "..", "data");
+  const read = name => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+  const ids = new Set();
+  for (const name of fs.readdirSync(dir).filter(n => /^local-landmarks-.*\.geojson$/.test(n))) {
+    for (const feature of read(name).features) ids.add(feature.id || feature.properties?.id);
+  }
+  const folklore = new Set(read("epping_forest_folklore_locations.json").locations.map(l => l.id));
+  const merged = Object.entries(read("landmark-corrections.json").mergedDuplicates || {});
+  assert.ok(merged.length > 0);
+  for (const [source, { mergedInto }] of merged) {
+    assert.ok(!ids.has(source), `${source} is still on the map`);
+    assert.ok(ids.has(mergedInto) || folklore.has(mergedInto), `${source} merges into missing ${mergedInto}`);
+  }
+});

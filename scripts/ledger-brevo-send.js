@@ -188,7 +188,9 @@ async function run(dates, deps = {}) {
   }
 
   const base = (env.LEDGER_SITE_BASE || SITE_BASE_DEFAULT).replace(/\/+$/, "");
-  const timeoutMs = Number(env.LEDGER_WAIT_TIMEOUT_MS) || 10 * 60 * 1000;
+  // The site deploy can lag the merge by 20+ minutes (2026-12-12 and 2026-12-19 both timed out at 10).
+  // The job's own limit is 120 minutes, so an hour leaves room for the sends that follow.
+  const timeoutMs = Number(env.LEDGER_WAIT_TIMEOUT_MS) || 60 * 60 * 1000;
   const intervalMs = Number(env.LEDGER_WAIT_INTERVAL_MS) || 30 * 1000;
   const call = brevo(fetchImpl, env);
 

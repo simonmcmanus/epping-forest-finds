@@ -120,16 +120,16 @@ test.describe("Design system page", () => {
     "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "icons", "states", "coins-to-earn",
   ];
   for (const scheme of ["light", "dark"]) {
-    test(`snapshot: design system sections, ${scheme}`, async ({ page }) => {
-      await open(page, scheme);
-      await page.getByRole("button", { name: scheme === "dark" ? "Dark" : "Light", exact: true }).click();
-      await expect(page.locator("html[data-ds-ready]")).toBeAttached();
-      await page.getByRole("button", { name: "Expand all" }).click();
-      for (const id of SNAPSHOT_SECTIONS) {
+    for (const id of SNAPSHOT_SECTIONS) {
+      test(`snapshot: design system sections, ${scheme}, ${id}`, async ({ page }) => {
+        await open(page, scheme);
+        await page.getByRole("button", { name: scheme === "dark" ? "Dark" : "Light", exact: true }).click();
+        await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+        await page.getByRole("button", { name: "Expand all" }).click();
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();
         await expect(section).toHaveScreenshot(`design-system-${id}-${scheme}.png`);
-      }
-    });
+      });
+    }
   }
 });

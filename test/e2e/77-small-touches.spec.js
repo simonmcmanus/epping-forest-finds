@@ -109,6 +109,10 @@ test.describe("Nearby sunset line", () => {
       Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
     }, state);
+    // Any Nearby redraw (a late data or location refresh) reads the clock, so one landing while the page is hidden would
+    // bring the line up to date without the foreground resume, and the line would no longer prove the resume does it.
+    // Redraws are switched off here so the resume is the only thing that can move the line.
+    await page.evaluate(() => { window.selectOverview = () => {}; });
     await setVisibility("hidden");
     await page.clock.fastForward(50 * 60_000);
     await expect(page.locator(SUNSET_LINE)).toContainText("About 1 hour 20 minutes");
@@ -194,6 +198,11 @@ test.describe("Since you were last here", () => {
     });
     await page.route("**/api/auth/me", async (route) => { if (holdAuth) await holdAuth; return route.fulfill(json({ signedIn: false })); });
     await page.clock.setFixedTime(NOW);
+    // The app gives /api/auth/me six real seconds (AbortSignal.timeout) before it treats the check as failed and draws
+    // the screen anyway. A held answer is meant to stay held for as long as the test looks, however slow the runner is,
+    // so the timeout is made to never fire: what is asserted is the loading state, not that six-second limit. This goes
+    // after the page clock above, whose own script replaces AbortSignal.timeout.
+    if (holdAuth) await page.addInitScript(() => { AbortSignal.timeout = () => new AbortController().signal; });
     await page.addInitScript(({ lastVisit, community, local, theme }) => {
       if (localStorage.getItem("seeded-since")) return;
       localStorage.setItem("seeded-since", "1");

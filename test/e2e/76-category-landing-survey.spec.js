@@ -366,50 +366,10 @@ test.describe("Category landing with a real location", () => {
   });
 });
 
-// The plain Nearby screen's "All" pill is the same radius-off behaviour as a category landing: the camera
-// frames every pin of the active filters and the forest, shows no ring, and a GPS fix never moves it.
-test.describe("Plain Nearby with the radius pill on All", () => {
-  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-
-  test("All frames every pin and the forest with no ring, ignores a GPS fix, and a radius brings the ring framing back", async ({ page }) => {
-    await openLanding(page, "/nearby");
-    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
-    const ringScale = await page.evaluate(() => state.viewport.scale);
-
-    await page.locator('[data-action="toggle-radius"]').click();
-    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
-    await waitForUiToSettle(page);
-    expect((await pinsOutsideView(page)).total).toBeGreaterThan(50);
-    // Every pin plus the forest, over the default filters (about 25k trees): on the tall, narrow phone area the box
-    // fills less of it than a single category does (0.60 here, 0.43 seen on CI), so the bound is looser than 0.55.
-    // The all-pins-in-view check above is what guards against a clamped-out pin.
-    await expectFramedTightly(page, 0.35);
-    await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBe(0);
-    expect(await page.evaluate(() => state.viewport.scale)).toBeLessThan(ringScale);
-
-    // A compass heading leaves the survey north-up and flat, with every pin still in view.
-    await emitCompassHeading(page);
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => currentNavigationMapRotationDegrees())).toBe(0);
-    expect(await page.evaluate(() => tiltActive())).toBe(false);
-    await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
-
-    const before = await page.evaluate(() => ({ ...state.viewport }));
-    await moveGpsFix(page);
-    expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
-
-    await page.locator('[data-action="toggle-radius"]').click();
-    await expect.poll(() => page.evaluate(() => state.viewport.scale), { timeout: 20000 }).toBeGreaterThan(ringScale * 0.9);
-    await expect.poll(() => page.evaluate(() => walkingRingRadiusOpacity())).toBeGreaterThan(0.9);
-  });
-});
-
-// Owner feedback on the preview: a blurb-only landing (plaques: nothing within the High Beach walk, so the
-// generated page carries a sentence and no rows) used to sit with no list while the map showed every pin.
+// Owner feedback on the preview: a blurb-only landing (monuments: nothing within the High Beach walk, so the
+// generated page carries a sentence and no rows; plaques have since been given a list of their own on the page) used to sit with no list while the map showed every pin.
 test.describe("Category landing list on the survey", () => {
-  test("plaques: a loading state first, then every plaque on the map listed nearest High Beach first", async ({ page }) => {
+  test("monuments: a loading state first, then every monument on the map listed nearest High Beach first", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     // Record every body mutation from the first paint: the skeleton must be seen before any row, and the
@@ -428,7 +388,7 @@ test.describe("Category landing list on the survey", () => {
       };
       new MutationObserver(note).observe(document, { childList: true, subtree: true, characterData: true });
     });
-    await page.goto("/nearby/plaques/");
+    await page.goto("/nearby/monuments/");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20000 });
     await waitForUiToSettle(page);
     const { rows, total, text } = await page.evaluate(() => ({
@@ -444,7 +404,7 @@ test.describe("Category landing list on the survey", () => {
     expect(await page.evaluate(() => window.__titles.filter((t) => t === "Nearby"))).toEqual([]);
   });
 
-  test("plaques: when boot cannot load the map data the blurb comes back instead of a skeleton that never ends", async ({ page }) => {
+  test("monuments: when boot cannot load the map data the blurb comes back instead of a skeleton that never ends", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     // loadMapData tolerates single failed files, so a dead network is simulated as boot's data step throwing.
@@ -452,10 +412,10 @@ test.describe("Category landing list on the survey", () => {
       const response = await route.fetch();
       await route.fulfill({ response, body: `${await response.text()}\nloadMapData = async () => { throw new Error("map data unavailable"); };` });
     });
-    await page.goto("/nearby/plaques/");
+    await page.goto("/nearby/monuments/");
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0, { timeout: 20000 });
     await expect(page.locator("#inspectorBody")).toContainText("mapped and ready to walk to");
-    await expect(page.locator("#inspectorTitle")).toHaveText("Plaques");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Monuments");
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 });
@@ -464,7 +424,7 @@ test.describe("Category landing list on the survey", () => {
 // first reveal and after opening a place and coming Back.
 test.describe("A survey never tilts", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
-  for (const path of ["/nearby/pubs/", "/nearby"]) {
+  for (const path of ["/nearby/pubs/"]) {
     test(`${path} with a real fix and a raised phone stays flat through reveal and after a place and Back`, async ({ page }) => {
       await skipOnboarding(page);
       await mockCowApi(page);
@@ -478,14 +438,6 @@ test.describe("A survey never tilts", () => {
         setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 300, beta: 60, gamma: 0, absolute: true })), 100);
       });
       await gotoAndWaitForMap(page, path);
-      if (path === "/nearby") {
-        await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-        await page.locator('[data-action="toggle-radius"]').click();
-        await expect.poll(() => page.evaluate(() => radiusOffSurvey())).toBe(true);
-        // The ring view before the pill (not a survey) may tilt; only the survey is held flat.
-        await expect.poll(() => page.evaluate(() => state.renderedTiltRotateXDeg || 0)).toBe(0);
-        await page.evaluate(() => { window.__maxTilt = 0; });
-      }
       await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
       await waitForUiToSettle(page);
       expect(await page.evaluate(() => state.tiltBetaTarget)).toBeGreaterThan(30);

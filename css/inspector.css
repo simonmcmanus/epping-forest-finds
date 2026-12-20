@@ -1527,60 +1527,6 @@ textarea.report-textarea {
   background: rgba(var(--forest-rgb), 0.15);
 }
 
-/* The radius pill: on is the app's pale forest-green chip (the .walk-chip base), off ("All") a neutral outline. The width
-   fits every label ("All" up to "75 min") so the header does not shift when it toggles. */
-.walk-chip-toggle {
-  cursor: pointer;
-  justify-content: center;
-  min-width: 6.8em;
-  box-sizing: border-box;
-  gap: 4px;
-  transition: background 120ms, border-color 120ms, color 120ms;
-}
-
-/* Nearby's pill row: the pill under the filter rail, above the list. The pill is a little over 20px tall; ::after stretches its tap
-   area to 44px without changing how it looks. */
-.nearby-radius-row {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-}
-
-.nearby-radius-row .walk-chip {
-  position: relative;
-}
-
-.nearby-radius-row .nearby-summary-loading {
-  margin: 0 0 0 var(--space-3);
-}
-
-.nearby-radius-row .walk-chip::after {
-  content: "";
-  position: absolute;
-  top: -9px;
-  bottom: -9px;
-  left: -4px;
-  right: -4px;
-}
-
-.walk-chip-toggle--off {
-  background: transparent;
-  border-color: rgba(0, 0, 0, 0.22);
-  color: #4d5963;
-}
-
-/* Hover only where a pointer can really hover: on a phone the sticky :hover after a tap left the pill looking pressed. */
-@media (hover: hover) {
-  .walk-chip-toggle:hover {
-    background: rgba(var(--forest-rgb), 0.16);
-  }
-
-  .walk-chip-toggle--off:hover {
-    background: rgba(0, 0, 0, 0.05);
-  }
-}
-
 .detail-map-link {
   display: inline-flex;
   align-items: center;
@@ -4016,8 +3962,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 }
 /* Empty until arrival: collapsed to nothing but still rendered (never display:none), so nothing shifts when it fills. */
 .arrival-line:empty, .place-detail > .arrival-line:empty { margin: 0; padding: 0; min-height: 0; height: 0; overflow: hidden; }
-/* A place's promoted card carries 16px of its own top margin, a tree's none, so the line gives 4px back to keep the tree's rhythm. */
-.place-detail > .arrival-line { margin-bottom: -4px; }
+/* In a place the line is a panel, so the panel gap (12px) sits between it and the promoted card: the tree's own 12px rhythm. */
+.place-detail > .arrival-line { margin-bottom: 0; }
 .arrival-line-icon { flex: none; width: 18px; height: 18px; }
 /* The history line's sentence and picture; the line itself is laid out inside the tree story card (see .tree-measurement-story below). */
 .tree-history p { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.85rem; line-height: 1.35; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
@@ -4979,10 +4925,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .settings-update[data-status="ready"] .settings-btn { background: #3d5469; border-color: #3d5469; }
 :root[data-theme="dark"] .walk-chip { color: #9fd3b3; }
 :root[data-theme="dark"] .walk-chip-spinner { border-top-color: #9fd3b3; }
-:root[data-theme="dark"] .walk-chip-toggle--off { background: transparent; border-color: rgba(255, 255, 255, 0.25); color: var(--muted); }
-@media (hover: hover) {
-  :root[data-theme="dark"] .walk-chip-toggle--off:hover { background: rgba(255, 255, 255, 0.08); }
-}
 :root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }
@@ -5712,10 +5654,18 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
    opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
    marks it played (js/app.js). */
 @keyframes town-about-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* The count tiles pop: they grow from a little smaller while rising, overshoot slightly and settle (each segment decelerates). */
+@keyframes town-about-pop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.9); }
+  60% { opacity: 1; transform: translateY(0) scale(1.04); }
+  100% { opacity: 1; transform: none; }
+}
 @keyframes town-about-timer { from { opacity: 1; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  .town-about.town-enter { animation: town-about-timer calc(var(--motion-slow) + var(--motion-base) + var(--motion-base) / 2) linear both; }
-  .town-about.town-enter .town-stats-list > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) / 2) both; }
+  /* The timer ends at ~595ms: the last child (the monarch card) finishes at 1.5 x base + slow, and fast/8 is a small margin past it so the
+     section's mark is recorded only once everything has played. */
+  .town-about.town-enter { animation: town-about-timer calc(var(--motion-slow) + var(--motion-base) + var(--motion-base) / 2 + var(--motion-fast) / 8) linear both; }
+  .town-about.town-enter .town-stats-list > li { animation: town-about-pop var(--motion-slow) var(--ease-out) calc(var(--motion-base) / 2) both; }
   .town-about.town-enter .town-stats-list > li:nth-child(2) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 1 / 3); }
   .town-about.town-enter .town-stats-list > li:nth-child(3) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 2 / 3); }
   .town-about.town-enter .town-stats-list > li:nth-child(4) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 3 / 3); }
@@ -5723,6 +5673,11 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .town-stats-list > li:nth-child(n+6) { animation-delay: calc(var(--motion-base) / 2 + var(--motion-fast) * 5 / 3); }
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
+}
+/* js/app.js adds .town-royal--replay for one frame the first time the monarch card is scrolled into view (once per town): it switches the
+   badge's existing load animations off, and removing it after a reflow restarts them, so the portrait pops and shines again. No new keyframes. */
+@media (prefers-reduced-motion: no-preference) {
+  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before { animation: none; }
 }
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
@@ -5780,7 +5735,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-royal-spacer { float: left; width: 0; height: calc(100% - var(--royal-pic)); }
 .town-royal-aside { float: left; clear: left; display: block; width: var(--royal-pic); height: var(--royal-pic); margin: 0 var(--space-3) 0 0; }
 .town-royal-aside .tree-history-badge { --portrait: var(--royal-pic); margin: 0; }
-.town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; transform: scaleX(-1); } /* the portraits face left; on the left of the text the monarch is mirrored to face the words */
+.town-royal-aside .tree-history-icon { width: var(--royal-pic); height: var(--royal-pic); margin: 0; object-fit: contain; object-position: 50% 50%; scale: -1 1; } /* the portraits face left; on the left of the text the monarch is mirrored to face the words. The independent `scale` property, not `transform`, so the head-rise animation (which animates `transform` on this same element) never overrides the mirror */
 .town-royal-year { font-size: 1.1em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .town-neighbours { clear: both; margin: 0; }
 /* The same heading whether the page's outline makes it an h2 (generated page) or an h3 (the app), so nothing moves at the handoff. */

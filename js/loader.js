@@ -16,6 +16,33 @@ function treesLoading() {
 // Set by loadMapData: the one redraw every data source that lands late goes through (search results, the open list, the map).
 // Data that is not part of the map load (the walk checkpoints) calls it through refreshAfterLateData.
 let interactiveDataChangeNotifier = null;
+// Drops a Nearby refresh a dataset arrival has queued (set by the loader); the skeleton release has just drawn the list.
+// A burst of dataset arrivals rebuilds the Nearby list once, after the burst, not once per dataset: a trailing debounce
+// (each arrival re-arms it) with a maximum wait so a long burst still refreshes.
+const OVERVIEW_REFRESH_DEBOUNCE_MS = 150;
+const OVERVIEW_REFRESH_MAX_WAIT_MS = 400;
+let overviewRefreshTimer = null;
+let overviewRefreshFirstAt = 0;
+function overviewRefreshPending() { return overviewRefreshTimer !== null; }
+function cancelOverviewRefreshAfterData() {
+  clearTimeout(overviewRefreshTimer);
+  overviewRefreshTimer = null;
+}
+function scheduleOverviewRefreshAfterData() {
+  const now = Date.now();
+  if (!overviewRefreshTimer) overviewRefreshFirstAt = now;
+  clearTimeout(overviewRefreshTimer);
+  const wait = Math.max(0, Math.min(OVERVIEW_REFRESH_DEBOUNCE_MS, overviewRefreshFirstAt + OVERVIEW_REFRESH_MAX_WAIT_MS - now));
+  overviewRefreshTimer = setTimeout(() => {
+    overviewRefreshTimer = null;
+    // A group the reader expanded since the dataset arrived is theirs: a refresh would collapse it.
+    if (state.selected || state.clusterExpanded || (state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
+    // A /find/ landing's place is resolvable once the data is in: select it rather than replacing the
+    // server-rendered panel with the Nearby list.
+    if (launchRouteStillToApply()) applySelectionFromHash(false);
+    else selectOverview();
+  }, wait);
+}
 function refreshAfterLateData() {
   if (interactiveDataChangeNotifier) interactiveDataChangeNotifier();
 }
@@ -53,11 +80,8 @@ function flushInteractiveDataChange(pass) {
   if (!pass.applies || !state.dataLoaded) return;
   state.bounds = calculateBounds();
   refreshPanLimitAfterBoundsChange();
-  if (!state.selected && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-    // A /find/ landing's place is resolvable once the data is in: select it rather than replacing the
-    // server-rendered panel with the Nearby list.
-    if (launchRouteStillToApply()) applySelectionFromHash(false);
-    else selectOverview();
+  if (!state.selected && !state.clusterExpanded && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
+    scheduleOverviewRefreshAfterData();
   } else if (pass.treesLanded) {
     refreshSelectedDetailForNearbyData();
   }
@@ -478,9 +502,16 @@ async function loadMapData() {
     .catch(() => null);
   const fetchWalks = (timeoutMs) => Promise.all([fetchJson(WALKS_URL, timeoutMs), fetchJson(WALK_TRAILS_URL, timeoutMs)])
     .then(([main, trails]) => (main ? { ...main, walks: [...(main.walks || []), ...((trails && trails.walks) || [])] } : null));
+  // Walks arriving (or the beta answer) change only walks surfaces: Nearby and its rows are patched in place, never rebuilt
+  // (a rebuild flickers the row under a finger), unless a walks surface or a walk link is waiting on them.
+  const notifyWalksChange = () => {
+    if (state.walksPage || state.townTab === "walks" || state.overviewFilters.includes(WALKS_FILTER_KEY) || launchRouteStillToApply() ||
+      (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
+    else { refreshOpenSearchResults(); requestDraw(); }
+  };
   const applyWalks = (doc) => {
     setLoadedWalks(doc);
-    notifyInteractiveDataChange();
+    notifyWalksChange();
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
@@ -530,7 +561,7 @@ async function loadMapData() {
   // redrawn when the gate closes or opens (applyFeatureGates, js/app.js).
   walksFeatureChanged = () => {
     startWalks();
-    notifyInteractiveDataChange();
+    notifyWalksChange();
   };
   startWalks();
 

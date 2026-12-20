@@ -6,7 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 import math
-from landmark_corrections import load_corrections, corrected_properties, corrected_coordinates
+from landmark_corrections import load_corrections, load_merged_duplicates, corrected_properties, corrected_coordinates
 
 ROOT = Path.cwd()
 DATA = ROOT / "data"
@@ -244,8 +244,11 @@ ref_lat_rad = math.radians(sum(lat_values) / max(1, len(lat_values)))
 projected_boundary_segments = project_segments(boundary_segments, ref_lat_rad)
 
 corrections = load_corrections(DATA)
+merged_duplicates = load_merged_duplicates(DATA)
 features = []
 for element in parsed.get("elements", []):
+    if f"{element.get('type')}/{element.get('id')}" in merged_duplicates:
+        continue
     tags = element.get("tags", {})
     lon = element.get("lon")
     lat = element.get("lat")

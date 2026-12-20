@@ -146,6 +146,7 @@ function searchLandmarkFields(place) {
     place.heritage,
     place.address,
     place.folkloreCategory,
+    place.folkloreCategory === "history" ? "folklore" : null,
     ...(place.folkloreTopics || []),
     place.type,
     place.area,

@@ -304,7 +304,10 @@ test.describe("progressive enhancement handoff", () => {
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
     const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
+    // On a phone the sheet covers the lower part of the canvas, so the tap goes on open map above it.
+    const sheet = await page.locator("#inspector").boundingBox();
+    const tapY = sheet.width >= box.width * 0.9 ? Math.min(box.y + box.height * 0.4, sheet.y - 30) : box.y + box.height * 0.4;
+    await page.mouse.click(box.x + box.width / 2, tapY);
     await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });

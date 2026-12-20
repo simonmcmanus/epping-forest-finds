@@ -126,6 +126,19 @@ a.nearest-item {
   object-fit: contain;
 }
 
+/* The walking artwork fills only ~34% x 46% of its square (the tree and category art fill ~85%), so on the
+   Everything tile the image is drawn larger than the icon box, centred on the figure, to read as big as its neighbours. */
+.nearest-item--everything .nearest-icon { overflow: visible; }
+.nearest-item--everything .nearest-icon .app-icon,
+.inspector.nearby-overview .nearest-item--everything .nearest-icon .app-icon {
+  width: 220%;
+  height: 220%;
+  max-width: none;
+  flex: none;
+  position: relative;
+  top: -10%; /* the figure sits a little below the centre of its square */
+}
+
 .nearest-name {
   flex: 1;
   min-width: 0;
@@ -620,58 +633,3 @@ a.nearest-item {
 }
 .town-user-arrow[hidden] { display: none; }
 
-/* A town page's large crest is a desktop map landmark in its own right. It lives in the quiet upper-left corner,
-   outside the centred town frame, so the transparent artwork is readable without covering the town's border or pins. */
-.town-map-badge {
-  position: absolute;
-  top: calc(16px + var(--safe-top));
-  left: 16px;
-  z-index: 2;
-  width: clamp(180px, 24vw, 260px);
-  aspect-ratio: 1;
-  box-sizing: border-box;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(calc(-100% - 24px));
-  transition: opacity var(--motion-base) var(--ease-out), transform var(--motion-slow) var(--ease-out);
-  will-change: opacity, transform;
-}
-
-.town-map-badge::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 14%;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--town-badge-glow) 0%, transparent 72%);
-  filter: blur(14px);
-  pointer-events: none;
-}
-
-.town-map-badge img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  position: relative;
-  z-index: 1;
-}
-
-.town-map-badge.is-settled {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.town-map-badge[hidden] { display: none; }
-
-@media (max-width: 760px) {
-  .town-map-badge {
-    display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .town-map-badge {
-    transition: none;
-  }
-}

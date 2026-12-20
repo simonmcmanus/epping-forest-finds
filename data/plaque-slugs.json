@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19",
+  "generatedAt": "2026-12-20",
   "entries": [
     {
       "slug": "arthur-bacot",
@@ -30,6 +30,16 @@
       "slug": "charles-frederick-clark",
       "id": "folklore-151",
       "name": "Blue Plaque: Charles Frederick Clark"
+    },
+    {
+      "slug": "charles-newman-vc",
+      "id": "folklore-163",
+      "name": "Plaque: Charles Newman VC"
+    },
+    {
+      "slug": "cheshunt-public-institute-and-pleasure-grounds",
+      "id": "folklore-167",
+      "name": "Plaque: Cheshunt Public Institute and Pleasure Grounds"
     },
     {
       "slug": "christopher-cutchey",
@@ -77,6 +87,11 @@
       "name": "Blue Plaque: Ernest Wythes"
     },
     {
+      "slug": "essex-way",
+      "id": "folklore-158",
+      "name": "Plaque: Essex Way"
+    },
+    {
       "slug": "ethel-haslam",
       "id": "folklore-92",
       "name": "Blue Plaque: Ethel Haslam"
@@ -87,9 +102,19 @@
       "name": "Blue Plaque: Everard Richard Calthrop"
     },
     {
+      "slug": "former-chingford-fire-station",
+      "id": "folklore-160",
+      "name": "Blue Plaque: Former Chingford Fire Station"
+    },
+    {
       "slug": "former-loughton-bus-garage",
       "id": "folklore-103",
       "name": "Blue Plaque: Former Loughton Bus Garage"
+    },
+    {
+      "slug": "freddy-randall",
+      "id": "folklore-159",
+      "name": "Blue Plaque: Freddy Randall"
     },
     {
       "slug": "george-granville-barker",
@@ -110,6 +135,11 @@
       "slug": "henry-doubleday",
       "id": "folklore-108",
       "name": "Blue Plaque: Henry Doubleday"
+    },
+    {
+      "slug": "holmehurst-and-the-loughton-declaration",
+      "id": "folklore-166",
+      "name": "Blue Plaque: Holmehurst and the Loughton Declaration"
     },
     {
       "slug": "james-cubitt",
@@ -237,6 +267,11 @@
       "name": "Blue Plaque: Ron Greenwood"
     },
     {
+      "slug": "royal-gunpowder-mills",
+      "id": "folklore-161",
+      "name": "Plaque: Royal Gunpowder Mills"
+    },
+    {
       "slug": "rudyard-kipling-alice-kipling-and-stanley-baldwin",
       "id": "folklore-147",
       "name": "Blue Plaque: Rudyard Kipling, Alice Kipling and Stanley Baldwin"
@@ -260,6 +295,11 @@
       "slug": "sidney-hills",
       "id": "folklore-111",
       "name": "Blue Plaque: Sidney Hills"
+    },
+    {
+      "slug": "sir-charles-herbert-bressey",
+      "id": "folklore-165",
+      "name": "Plaque: Sir Charles Herbert Bressey"
     },
     {
       "slug": "sir-frank-baines",
@@ -307,9 +347,19 @@
       "name": "Blue Plaque: The Silley Family"
     },
     {
+      "slug": "thomas-john-barnardo",
+      "id": "folklore-164",
+      "name": "Plaque: Thomas John Barnardo"
+    },
+    {
       "slug": "thomas-willingale",
       "id": "folklore-83",
       "name": "Blue Plaque: Thomas Willingale"
+    },
+    {
+      "slug": "walter-e-spradbery",
+      "id": "folklore-162",
+      "name": "Plaque: Walter E. Spradbery"
     },
     {
       "slug": "william-bridges-adams-and-sarah-flower-adams",

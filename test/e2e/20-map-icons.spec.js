@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup } = require("./helpers");
+const { setup, waitForNearbyListStable } = require("./helpers");
 
 // Every marker on the map is one pin family: the white pointer, with the
 // place's artwork inside its head. Memorials and plaques used to miss every
@@ -60,6 +60,8 @@ test.describe("Map pins", () => {
   });
 
   test("roads and railway lines use the same illustrated icons in search and details", async ({ page }) => {
+    // The detail is shown by a direct call with nothing selected, so a still-pending data refresh would redraw the overview over it.
+    await waitForNearbyListStable(page);
     for (const type of ["road", "railway"]) {
       const searchIcon = await page.evaluate(type => {
         const item = type === "road" ? { name: "Forest Road", roadType: "primary" } : { properties: { name: "Forest railway", railway: "rail" } };

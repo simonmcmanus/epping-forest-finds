@@ -19,7 +19,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { listReportFiles } = require("./generate-reports-index.js");
-const { listFindSlugs, listTownPagePaths, listWalkPagePaths } = require("./generate-find-pages.js");
+const { listFindSlugs, listTownPagePaths } = require("./generate-find-pages.js");
 const { listBusinessSlugs, listPlaqueSlugs } = require("./generate-business-pages.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -53,7 +53,7 @@ const STATIC_PAGES = [
 // pages (scripts/generate-find-pages.js) live under that same /nearby/ prefix and must stay
 // crawlable, so "Disallow: /nearby" alone would silently swallow every one of them too.
 // /admin.html, /api/ and /.netlify/ have no such children to protect, so they stay bare.
-const DISALLOWED_PATHS = ["/admin.html", "/nearby$", "/nearby/search$", "/nearby/filter$", "/settings$", "/feedback$", "/community$", "/walks$", "/places/*/walks/", "/reports/tree-report$", "/api/", "/.netlify/"];
+const DISALLOWED_PATHS = ["/admin.html", "/nearby$", "/nearby/search$", "/nearby/filter$", "/settings$", "/feedback$", "/community$", "/walks$", "/walks/", "/places/*/walks/", "/reports/tree-report$", "/api/", "/.netlify/"];
 
 function isoDate(ms) {
   return new Date(ms).toISOString().slice(0, 10);
@@ -66,6 +66,17 @@ function escapeXml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
+}
+
+/** slug -> ISO date (YYYY-MM-DD) a business record was verified, from data/business-slugs.json. Plaque records carry no date. */
+function businessVerifiedDates(siteRoot) {
+  const file = path.join(siteRoot, "data", "business-slugs.json");
+  const dates = new Map();
+  if (!fs.existsSync(file)) return dates;
+  for (const entry of JSON.parse(fs.readFileSync(file, "utf8")).entries || []) {
+    if (entry.slug && /^\d{4}-\d{2}-\d{2}$/.test(String(entry.verifiedAt || ""))) dates.set(entry.slug, entry.verifiedAt);
+  }
+  return dates;
 }
 
 /**
@@ -115,22 +126,19 @@ function collectUrls(siteRoot, now = Date.now()) {
     urls.push({ loc, lastmod: isoDate(now), changefreq: "weekly", priority: isTownPage ? "0.6" : "0.5" });
   }
 
-  // Walk pages (/walks/<id>/): the app page itself with the walk as static markup, public like the town pages.
-  for (const loc of listWalkPagePaths(siteRoot)) {
-    urls.push({ loc, lastmod: isoDate(now), changefreq: "monthly", priority: "0.5" });
-  }
-
   // Individual business/location pages (scripts/generate-business-pages.js) and the events
   // index, same build-time lastmod as the category pages above. Priority is lower than the
   // category pages (0.5) and reports (0.6) -- 1,500+ of these next to a few dozen category pages
   // would otherwise dilute crawl budget away from the pages that actually drive discovery (see
   // spec-marketing.md "SEO impact" discussion). The events index gets the category pages' own
   // priority: it's a hub, not one of the 1,500.
+  const verifiedBySlug = businessVerifiedDates(siteRoot);
   for (const slug of listBusinessSlugs(siteRoot)) {
     const isEventsIndex = slug === "events";
     urls.push({
       loc: `/find/${slug}/`,
-      lastmod: isoDate(now),
+      // The record's own verified date when the data has one (a stable, real change date); build date otherwise.
+      lastmod: verifiedBySlug.get(slug) || isoDate(now),
       changefreq: isEventsIndex ? "weekly" : "monthly",
       priority: isEventsIndex ? "0.5" : "0.3",
     });

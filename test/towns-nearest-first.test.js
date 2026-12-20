@@ -34,7 +34,7 @@ test("with no fix the list stays in file order and shows no distances", () => {
 test("the first real fix becomes the anchor and small moves keep it", () => {
   const first = nextTownAnchor(null, { latitude: 51.7, longitude: 0.1 }, distance);
   assert.deepEqual(first, { latitude: 51.7, longitude: 0.1 });
-  // About 100 m away: the same anchor object, so the order and the distances shown do not change.
+  // About 100 m away: the same anchor object, so the order does not change.
   assert.equal(nextTownAnchor(first, { latitude: 51.7009, longitude: 0.1 }, distance), first);
 });
 
