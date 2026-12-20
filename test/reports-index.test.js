@@ -89,6 +89,14 @@ test("escapeHtml neutralizes markup so a report filename can never inject HTML",
   );
 });
 
+test("the reports index loads no third-party font host and uses the self-hosted font files that exist", () => {
+  const html = buildIndexHtml([{ name: "epping-forest-ledger-2026-09-03.html", size: 1, mtimeMs: 0 }]);
+  assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com|Fraunces/);
+  const files = new Set(html.match(/\/assets\/home\/fonts\/[\w.-]+\.woff2/g));
+  assert.deepEqual([...files].map((f) => path.basename(f)).sort(), ["PublicSans-latin-var.woff2", "RobotoSlab-latin-var.woff2"]);
+  for (const f of files) assert.ok(fs.existsSync(path.join(__dirname, "..", f)), f);
+});
+
 test("buildIndexHtml renders a link and the week it covers for every file", () => {
   const html = buildIndexHtml([
     { name: "epping-forest-ledger-2026-09-03.html", size: 2048, mtimeMs: Date.parse("2026-09-03") },

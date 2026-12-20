@@ -419,9 +419,47 @@
     return out.slice(0, 4);
   }
 
+  // Walk visibility: one row per walk id from the walk_start, walk_stage and walk_complete events.
+  // `started` and `completed` count events (attempts, not people); `people` is the devices that started the walk.
+  // `completionRate` is completed / started as 0..1, capped at 1 (a walk started before the window can complete inside
+  // it), or null when nothing started in the window. `avgStagesReached` is the mean, over the devices that reached a stop,
+  // of the furthest stop reached (1-based), or null; `stageCount` is the walk's stop count on its newest event.
+  // `knownIds` (a Set of the ids in data/walks.json) drops any other id, so an invented id adds no row; null keeps every id.
+  // `names` maps a walk id to its title; the id stands in when it has none. Newest-first ties break on name.
+  function summariseWalks(events, { names = {}, knownIds = null } = {}) {
+    const usable = knownIds && knownIds.size > 0; // an empty list is treated as unreadable, so every id shows
+    const byWalk = new Map();
+    for (const e of events || []) {
+      if (!e || typeof e.walkId !== "string" || !e.walkId) continue;
+      if (usable && !knownIds.has(e.walkId)) continue;
+      if (e.type !== "walk_start" && e.type !== "walk_stage" && e.type !== "walk_complete") continue;
+      let w = byWalk.get(e.walkId);
+      if (!w) { w = { walkId: e.walkId, started: 0, completed: 0, starters: new Set(), furthest: new Map(), stageCount: null, stageCountAt: -Infinity }; byWalk.set(e.walkId, w); }
+      if (e.type === "walk_start") { w.started += 1; if (e.uid != null) w.starters.add(e.uid); }
+      if (e.type === "walk_complete") w.completed += 1;
+      const at = timeOf(e.ts);
+      if (finite(e.stageCount) && Number(e.stageCount) > 0 && (Number.isFinite(at) ? at : 0) >= w.stageCountAt) { w.stageCount = Number(e.stageCount); w.stageCountAt = Number.isFinite(at) ? at : 0; }
+      if (e.type !== "walk_complete" && finite(e.stageIndex) && e.uid != null) w.furthest.set(e.uid, Math.max(w.furthest.get(e.uid) || 0, Number(e.stageIndex) + 1));
+    }
+    const rows = [...byWalk.values()].map((w) => {
+      const reached = [...w.furthest.values()];
+      return {
+        walkId: w.walkId,
+        name: (names && typeof names[w.walkId] === "string" && names[w.walkId]) || w.walkId,
+        started: w.started,
+        completed: w.completed,
+        completionRate: w.started > 0 ? Math.min(1, w.completed / w.started) : null,
+        people: w.starters.size,
+        avgStagesReached: reached.length ? reached.reduce((a, b) => a + b, 0) / reached.length : null,
+        stageCount: w.stageCount,
+      };
+    });
+    return rows.sort((a, b) => (b.started - a.started) || (b.completed - a.completed) || a.name.localeCompare(b.name));
+  }
+
   const api = {
     comparisonPeriods, periodLabel, overviewKpis, dailyPeople, activityPunchcard, peopleSegments, engagementFunnel, placeKey, topPlaces,
-    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel,
+    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseWalks,
   };
   if (hasModule) module.exports = api;
   root.AdminInsights = api;

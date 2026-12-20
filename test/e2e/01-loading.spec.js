@@ -1,6 +1,9 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 // Resolve a CSS colour the way the page would: through a probe element's computed colour.
 const pageColour = (page, css) => page.evaluate((value) => {
@@ -293,7 +296,7 @@ test.describe("version badge", () => {
   test("the loading overlay is a named group whose progress bar and steps expose their state to screen readers", async ({ page }) => {
     let releasePlaces;
     const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
-    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+    await page.route("**/data/boot-places.json", async (route) => {
       await placesReleased;
       await route.continue();
     });

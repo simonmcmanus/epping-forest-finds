@@ -77,9 +77,13 @@ test("towns validation rejects each kind of bad input", () => {
       t.centre = { lat: t.bounds[1] + 0.0001, lon: t.bounds[0] + 0.0001 };
     }, /centre is outside the border/],
     "bounds the wrong way round": [(t) => { t.bounds = [t.bounds[2], t.bounds[1], t.bounds[0], t.bounds[3]]; }, /west < east/],
+    "camera bounds the wrong way round": [(t) => { t.cameraBounds = [t.bounds[2], t.bounds[1], t.bounds[0], t.bounds[3]]; }, /cameraBounds must have west < east/],
+    "camera bounds that leave the centre out": [(t) => { t.cameraBounds = [t.centre.lon + 0.001, t.bounds[1], t.bounds[2] + 0.01, t.bounds[3]]; }, /centre is outside cameraBounds/],
     "a border vertex outside the bounds": [(t) => { t.bounds = [t.bounds[0] + 0.005, ...t.bounds.slice(1)]; }, /outside bounds/],
     "a real polygon with no ODbL attribution": [(t) => { t.borderQuality = "osm_polygon"; t.borderSource = "somewhere"; }, /borderSource must name ODbL/],
     "a real polygon with no source at all": [(t) => { t.borderQuality = "osm_polygon"; delete t.borderSource; }, /borderSource must name ODbL/],
+    "a ward union with no ONS attribution": [(t) => { t.borderQuality = "ons_ward_union"; t.borderSource = "somewhere"; }, /borderSource must name ONS and Open Government Licence/],
+    "a ward union with no licence": [(t) => { t.borderQuality = "ons_ward_union"; t.borderSource = "ONS Wards"; }, /borderSource must name ONS and Open Government Licence/],
     "an unknown border quality": [(t) => { t.borderQuality = "guess"; }, /borderQuality/],
     "a parish flag that is not a boolean": [(t) => { t.parish = "yes"; }, /parish must be/],
     "an icon with no file behind it": [(t) => { t.icon = "no-such-icon"; }, /icon "no-such-icon" has no icon file/],
@@ -169,9 +173,14 @@ test("data/towns.json holds the nine v1 towns in precedence order", () => {
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
-  assert.equal(highBeach.border.length - 1, 32, "a 32-vertex circle");
+  assert.equal(highBeach.borderQuality, "ons_ward_union", "drawn solid like the other ward unions");
+  assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
+  assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
+  assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
   for (const town of towns) {
-    if (town.slug !== "high-beach") assert.equal(town.parish, true, `${town.slug} is a parish`);
+    // The ONS ward unions, High Beach included, are areas, not parishes.
+    assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
   }
   const real = towns.filter((t) => t.borderQuality === "osm_polygon").map((t) => t.slug);
   assert.deepEqual(real, ["loughton", "epping", "buckhurst-hill", "theydon-bois"]);
@@ -210,7 +219,31 @@ test("every real parish centre is within a kilometre of a station, and Chingford
 test("only a real polygon claims OpenStreetMap, and approximate shapes claim no source they do not have", () => {
   for (const town of loadTowns(ROOT)) {
     if (town.borderQuality === "osm_polygon") assert.match(town.borderSource, /ODbL/, `${town.slug}: attribution`);
-    else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
+    else if (town.borderQuality === "ons_ward_union") {
+      assert.match(town.borderSource, /ONS/, `${town.slug}: attribution`);
+      assert.match(town.borderSource, /Open Government Licence/, `${town.slug}: licence`);
+      assert.doesNotMatch(town.borderSource, /ODbL|OpenStreetMap/, `${town.slug}: not claiming OpenStreetMap`);
+    } else assert.ok(!/ODbL|OpenStreetMap|ONS|Ordnance/i.test(town.borderSource), `${town.slug}: no invented source`);
+  }
+});
+
+test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS ward borders and no longer read as approximate", () => {
+  const towns = loadTowns(ROOT);
+  const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
+  const escape = (value) => String(value);
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+    const town = towns.find((t) => t.slug === slug);
+    assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
+    assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
+    const ring = town.border;
+    assert.deepEqual(ring[0], ring[ring.length - 1], `${slug} ring is closed`);
+    assert.ok(ring.length - 1 >= 20, `${slug} is a real shape, not a hand-drawn few points`);
+    assert.ok(pointInTown(town, town.centre.lon, town.centre.lat), `${slug} contains its own centre`);
+    assert.doesNotMatch(town.borderSource, /approximate/i, `${slug} source`);
+    const about = townAboutMarkup(town, ["10 pubs"], 0, escape, null, { stats: [] });
+    assert.doesNotMatch(about, /approximate/i, `${slug} About text`);
+    assert.match(about, /in the area/, `${slug} counts are for the area`);
+    assert.equal(townCategoryCountLine({ noun: "pubs", singular: "pub" }, 3, town), "3 pubs in the area");
   }
 });
 
@@ -232,7 +265,7 @@ test("counts are keyed by filter chip and only list categories the town has plac
     }
   }
   // A category with no places in a town is absent, not zero.
-  assert.ok(!("shops" in counts["high-beach"]), "High Beach has no shops");
+  assert.ok(!("underground" in counts["high-beach"]), "High Beach has no Underground station");
   assert.ok(!("events" in counts.loughton));
 
   const loughton = counts.loughton;
@@ -656,4 +689,27 @@ test("town label hit: a point on a drawn label picks it, the grown 44px margin c
   assert.equal(townLabelAt(near, 130, 117, 44).slug, "b");
   assert.equal(townLabelAt(near, 5000, 5000, 44), null);
   assert.equal(townLabelAt(null, 1, 1, 44), null);
+});
+
+test("the map camera frames the same area as before the ward-union borders", () => {
+  // The extent of every town's camera frame as shipped before the Chingford, Woodford, Wanstead and Leytonstone ward unions.
+  // Tighter drawn areas must not move it, or the Community map zoom baseline shifts.
+  const frames = loadTowns().map((town) => town.cameraBounds || town.bounds);
+  const extent = [
+    Math.min(...frames.map((f) => f[0])),
+    Math.min(...frames.map((f) => f[1])),
+    Math.max(...frames.map((f) => f[2])),
+    Math.max(...frames.map((f) => f[3])),
+  ];
+  const before = {
+    chingford: [-0.030625, 51.612125, 0.030625, 51.650375],
+    woodford: [-0.011778, 51.584375, 0.065625, 51.623375],
+    wanstead: [0.005731, 51.558875, 0.055528, 51.584375],
+    leytonstone: [-0.013125, 51.553625, 0.032644, 51.583625],
+  };
+  for (const [slug, frame] of Object.entries(before)) {
+    const town = loadTowns().find((t) => t.slug === slug);
+    assert.deepEqual(town.cameraBounds || town.bounds, frame, `${slug} camera frame is unchanged`);
+  }
+  assert.ok(extent.every(Number.isFinite));
 });

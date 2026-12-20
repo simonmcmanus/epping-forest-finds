@@ -20,7 +20,8 @@ test.describe("Cluster footprint layer", () => {
     await prepare(page);
     const sample = await page.evaluate(() => {
       stopViewportAnimation();
-      state.viewport.scale *= 0.25;
+      // Start far enough out that the footprints blanket the map; the loop below zooms in to the first clear spot.
+      state.viewport.scale *= 0.12;
       resetMarkerGroupMemory();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
       const dpr = pixelRatio();

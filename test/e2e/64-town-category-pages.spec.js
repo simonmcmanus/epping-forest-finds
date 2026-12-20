@@ -5,7 +5,10 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, denyGeolocationUnlessGranted, settleMapIconsAndDraw } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, denyGeolocationUnlessGranted, settleMapIconsAndDraw } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 // Loughton's centre (data/towns.json). The live list is checked with a real location here, which orders it by the
 // visitor's distance; the set of places must still be the static list's.

@@ -139,6 +139,24 @@ class TestApplyChangeset(unittest.TestCase):
                 self.assertEqual(log["added"], [])
                 self.assertIn("previously merged", log["skipped"][0]["reason"])
 
+    def test_add_refuses_an_osm_id_listed_in_merged_duplicates(self):
+        for identity in ({"id": "way/452993163"}, {"osmType": "way", "osmId": 452993163}):
+            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "netlify.toml").write_text("")
+                (root / "data").mkdir()
+                (root / "data" / "landmark-corrections.json").write_text(json.dumps({
+                    "mergedDuplicates": {"way/452993163": {"mergedInto": "manual/johnstons-cafe"}},
+                }))
+                master = make_master()
+                entry = {"name": "Johnston's", "category": "cafe",
+                         "lon": 0.057, "lat": 51.652, **identity}
+                with patch.object(awc, "ROOT", root):
+                    log = awc.apply_changeset(master, {"add": [entry]}, self.segments, self.ref_lat_rad)
+                self.assertEqual(master["features"], [])
+                self.assertEqual(log["added"], [])
+                self.assertIn("previously merged", log["skipped"][0]["reason"])
+
     def test_add_refuses_a_merged_manual_id_generated_from_the_name(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

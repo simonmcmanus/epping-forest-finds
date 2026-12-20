@@ -1,0 +1,188 @@
+// @ts-check
+// Honest loading states while map data is still arriving (progressive enhancement, spec-data-rendering.md
+// "Loading states"): the nearest list says its trees are on their way, a walking route says it is being
+// worked out instead of showing a crow-flies figure, and Search says paths and roads are still loading.
+// Each test holds the relevant requests with page.route and releases them at the end, so the state is
+// deterministic. A paused fake clock is not needed: nothing here waits on a timer except the 2s tree bound.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, FIXTURE_TREE, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+
+const FOREST_FIX = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+const TREES = /data\/trees\/|Veteran_Tree_Register/;
+const PATHS_AND_ROADS = /data\/local-(paths|roads)\.geojson/;
+
+test.use({ serviceWorkers: "block", geolocation: FOREST_FIX, permissions: ["geolocation"] });
+
+/** Holds every request matching `pattern` until the returned function is called. */
+async function hold(page, pattern) {
+  let release = () => {};
+  const released = new Promise((resolve) => { release = resolve; });
+  await page.route(pattern, async (route) => { await released; await route.continue().catch(() => {}); });
+  return release;
+}
+
+async function stepStatus(page, key) {
+  return page.evaluate((k) => document.querySelector(`[data-load-step="${k}"]`)?.className || "", key);
+}
+
+async function settle(page) {
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+}
+
+async function prepare(page) {
+  // Snapshots never depend on the time of day (opening hours, greetings): Date is fixed, timers still run.
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+}
+
+async function nearbyWhileTreesLoad(page) {
+  await prepare(page);
+  const release = await hold(page, TREES);
+  await page.goto("/app.html");
+  await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/loading/);
+  // The list draws once position is known and the (bounded) wait for the trees has passed.
+  await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  return release;
+}
+
+test.describe("Nearby while the veteran trees are still loading", () => {
+  test("the line above the list says its trees are on their way, and goes once they land", async ({ page }) => {
+    const release = await nearbyWhileTreesLoad(page);
+    const summary = page.locator("#inspectorBody .nearby-summary-loading");
+    await expect(summary).toContainText("Loading veteran trees\u2026");
+    // It stands in the summary line above the list, so it is on screen with the first rows.
+    await expect(page.locator("#inspectorBody .nearby-summary .nearby-summary-loading")).toBeVisible();
+    // Nothing is added below the list.
+    await expect(page.locator("#inspectorBody .nearby-loading-note")).toHaveCount(0);
+    // Announced through the one persistent live region: a line inserted into a list that is rewritten wholesale is not reliably read out.
+    await expect(page.locator("#inspectorStatus")).toHaveText("Loading veteran trees\u2026");
+    release();
+    await expect(summary).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorStatus")).not.toHaveText("Loading veteran trees\u2026");
+  });
+
+  test("the first row does not move when the trees land and the line goes", async ({ page }) => {
+    const release = await nearbyWhileTreesLoad(page);
+    const summary = page.locator("#inspectorBody .nearby-summary-loading");
+    await expect(summary).toContainText("Loading veteran trees");
+    const top = () => page.locator("#inspectorBody .nearest-item").first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await settle(page);
+    const before = await top();
+    release();
+    await expect(summary).toHaveCount(0);
+    await settle(page);
+    expect(await top()).toBe(before);
+  });
+
+  test("snapshot: nearby list while the veteran trees are still loading", async ({ page }) => {
+    const release = await nearbyWhileTreesLoad(page);
+    await expect(page.locator("#inspectorBody .nearby-summary-loading")).toContainText("Loading veteran trees\u2026");
+    await settle(page);
+    try {
+      await expect(page).toHaveScreenshot("nearby-trees-loading.png", { fullPage: false });
+    } finally { release(); }
+  });
+});
+
+test("clearing one loading line does not cancel another line's pending announcement", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/app.html");
+  await settle(page);
+  await page.evaluate(() => {
+    const status = document.getElementById("inspectorStatus");
+    // Stand in for the list while the announcement is pending, so the line stays "shown" however the app re-renders under load.
+    const realBody = els.inspectorBody;
+    els.inspectorBody = { querySelector: (sel) => (sel === ".test-loading-line" ? {} : null) };
+    window.__restoreInspectorBody = () => { els.inspectorBody = realBody; };
+    // The heading announcer may rewrite the region afterwards, so watch for the line ever being spoken.
+    window.__loadingLineSpoken = false;
+    new MutationObserver(() => { if (status.textContent === "Loading test\u2026") window.__loadingLineSpoken = true; }).observe(status, { childList: true, characterData: true, subtree: true });
+    status.textContent = "";
+    announceLoadingStatus("Loading test\u2026", ".test-loading-line");
+    // A different line going away (the trees have landed) must leave this one's announcement alone.
+    clearLoadingStatus("Loading veteran trees\u2026");
+  });
+  await expect.poll(() => page.evaluate(() => window.__loadingLineSpoken)).toBe(true);
+  await page.evaluate(() => window.__restoreInspectorBody());
+});
+
+test("the Nearby loading skeleton is announced as \"Loading places\" and hides its shapes", async ({ page }) => {
+  await prepare(page);
+  const release = await hold(page, TREES);
+  try {
+    await page.goto("/app.html");
+    const skeleton = page.locator("#inspectorBody .nearby-skeleton");
+    await expect(skeleton).toBeVisible();
+    await expect(skeleton).toContainText("Loading places");
+    // Announced through the persistent #inspectorStatus; the skeleton itself is replaced wholesale, so it is no live region.
+    await expect(page.locator("#inspectorStatus")).toHaveText("Loading places\u2026");
+    await expect(skeleton).not.toHaveAttribute("role", "status");
+    await expect(skeleton.locator(".nearby-skel-rail")).toHaveAttribute("aria-hidden", "true");
+    await expect(skeleton.locator(".nearby-skel-list")).toHaveAttribute("aria-hidden", "true");
+  } finally { release(); }
+});
+
+test.describe("A walking route asked for before paths and roads have arrived", () => {
+  async function selectTreeWhilePathsLoad(page) {
+    await prepare(page);
+    const release = await hold(page, PATHS_AND_ROADS);
+    await page.goto(`/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    return release;
+  }
+
+  test("the chip says the route is being worked out, not a straight-line walk, then shows the routed figure", async ({ page }) => {
+    const release = await selectTreeWhilePathsLoad(page);
+    const chip = page.locator('[data-live-field="distance"]').first();
+    await expect(chip).toContainText("Working out the walking route\u2026");
+    expect(await stepStatus(page, "paths")).toMatch(/loading/);
+    await expect(chip).not.toContainText(/\bmin\b/);
+    release();
+    await expect(chip).toContainText(/\bmin\b/, { timeout: 30_000 });
+    await expect(chip).not.toContainText("Working out");
+  });
+
+  test("snapshot: place panel while the walking route is being worked out", async ({ page }) => {
+    const release = await selectTreeWhilePathsLoad(page);
+    await expect(page.locator('[data-live-field="distance"]').first()).toContainText("Working out the walking route");
+    await settle(page);
+    try {
+      await expect(page).toHaveScreenshot("place-route-working-out.png", { fullPage: false });
+    } finally { release(); }
+  });
+});
+
+test.describe("Search while paths and roads are still loading", () => {
+  async function openSearchWhilePathsLoad(page) {
+    await prepare(page);
+    const release = await hold(page, PATHS_AND_ROADS);
+    await page.goto("/nearby/search");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await page.waitForFunction(() => ["trees", "places"].every((k) => /done|error/.test(document.querySelector(`[data-load-step="${k}"]`)?.className || "")));
+    return release;
+  }
+
+  test("says paths and roads are still loading, then drops the note", async ({ page }) => {
+    const release = await openSearchWhilePathsLoad(page);
+    const results = page.locator("#mapSearchResults");
+    await expect(results).toContainText("Still loading paths and roads, results may be incomplete");
+    await page.fill("#mapSearchInput", "zzzzqq");
+    await expect(results).not.toContainText("Nothing on the map matches");
+    release();
+    await expect(results).not.toContainText("Still loading", { timeout: 30_000 });
+    await expect(results).toContainText("Nothing on the map matches");
+  });
+
+  test("snapshot: search screen while paths and roads are still loading", async ({ page }) => {
+    const release = await openSearchWhilePathsLoad(page);
+    await expect(page.locator("#mapSearchResults")).toContainText("Still loading paths and roads");
+    await settle(page);
+    try {
+      await expect(page).toHaveScreenshot("search-screen-paths-loading.png", { fullPage: false });
+    } finally { release(); }
+  });
+});

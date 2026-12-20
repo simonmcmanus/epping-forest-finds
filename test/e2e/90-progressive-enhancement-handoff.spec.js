@@ -48,6 +48,74 @@ test.describe("progressive enhancement handoff", () => {
     expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
   });
 
+  // The generated list is real content for search engines and no-JS visitors; while the live list is not ready (the
+  // veteran trees are held here) boot must keep it on screen, never swap in a skeleton or an empty list.
+  test("boot keeps the server-rendered /nearby list on screen, with no skeleton, until the live list is ready", async ({ page }) => {
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      window.__bodyStates = [];
+      new MutationObserver(() => {
+        const body = document.getElementById("inspectorBody");
+        if (!body) return;
+        window.__bodyStates.push({ skeleton: Boolean(body.querySelector(".nearby-skeleton")), rows: body.querySelectorAll(".nearest-item").length });
+      }).observe(document, { childList: true, subtree: true });
+    });
+    let release = () => {};
+    const released = new Promise((resolve) => { release = resolve; });
+    await page.route(/data\/trees\/|Veteran_Tree_Register/, async (route) => { await released; await route.continue().catch(() => {}); });
+    await page.goto("/nearby");
+    const before = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
+    expect(before.length).toBeGreaterThan(0);
+    await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/loading/);
+    await page.waitForFunction(() => routerBooting === false);
+    await expect(page.locator("#inspectorBody .nearby-skeleton")).toHaveCount(0);
+    const during = await page.locator("#inspectorBody .nearest-item").evaluateAll((els) => els.map((el) => el.textContent.trim()));
+    expect(during.slice(0, 3)).toEqual(before.slice(0, 3));
+    release();
+    await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/done/);
+    const states = await page.evaluate(() => window.__bodyStates);
+    expect(states.filter((state) => state.skeleton || state.rows === 0), "the list was never replaced by a skeleton or an empty body").toEqual([]);
+  });
+
+  // Records every state of the panel from the first parse, so a flash of skeleton or Nearby over a generated page is caught
+  // even if it only lasts a frame. `keep` is the selector of the server-rendered content under test.
+  async function watchPanel(page, keep) {
+    await page.addInitScript((selector) => {
+      window.__panelStates = [];
+      new MutationObserver(() => {
+        const body = document.getElementById("inspectorBody");
+        if (!body || !body.children.length) return;
+        window.__panelStates.push({
+          kept: Boolean(body.querySelector(selector)),
+          skeleton: Boolean(body.querySelector("[class*=skeleton]")),
+          nearby: body.querySelectorAll(".nearest-list.overview-list").length > 0,
+        });
+      }).observe(document, { childList: true, subtree: true });
+    }, keep);
+  }
+
+  // The towns list on /places/ is the page for crawlers and no-JS visitors: boot must leave it on screen until the live
+  // places panel can replace it, never paint a skeleton or Nearby over it.
+  test("boot keeps the server-rendered /places/ list on screen, with no skeleton, until the live places panel is ready", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await watchPanel(page, ".towns-index");
+    let release = () => {};
+    const released = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/towns.json", async (route) => { await released; await route.continue().catch(() => {}); });
+    await page.goto("/places/");
+    const before = await page.locator("#inspectorBody .towns-index a").evaluateAll((els) => els.map((el) => el.textContent.trim()));
+    expect(before.length).toBeGreaterThan(5);
+    await page.waitForFunction(() => routerBooting === false);
+    await expect(page.locator("#inspectorBody .towns-index a")).toHaveCount(before.length);
+    await expect(page.locator("#inspectorBody [class*=skeleton], #inspectorBody .nearest-list.overview-list")).toHaveCount(0);
+    release();
+    await expect(page.locator("#inspectorBody [data-forest-panel]")).toBeVisible();
+    const states = await page.evaluate(() => window.__panelStates);
+    expect(states.filter((state) => !state.kept && (state.skeleton || state.nearby)), "no skeleton or Nearby list over the towns list").toEqual([]);
+  });
+
   // Phone: the card shortens the sheet (css/map-ui.css); the first reveal must not animate that as a jump.
   test("the sheet does not animate its height when boot first reveals the consent card", async ({ page, isMobile }) => {
     test.skip(!isMobile, "the sheet only shrinks for the card on a phone");

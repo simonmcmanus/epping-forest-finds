@@ -41,7 +41,7 @@ REPORT_CSS = """
   }
   .wrap{max-width:1040px;margin:0 auto;padding:0 24px 64px;}
   a{color:var(--forest-deep);}
-  .mono{font-family:"JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums;}
+  .mono{font-family:ui-monospace, monospace; font-variant-numeric: tabular-nums;}
 
   .site-head{max-width:1040px;margin:auto;padding:22px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;}
   .site-head a{font-weight:700;text-decoration:none;}
@@ -55,7 +55,7 @@ REPORT_CSS = """
   header.masthead h1.title{margin-bottom:0;}
   header.masthead > .banner{grid-column:1 / -1;max-width:none;margin:0;padding:0 28px 28px;}
   .eyebrow{color:#c9dfc9;font-size:.82rem;font-weight:600;letter-spacing:.06em;margin:0 0 16px;}
-  h1.title{font-family:"Fraunces",serif;font-weight:600;font-size:clamp(2.6rem,5vw,4rem);letter-spacing:-.04em;line-height:1.05;margin:0 0 20px;text-wrap:balance;}
+  h1.title{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;font-weight:600;font-size:clamp(2.6rem,5vw,4rem);letter-spacing:-.04em;line-height:1.05;margin:0 0 20px;text-wrap:balance;}
   .meta-row{display:flex;flex-direction:column;gap:10px;font-size:.9rem;color:#d8e5d3;}
   .meta-row .coverage{font-size:.78rem;line-height:1.6;}
   .ledger-name{margin:0 0 12px;font-size:.85rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#d8e5d3;}
@@ -118,7 +118,7 @@ REPORT_CSS = """
     text-align:left;
   }
   .stat .n{
-    font-family:"JetBrains Mono", monospace;
+    font-family:ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
     font-size:clamp(1.2rem,1.8vw,1.65rem);
     font-weight:600;
@@ -139,7 +139,7 @@ REPORT_CSS = """
 
   section{margin:48px 0;}
   h2.section-title{
-    font-family:"Fraunces", serif;
+    font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;
     font-weight:600;
     font-size:1.5rem;
     margin:0 0 4px;
@@ -183,14 +183,14 @@ REPORT_CSS = """
   }
   .pin-ring{stroke:var(--surface); stroke-width:2;}
   .pin-num{
-    font-family:"JetBrains Mono", monospace;
+    font-family:ui-monospace, monospace;
     font-size:10px;
     font-weight:600;
     fill:#fff;
     text-anchor:middle;
     dominant-baseline:central;
   }
-  .compass text{font-family:"Fraunces",serif; font-size:12px; fill:var(--ink-soft); font-weight:600;}
+  .compass text{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif; font-size:12px; fill:var(--ink-soft); font-weight:600;}
   .compass line{stroke:var(--ink-soft); stroke-width:1;}
 
   .legend{
@@ -216,7 +216,7 @@ REPORT_CSS = """
     flex:none;
     width:20px;height:20px;border-radius:50%;
     display:flex;align-items:center;justify-content:center;
-    font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600;color:#fff;
+    font-family:ui-monospace, monospace;font-size:11px;font-weight:600;color:#fff;
     margin-top:1px;
   }
   .find-mini .txt strong{display:block;}
@@ -245,7 +245,7 @@ REPORT_CSS = """
   .pin-chip{
     width:22px;height:22px;border-radius:50%;
     display:flex;align-items:center;justify-content:center;
-    font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:600;color:#fff;
+    font-family:ui-monospace, monospace;font-size:12px;font-weight:600;color:#fff;
     flex:none;
   }
   .line-icon{display:inline-flex;flex:none;line-height:0;}
@@ -263,7 +263,7 @@ REPORT_CSS = """
   .pin-chip.warning{background:var(--status-warning); color:var(--status-warning-ink);}
   .pin-chip.event{background:var(--status-event);}
   /* Small flex-basis lets the title wrap beside the icons instead of being pushed to its own row. */
-  .card h3{font-family:"Fraunces", serif; font-weight:600; font-size:1.12rem; margin:0; line-height:1.25; flex:1 1 12ch; min-width:0;}
+  .card h3{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif; font-weight:600; font-size:1.12rem; margin:0; line-height:1.25; flex:1 1 12ch; min-width:0;}
   .status-label{
     font-size:0.72rem;
     font-weight:700;
@@ -277,7 +277,7 @@ REPORT_CSS = """
   .status-label.warning{background:color-mix(in srgb, var(--status-warning) 22%, transparent); color:var(--status-warning-ink);}
   .status-label.event{background:color-mix(in srgb, var(--status-event) 16%, transparent); color:var(--status-event);}
   .card p{margin:6px 0; color:var(--ink-soft); font-size:0.94rem;}
-  .card .addr{font-family:"JetBrains Mono",monospace; font-size:0.82rem; color:var(--muted);}
+  .card .addr{font-family:ui-monospace, monospace; font-size:0.82rem; color:var(--muted);}
   .card .src{font-size:0.82rem; margin-top:8px;}
   .card .flag{
     margin-top:10px;
@@ -306,7 +306,7 @@ REPORT_CSS = """
     font-size:0.86rem;
   }
   footer.sources h4{
-    font-family:"Fraunces", serif;
+    font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;
     font-weight:600;
     color:var(--ink-soft);
     font-size:0.95rem;
@@ -397,7 +397,7 @@ REPORT_CSS = """
     background:var(--surface-2);
   }
   .inventory-head .n{
-    font-family:"JetBrains Mono", monospace;
+    font-family:ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
     font-size:2.4rem;
     font-weight:600;
@@ -425,7 +425,7 @@ REPORT_CSS = """
   .inventory-group .grp > span:first-child{display:flex; align-items:center; gap:9px;}
   .inventory-icon{width:38px; height:38px; object-fit:contain; flex:0 0 auto;}
   .inventory-group .grp .c{
-    font-family:"JetBrains Mono", monospace;
+    font-family:ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
   }
   .inventory-group ul{margin:0; padding:0; list-style:none;}
@@ -440,7 +440,7 @@ REPORT_CSS = """
   .inventory-group li > span:first-child{display:flex; align-items:center; gap:8px;}
   .inventory-subicon{width:23px; height:23px; object-fit:contain; flex:0 0 auto;}
   .inventory-group li .c{
-    font-family:"JetBrains Mono", monospace;
+    font-family:ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
   }
   @media (max-width: 760px){
@@ -525,7 +525,7 @@ REPORT_CSS = """
     font-size:0.88rem;
   }
   .ai-note h4{
-    font-family:"Fraunces", serif;
+    font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;
     font-weight:600;
     font-size:0.95rem;
     color:var(--ink);
@@ -535,8 +535,14 @@ REPORT_CSS = """
   .ai-note p:last-child{margin-bottom:0;}
 """
 
+# Self-hosted, same files as the marketing pages (assets/home/fonts/, OFL): no third-party font host, works offline.
+# .mono uses the system monospace stack (no web monospace font is loaded).
 FONT_LINKS = (
-    '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
-    '<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,340;0,9..144,480;0,9..144,600;0,9..144,720;1,9..144,480;1,9..144,600&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">'
+    '<link rel="preload" href="/assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>\n'
+    '<link rel="preload" href="/assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>\n'
+    '<style>\n'
+    '@font-face{font-family:"Roboto Slab";font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/home/fonts/RobotoSlab-latin-var.woff2") format("woff2");}\n'
+    '@font-face{font-family:"Public Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/home/fonts/PublicSans-latin-var.woff2") format("woff2");}\n'
+    '@font-face{font-family:"Roboto Slab Fallback";font-weight:400 800;src:local("Times New Roman"),local("Liberation Serif"),local("Times");size-adjust:110%;ascent-override:98%;descent-override:26%;line-gap-override:0%;}\n'
+    '</style>'
 )

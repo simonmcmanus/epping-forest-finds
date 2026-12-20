@@ -181,6 +181,22 @@ async function loseHeading(page) {
   });
 }
 
+/**
+ * Counts time in frames: from here performance.now() advances 64 ms per animation frame (about 16 frames to a second's ease), whatever each frame costs.
+ * The headings ease runs on the wall clock (its duration is a second of the user's time), and a 3D frame is slow
+ * enough that a starved CI runner draws only three or four frames inside that second, so counting how many distinct
+ * headings were drawn would measure the machine. On the frame clock the same ease is always sampled at 64 ms steps,
+ * and the smoothness assertions below still read the drawn headings of the real ease.
+ */
+function useFrameClock(page) {
+  return page.evaluate(() => {
+    let now = performance.now();
+    performance.now = () => now;
+    const tick = () => { now += 64; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+
 const backToNorthUp = (page) => page.waitForFunction(
   () => state.renderedNavigationHeading == null && state.headingUpEntryAnim == null && !Number.isFinite(state.compassHeading),
   null, { polling: "raf", timeout: 10000 },
@@ -189,6 +205,7 @@ const backToNorthUp = (page) => page.waitForFunction(
 test("losing the compass heading eases the map back to north-up instead of snapping to it", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 130 });
+  await useFrameClock(page);
   await startTrace(page);
   await loseHeading(page);
   await backToNorthUp(page);
@@ -1046,6 +1063,7 @@ test("when the heading is lost the selected place's compass arrow turns with the
 
 test("when the heading is lost the radar cone fades out with the map's turn instead of vanishing on the first frame", async ({ page }) => {
   await flatHeadingUp(page);
+  await useFrameClock(page);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
