@@ -4283,6 +4283,12 @@ function townFrameScope() {
   return townCategoryContext();
 }
 
+// Whether the map on screen is a town's: its frame, with no place open and no town chooser. Here the camera frames the town
+// and a wheel or pinch zooms it, the reader's radar cone is drawn larger, and the way back to the town is offered.
+function townMapShowing() {
+  return Boolean(townFrameScope() && !state.townChoosing && !state.selected);
+}
+
 // A reader's town choice: /places/<slug>/ or /walks/ on a fresh arrival, or the map choice. Validated against the towns when they have
 // arrived; the Walks chip is the default view of a town (an ephemeral view, like a category landing), and an unknown
 // slug is dropped, leaving the ordinary Nearby.
@@ -5183,14 +5189,34 @@ function markWalkMapExplored() {
 function syncWalkBackButton() {
   const button = els.walkBackButton;
   if (!button) return;
-  const show = walkMapExplored();
+  // The same pill is the way back to the town on a town's map the reader has moved.
+  const town = townMapShowing() ? townFrameScope() : null;
+  const townMoved = Boolean(town && state.townCameraMovedFor === town.town.slug);
+  const name = townMoved ? `Back to ${town.town.name}` : "Back to the walk";
+  if (button.title !== name) {
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    const label = button.querySelector(".walk-back-label");
+    if (label) label.textContent = name;
+  }
+  const show = walkMapExplored() || townMoved;
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
   if (hadFocus && els.canvas) els.canvas.focus({ preventScroll: true });
 }
 
+// The map the reader has moved goes back to the whole town, as it was framed on arrival.
+function backToTown() {
+  state.townCameraMovedFor = null;
+  stopViewportAnimation();
+  townFocusLive = true;
+  try { ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true }); } finally { townFocusLive = false; }
+  syncWalkBackButton();
+}
+
 function walkBackToRoute() {
+  if (townMapShowing()) return backToTown();
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
@@ -5838,8 +5864,9 @@ function townFocusRect() {
   return bestVisibleCanvasRect({ assumeInspectorOpen: !townFocusLive });
 }
 
-// On a town the camera frames the town alone. A reader outside it gets an arrow on the edge of the free map area, pointing
-// the way from the town to them (the bearing, on the map as drawn); inside the town, or with no real fix, there is none.
+// On a town the camera frames the town alone. A reader whose marker is off the map as it is now (outside the town, or the
+// map moved away from them) gets an arrow on the edge of the free map area, pointing from the middle of what is on screen
+// to where they are, so it turns as the map is panned and zoomed; with the marker in view, or no real fix, there is none.
 function updateTownUserArrow() {
   const arrow = document.getElementById("townUserArrow");
   if (!arrow) return;
@@ -5847,17 +5874,16 @@ function updateTownUserArrow() {
   if (!state.dataLoaded) return hide();
   const scope = townFrameScope();
   const fix = state.userLocation;
-  if (!scope || state.townChoosing || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
-  const [west, south, east, north] = scope.town.bounds;
-  const inside = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
-  if (inside) return hide();
-  const centre = worldToScreen(projectLonLat(scope.town.centre.lon, scope.town.centre.lat));
+  // Once a place is open the map shows the reader as well as the place, so there is nothing to point towards.
+  if (!scope || state.townChoosing || state.selected || !fix || !hasRealLocation() || !(state.canvasVisibleWidth > 0)) return hide();
   const user = worldToScreen(projectLonLat(fix.longitude, fix.latitude));
   const rect = bestVisibleCanvasRect();
+  if (!rect || !Number.isFinite(user.x) || !Number.isFinite(user.y)) return hide();
+  if (user.x >= rect.x && user.x <= rect.x + rect.width && user.y >= rect.y && user.y <= rect.y + rect.height) return hide();
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
-  let dx = user.x - centre.x;
-  let dy = user.y - centre.y;
+  let dx = user.x - cx;
+  let dy = user.y - cy;
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return hide();
   const length = Math.hypot(dx, dy);
   dx /= length;
@@ -5869,8 +5895,11 @@ function updateTownUserArrow() {
   const stage = (els.mapStage || els.canvas).getBoundingClientRect();
   const toCss = stage.width / (state.canvasVisibleWidth || stage.width);
   arrow.style.transform = `translate(${(cx + dx * t) * toCss}px, ${(cy + dy * t) * toCss}px) rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`;
-  const bearing = bearingDegrees(scope.town.centre.lat, scope.town.centre.lon, fix.latitude, fix.longitude);
-  arrow.setAttribute("aria-label", `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
+  // A town's map is flat and north-up, so the screen direction is the compass bearing.
+  const bearing = normalizeDegrees(Math.atan2(dx, -dy) * 180 / Math.PI);
+  const [west, south, east, north] = scope.town.bounds;
+  const inTown = fix.longitude >= west && fix.longitude <= east && fix.latitude >= south && fix.latitude <= north;
+  arrow.setAttribute("aria-label", inTown ? `You are off the map to the ${bearingCardinal(bearing)}` : `You are ${bearingCardinal(bearing)} of ${scope.town.name}`);
   arrow.dataset.bearing = String(Math.round(bearing));
   arrow.hidden = false;
 }

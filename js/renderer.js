@@ -4,6 +4,8 @@ const MAP_PNG_ICON_SIZE = 30;
 const SELECTED_OVERLAY_PULSE_PERIOD_MS = 380;  // Shared pulse period for smooth animation
 const USER_RADAR_RADIUS_METRES = 80;
 const USER_RADAR_SPREAD_DEG = 24;
+// On a town's map the frame is the whole town, where 80 m is a few pixels: the cone is drawn at least this long (CSS px).
+const TOWN_RADAR_MIN_RADIUS_CSS_PX = 64;
 const USER_RADAR_ARC_RATIOS = [0.42, 0.7, 1];
 
 const mapImageCache = new Map();
@@ -6948,6 +6950,13 @@ function drawLandmarkIcon(ctx, place, x, y, iconSize) {
   return drawEmojiMapPin(ctx, landmarkEmoji(place), x, y, iconSize);
 }
 
+// The cone's outer radius in device pixels: the walking-scale metres, or on a town's map at least TOWN_RADAR_MIN_RADIUS_CSS_PX.
+function userRadarOuterRadius(point, toScreen, dpr) {
+  const metric = radarRadiusForMetres(point, USER_RADAR_RADIUS_METRES, toScreen);
+  const enlarged = typeof townMapShowing === "function" && townMapShowing() ? TOWN_RADAR_MIN_RADIUS_CSS_PX * dpr : 0;
+  return Math.max(0.5, metric, enlarged);
+}
+
 // Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
 // redraw as the live user marker. Always points in the direction the user is facing (forward
 // in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
@@ -6969,7 +6978,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
-  const outerRadius = Math.max(0.5, radarRadiusForMetres(point, USER_RADAR_RADIUS_METRES, toScreen));
+  const outerRadius = userRadarOuterRadius(point, toScreen, dpr);
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 
