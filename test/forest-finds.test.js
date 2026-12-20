@@ -574,6 +574,7 @@ globalThis.__forestFindsTest = {
   exitClusterExpansion,
   findTreeByHashKey,
   treeDisplayName,
+  walkCheckpointTreeHtml,
   releaseStrandedAnimationFrames,
   setOverviewFilters,
   loadStoredOverviewFilters,
@@ -28453,6 +28454,34 @@ test("searching folklore finds History items as well as legends", () => {
 });
 
 // Keep this call last: a test() registered below it would be too late to run.
+test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const checkpoints = require("../data/walk-checkpoints.json");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpoints.checkpoints.filter((cp) => cp.walk === walk.id);
+  const cp = list.find((item) => item.order === 3);
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
+  const phone = loadAppForTests();
+  const panel = () => walkCheckpointPanelMarkup(walk, cp, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(cp) });
+  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+  phone.state.trees = [];
+  assert.equal(phone.walkCheckpointTreeHtml(cp), "", "no register yet: no tree is invented");
+  assert.match(panel(), /Did you know/, "the checkpoint keeps its own fact box until the register arrives");
+
+  phone.state.trees = [{ ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude }];
+  const html = panel();
+  assert.match(html, /class="row tree-tag/, "the tag number row");
+  assert.match(plain(html), /Tag number/);
+  assert.match(html, /tree-history-badge/, "the monarch badge");
+  assert.match(plain(html), /Probably took root/);
+  assert.match(plain(html), /Estimated age/);
+  assert.match(plain(html), /Technical data/);
+  assert.match(plain(html), new RegExp(`Record number\\s*${record.recordNumber}`));
+  assert.doesNotMatch(html, /walk-fact/, "the girth is in the tree facts, so the fact box would repeat it");
+  assert.match(html, /data-walk-checkpoint-back/, "the panel keeps its back button and progress bars");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
