@@ -247,7 +247,6 @@ const DATA_CACHE_OPPORTUNISTIC = [
   // Species guide photos first: tiny, and the sync below works through this list in order
   ...GUIDE_PHOTO_URLS,
   ...WALK_STOP_BADGE_URLS,
-  ...RESPONSIVE_BADGE_URLS,
 
   // Large GeoJSON data
   "./data/local-roads.geojson",
@@ -588,7 +587,25 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // A forced refresh must be able to repair a partially populated data cache as well as
 // revalidate the entries it already has. Keep this derived list next to the two source lists so
 // adding a new offline asset cannot make the refresh path forget to download it.
-const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
+// One badge size is precached per device (the largest list badge is 88 CSS px, so size = 88 x devicePixelRatio, rounded up to a
+// size we ship). The page reports its density with each sync; until then a 2x phone is assumed. Other sizes are fetched on demand
+// if the device changes density. This list stays the single source of truth for "everything offline".
+const BADGE_CSS_PX = 88;
+const DEFAULT_BADGE_SIZE = 192;
+let precacheBadgeSize = DEFAULT_BADGE_SIZE;
+function badgeSizeForDensity(density) {
+  const wanted = BADGE_CSS_PX * (Number(density) > 0 ? Number(density) : 2);
+  return WALK_BADGE_SIZES.find((size) => size >= wanted) || WALK_BADGE_SIZES[WALK_BADGE_SIZES.length - 1];
+}
+function precacheBadgeUrls() {
+  return RESPONSIVE_BADGE_URLS.filter((url) => url.endsWith(`-${precacheBadgeSize}.png`));
+}
+function dataCacheOpportunistic() {
+  return [...DATA_CACHE_OPPORTUNISTIC.slice(0, GUIDE_PHOTO_URLS.length + WALK_STOP_BADGE_URLS.length), ...precacheBadgeUrls(), ...DATA_CACHE_OPPORTUNISTIC.slice(GUIDE_PHOTO_URLS.length + WALK_STOP_BADGE_URLS.length)];
+}
+function allDataUrls() {
+  return [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...dataCacheOpportunistic()])];
+}
 
 // Helper: determine if a path is app code vs data
 // The map application's own navigable URLs -- its five screen paths, each a pretty URL
@@ -792,7 +809,7 @@ self.addEventListener("install", (event) => {
 
       // Pre-cache optional data in the background, again only what is missing. These files are not
       // part of install's critical path because the app can render without them.
-      missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC).then((optional) => {
+      missingFromCache(cache, dataCacheOpportunistic()).then((optional) => {
         optional.forEach((url) => cache.add(url).catch(() => {}));
       });
     });
@@ -861,7 +878,7 @@ async function syncData({ force = false } = {}) {
 
     const cachedRequests = (await cache.keys()).filter((request) => !isDataSyncStateRequest(request));
     const cachedUrls = new Set(cachedRequests.map((request) => request.url));
-    const missingUrls = ALL_DATA_URLS.filter((url) => {
+    const missingUrls = allDataUrls().filter((url) => {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
@@ -990,6 +1007,7 @@ self.addEventListener("message", (event) => {
   }
 
   if (event.data?.type === "SYNC_DATA") {
+    if (event.data.devicePixelRatio) precacheBadgeSize = badgeSizeForDensity(event.data.devicePixelRatio);
     event.waitUntil(
       syncData({ force: event.data.force === true })
         .then(async (result) => {

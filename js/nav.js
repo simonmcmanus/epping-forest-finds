@@ -760,7 +760,7 @@ function requestDataRefresh({ target = null, force = true } = {}) {
     navigator.serviceWorker.addEventListener("message", onMessage);
     timer = setTimeout(() => finish(false), 120000);
     try {
-      controller.postMessage({ type: "SYNC_DATA", force, requestId });
+      controller.postMessage({ type: "SYNC_DATA", force, requestId, devicePixelRatio: window.devicePixelRatio || 1 });
     } catch {
       finish(false);
     }
@@ -856,7 +856,7 @@ function requestBackgroundDataSync(options) {
   const settled = typeof mapDataHandOverSettled === "function" ? mapDataHandOverSettled() : Promise.resolve();
   return settled.then(() => {
     try {
-      controller.postMessage({ type: "SYNC_DATA", force: Boolean(options && options.force) });
+      controller.postMessage({ type: "SYNC_DATA", force: Boolean(options && options.force), devicePixelRatio: window.devicePixelRatio || 1 });
     } catch {}
   });
 }

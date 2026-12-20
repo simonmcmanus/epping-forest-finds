@@ -182,6 +182,25 @@ test.describe("installing", () => {
     assert.ok(synced.has(absolute("./data/local-environment.geojson")), "a file the page never handed over is fetched by the sync");
   });
 
+  test("a phone precaches one badge size, not all three, and keeps them in the offline list", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA", devicePixelRatio: 2 });
+    const badgeSizes = (urls) => new Set(urls.filter((u) => /badge|walk-badges/.test(u) && /-(96|192|384)\.png$/.test(u) && !/icons\/badges\//.test(u)).map((u) => u.match(/-(96|192|384)\.png$/)[1]));
+    assert.deepEqual([...badgeSizes(sw.constant("allDataUrls()"))], ["192"]);
+    assert.deepEqual([...badgeSizes(sw.requested.map((r) => r.url))], ["192"], "only that size is downloaded");
+  });
+
+  test("a denser screen precaches the larger badge size instead", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA", devicePixelRatio: 3 });
+    assert.ok(sw.constant("allDataUrls()").some((u) => /walk-badges\/.*-384\.png$/.test(u)));
+    assert.ok(!sw.constant("allDataUrls()").some((u) => /walk-badges\/.*-192\.png$/.test(u)));
+  });
+
   test("the beta walks files are not downloaded by install or the first data sync", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");
@@ -406,7 +425,7 @@ test.describe("serving requests", () => {
 
   test("every town's landmark and signpost icon is in the worker's offline data downloads", () => {
     const sw = loadServiceWorker();
-    const downloads = new Set(sw.constant("ALL_DATA_URLS"));
+    const downloads = new Set(sw.constant("allDataUrls()"));
     const { loadTowns } = require("../scripts/lib/towns.js");
     const { ICON_PATHS } = require("../scripts/report/map-inventory.js").loadAppRules();
     const towns = loadTowns(root);
@@ -984,7 +1003,7 @@ test("every level coin picture is precached so each level's coin still shows off
 
 test("the species guide photos lead the list of data files to fetch, ahead of the large map files", () => {
   const sw = loadServiceWorker();
-  const all = Array.from(sw.constant("ALL_DATA_URLS"));
+  const all = Array.from(sw.constant("allDataUrls()"));
   const photos = all.filter((u) => u.includes("/trees/guide/"));
   assert.equal(photos.length, 21);
   assert.deepEqual(all.slice(0, 21), photos, "the 21 photos lead the list");

@@ -12387,7 +12387,7 @@ test("the app asks the controlling worker for a background data sync, but not of
   const controller = { postMessage: (m) => messages.push(m) };
 
   await withFakeServiceWorker(app, { controller }, () => Promise.all([app.requestBackgroundDataSync(), app.requestBackgroundDataSync({ force: true })]));
-  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: "SYNC_DATA", force: false, devicePixelRatio: 1 }, { type: "SYNC_DATA", force: true, devicePixelRatio: 1 }]);
 
   messages.length = 0;
   await withFakeServiceWorker(app, { controller, online: false }, () => app.requestBackgroundDataSync());
