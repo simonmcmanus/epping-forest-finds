@@ -702,6 +702,7 @@ async function loadMapData() {
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
     notifyInteractiveDataChange();
+    ensureRoutingGraphWhenIdle();
   });
 
   // Do not wait for any network response here. The canvas can render its fallback viewport
@@ -773,6 +774,16 @@ window.addEventListener("online", () => {
 // state.routingGraphBuilding/state.routingGraphReady exactly like state.buildingsLoading/
 // state.buildingsLoaded, so repeated calls (it's called on every drawSelectedRoute) are free
 // once building has started.
+// Starts that build once the map data is in and the browser is idle, so the graph is ready before a place is
+// picked: on a tilted heading-up map every yield of the build waits behind a full 3D frame, and building only
+// after a pick made the walking route arrive seconds late. requestIdleCallback keeps it out of boot and
+// first-draw work; its timeout still starts it if a busy map never goes idle. The build itself stays chunked.
+function ensureRoutingGraphWhenIdle() {
+  const start = () => ensureRoutingGraph();
+  if (typeof requestIdleCallback === "function") requestIdleCallback(start, { timeout: 3000 });
+  else setTimeout(start, 1000);
+}
+
 function ensureRoutingGraph() {
   if (state.routingGraphReady || state.routingGraphBuilding) return;
   state.routingGraphBuilding = true;
