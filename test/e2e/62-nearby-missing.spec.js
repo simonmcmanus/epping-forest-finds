@@ -241,7 +241,11 @@ test.describe("Nearby: something missing from here", () => {
 
   test("the footer control is a comfortable touch target", async ({ page }) => {
     await setup(page);
+    // A dataset arriving after setup() rebuilds the Nearby list and its footer, so wait until no late refresh is
+    // pending and the control is on screen before reading its box.
+    await waitForNearbyListStable(page);
     await expect(toggle(page)).toBeVisible();
+    await waitForNearbyListStable(page);
     const box = await toggle(page).boundingBox();
     expect(box && box.height).toBeGreaterThanOrEqual(44);
   });

@@ -27,12 +27,9 @@ test("a town page's first tab is About, at the town's own address", () => {
   assert.match(html, /aria-current="page">About</);
 });
 
-test("the homepage tabs are the shared strip without the gated Walks tab", () => {
+test("the homepage has no section tabs", () => {
   const home = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  const nav = /<nav class="home-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(home);
-  assert.ok(nav, "the homepage has the tab nav");
-  assert.deepEqual(linksOf(nav[1]), linksOf(sectionTabsMarkup({ current: "", hrefs, label: "x", walks: false, escape })));
-  assert.ok(!linksOf(nav[1]).some(([label]) => label === "Walks"));
+  assert.ok(!/<nav[^>]*aria-label="Epping Forest sections"/.test(home));
 });
 
 // A minimal DOM, enough for installSectionTabSlide: ordered children, ids, animate() recorded per node.

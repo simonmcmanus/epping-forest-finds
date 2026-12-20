@@ -269,7 +269,6 @@ test.describe("Overview / Nearby screen", () => {
           return { serialNo: `far-cow-${index}`, latitude, longitude, point: projectLonLat(longitude, latitude) };
         });
         state.walkingDistanceMinutes = 30;
-        state.showAllOutsideRadius = false;
         setOverviewFilters(["cows"]);
         selectOverview();
       });
@@ -1253,7 +1252,6 @@ test.describe("Pressing a Nearby row", () => {
       return { serialNo: `far-cow-${index}`, latitude, longitude, point: projectLonLat(longitude, latitude) };
     });
     state.walkingDistanceMinutes = 30;
-    state.showAllOutsideRadius = false;
     setOverviewFilters(["cows"]);
     selectOverview();
   });

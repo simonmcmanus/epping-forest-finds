@@ -32,6 +32,9 @@ const MEASURE = (mode) => {
   const seen = new Set(markers.flatMap((m) => m.items));
   return {
     worst, threshold: 2 * dpr, markers: markers.length, clusters: sizes.length, largest: sizes[sizes.length - 1] || 0,
+    // The largest cluster whose face is on the canvas: a deep zoom leaves most of the forest far off screen.
+    visibleLargest: markers.filter((m) => m.items.length > 1 && m.screenPt.x >= 0 && m.screenPt.y >= 0 && m.screenPt.x <= els.canvas.width && m.screenPt.y <= els.canvas.height)
+      .reduce((most, m) => Math.max(most, m.items.length), 0),
     items: markers.reduce((n, m) => n + m.items.length, 0), distinct: seen.size,
   };
 };
@@ -61,6 +64,8 @@ const FOOTPRINTS = (mode) => {
   for (const f of flat) {
     for (const { m, rect } of faces) {
       if (m === f.marker || m.kind !== f.marker.kind || rect.right < f.box.l || rect.left > f.box.r || rect.bottom < f.box.t || rect.top > f.box.b) continue;
+      // A face may sit over a place of this cluster (the face is painted above the footprint, which must keep that place).
+      if (f.marker.items.some((item) => { const q = project(toFlat(item.point)); return q.x > rect.left && q.x < rect.right && q.y > rect.top && q.y < rect.bottom; })) continue;
       const hit = footprintClipConvex(f.polygon, [{ x: rect.left, y: rect.top }, { x: rect.right, y: rect.top }, { x: rect.right, y: rect.bottom }, { x: rect.left, y: rect.bottom }]);
       if (hit.length >= 3) underFace = Math.max(underFace, area(hit));
     }
@@ -115,7 +120,7 @@ test.describe("The cluster grid on the real forest", () => {
     console.log("GRID footprints zoomed in", JSON.stringify(inFootprints));
     expectFootprints(inFootprints, "zoomed in");
     expect(zoomedIn.markers, "zooming in subdivides the clusters into more markers").toBeGreaterThan(first.markers);
-    expect(zoomedIn.largest, "and the biggest cluster shrinks (from the most zoomed out view: a kind's cluster at the default view can already be small)").toBeLessThan(zoomedOutLargest);
+    expect(zoomedIn.visibleLargest, "and the biggest cluster in view shrinks (from the most zoomed out view: a kind's cluster at the default view can already be small)").toBeLessThan(zoomedOutLargest);
   });
 
   test("tilted: faces still do not overlap", async ({ page }) => {

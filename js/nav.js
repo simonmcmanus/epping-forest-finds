@@ -1045,6 +1045,12 @@ function setupPwa() {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     state.installPrompt = event;
+    showInstallButton(true);
+  });
+
+  window.addEventListener("appinstalled", () => {
+    state.installPrompt = null;
+    showInstallButton(false);
   });
 
   if (els.installButton) els.installButton.addEventListener("click", async () => {
@@ -1052,7 +1058,15 @@ function setupPwa() {
     state.installPrompt.prompt();
     await state.installPrompt.userChoice;
     state.installPrompt = null;
+    showInstallButton(false);
   });
+}
+
+// The Install button is offered only while the browser has a deferred install prompt to open.
+function showInstallButton(visible) {
+  if (!els.installButton) return;
+  els.installButton.hidden = !visible;
+  syncInspectorToolsVisibility();
 }
 
 function setupUiZoomLock() {
@@ -1342,6 +1356,7 @@ function shakeInspectorSheet() {
 // The Nearby button on a town: forget the town and take the full return to /nearby. Returns whether it did.
 function leaveTownForNearby() {
   if (!state.townSlug && !townCategoryRoute(window.location.pathname) && !townWalksRoute(window.location.pathname)) return false;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
   state.townSlug = null;
   state.townTab = "about";
   state.townArrivalPending = false;
@@ -1382,6 +1397,7 @@ function setupFilterPanelHandlers() {
           return;
         }
       }
+      if (typeof trackGaScreenView === "function") trackGaScreenView("Nearby");
       goToInitialView(true, { closeCard: true });
     });
   }
@@ -3028,7 +3044,8 @@ function endNearbyRadiusGesture() {
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
+  // A town's map is framed on the town, with no walking radius to resize: the wheel and pinch zoom the camera.
+  return Boolean(state.userLocation && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3068,7 +3085,7 @@ function startFreePanPinch(kind, point, distance) {
   }
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
-  if (freePanEligible()) beginFreePan();
+  if (freePanEligible() && !townMapShowing()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
   beginPanLimitGesture();
@@ -3641,6 +3658,8 @@ function mapTakesGesturesAsFreePan() {
 // A free pan the screen has just lost eligibility for is ended first, so the zoom never starts under a pan that
 // reconcileFreePan would end next frame.
 function mapGestureZoomsCamera() {
+  // A town's map zooms in place like Community far from the forest: no free pan, so no recentre button to leave behind.
+  if (townMapShowing()) return true;
   if (communityScreenOpen()) {
     if (state.freePan && !freePanEligible()) endFreePan();
     return true;

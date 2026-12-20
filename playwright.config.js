@@ -212,6 +212,7 @@ module.exports = defineConfig({
         "**/101-map-detail-live-compass.spec.js",
         "**/99-nearby-settle-once.spec.js",
         "**/102-map-detail-stays-through-moves.spec.js",
+        "**/103-install-button.spec.js",
       ],
     },
   ],
