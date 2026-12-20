@@ -9700,6 +9700,21 @@ test("the map shows only the search matches, drawn with their normal pins -- not
   assert.equal(app.activeIconLookup(), lookup, "the shared draw/hit-test lookup is the search one while search has matches");
 });
 
+test("town tree pins stay fully opaque under an active place filter that does not match them", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const pub = app.state.landmarks.find((place) => place.id === "pub-1");
+  const townTree = townFixturePlace("town_tree", "Town Plane", 0.001, 0.001, { id: "town-plane-fade", ...makePoint(app, 0.001, 0.001) });
+
+  app.setOverviewFilters(["pubs"]);
+  assert.equal(app.markerOpacityFor("landmark", townTree), 1, "a town tree is never dimmed by another place filter");
+
+  app.setOverviewFilters(["cows"]);
+  assert.equal(app.markerOpacityFor("landmark", townTree), 1, "nor by the cows filter");
+  assert.equal(app.markerOpacityFor("landmark", pub), 0.3, "other places still dim under the same filter");
+});
+
 test("activeIconLookup falls back to the ordinary Nearby set once Search has no query", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);

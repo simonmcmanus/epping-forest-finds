@@ -6118,6 +6118,9 @@ function ringOutsideSet() {
 // straddling the ring counts as inside, so one a walker can reach is never dimmed. Memoised per member list and set.
 function clusterOutsideRing(marker, outside) {
   if (!outside || marker.items.length < 2) return false;
+  // A group made only of town trees is never quieted for the ring (they stay fully opaque, as Veteran Trees' lone pins do);
+  // mixed groups and Veteran Tree groups keep the existing dimming.
+  if (marker.items.every(isTownTreePlace)) return false;
   const memo = _outOfRingMemo.get(marker.items);
   if (memo && memo.outside === outside) return memo.value;
   let value = true;

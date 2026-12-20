@@ -2821,6 +2821,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
 
 function markerOpacityFor(kind, item) {
   if (kind === "tree") return 1;
+  // Town trees are landmark places but read as trees: always full strength, like Veteran Trees.
+  if (kind === "landmark" && isTownTreePlace(item)) return 1;
   // Search results are their own set (buildSearchIconLookup, js/renderer.js), shown full
   // strength regardless of which category filters happen to be active -- a search should never
   // come back dimmed just because Map setup was last left on a different category.
@@ -2838,6 +2840,7 @@ function markerOpacityFor(kind, item) {
 }
 
 function filterMarkerOpacityFor(kind, item) {
+  if (kind === "landmark" && isTownTreePlace(item)) return 1;
   if (!state.overviewFilters.length) {
     return 1;
   }
