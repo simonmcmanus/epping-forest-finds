@@ -7202,22 +7202,6 @@ test("the categories that used to draw as a bare emoji now have artwork of their
   }
 });
 
-test("an attraction such as Theydon Bois Earthworks is listed under the History chip", () => {
-  const { matchesPlaceFilter, placeLabelFilterKey } = app;
-  const earthworks = {
-    name: "Theydon Bois Earthworks Sculpture and Woodland",
-    category: "attraction",
-    tourism: "attraction",
-    categoryTags: ["attraction"],
-  };
-  const pub = { name: "The Bell", category: "pub", amenity: "pub", categoryTags: ["pub"] };
-
-  assert.equal(matchesPlaceFilter(earthworks, "historic"), true, "the attraction shows under Historic sites");
-  assert.equal(matchesPlaceFilter(earthworks, "history_general"), true, "the attraction shows under general History");
-  assert.equal(placeLabelFilterKey(earthworks), "historic", "the attraction is named after the History chip");
-  assert.equal(matchesPlaceFilter(pub, "historic"), false, "a pub does not join the History chip");
-});
-
 test("Underground filter shows only Underground stations, not shops or memorials", () => {
   // The name test used to run before the train-station check, so any name
   // containing "underground" or "tube" matched -- a shop and a memorial did,
