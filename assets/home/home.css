@@ -45,14 +45,6 @@ main, .site-head, .site-foot { max-width: 1040px; margin: 0 auto; padding-right:
 /* The same Places | Nearby | Walks tabs as the app (js/section-tabs.js), drawn here by hand: the homepage never loads app CSS or JS.
    A 44px strip with a hairline rule, equal columns, none current. Not sticky, so it scrolls away with the page. On wide screens it is
    capped at 480px and lines up with the hero card's left edge (main's 24px / 18px side padding) instead of spreading across the page. */
-.home-tabs { display: flex; gap: 4px; width: min(480px, calc(100% - 48px)); min-height: 44px; margin: 0 0 16px max(24px, calc((100% - 1040px) / 2 + 24px)); border-bottom: 1px solid var(--line-strong); box-sizing: border-box; }
-.home-tab { flex: 1 1 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 0 8px; box-sizing: border-box; text-align: center; font-size: 0.95rem; font-weight: 600; color: var(--ink); text-decoration: none; }
-.home-tab::before { content: ""; position: absolute; left: 16px; right: 16px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; transition: background-color 140ms ease; }
-.home-tab:hover::before, .home-tab:focus-visible::before { background: var(--tree-deep); }
-.home-tab:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; border-radius: 8px; }
-@media (prefers-reduced-motion: reduce) { .home-tab::before { transition: none; } }
-@media (max-width: 420px) { .home-tabs { width: calc(100% - 36px); margin-left: 18px; } }
-@media print { .home-tabs { display: none; } }
 .site-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 22px; padding-bottom: 22px; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 700; text-decoration: none; }
 .brand-mark { width: 44px; height: 44px; }
