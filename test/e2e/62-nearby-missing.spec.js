@@ -245,6 +245,7 @@ test.describe("Nearby: something missing from here", () => {
     // pending and the control is on screen before reading its box.
     await waitForNearbyListStable(page);
     await expect(toggle(page)).toBeVisible();
+    await waitForNearbyListStable(page);
     const box = await toggle(page).boundingBox();
     expect(box && box.height).toBeGreaterThanOrEqual(44);
   });

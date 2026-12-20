@@ -222,9 +222,11 @@ test("category headings and walk captions say where the list is measured from", 
 
 test("an approximate boundary says 'in the area', never 'in the parish', whatever its parish flag", () => {
   const pubs = townsLib.TOWN_CATEGORY_DEFS.find((def) => def.key === "pubs");
-  const chingford = TOWNS.find((town) => town.borderQuality === "approximate" && town.parish);
-  assert.ok(chingford, "an approximate-boundary parish exists in the data");
-  assert.equal(townsLib.townCategoryCountLine(pubs, 3, chingford), "3 pubs in the area");
+  const loughtonShape = TOWNS.find((town) => town.slug === "loughton");
+  const approximateParish = { ...loughtonShape, borderQuality: "approximate", parish: true };
+  assert.equal(townsLib.townCategoryCountLine(pubs, 3, approximateParish), "3 pubs in the area");
+  const wardUnion = TOWNS.find((town) => town.slug === "chingford");
+  assert.equal(townsLib.townCategoryCountLine(pubs, 3, wardUnion), "3 pubs in the area", "an ONS ward union is an area, not a parish");
   const loughton = TOWNS.find((town) => town.slug === "loughton");
   assert.equal(townsLib.townCategoryCountLine(pubs, 1, loughton), "1 pub in the parish");
 });

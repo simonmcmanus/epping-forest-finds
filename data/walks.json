@@ -509,7 +509,8 @@
       "note": "Two Iron Age earthworks. The link to Boudica is a legend: sources note there is no evidence for it.",
       "towns": [
         "loughton",
-        "theydon-bois"
+        "theydon-bois",
+        "high-beach"
       ],
       "start": {
         "name": "Loughton Camp",
@@ -1389,13 +1390,13 @@
     {
       "id": "forest-edge-ponds",
       "title": "Ponds of the forest edge",
-      "town": "leytonstone",
+      "town": "wanstead",
       "tag": "nature",
       "icon": "walk-badge-forest-edge-ponds",
       "note": "A long, spread-out walk across several towns: the stops are far apart.",
       "towns": [
-        "leytonstone",
-        "woodford"
+        "wanstead",
+        "chingford"
       ],
       "start": {
         "name": "Wanstead Flats Bandstand and Jubilee Ponds",

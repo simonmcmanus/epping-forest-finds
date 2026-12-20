@@ -97,6 +97,17 @@ test.describe("Place top row touch targets", () => {
     await expect(async () => expectHitArea(page, "#inspectorBody .walk-chip:has(.walk-icon)")).toPass();
   });
 
+  test("a live refresh that changes nothing leaves the walking chip where the reader has it", async ({ page }) => {
+    await openTree(page, 1);
+    const kept = await page.evaluate(() => {
+      const chip = document.querySelector("#inspectorBody .walk-chip:has(.walk-icon)");
+      updateSelectedDetailFields();
+      updateSelectedDetailFields();
+      return chip.isConnected;
+    });
+    expect(kept).toBe(true);
+  });
+
   test("the walking icon sits inside its chip on a place and keeps the chip's hit area", async ({ page }) => {
     await setup(page, "/find/railway-bell/");
     await waitForUiToSettle(page);

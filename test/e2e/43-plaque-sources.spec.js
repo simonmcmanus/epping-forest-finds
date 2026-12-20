@@ -4,7 +4,8 @@ const { test, expect } = require("@playwright/test");
 // Source responses arrive independently online and from the offline data cache.
 for (const firstSource of ["osm", "curated"]) {
   test(`a linked blue plaque keeps one pin and its history when ${firstSource} loads first`, async ({ page }) => {
-    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, useSourcePlaces } = require("./helpers");
+    await useSourcePlaces(page);
     await skipOnboarding(page);
     await mockCowApi(page);
     await denyGeolocationUnlessGranted(page);
@@ -66,7 +67,8 @@ for (const firstSource of ["osm", "curated"]) {
 
 for (const failedSource of ["osm", "curated"]) {
   test(`old plaque links remain usable when the ${failedSource} source fails`, async ({ page }) => {
-    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted } = require("./helpers");
+    const { skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, useSourcePlaces } = require("./helpers");
+    await useSourcePlaces(page);
     await skipOnboarding(page);
     await mockCowApi(page);
     await denyGeolocationUnlessGranted(page);
@@ -99,6 +101,10 @@ test("walking time finishes loading after the selected plaque record is refreshe
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation({ latitude: 51.64865, longitude: 0.0522 });
   await setup(page);
+  // The routing graph is built lazily, on timers the paused clock below would hold back; with the graph still being
+  // made the chip says "Working out the walking route" (a different state), so let it finish first.
+  await page.evaluate(() => ensureRoutingGraph());
+  await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30_000 });
   const clockTime = new Date("2026-11-15T12:00:00Z");
   await page.clock.install({ time: clockTime });
   // The installed clock keeps running in real time until paused, so a pause point fixed relative to

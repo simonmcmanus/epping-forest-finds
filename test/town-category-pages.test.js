@@ -226,15 +226,15 @@ test("js/towns.js loads as a plain browser script and places a point in the same
   assert.equal(browserRoute("/nearby/pubs/"), null);
 });
 
-test("a category page of an approximate-boundary town counts places 'in the area', an exact one 'in the parish'", () => {
+test("a category page of a town that is not a parish counts places 'in the area', a parish 'in the parish'", () => {
   let approximate = 0;
   let exact = 0;
   for (const { town, category } of WRITTEN) {
     const html = readPage(town, category);
     const line = /<[^>]*>(\d+ [^<]*? in the (?:area|parish))</.exec(html);
     assert.ok(line, `${town.slug}/${category.slug}: a count line`);
-    if (town.borderQuality === "approximate") { approximate += 1; assert.match(line[1], /in the area$/, `${town.slug}/${category.slug}`); }
-    else if (town.parish) { exact += 1; assert.match(line[1], /in the parish$/, `${town.slug}/${category.slug}`); }
+    if (!town.parish) { approximate += 1; assert.match(line[1], /in the area$/, `${town.slug}/${category.slug}`); }
+    else { exact += 1; assert.match(line[1], /in the parish$/, `${town.slug}/${category.slug}`); }
   }
   assert.ok(approximate > 0 && exact > 0);
 });

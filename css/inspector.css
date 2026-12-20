@@ -248,7 +248,7 @@
 .nearby-anchor-bar-text {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
   color: var(--ink);
@@ -5119,7 +5119,7 @@ body.nearby-missing-open { overflow: hidden; }
 /* The compass corner (a selected place, tree or walk) keeps its room at the right. */
 .panel-header:has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
 /* A walk's stop or checkpoint keeps that room whether or not the arrow is up (it is gone at a reached stop and back at the next), so the title never changes width, re-wraps and moves the heading between stops. */
-.inspector.is-walk-stop .panel-header { padding-right: calc(var(--space-4) + 44px); }
+.inspector.is-walk-stop .panel-header { padding-right: calc(var(--space-4) + var(--tap-target)); }
 .panel-header > .inspector-title-emoji {
   grid-column: 1; grid-row: 1; align-self: center;
   width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0 calc(var(--space-3) / 2) 0 0;
@@ -5317,9 +5317,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
-.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: normal; overflow-wrap: normal; word-break: normal; }
-/* On a narrow phone the three stat boxes shrink their icon, gap and padding so "3 stops" stays on one line. */
-@media (max-width: 380px) {
+.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+/* On a phone (up to 430px) the three stat boxes shrink their icon, gap and padding so "3 stops" fits its tile on one line. */
+@media (max-width: 430px) {
   .walk-detail .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
   .walk-stat-icon { width: 20px; height: 20px; }
 }
@@ -5494,6 +5494,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-fact-text { flex: 1; min-width: 0; }
 .walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
+/* The lightbulb glows on a slow loop, so it shows whenever the fact is on screen, not only on a fresh page load. Off under reduced motion. */
+.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 8) var(--ease-in-out) infinite; }
+@keyframes walk-fact-bulb-glow {
+  0%, 30%, 100% { filter: drop-shadow(0 0 0 currentColor); }
+  12% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
+}
+@media (prefers-reduced-motion: reduce) { .walk-fact-icon { animation: none; } }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .walk-complete { text-align: center; justify-items: center; }
 .walk-complete-icon .app-icon { width: 56px; height: 56px; }

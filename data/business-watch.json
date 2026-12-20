@@ -2221,32 +2221,6 @@
       "signal": "missing",
       "source": "osm"
     },
-    "node/2018958211": {
-      "confident": false,
-      "detail": {
-        "address": null,
-        "category": "restaurant",
-        "id": "manual/village-indiya",
-        "lat": 51.6450973,
-        "lon": 0.0530804,
-        "name": "Tuscany/Chaipan",
-        "openingHours": null,
-        "osmId": 2018958211,
-        "osmType": "node",
-        "phone": null,
-        "previousCategory": "restaurant",
-        "previousName": "Village Indiya",
-        "reason": "now trading as Tuscany/Chaipan",
-        "status": "open",
-        "website": "http://tuscanychaipan.com/"
-      },
-      "firstSeen": "2026-12-19",
-      "lastSeen": "2026-12-19",
-      "name": "Tuscany/Chaipan",
-      "runs": 1,
-      "signal": "changed",
-      "source": "osm"
-    },
     "node/2091280682": {
       "confident": false,
       "detail": {

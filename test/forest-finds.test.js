@@ -538,6 +538,7 @@ globalThis.__forestFindsTest = {
   searchFieldRank,
   searchEntryRank,
   searchIndexEntry,
+  ensureSearchIndex,
   searchMapFeatures,
   searchResultsHtml,
   searchMissingHtml,
@@ -811,6 +812,7 @@ globalThis.__forestFindsTest = {
   beginFreePan,
   endFreePan,
   drawUserRadarOverlayTilted,
+  drawUserRadarOverlay,
   drawUser,
   worldToScreenForOverlayTilted,
   worldToScreenFlat,
@@ -1008,6 +1010,9 @@ globalThis.__forestFindsTest = {
   ledgerMentionHtml,
   openFiltersScreen,
   openSettings,
+  openTownPicker,
+  chooseTown,
+  dismissTownPicker,
   openReportModal,
   goToInitialView,
   applySelectionFromHash,
@@ -1240,6 +1245,8 @@ globalThis.__forestFindsTest = {
   HEADING_SOURCE_ABSOLUTE,
   ANIMATION_FRAME_WEDGED_MS,
   handleForegroundResume,
+  deviceBadgeSizes,
+  RESPONSIVE_BADGE_SIZES,
   COMPASS_STALE_MS,
   COMPASS_HEADINGLESS_PROMPT_MS,
   SENSOR_WATCHDOG_INTERVAL_MS,
@@ -7257,6 +7264,28 @@ test("the categories that used to draw as a bare emoji now have artwork of their
   }
 });
 
+test("the History chip lists places with a historic or heritage type, and not a pub or a horse sanctuary", () => {
+  const { matchesPlaceFilter } = app;
+  const listedHouse = { name: "Manor House", category: "building", historic: "building", heritage: "2", categoryTags: ["building"] };
+  const gatePier = { name: "Gate pier", category: "gate_pier", historic: "gate_pier", categoryTags: ["gate_pier"] };
+  const pub = { name: "The Bell", category: "pub", amenity: "pub", categoryTags: ["pub"] };
+  const sanctuary = { name: "Horse sanctuary", category: "attraction", tourism: "attraction", historic: null, heritage: null, categoryTags: ["attraction"] };
+
+  assert.equal(matchesPlaceFilter(listedHouse, "historic"), true, "a listed building shows under Historic sites");
+  assert.equal(matchesPlaceFilter(gatePier, "history_general"), true, "a gate pier shows under general History");
+  assert.equal(matchesPlaceFilter(pub, "historic"), false, "a pub does not join the History chip");
+  assert.equal(matchesPlaceFilter(sanctuary, "historic"), false, "an attraction with no historic tag does not join it");
+});
+
+test("the History chip lists a place flagged historyChip, and not an unflagged pub", () => {
+  const { matchesPlaceFilter } = app;
+  const flagged = { name: "Earthworks sculpture", category: "attraction", tourism: "artwork", historyChip: true, categoryTags: ["attraction"] };
+  const pub = { name: "The Bell", category: "pub", amenity: "pub", categoryTags: ["pub"] };
+
+  assert.equal(matchesPlaceFilter(flagged, "historic"), true, "a flagged place shows under Historic sites");
+  assert.equal(matchesPlaceFilter(pub, "historic"), false, "an unflagged pub does not");
+});
+
 test("Underground filter shows only Underground stations, not shops or memorials", () => {
   // The name test used to run before the train-station check, so any name
   // containing "underground" or "tube" matched -- a shop and a memorial did,
@@ -9437,6 +9466,36 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
+test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const before = app.ensureSearchIndex();
+  const landmarkEntries = before.filter((entry) => entry.type === "landmark");
+  const roadEntries = before.filter((entry) => entry.type === "road");
+  assert.ok(landmarkEntries.length > 0 && roadEntries.length > 0);
+  assert.equal(app.ensureSearchIndex(), before, "nothing changed, so the same index comes back");
+
+  // The tree data is replaced (a refresh) and then grows (a later chunk): neither touches the other datasets.
+  app.state.trees = [{ id: "ash-1", commonName: "Ash", latinName: "Fraxinus", tagNumber: "5150", ...makePoint(app, 0.004, 0) }];
+  const afterReplace = app.ensureSearchIndex();
+  assert.notEqual(afterReplace, before);
+  assert.deepEqual(afterReplace.filter((entry) => entry.type === "landmark"), landmarkEntries);
+  afterReplace.filter((entry) => entry.type === "landmark").forEach((entry, i) => assert.equal(entry, landmarkEntries[i], "the landmark entries are not rebuilt"));
+  afterReplace.filter((entry) => entry.type === "road").forEach((entry, i) => assert.equal(entry, roadEntries[i], "the road entries are not rebuilt"));
+  assert.equal(app.searchMapFeatures("5150").length, 1);
+  assert.equal(app.searchMapFeatures("1234").length, 0, "the replaced trees are gone from Search");
+
+  app.state.trees.push({ id: "elm-1", commonName: "Wych Elm", latinName: "Ulmus glabra", tagNumber: "7777", ...makePoint(app, 0.005, 0) });
+  assert.equal(app.searchMapFeatures("7777").length, 1, "a tree added to the same list is found");
+  assert.equal(app.searchMapFeatures("5150").length, 1, "and the ones already there still are");
+
+  // A list that gets shorter is read afresh rather than trusted.
+  app.state.trees.length = 1;
+  assert.equal(app.searchMapFeatures("7777").length, 0);
+  assert.equal(app.searchMapFeatures("5150").length, 1);
+});
+
 test("search finds a shop, a road and a tree tag, the three things the map is searched for", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10202,6 +10261,47 @@ test("select_map_item GA event carries a specific venue category for landmarks, 
   }
 });
 
+test("opening the Places map sends one GA screen_view, without coordinates", () => {
+  const calls = [];
+  const originalGtag = app.windowStub.gtag;
+  app.windowStub.gtag = (...args) => calls.push(args);
+  const names = () => calls.filter((c) => c[1] === "screen_view").map((c) => c[2].screen_name);
+  try {
+    withTownCategory(app, () => {
+      try { app.openTownPicker(null); } catch (_) { /* the stub DOM may stop a later step; the view is sent first */ }
+      assert.deepEqual(names(), ["Places"], "Places sends screen_view exactly once");
+      for (const c of calls) for (const v of Object.values(c[2] || {})) assert.notEqual(typeof v, "number");
+      try { app.dismissTownPicker({ refit: false, render: false, keepUrl: true }); } catch (_) { /* nothing to close */ }
+    });
+  } finally {
+    app.windowStub.gtag = originalGtag;
+  }
+});
+
+test("choosing a town sends one Town screen_view, not for a repeat choice or the automatic open", () => {
+  const calls = [];
+  const originalGtag = app.windowStub.gtag;
+  app.windowStub.gtag = (...args) => calls.push(args);
+  const names = () => calls.filter((c) => c[1] === "screen_view").map((c) => c[2].screen_name);
+  const savedSlug = app.state.townSlug;
+  try {
+    withTownCategory(app, () => {
+      app.state.townSlug = null;
+      try { app.chooseTown("loughton", { automatic: true }); } catch (_) { /* the stub DOM may stop a later step */ }
+      assert.deepEqual(names(), [], "the automatic open sends nothing");
+      app.state.townSlug = null;
+      try { app.chooseTown("loughton"); } catch (_) { /* as above */ }
+      assert.deepEqual(names(), ["Town"], "a visitor's choice sends one view");
+      app.state.townSlug = "loughton";
+      try { app.chooseTown("loughton"); } catch (_) { /* as above */ }
+      assert.deepEqual(names(), ["Town"], "choosing the open town again sends nothing");
+    });
+  } finally {
+    app.state.townSlug = savedSlug;
+    app.windowStub.gtag = originalGtag;
+  }
+});
+
 test("settings form offers separate data, app and combined refresh buttons", () => {
   // The scopes are split so a data repair does not needlessly check for an app update, while all
   // three keep the current offline copy until a replacement is ready.
@@ -10491,6 +10591,16 @@ test("the walking radius is left alone when trees land and no fix has been seen"
   resetData(app);
   app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
   app.state.userLocation = null;
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
+  assert.equal(app.state.walkingDistanceMinutes, 0.5);
+});
+
+test("the walking radius is left alone when trees land and only the High Beach stand-in is shown", () => {
+  // The stand-in is not a fix: growing the ring around it would hand the real position a ring nobody chose.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
   app.state.walkingDistanceMinutes = 0.5;
   assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
   assert.equal(app.state.walkingDistanceMinutes, 0.5);
@@ -12461,12 +12571,15 @@ test("the app asks the controlling worker for a background data sync, but not of
   const controller = { postMessage: (m) => messages.push(m) };
 
   await withFakeServiceWorker(app, { controller }, () => Promise.all([app.requestBackgroundDataSync(), app.requestBackgroundDataSync({ force: true })]));
-  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  const syncs = () => JSON.parse(JSON.stringify(messages)).filter((m) => m.type === "SYNC_DATA");
+  // Each sync also says which badge size this screen renders, so the worker saves that one only (spec-data-fetching.md).
+  assert.deepEqual(syncs().map(({ type, force }) => ({ type, force })), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  assert.ok(syncs().every((m) => Array.isArray(m.badgeSizes) && m.badgeSizes.length === 1));
 
   messages.length = 0;
   await withFakeServiceWorker(app, { controller, online: false }, () => app.requestBackgroundDataSync());
   await withFakeServiceWorker(app, { controller: null }, () => app.requestBackgroundDataSync());
-  assert.deepEqual(messages, [], "nothing is sent offline, or on a first load with nothing cached to refresh");
+  assert.deepEqual(syncs(), [], "no sync is requested offline, or on a first load with nothing cached to refresh");
 });
 
 test("on a first visit the background sync waits until the page's own map downloads have reached the cache", async () => {
@@ -12493,7 +12606,7 @@ test("on a first visit the background sync waits until the page's own map downlo
     assert.deepEqual(messages, [], "no sync while the file is still on its way into the cache");
     finishHandOver();
     await sync;
-    assert.equal(messages.length, 1, "the sync goes out once the hand-over has landed");
+    assert.equal(messages.filter((m) => m.type === "SYNC_DATA").length, 1, "the sync goes out once the hand-over has landed");
   } finally {
     nav.onLine = wasOnline;
     app.swapGlobalFunction("fetch", previousFetch);
@@ -28440,6 +28553,21 @@ test("a town's button and list-row icon is its sign without the post, falling ba
   assert.equal(townButtonIconName(null), null);
 });
 
+// "Saved for offline" must count every badge size the screens can ask the browser for. A walk or town badge is
+// drawn from 28 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
+test("the badge sizes a device reports are every size its screens can select at its density", () => {
+  const { deviceBadgeSizes, RESPONSIVE_BADGE_SIZES, windowStub } = app;
+  const widths = [28, 40, 48, 56, 64, 80, 84, 88];
+  for (const density of [1, 2, 2.625, 3]) {
+    windowStub.devicePixelRatio = density;
+    const wanted = new Set(widths.map((css) => RESPONSIVE_BADGE_SIZES.find((size) => size >= css * density) || RESPONSIVE_BADGE_SIZES.at(-1)));
+    assert.deepEqual(deviceBadgeSizes(), RESPONSIVE_BADGE_SIZES.filter((size) => wanted.has(size)), `density ${density}`);
+  }
+  windowStub.devicePixelRatio = 3;
+  assert.ok(deviceBadgeSizes().includes(384), "an 88 px badge on a 3x screen needs the 384 px file");
+  windowStub.devicePixelRatio = 1;
+});
+
 function folkloreDetailsText(record) {
   resetData(app);
   const [place] = app.normalizeFolkloreLocations({ locations: [{
@@ -28528,6 +28656,42 @@ test("searching folklore finds History items as well as legends", () => {
   app.state.landmarks.push(place);
   const found = app.searchMapFeatures("folklore");
   assert.ok(found.some((match) => match.item === place), "a History item is found by folklore");
+});
+
+test("on a town page the reader's radar cone is drawn larger than the 80 m cone, so it shows at the town's zoom", () => {
+  const app = loadAppForTests();
+  app.windowStub.matchMedia = (query) => ({ matches: /max-width:\s*760px/.test(query), addEventListener() {}, removeEventListener() {} });
+  resetData(app);
+  useSmallForest(app);
+  const realTowns = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "towns.json"), "utf8"));
+  app.setLoadedTowns({ towns: realTowns.towns });
+  app.state.map3dEnabled = false;
+  app.state.canvasVisibleWidth = 390;
+  app.state.canvasVisibleHeight = 520;
+  withRealFix(app, 51.6415, 0.0780);
+  app.state.userInMapArea = true;
+  app.state.compassHeading = 40;
+  const coneRadius = () => {
+    app.prepareCanvasForDraw();
+    const radii = [];
+    const ctx = recordingCtx();
+    ctx.arc = (x, y, radius) => radii.push(radius);
+    app.drawUserRadarOverlay(ctx);
+    return Math.max(0, ...radii);
+  };
+  app.state.townSlug = "loughton";
+  app.state.townTab = "about";
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
+  const onTown = coneRadius();
+  const shown = app.state.viewport.scale;
+  assert.ok(onTown >= 48 * app.pixelRatio(), `the cone is at least 48 CSS px long at the town's zoom, got ${onTown}`);
+  // The same zoom off a town page keeps the true 80 m cone, which is only a few pixels here.
+  app.state.townSlug = null;
+  app.location.pathname = "/nearby";
+  app.state.viewport.scale = shown;
+  const elsewhere = coneRadius();
+  assert.ok(elsewhere < onTown / 2, `off a town the cone stays the plain 80 m (${elsewhere} vs ${onTown})`);
 });
 
 // Keep this call last: a test() registered below it would be too late to run.
