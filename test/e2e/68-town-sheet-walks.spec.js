@@ -727,7 +727,7 @@ test.describe("town sheet and walks", () => {
     const chip = page.locator(`${GOLDEN_HILL} .walk-card-coin-total`);
     await expect(chip.locator("img.walk-coin-img")).toBeVisible();
     const tileText = (await chip.innerText()).trim();
-    expect(tileText).toMatch(/^\+1$/);
+    expect(tileText).toMatch(/^\d+ of 1$/);
     await page.locator(GOLDEN_HILL).click();
     const badge = page.locator("#inspectorBody .walk-coins-badge");
     await expect(badge).toBeVisible();
@@ -1186,18 +1186,18 @@ test.describe("the towns page", () => {
     await open(page, "/places/loughton/walks/");
     // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 1).
     const walk = page.locator('#inspectorBody .walk-card[data-walk-id="golden-hill-trail"]');
-    await expect(walk.locator(".walk-card-coin-total")).toHaveText("+1");
+    await expect(walk.locator(".walk-card-coin-total")).toHaveText(/^\d+ of 1$/);
     await walk.click();
     const badge = page.locator(".walk-coins-badge");
-    await expect(badge).toContainText("+1");
-    await expect(badge.locator("[aria-label=\"earn 1 coin\"]")).toHaveCount(1);
+    await expect(badge).toContainText(/\d+ of 1/);
+    await expect(badge.locator("[aria-label$=\"of 1 coin earned\"]")).toHaveCount(1);
     const coin = badge.locator(".walk-coin-icon");
     await expect(coin.locator("img, svg").first()).toBeVisible();
     const chip = await badge.boundingBox();
     const coinBox = await coin.boundingBox();
-    // The earn display reads "coin +N": the coin image, then the figure, together in the chip.
+    // The coin display reads "coin N of M": the coin image, then the figure, together in the chip.
     const figureLeft = await badge.locator("strong").evaluate((strong) => {
-      const node = [...strong.querySelectorAll("*"), strong].flatMap((el) => [...el.childNodes]).find((n) => n.nodeType === 3 && /\+1/.test(n.textContent));
+      const node = [...strong.querySelectorAll("*"), strong].flatMap((el) => [...el.childNodes]).find((n) => n.nodeType === 3 && /\d+ of 1/.test(n.textContent));
       const range = document.createRange();
       range.selectNodeContents(node);
       return range.getBoundingClientRect().left;
