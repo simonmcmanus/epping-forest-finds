@@ -2198,6 +2198,19 @@ test("a dense patch is shown as a grid of clusters each about one pin wide: ever
   }
 });
 
+test("a dense patch the size of a phone screen is never reduced to one or two clusters", () => {
+  for (const spread of [250, 300, 380, 420]) {
+    for (const types of [["tree"], ["tree", "landmark", "cow"]]) {
+      const items = markerScatter(1200, spread, types);
+      app.resetMarkerGroupMemory();
+      const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+      assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, "every place is counted");
+      assertNoPaintedMarkerCovered(markers, `spread ${spread}`);
+      assert.ok(markers.length >= 3, `spread ${spread}px, ${types.length} kind(s): ${markers.length} clusters is too few to show the distribution`);
+    }
+  }
+});
+
 test("zooming in subdivides the clusters of a dense patch, and no two faces ever overlap at any zoom", () => {
   const items = markerScatter(2000, 900, ["tree"]);
   let previousCount = 0;

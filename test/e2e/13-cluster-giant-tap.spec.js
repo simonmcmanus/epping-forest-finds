@@ -14,6 +14,12 @@ const LAYOUT = () => {
     clusters: groups.length,
     sizes: groups.map((g) => g.items.length),
     largest: groups.length ? groups[0].items.length : 0,
+    // The largest group on the visible map: a tap zooms in on the group it opens, so groups elsewhere in the forest
+    // can sit well off screen once it has split.
+    visibleLargest: groups.filter((g) => {
+      const rect = bestVisibleCanvasRect();
+      return g.screenPt.x >= rect.x && g.screenPt.x <= rect.x + rect.width && g.screenPt.y >= rect.y && g.screenPt.y <= rect.y + rect.height;
+    }).reduce((most, g) => Math.max(most, g.items.length), 0),
     scale: state.viewport.scale,
     expanded: state.clusterExpanded ? state.clusterExpanded.items.length : 0,
   };
@@ -62,7 +68,7 @@ test.describe("Tapping a huge cluster", () => {
     let previous = first;
     const trail = [first.largest];
     const tapped = [];
-    for (let round = 0; round < 12 && previous.largest > 1; round += 1) {
+    for (let round = 0; round < 12 && previous.visibleLargest > 1; round += 1) {
       const target = await page.evaluate(FIND_LARGEST);
       if (!target) break;
       await tapCanvasPoint(page, target.point);
@@ -78,16 +84,17 @@ test.describe("Tapping a huge cluster", () => {
       trail.push(after.largest);
     }
     expect(trail.length, "it took more than one tap to reach small groups, and every one made progress").toBeGreaterThan(1);
-    expect(previous.largest, `the taps keep going until lone pins remain (${trail.join(" > ")})`).toBe(0);
+    expect(previous.visibleLargest, `the taps keep going until only lone pins remain in view (${trail.join(" > ")})`).toBe(0);
     // Back steps out of the last cluster opened, to the cluster that was open before it, restored with its own members
     // (exactly, while it holds at most CLUSTER_HISTORY_MAX_MEMBERS, 200, places; a bigger one is reopened at its plain anchor).
     // (The tapped clusters are those the taps found, which are not always the layout's largest marker: each opens one kind.)
     const expandedSizes = tapped;
-    expect(expandedSizes.length, "fixture: at least two groups were opened in a row").toBeGreaterThan(1);
-    const before = expandedSizes[expandedSizes.length - 2];
+    expect(expandedSizes.length, "fixture: at least one group was opened").toBeGreaterThan(0);
+    const before = expandedSizes.length > 1 ? expandedSizes[expandedSizes.length - 2] : 0;
     await page.goBack();
     await waitForUiToSettle(page);
     const back = await page.evaluate(LAYOUT);
+    // With a single tap Back leaves the opened cluster altogether; after several it restores the one opened before.
     if (before <= 200) expect(back.expanded, `Back restores the previous cluster (${before} places), exactly its members`).toBe(before);
     expect(back.scale, "and the map is back out from the lone-pin zoom").toBeLessThan(previous.scale);
   });
