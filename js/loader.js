@@ -163,10 +163,13 @@ let walksFeatureChanged = null;
 // Likewise for the towns: the town notice's Retry (js/app.js).
 let retryTownsNow = null;
 
-function shareWithDataCache(url, response) {
+// `wasControlled` is whether a worker controlled the page when the request went out. That is what decides whether the worker
+// saw (and cached) the response: the worker can take control while the request is in flight, and a response that bypassed
+// it still has to be handed over, or the worker's data sync downloads that file again.
+function shareWithDataCache(url, response, wasControlled) {
   if (!response.ok || !/^data\//.test(url)) return;
   if (typeof caches === "undefined" || typeof DATA_CACHE_VERSION === "undefined") return;
-  if (!("serviceWorker" in navigator) || navigator.serviceWorker.controller) return;
+  if (!("serviceWorker" in navigator) || wasControlled) return;
   const copy = response.clone();
   // A file can arrive before the browser has finished registering the worker (it answers "no registration" until then).
   const registering = typeof serviceWorkerRegistering !== "undefined" && serviceWorkerRegistering ? serviceWorkerRegistering.catch(() => null) : Promise.resolve();
@@ -213,6 +216,7 @@ async function fetchMapData(url, options, timeoutMs = 60000) {
   const own = typeof AbortController !== "undefined" && !(options && options.signal) ? new AbortController() : null;
   const timeoutId = own ? setTimeout(() => own.abort(), timeoutMs) : null;
   let response;
+  const wasControlled = typeof navigator !== "undefined" && "serviceWorker" in navigator && Boolean(navigator.serviceWorker.controller);
   try {
     response = await fetch(url, own ? { ...options, signal: own.signal } : options);
   } catch (error) {
@@ -232,7 +236,7 @@ async function fetchMapData(url, options, timeoutMs = 60000) {
       }
     }
   }
-  shareWithDataCache(url, response);
+  shareWithDataCache(url, response, wasControlled);
   return response;
 }
 
