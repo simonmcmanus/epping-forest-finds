@@ -186,8 +186,7 @@ test.describe("Nearby loading hold", () => {
     await expectRenders(page, 1);
     // The one real render is at the radius the reader chose.
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radiusAfter);
-    // The header's radius pill names the radius the list was built for (the subtitle no longer repeats it).
-    await expect(page.locator("#inspectorBody .nearby-radius-row .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
+    await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
@@ -253,8 +252,8 @@ test.describe("Nearby loading hold", () => {
         rail: box(document.querySelector(railSelector)),
         row: box(document.querySelector(rowSelector)),
         scrollTop: document.querySelector(".inspector-scroll").scrollTop,
-        // The walking-radius pill row appears with the live list only; the skeleton deliberately reserves none.
-        pillRowTop: document.querySelector(".nearby-radius-row")?.getBoundingClientRect().top ?? null,
+        // The heading sentence appears with the live list only; the skeleton deliberately reserves none.
+        headingTop: document.querySelector("#inspectorBody .nearby-summary")?.getBoundingClientRect().top ?? null,
       };
     }, [railSel, rowSel]);
     await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
@@ -270,8 +269,8 @@ test.describe("Nearby loading hold", () => {
     });
     const after = await measure(".filter-rail", ".nearest-item");
     for (const part of ["heading", "rail", "row"]) {
-      // The live list's first row sits below the pill row, so the row slot is judged where the pill row begins.
-      const afterTop = part === "row" && after.pillRowTop !== null ? after.pillRowTop : after[part].top;
+      // The live list's first row sits below the heading sentence, so the row slot is judged where the sentence begins.
+      const afterTop = part === "row" && after.headingTop !== null ? after.headingTop : after[part].top;
       expect(Math.abs(before[part].top - afterTop), `${part} top`).toBeLessThanOrEqual(4);
       expect(Math.abs(before[part].height - after[part].height), `${part} height`).toBeLessThanOrEqual(4);
     }
@@ -413,8 +412,6 @@ test.describe("Nearby loading hold on the static index", () => {
     await page.clock.runFor(2000);
     const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
     expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
-    // The live list replaced the static one: its header pill names the new radius (the static index ships none).
-    await expect(page.locator("#inspectorBody .nearby-radius-row .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await expectRenders(page, 1);
     // The fix then lands. The fixture fix sits at the stand-in's own spot, so the list is unchanged and no new list is

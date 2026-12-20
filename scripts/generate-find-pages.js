@@ -40,7 +40,6 @@ const { slugFor } = require("./lib/category-slug.js");
 const { loadTowns, placesByTown } = require("./lib/towns.js");
 const { townCategories, townCategoryLinks } = require("./lib/town-categories.js");
 const { sectionTabsMarkup } = require("../js/section-tabs.js");
-const { loadWalks, publicWalk } = require("./lib/walks.js");
 const {
   townCategoryPlaces, townPagePathFor, townCategoryPathFor, townCategoryCountLine, townCategoryHeading,
   townWalksPathFor, townCategoryResultsHeading, townCrumbMarkup, forestCrumbMarkup, townTabsMarkup, townAboutMarkup, townStatEntries, townNeighbours, townTagline, townSheetLineMarkup, forestSheetLineMarkup, FOREST_TOP_LEVEL_TITLE,
@@ -461,6 +460,20 @@ function collectPages(rules, inventory) {
 
 const NATURE_FILTER_KEYS = new Set(["trees", "ponds_streams"]);
 
+/** Every plaque with its own /plaques/<slug>/ page, A to Z, for the plaque hub: the nearest list above is capped at 10, so
+ * without this a crawler reaches only a handful of plaque pages from here. Name-only cards, as a place page's own link lists. */
+function allPlaquesHtml(plaques, rules) {
+  const cards = plaques
+    .filter((entry) => entry.plaque)
+    .map((entry) => ({ entry, subject: entry.plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() }))
+    .sort((a, b) => a.subject.localeCompare(b.subject))
+    .map(({ entry, subject }) => `<li>${staticNearestTileHtml(rules, entryPagePath(entry), rules.filterKindEmoji(entry.key), subject, null, {
+      typeLabel: entry.plaque.town || "",
+    })}</li>`);
+  if (!cards.length) return "";
+  return `<section class="nearby-category-results nearby-all-plaques" aria-labelledby="allPlaquesHeading"><h3 id="allPlaquesHeading" class="detail-section-heading">All plaques</h3><ul class="nearest-list related-cards">${cards.join("")}</ul></section>`;
+}
+
 function renderPage(page, appHtml, enrichment = {}) {
   const { waterFeatures = [], trees = [], rules = loadAppRules() } = enrichment;
   // Trailing slash: Netlify's static hosting serves nearby/<slug>/index.html directly only at
@@ -564,7 +577,8 @@ function renderPage(page, appHtml, enrichment = {}) {
     enrichedListHtml +
     (page.isGroup
       ? ""
-      : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : "")));
+      : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : ""))) +
+    (page.key === "plaques" && !page.isGroup ? allPlaquesHtml(businesses, rules) : "");
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -599,7 +613,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, page.label, typeLine);
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -654,7 +668,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Events", "Nearest Events around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -695,7 +709,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Cows", "Nearest Cows around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -1097,127 +1111,13 @@ function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
   return towns.length;
 }
 
-// --- Walk pages: /walks/<id>/ -----------------------------------------------------------------------------------
-// The app page itself with one walk as static markup (like /places/<slug>/): what a refresh, a shared link or a crawler gets.
-// The booted app takes over and draws the walk screen for beta visitors. Public pages carry no coins (publicWalk).
-
+// --- Walk pages: none ---------------------------------------------------------------------------------------------
+// Walks are a beta feature (the community/walks flag): no public static page carries a walk, and /walks/<id> is answered by the
+// app shell (netlify.toml), where the beta guard decides. This removes any walk pages an earlier build wrote; it writes none.
 const WALK_DIR_NAME = "walks";
-const WALK_TRAILS_FILE = "data/walks-trails.json";
 
-/** A walk can have a page only with a title, a start name and at least one stop. */
-function walkHasPage(walk) {
-  return Boolean(walk && typeof walk.id === "string" && /^[a-z0-9-]+$/.test(walk.id) && walk.title
-    && walk.start && typeof walk.start.name === "string" && walk.start.name.trim()
-    && Array.isArray(walk.stops) && walk.stops.length > 0);
-}
-
-/**
- * Walks whose title still says "verify before publishing" are placeholders, not publishable: they get no page.
- * Reuse terms for the walks in data/walks-trails.json are unconfirmed (data/README.md, "link and credit only").
- */
-function isUnpublishableWalk(walk) {
-  return /verify before publishing/i.test(String(walk && walk.title));
-}
-
-/** The robots meta every trail page carries until the publishers confirm reuse terms (data/README.md). */
-const TRAIL_ROBOTS_META = '<meta name="robots" content="noindex, follow">';
-const ROBOTS_META = /<meta\s+name="robots"[^>]*>/i;
-
-/**
- * Every walk (data/walks.json, then the trails in data/walks-trails.json) split into the ones that get a page and the ids
- * skipped. Returns { pages: [{ walk, town, trail }], skipped: [id] }; `trail` is true for a walk from data/walks-trails.json; the walks are already public (no coins).
- */
-function collectWalkPages(siteRoot = path.join(__dirname, ".."), { trailsFile = path.join(siteRoot, WALK_TRAILS_FILE) } = {}) {
-  const towns = loadTowns(siteRoot);
-  const trails = fs.existsSync(trailsFile) ? JSON.parse(fs.readFileSync(trailsFile, "utf8")).walks || [] : [];
-  const seen = new Set();
-  const pages = [];
-  const skipped = [];
-  const mainWalks = loadWalks(siteRoot);
-  const mainIds = new Set(mainWalks.map((walk) => walk && walk.id));
-  for (const raw of [...mainWalks, ...trails]) {
-    if (!raw || seen.has(raw.id)) continue;
-    seen.add(raw.id);
-    const walk = publicWalk(raw);
-    const town = towns.find((candidate) => candidate.slug === walk.town);
-    if (!walkHasPage(walk) || !town || isUnpublishableWalk(walk)) { skipped.push(raw.id); continue; }
-    pages.push({ walk, town, trail: !mainIds.has(raw.id) });
-  }
-  return { pages, skipped };
-}
-
-function walkFacts(walk) {
-  const { walkDistanceKm, routePieces, walkingMetresPerMinute } = require("./lib/walks.js");
-  const km = Number.isFinite(walk.km) && walk.km > 0 ? walk.km : routePieces(walk.route, walk.routeGaps).reduce((sum, piece) => sum + walkDistanceKm(piece), 0);
-  const kmText = km > 0 ? `${Math.round(km * 10) / 10} km` : "";
-  const duration = walk.durationText || (km > 0 ? `About ${Math.max(1, Math.round((km * 1000) / walkingMetresPerMinute()))} min` : "");
-  return { kmText, duration };
-}
-
-/** One walk's page. `context` is { walk, town, rules }; `walk` is already public. */
-function renderWalkPage(appHtml, context) {
-  const { walk, town, rules, trail } = context;
-  const canonical = `${SITE_ORIGIN}/${WALK_DIR_NAME}/${walk.id}/`;
-  const { kmText, duration } = walkFacts(walk);
-  const titleTag = `${walk.title}: a walk near ${town.name} | ${SITE_NAME}`;
-  const facts = [kmText, duration, walk.difficulty].filter(Boolean);
-  const description = fitDescription(`${walk.title}, a walk starting at ${walk.start.name}${facts.length ? ` (${facts.join(", ")})` : ""}.`, `${walk.title}, a walk near ${town.name} in Epping Forest.`);
-  const isTrail = walk.stops.length === 1;
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "TouristTrip",
-    name: walk.title,
-    description,
-    url: canonical,
-    touristType: "Walkers",
-    isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
-    itinerary: { "@type": "ItemList", itemListElement: walk.stops.map((stop, index) => ({ "@type": "ListItem", position: index + 1, name: stop.name })) },
-  };
-  const factRows = [["Distance", kmText], ["Time", duration], ["Difficulty", walk.difficulty], ["Starts at", walk.start.name]]
-    .filter(([, value]) => value).map(([label, value]) => `<li><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</li>`).join("");
-  const stops = isTrail ? "" : `<h2 id="walkStopsHeading">Stops</h2><ol class="walk-static-stops">${walk.stops.map((stop) => `<li>${escapeHtml(stop.name)}</li>`).join("")}</ol>`;
-  const note = walk.terrain || walk.note || "";
-  const seoContent = `<section class="walk-static" aria-labelledby="inspectorTitle">${note ? `<p>${escapeHtml(note)}</p>` : ""}<ul class="walk-static-facts">${factRows}</ul>${stops}`
-    + `<p><a href="/${TOWN_CATEGORY_DIR_NAME}/${escapeHtml(town.slug)}/">More about ${escapeHtml(town.name)}</a></p>`
-    + `<noscript><p>This walk opens in the app, with its map and directions, when JavaScript is on.</p></noscript></section>`;
-
-  let html = appHtml;
-  html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
-  html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
-  html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
-  html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
-  html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  if (trail) html = ROBOTS_META.test(html) ? html.replace(ROBOTS_META, TRAIL_ROBOTS_META) : replaceOnce(html, "</head>", `  ${TRAIL_ROBOTS_META}\n</head>`, "</head>");
-  html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
-  html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, walk.title, `Starts at ${walk.start.name}`, walk.title);
-  html = customizeConsentBannerText(html, `Enable location to see how far you are from this walk`);
-  return titleAsH1(html);
-}
-
-/** Writes walks/<id>/index.html for every walk that can have one. Returns { written: [id], skipped: [id] }. */
-function generateWalkPages(siteRoot = path.join(__dirname, "..")) {
-  const rules = loadAppRules();
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
-  const { pages, skipped } = collectWalkPages(siteRoot);
+function removeStaleWalkPages(siteRoot = path.join(__dirname, "..")) {
   fs.rmSync(path.join(siteRoot, WALK_DIR_NAME), { recursive: true, force: true });
-  for (const { walk, town, trail } of pages) {
-    const dir = path.join(siteRoot, WALK_DIR_NAME, walk.id);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "index.html"), renderWalkPage(appHtml, { walk, town, rules, trail }), "utf8");
-  }
-  return { written: pages.map(({ walk }) => walk.id), skipped };
-}
-
-/** The public paths of every indexable generated walk page on disk (/walks/<id>/), for the sitemap; noindex trail pages are left out. */
-function listWalkPagePaths(siteRoot) {
-  const base = path.join(siteRoot, WALK_DIR_NAME);
-  if (!fs.existsSync(base)) return [];
-  return fs.readdirSync(base, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(base, entry.name, "index.html")))
-    .filter((entry) => !/<meta\s+name="robots"[^>]*noindex/i.test(fs.readFileSync(path.join(base, entry.name, "index.html"), "utf8")))
-    .map((entry) => `/${WALK_DIR_NAME}/${entry.name}/`).sort();
 }
 
 /**
@@ -1299,10 +1199,7 @@ module.exports = {
   renderTownsIndexPage,
   renderTownHubPage,
   listTownPagePaths,
-  renderWalkPage,
-  collectWalkPages,
-  generateWalkPages,
-  listWalkPagePaths,
+  removeStaleWalkPages,
   jsonLdText,
   renderTownCategoryPage,
   townCategoryEntries,
@@ -1329,7 +1226,6 @@ if (require.main === module) {
   removeStaleTownWalksPages();
   const hubPages = generateTownHubPages();
   console.log(`[generate-find-pages] wrote ${hubPages.length} town hub page(s) under places/.`);
-  const walkPages = generateWalkPages();
-  console.log(`[generate-find-pages] wrote ${walkPages.written.length} walk page(s) under walks/; skipped ${walkPages.skipped.length} with no stops or start name.`);
+  removeStaleWalkPages();
   console.log(`[generate-find-pages] wrote the towns page listing ${generateTownsIndexPage()} towns.`);
 }

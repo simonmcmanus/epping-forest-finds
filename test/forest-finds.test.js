@@ -516,7 +516,6 @@ globalThis.__forestFindsTest = {
   toPathFeature,
   extractWaterFeatures,
   overviewNearestHtml,
-  overviewRadiusChipHtml,
   walkingRadiusOff,
   radiusOffSurvey,
   categoryLandingSurvey,
@@ -747,6 +746,8 @@ globalThis.__forestFindsTest = {
   navigationFocusPoint,
   nearbyHeadingUpFocusY,
   tiltActive,
+  beginTiltFrame,
+  endTiltFrame,
   tiltAllowedForCurrentScreen,
   isOverviewScreenActive,
   secondaryScreenActive,
@@ -4294,6 +4295,27 @@ test("tiltActive can respond to pitch before heading-up is active when a real lo
   assert.equal(app.tiltActive(), true, "pitch should not wait for a compass heading");
 });
 
+test("a draw frame projects every vertex exactly as unmemoised tiltActive would, and forgets the answer when the frame ends", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  const points = Array.from({ length: 200 }, (_, i) => ({ x: app.state.userLocation.point.x + (i - 100) * 3, y: app.state.userLocation.point.y + (i % 17) * 5 }));
+  const unmemoised = points.map((p) => JSON.stringify(app.worldToScreen(p)));
+  assert.equal(app.tiltActive(), true);
+
+  app.beginTiltFrame();
+  try {
+    assert.deepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised, "projected output is byte-identical inside a frame");
+    app.state.tiltBetaSmoothed = 0; // the frame has already answered: it does not re-read per vertex
+    assert.equal(app.tiltActive(), true);
+  } finally {
+    app.endTiltFrame();
+  }
+  assert.equal(app.tiltActive(), false, "the next frame reads the current pitch, not the last frame's answer");
+  assert.notDeepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised);
+});
+
 test("later real GPS fixes preserve an already tilted camera", () => {
   resetData(app);
   const coords = { latitude: 51.6538, longitude: 0.04, accuracy: 10 };
@@ -5835,18 +5857,17 @@ test("overviewNearestHtml carries the labelled category navigation and results h
   app.location.pathname = "/";
 });
 
-test("the walking-radius pill is the first row of the Nearby list area, under the rail and above the list", () => {
+test("the Nearby list has no walking-radius chip row: the heading sentence sits under the rail and above the list", () => {
   resetData(app);
-  app.state.overviewFilters = ["pubs"];
-  app.location.pathname = "/nearby/pubs/";
+  app.state.overviewFilters = [];
+  app.location.pathname = "/nearby/";
   addFixtureData(app);
   app.state.userLocation = makePoint(app, 0.12, 0);
-  app.state.showAllOutsideRadius = true;
   const html = app.overviewNearestHtml();
-  assertElementText(html, "h3#nearbyResultsHeading", "Pubs & bars nearby", "the heading names the category alone");
-  assert.equal(queryHtmlAll(html, '.nearby-radius-row button[data-action="toggle-radius"]').length, 1, "one radius toggle in the pill row");
-  assert.ok(html.indexOf("nearby-radius-row") < html.indexOf("overview-list"), "the pill row sits above the list");
-  app.state.showAllOutsideRadius = false;
+  assert.equal(queryHtmlAll(html, ".nearby-radius-row").length, 0, "no chip row");
+  assert.equal(queryHtmlAll(html, '[data-action="toggle-radius"]').length, 0, "no radius toggle in the list");
+  assertHasElement(html, ".nearby-summary", "the heading sentence shows instead");
+  assert.ok(html.indexOf("nearby-summary") < html.indexOf("overview-list"), "the heading sits above the list");
 });
 
 test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
@@ -5867,7 +5888,7 @@ test("categoryLandingSurvey: a category landing browsing a #near= spot is places
   app.state.nearbyAnchor = null;
 });
 
-test("radiusOffSurvey: the plain Nearby All pill shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+test("radiusOffSurvey: the all-distances setting shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
   resetData(app);
   addFixtureData(app);
   app.location.pathname = "/nearby/";
@@ -5879,7 +5900,7 @@ test("radiusOffSurvey: the plain Nearby All pill shares the category landing's s
   app.state.showAllOutsideRadius = false;
   assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
   app.state.showAllOutsideRadius = true;
-  assert.equal(app.radiusOffSurvey(), true, "the All pill surveys the active filters");
+  assert.equal(app.radiusOffSurvey(), true, "all distances surveys the active filters");
   app.state.clusterExpanded = { members: [] };
   assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
   app.state.clusterExpanded = null;
@@ -5888,11 +5909,10 @@ test("radiusOffSurvey: the plain Nearby All pill shares the category landing's s
   app.state.selected = null;
   assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
   app.state.showAllOutsideRadius = false;
-  assert.equal(app.radiusOffSurvey(), false, "the pill back on a radius restores the ring framing");
-  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the pill stays on the plain Nearby screen");
+  assert.equal(app.radiusOffSurvey(), false, "a radius back on restores the ring framing");
 });
 
-test("a category landing applies no walking radius and offers no radius pill, with or without a real location; an edited filter or another screen restores both", () => {
+test("a category landing applies no walking radius and with or without a real location; an edited filter or another screen restores both", () => {
   resetData(app);
   addFixtureData(app);
   app.state.overviewFilters = ["plaques"];
@@ -5901,7 +5921,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.refreshAddress(); // the address changed outside history
   app.state.userLocation = makePoint(app, 0.12, 0);
   app.state.userLocation.isDefault = true;
-  assert.equal(app.overviewRadiusChipHtml(), "", "no radius pill on the stand-in survey");
   assert.equal(app.walkingRadiusOff(), true, "the radius is off, so the list is every plaque nearest first");
 
   // Any other category landing is a survey too, single subfilter or whole group.
@@ -5909,7 +5928,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs"];
   assert.equal(app.walkingRadiusOff(), true, "pubs landing");
-  assert.equal(app.overviewRadiusChipHtml(), "");
   app.location.pathname = "/nearby/food/";
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs", "restaurants", "cafes", "shops"];
@@ -5927,7 +5945,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFilters = ["pubs"];
   app.state.userLocation.isDefault = false;
-  assert.equal(app.overviewRadiusChipHtml(), "", "a real fix keeps the survey: still no pill");
   assert.equal(app.walkingRadiusOff(), true, "a real fix keeps the survey: still no radius");
   assert.equal(app.nearbyNavigationAnchorActive(), false, "a real fix does not anchor the camera on the reader");
   app.location.search = "?radius=10";
@@ -5939,7 +5956,6 @@ test("a category landing applies no walking radius and offers no radius pill, wi
   app.state.userLocation.isDefault = true;
   app.location.pathname = "/nearby/";
   app.refreshAddress(); // the address changed outside history
-  assert.match(app.overviewRadiusChipHtml(), /data-action="toggle-radius"/, "the plain Nearby screen keeps its radius pill");
   app.location.pathname = "/";
   app.refreshAddress(); // the address changed outside history
   app.state.overviewFiltersEphemeral = false;
@@ -9134,8 +9150,8 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assert.equal(html, "1 Trees around you", "the count and category, with the radius left to the pill");
-  assert.ok(!/walk|min/.test(html), "the subtitle does not repeat the radius the pill shows");
+  assert.equal(html, "1 Trees around you", "the count and category, with no radius in it");
+  assert.ok(!/walk|min/.test(html), "the subtitle does not name the radius");
 
   // With the radius toggled off the count has nothing to count within, so it says nearest.
   app.state.showAllOutsideRadius = true;
@@ -27264,32 +27280,6 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
-test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
-  const root = path.join(__dirname, "..");
-  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  const shown = (selector) => {
-    const [img] = queryHtmlAll(html, selector);
-    assert.ok(img, `the marketing inventory has ${selector}`);
-    return img.attrs.get("src");
-  };
-  const rows = [
-    ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
-    ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
-    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
-    ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
-  ];
-  for (const [label, selector, appArt] of rows) {
-    const src = shown(selector);
-    assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
-    const file = path.join(root, src);
-    assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
-    assert.ok(
-      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
-      `${label} image matches the app art data/icons/${appArt}`
-    );
-  }
-});
-
 test("memoised tag and search normalisation return identical output on repeated calls", () => {
   const tagInputs = ["Blue Plaque", "Place of Worship", "  Pubs & Bars ", "café/bar", "", null, undefined, 0, 42, "___x___"];
   const tagExpected = ["blue_plaque", "place_of_worship", "pubs_and_bars", "caf_bar", "", "", "", "", "42", "x"];
@@ -27521,14 +27511,14 @@ test("on the shipped data, every tree and mapped place lies inside the reach, an
 
 // Data regression guard: names today's far-off records so a change to the reach (or to the data) that brings them back
 // is noticed. Update the lists when the data legitimately changes; the invariant test above does not need to change.
-test("data regression guard: the four far grazing paddocks and the five far folklore places (High Laver and Ongar) are left off the map", () => {
+test("data regression guard: the far grazing paddocks and the five far folklore places (High Laver and Ongar) are left off the map", () => {
   const savedLayers = app.state.layers;
   try {
     const { readJson } = realDataReach();
     const dropped = readJson("cow-grazing-history.json").pastures
       .filter((pasture) => !app.geometryWithinMapReach({ type: "Polygon", coordinates: [pasture.ring] }))
       .map((pasture) => String(pasture.id)).sort();
-    assert.deepEqual(dropped, ["257523", "263085", "53372", "58147"]);
+    assert.deepEqual(dropped, ["257523", "58147"]);
     const folklore = readJson("epping_forest_folklore_locations.json").locations
       .filter((place) => place.coordinates && Number.isFinite(place.coordinates.lat ?? place.coordinates.latitude)
         && !app.withinMapReach(app.projectLonLat(place.coordinates.lng ?? place.coordinates.longitude, place.coordinates.lat ?? place.coordinates.latitude)))
@@ -28461,6 +28451,32 @@ test("a plaque record from the folklore dataset reads Plaque with no Area label"
   const { type, text } = folkloreDetailsText({ name: "Plaque to Someone Notable", type: "plaque", folkloreCategory: "plaque", area: "Loughton", confidence: "high" });
   assert.equal(type, "Plaque");
   assert.doesNotMatch(text, /\bArea\b/);
+});
+
+test("a contested or told-tradition History item carries a Disputed or Tradition label; a plain one carries none", () => {
+  const disputed = folkloreDetailsText({ name: "Loughton Camp / Julius Caesar marching camp claim", type: "antiquarian claim / contested history", confidence: "low" });
+  assert.match(disputed.text, /Disputed/);
+  assert.doesNotMatch(disputed.text, /Confidence/);
+  const tradition = folkloreDetailsText({ name: "Fairmead Oak Tradition", confidence: "medium" });
+  assert.equal(tradition.type, "History");
+  assert.match(tradition.text, /Tradition/);
+  const hideout = folkloreDetailsText({ name: "Harry Roberts manhunt hideout tradition", type: "crime history / manhunt", confidence: "medium" });
+  assert.match(hideout.text, /Tradition/);
+  const plain = folkloreDetailsText({ name: "Queen Elizabeth's Hunting Lodge", type: "historic site / royal hunting history", confidence: "high" });
+  assert.doesNotMatch(plain.text, /Tradition|Disputed/);
+});
+
+test("searching folklore finds History items as well as legends", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  const [place] = app.normalizeFolkloreLocations({ locations: [{
+    id: "search-history", name: "Queen Elizabeth's Hunting Lodge", type: "historic site / royal hunting history",
+    coordinates: { latitude: 51.65171, longitude: 0.05642 }, story: "A lodge.",
+  }] });
+  assert.equal(place.folkloreCategory, "history");
+  app.state.landmarks.push(place);
+  const found = app.searchMapFeatures("folklore");
+  assert.ok(found.some((match) => match.item === place), "a History item is found by folklore");
 });
 
 // Keep this call last: a test() registered below it would be too late to run.

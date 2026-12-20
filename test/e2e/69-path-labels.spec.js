@@ -1,7 +1,7 @@
 // @ts-check
 // Zoomed out, the generic path name "Main path" (29 paths in the data) used to be drawn dozens of times at once.
 // A generic name now only appears once the map is zoomed in far enough for it to say where one path is;
-// named paths keep their labels from the usual zoom.
+// named paths keep their labels once the map is zoomed in past town level (paths fade out at town zoom, 011cf2cb).
 const { test, expect } = require("@playwright/test");
 const { setup, settleMapIconsAndDraw } = require("./helpers");
 
@@ -39,11 +39,11 @@ test.describe("Path labels while zoomed out", () => {
     expect(near.main, "a 'Main path' label once zoomed in on one").toBeGreaterThanOrEqual(1);
   });
 
-  test("a named path still gets its label at the usual zoom", async ({ page }) => {
+  test("a named path still gets its label once zoomed in past town level", async ({ page }) => {
     await setup(page, "/nearby");
     const out = await page.evaluate(() => {
       const a = state.paths.filter((p) => p.name === "Billet Road").map((p) => pathLabelAnchor(p)).find(Boolean);
-      const scale = state.fitScale * 2 ** 2;
+      const scale = state.fitScale * 2 ** 4;
       state.viewport = { scale, tx: els.canvas.width / 2 - a.x * scale, ty: els.canvas.height / 2 - a.y * scale };
       stopViewportAnimation();
       return true;

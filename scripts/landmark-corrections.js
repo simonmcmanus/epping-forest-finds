@@ -9,6 +9,12 @@ function loadCorrections(dataDir) {
   const file = path.join(dataDir, 'landmark-corrections.json');
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).corrections : {};
 }
+// OSM objects that duplicate another place already on the map, listed by id with the id (or folklore
+// id) they were merged into. A refresh from Overpass drops them so a merge is not undone.
+function loadMergedDuplicates(dataDir) {
+  const file = path.join(dataDir, 'landmark-corrections.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).mergedDuplicates || {} : {};
+}
 function correctedProperties(properties, tags, corrections) {
   const result = { ...properties };
   for (const key of ['memorial', 'memorial:type', 'colour']) if (tags[key] != null) result[key] = tags[key];
@@ -27,4 +33,4 @@ function correctedCoordinates(id, coordinates, corrections) {
   const dy = (lat - coordinates[1]) * 110574;
   return Math.hypot(dx, dy) <= MAX_OVERRIDE_METRES ? [lon, lat] : coordinates;
 }
-module.exports = { loadCorrections, correctedProperties, correctedCoordinates };
+module.exports = { loadCorrections, loadMergedDuplicates, correctedProperties, correctedCoordinates };

@@ -369,7 +369,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   html = replaceOnce(html, APP_INSPECTOR_TOOLS, '<div class="inspector-tools tools-empty" hidden>', "inspector tools bar");
   // The header the live page sets through setInspectorSelectionChrome() and detail views: the
   // business's own name, its category, and its category icon -- not the app's generic title.
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${escapeHtml(displayName)}</h2>`, "inspector title");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h1 id="inspectorTitle">${escapeHtml(displayName)}</h1>`, "inspector title");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${escapeHtml(singularLabel)}</p>`, "inspector type");
   if (headerIconHtml) {
     html = replaceOnce(html, APP_INSPECTOR_EMOJI, `<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true">${headerIconHtml}</span>`, "inspector title emoji");
@@ -423,6 +423,7 @@ function renderEventsIndexPage(appHtml, events) {
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n</head>`, "</head>");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h1 id="inspectorTitle">Epping Forest Finds</h1>`, "inspector title");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   return html;
 }

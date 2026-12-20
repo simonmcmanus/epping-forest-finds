@@ -496,15 +496,15 @@ function draw() {
   try {
     drawFrame();
     if (typeof updateTownUserArrow === "function") updateTownUserArrow();
-    if (typeof updateTownMapBadge === "function") updateTownMapBadge();
   } finally {
     _frameFade = null;
     _frameViewScope = false;
     _frameViewMemo = null;
+    endTiltFrame();
   }
 }
 
-// Zoom-level detail: 0 during a big camera move and while the map is zoomed out past the detail threshold (outline loaded), else 1.
+// Zoom-level detail: 0 during a big camera move that leaves the detailed range and while the map is zoomed out past the detail threshold (outline loaded), else 1.
 // The value eases toward its target over OVERVIEW_DETAIL_FADE_MS so leaving or re-entering the overview is one continuous fade
 // (no pop, no blank gap); reduced motion jumps. The first frame on a page takes its target at once.
 const OVERVIEW_DETAIL_FADE_MS = 450;
@@ -548,12 +548,21 @@ function metresPerPixelAt(scale) {
   // The world-to-bitmap scale is in device pixels; the threshold is in CSS pixels so a 3x phone and a 1x desktop agree.
   return scale > 0 ? (METRES_PER_WORLD_UNIT / scale) * pixelRatio() : Infinity;
 }
+function moveStaysDetailed() {
+  const from = state.viewportAnimationFrom;
+  const to = state.viewportAnimationTo;
+  const closeEnough = (scale) => metresPerPixelAt(scale) < DETAIL_HIDE_METRES_PER_PX;
+  if (!closeEnough(state.viewport.scale)) return false;
+  if (from && from.scale > 0 && !closeEnough(from.scale)) return false;
+  if (to && to.scale > 0 && !closeEnough(to.scale)) return false;
+  return true;
+}
 function overviewDetailTarget() {
   if (!state.forestOutline || !state.forestOutline.length) return 1;
-  // A big camera move (town to town, a long jump) runs on the silhouette and the detail fades in once it has settled.
-  if (bigCameraMoveActive()) return 0;
-  // A panel screen slide (js/inspector.js) runs on the silhouette too: its first frame must not wait on the detail.
-  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return 0;
+  // A big camera move (town to town, a long jump) or a panel screen slide (js/inspector.js) keeps the detail drawn while it starts
+  // and ends inside the detailed range; it runs on the silhouette only when it crosses out of that range.
+  const moving = bigCameraMoveActive() || (typeof screenSlideRunning === "function" && screenSlideRunning());
+  if (moving && !moveStaysDetailed()) return 0;
   const now = metresPerPixelAt(state.viewport.scale);
   if (_detailWanted === null) _detailWanted = now <= DETAIL_SHOW_METRES_PER_PX;
   else if (_detailWanted && now >= DETAIL_HIDE_METRES_PER_PX) _detailWanted = false;
@@ -587,21 +596,34 @@ function warmOverviewDetail() {
 }
 // The detail arrives in three steps so the fade is never starved by the heavy paint: wait until the camera holds still (the
 // detail's inputs match the previous frame), paint the detail bitmap off-screen on one frame nobody can see the result of, then
-// fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait.
+// fade that bitmap in with cheap composites on an eased curve. Reduced motion and uncacheable states (tilt) skip the wait. The wait
+// for a still camera is bounded (DETAIL_REVEAL_MAX_WAIT_MS): a live compass, data arriving or a continuous camera change never repeats a key, and
+// would otherwise leave the silhouette up indefinitely, so after that long the detail is painted and faded in anyway.
+const DETAIL_REVEAL_MAX_WAIT_MS = 700;
 let _detailRevealKey = null;
+let _detailRevealWaitStart = null;
+let _detailRevealLastCall = null;
 function detailRevealReady(ctx) {
   const key = ctx ? staticDetailKey(ctx) : null;
-  if (!key) return true;
+  if (!key) { _detailRevealWaitStart = null; return true; }
+  const now = performance.now();
+  // A long gap with no draws (a hidden tab) is not time spent waiting: restart the clock.
+  if (_detailRevealWaitStart == null || (_detailRevealLastCall != null && now - _detailRevealLastCall > 1000)) _detailRevealWaitStart = now;
+  _detailRevealLastCall = now;
+  if (now - _detailRevealWaitStart >= DETAIL_REVEAL_MAX_WAIT_MS) { _detailRevealWaitStart = null; return true; }
   if (!sameStaticDetailKey(_detailRevealKey, key)) {
     _detailRevealKey = key;
     requestDraw();
     return false;
   }
+  // The camera has held still: the cap only bounds the wait for that, so a bitmap build in flight is never cut short.
+  _detailRevealWaitStart = now;
   if (!_staticDetailCache || !sameStaticDetailKey(_staticDetailCache.key, key)) {
     buildStaticDetailStep(ctx, key);
     requestDraw();
     return false;
   }
+  _detailRevealWaitStart = null;
   return true;
 }
 // The off-screen detail bitmap is painted one layer group per frame (land, environment, roads, paths) while the silhouette shows,
@@ -657,7 +679,7 @@ function overviewDetailMix(ctx) {
   _overviewDetail.at = now;
   // Past the threshold (a pinch, a wheel turn or a camera move alike) the detail is gone from the first frame (it is what makes
   // those frames slow), not faded out over frames that each still paint it.
-  if (target === 0) _overviewDetail.value = 0;
+  if (target === 0) { _overviewDetail.value = 0; _detailRevealWaitStart = null; }
   else if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) _overviewDetail.value = target;
   else if (_overviewDetail.value < target) _overviewDetail.value = Math.min(target, _overviewDetail.value + Math.max(step, 0.02));
   else if (_overviewDetail.value > target) _overviewDetail.value = Math.max(target, _overviewDetail.value - Math.max(step, 0.02));
@@ -919,6 +941,8 @@ function drawFrame() {
   resetMapLabelHitRegions();
   const ctx = els.canvas.getContext("2d");
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
+  // From here the frame only paints: tiltActive() is answered once and reused for every vertex (see tilt.js).
+  beginTiltFrame();
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   const animatedEmojiScale = updateAnimatedEmojiScale();
@@ -2954,8 +2978,8 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
-// With the radius pill set to All (state.showAllOutsideRadius) no radius is applied, so the ring and its wash fade
-// out; switching the radius back on fades them in. Driven from the state on each draw, with its own fade so it
+// With the radius off (state.showAllOutsideRadius, a survey/landing state) no radius is applied, so the ring and its wash fade
+// out; the radius coming back on fades them in. Driven from the state on each draw, with its own fade so it
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 

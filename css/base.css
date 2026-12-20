@@ -152,8 +152,6 @@
      nav bar's own light panel background -- and --gold-tint is the soft pill behind it. */
   --gold-ink: #806100;
   --gold-tint: rgba(240, 184, 58, 0.19);
-  /* Soft warm glow behind the large town crest on a town map (.town-map-badge in css/map-ui.css). */
-  --town-badge-glow: rgba(255, 218, 126, 0.34);
   /* Nav active pill, the nav text on it, and the primary button gradient. Defaults are the values
      they replaced, so the default look is unchanged; the palette lab retunes them. */
   --nav-active-ink: #1a232c;
@@ -222,7 +220,6 @@
   --shadow: 0 18px 46px rgba(0, 0, 0, 0.55), 0 3px 10px rgba(0, 0, 0, 0.35);
   --gold-ink: #f0c85a;
   --gold-tint: rgba(240, 184, 58, 0.16);
-  --town-badge-glow: rgba(255, 218, 126, 0.34);
   --cta-shadow: rgba(0, 0, 0, 0.5);
   --cta-shadow-hover: rgba(0, 0, 0, 0.55);
   --edge-hairline: rgba(255, 255, 255, 0.12);

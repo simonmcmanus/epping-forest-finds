@@ -68,7 +68,7 @@ test("a pub royal history uses the shared monarch box and portrait before and af
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
   }
-  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\\\.png$"));
+  await expect(staticRoyal.locator("img").first()).toHaveAttribute("src", new RegExp(ROYAL_PUB.royal.icon.replace("monarch-", "") + "\\.png$"));
   await context.close();
 
   await skipOnboarding(page);
@@ -234,9 +234,10 @@ test.describe("generated find/nearby pages", () => {
 
     test("bare /nearby's server-rendered tree list is the same nearest trees the live Nearby screen computes for a no-fix visit, in the same order", async ({ page, request }) => {
       const staticHtml = await (await request.get("/nearby")).text();
-      expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest<\/h[12]>/);
+      // Forest-wide top-level screens share one fixed header title, the same one the live app shows.
+      expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest Finds<\/h[12]>/);
       expect(staticHtml).toContain('<p class="source-note nearby-summary">Nearest selected filters around High Beach</p>');
-      // The radius pill is live-only and sits in the Nearby body: the header's action slot ships empty.
+      // No walking-radius chip exists: the header's action slot ships empty.
       expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
       expect(staticKeys.length).toBeGreaterThan(0);
@@ -313,9 +314,9 @@ test.describe("generated find/nearby pages", () => {
       // second, redundant paragraph in the visible body -- pubs already has a real itemized list.
       expect(staticHtml).not.toMatch(/<p>Find all [\d,]+ pubs/);
       expect(staticHtml).not.toContain("Showing things near High Beach");
-      expect(staticHtml).toContain('<h2 id="inspectorTitle">Pubs &amp; bars</h2>');
+      expect(staticHtml).toContain('<h1 id="inspectorTitle">Pubs &amp; bars</h1>');
       expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
-      expect(staticHtml).toMatch(/<img class="app-icon title-icon" src="data\/icons\/nearby\.png"/);
+      expect(staticHtml).toMatch(/<img class="app-icon title-icon title-sign" src="data\/icons\/epping-forest-sign\.png"/);
       const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
       expect(staticTypeMatch).not.toBeNull();
       expect(staticTypeMatch[1]).toBe("Nearest Pubs and bars around High Beach");
@@ -428,6 +429,21 @@ test.describe("generated find/nearby pages", () => {
       await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
     });
 
+    test("a late data refresh does not replace the requesting state with the list while the location request is pending", async ({ page }) => {
+      await gotoAndWaitForMap(page, "/nearby/pubs/");
+      await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
+      await page.evaluate(() => {
+        navigator.geolocation.getCurrentPosition = () => {};
+        locateUser({ initial: false });
+      });
+      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      // What a dataset or tree chunk arriving late does: ask Nearby to draw itself again.
+      await page.evaluate(() => { selectOverview(); });
+      await page.waitForTimeout(700);
+      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    });
+
     test("refusing location on a /nearby/<slug>/ landing restores the default High Beach list", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
@@ -526,7 +542,12 @@ test.describe("generated find/nearby pages", () => {
       const body = page.locator("#inspectorBody");
       await expect(body.locator('h3.detail-section-heading:has-text("Nearest")')).toHaveCount(0);
       await expect(body.locator('h3.detail-section-heading:has-text("Related")')).toHaveCount(0);
-      await expect(body.locator("a.nearest-item")).toHaveCount(0);
+      // The one link left is the "Located in" town row, a separate section that does not depend on
+      // anything being within the walking radius (the place's own town is always listed).
+      await expect(body.locator('h3.detail-section-heading:has-text("Located in")')).toHaveCount(1);
+      await expect(body.locator("a.nearest-item")).toHaveCount(1);
+      await expect(body.locator("a.nearest-item")).toHaveClass(/town-row/);
+      await expect(body.locator("a.nearest-item")).toHaveAttribute("href", /^\/places\/[^/]+\/$/);
       await expect(body.locator("button.nearest-item")).toHaveCount(0);
     });
     test("/find/<slug>/ boots without JS errors", async ({ page }) => {

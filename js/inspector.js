@@ -639,6 +639,16 @@ function legendConfidenceExplanation(place) {
   return legendConfidenceText(place) === "Low confidence" ? LOW_CONFIDENCE_EXPLANATION : null;
 }
 
+// A History record that is a contested claim or a told tradition must not read as settled fact. The
+// dataset has no explicit field, so it is read from the record: a type that calls it a contested claim is
+// "Disputed", a name that calls it a tradition is "Tradition". Any other history record shows nothing.
+function historyClaimLabel(place) {
+  if (!place || place.folkloreCategory !== "history") return null;
+  if (/\b(contested|disputed|claim)\b/i.test(String(place.type || ""))) return "Disputed";
+  if (/\btradition\b/i.test(String(place.name || ""))) return "Tradition";
+  return null;
+}
+
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
   setInspectorSelectionChrome({ emoji, showBack: true });
@@ -659,7 +669,7 @@ function showLandmarkDetails(place, distance) {
         ["Address", place.address],
         ["Type", place.type],
         ["Location", place.area],
-        ["Confidence", legendConfidenceText(place)],
+        ["Confidence", legendConfidenceText(place) || historyClaimLabel(place)],
         ["Opening hours", place.openingHours],
         ["Website", place.website],
         ["Phone", place.phone],
@@ -1241,7 +1251,11 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
   else _landingBlurbSnapshot = null;
   // If a gesture or an open Filters/Search screen makes selectOverview return early, the next call
   // (the gesture's final refresh, closing the screen, a dataset arriving) draws the list: the hold is over.
-  if (state.dataLoaded && isOverviewScreenActive()) selectOverview();
+  if (state.dataLoaded && isOverviewScreenActive()) {
+    selectOverview();
+    // A dataset arrival queued its own refresh of this same data: the release has just drawn it.
+    if (typeof cancelOverviewRefreshAfterData === "function") cancelOverviewRefreshAfterData();
+  }
   // The one render has had its chance to draw a cue asked for during the hold: reveal its row in the same
   // frame, or drop it (the row was not there any more) so it cannot appear later.
   if (nearbyCue && nearbyCue.shown) nearbyCueRevealRow();
@@ -1329,6 +1343,9 @@ function selectOverview(animate = false) {
     deferOverviewRefreshUntilScrollRests();
     return;
   }
+  // The reader's own location request is still unanswered and its "requesting" state is what is on screen: a data or
+  // tree refresh landing meanwhile must not draw the list over it. The answer (fix or refusal) redraws the list itself.
+  if (!animate && !_nearbySkeletonHold && locationRequestPending && els.inspectorBody?.querySelector(".nearby-locating")) return;
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace() || syncServerRenderedWalkNotice()) return;
@@ -1433,15 +1450,10 @@ function selectOverview(animate = false) {
   // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
-  // The pill row replaces the "Nearest ... around X" sentence: with the pill on screen the type line stays empty.
-  else els.inspectorType.textContent = lastOverviewRadiusChipHtml ? "" : overviewHeadingText();
-  // The pill's label is patched in place below, so a label-only change is not a different list. Nor is the town entrance class dropping
-  // once it has played (it is not content): the About pictures keep their nodes.
-  // Whether the pill row is there is part of the key: it appearing or going away is a different list.
-  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/<div class="nearby-radius-row">[\s\S]*?<\/div>/, "").replace(/ town-enter| data-enter="[^"]*"/g, "") + (lastOverviewRadiusChipHtml ? "|pill-row" : "") + (nearbyTreesStillLoading() ? "|trees-loading" : ""));
+  else els.inspectorType.textContent = overviewHeadingText();
+  // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
+  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, "") + (nearbyTreesStillLoading() ? "|trees-loading" : ""));
 
-  // Same list as on screen (only the pill's label moved): patching the pill is the whole update.
-  if (!animate && listKey === _overviewListKey) patchBodyRadiusPill(lastOverviewRadiusChipHtml);
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
   if (!animate && listKey === _overviewListKey && els.inspectorBody?.querySelector(".nearest-list.overview-list, .town-about, [data-forest-panel], .nearby-walks")) return;
@@ -1537,24 +1549,6 @@ function syncTownCrumb(html) {
   else if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
 }
 
-// The walking-radius pill sits in the Nearby body, in a row under the filter rail (overviewRadiusRowHtml, js/app.js). The same
-// pill again (a radius change that only moves its label, a GPS refresh) keeps its node and its icon <img>: only text, class,
-// aria-pressed and title are patched, so nothing repaints blank. The list key leaves the pill out for the same reason.
-function patchBodyRadiusPill(chipHtml, existing = null) {
-  const pill = existing || (els.inspectorBody && els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle"));
-  if (!pill || !chipHtml) return;
-  const next = document.createElement("div");
-  next.innerHTML = chipHtml;
-  const fresh = next.firstElementChild;
-  if (!fresh) return;
-  pill.className = fresh.className;
-  pill.setAttribute("aria-pressed", fresh.getAttribute("aria-pressed"));
-  pill.setAttribute("title", fresh.getAttribute("title"));
-  const label = pill.querySelector(".walk-time");
-  const freshLabel = fresh.querySelector(".walk-time");
-  if (label && freshLabel && label.textContent !== freshLabel.textContent) label.textContent = freshLabel.textContent;
-}
-
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel
 // does not slide. The rail node is kept and patched (patchRail), and the list is merged by place: rows that
 // stay keep their node and slide to their new position, new rows step in one after another, rows that go
@@ -1588,25 +1582,6 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   });
 
   patchRail(oldRail, newRail, { animate: motion });
-
-  // The pill row keeps its node (and the pill's icon <img>) like the rail: the old row is lifted out and stands in for the new
-  // markup's row, its pill patched to the new label/state.
-  const oldRow = body.querySelector(".nearby-radius-row");
-  const newRow = tpl.content.querySelector(".nearby-radius-row");
-  if (oldRow && newRow) {
-    const freshPill = newRow.querySelector(".walk-chip-toggle");
-    const keptPill = oldRow.querySelector(".walk-chip-toggle");
-    if (freshPill && keptPill) {
-      patchBodyRadiusPill(freshPill.outerHTML, keptPill);
-      // The kept row also carries the trees-loading note beside the pill: it follows the new markup.
-      const keptNote = oldRow.querySelector(".nearby-summary-loading");
-      const freshNote = newRow.querySelector(".nearby-summary-loading");
-      if (keptNote && !freshNote) keptNote.remove();
-      else if (!keptNote && freshNote) oldRow.appendChild(freshNote);
-      oldRow.remove();
-      newRow.replaceWith(oldRow);
-    }
-  }
 
   // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
@@ -2523,7 +2498,7 @@ let _transitionAnimation = null;
 // Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
 let _screenSlideSeq = 0;
 
-// True while the whole-screen slide runs: the map keeps its cheap silhouette meanwhile (js/renderer.js overviewDetailTarget).
+// True while the whole-screen slide runs: the map keeps its detail while it stays zoomed in (js/renderer.js overviewDetailTarget).
 function screenSlideRunning() {
   return Boolean(_transitionAnimation);
 }
@@ -2680,17 +2655,10 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   _serverRenderedNearbyList = false;
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
   stashOverviewRows();
-  const oldPill = els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle");
   if (!preserveScroll) materializeScreenSnapshot(newHtml);
   else _pendingSnapshotScreen = null;
   els.inspectorBody.innerHTML = newHtml;
   restoreStashedOverviewRows();
-  // A pill already on screen is adopted by the new row, not replaced (its icon <img> does not reload).
-  const freshPill = oldPill && els.inspectorBody.querySelector(".nearby-radius-row .walk-chip-toggle");
-  if (freshPill) {
-    patchBodyRadiusPill(freshPill.outerHTML, oldPill);
-    freshPill.replaceWith(oldPill);
-  }
   railAfterInsert();
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
   els.inspectorBody.removeAttribute("aria-busy");
@@ -3192,6 +3160,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
     : `${where}. Use your location to list them`;
   return `<li>${nearestTileHtml({
     attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
+    classes: "nearest-item--everything",
     iconHtml: appIconHtml("walking"),
     name: "Everything",
     metaParts: [escapeHtml(copy)],

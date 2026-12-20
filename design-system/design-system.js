@@ -226,7 +226,7 @@
       ["Phone sheet height", "The sheet glides between its resting height and a walk stop's content height (420ms sheet transition).", "420ms sheet transition", "The sheet jumps to its height."],
       ["Map detail", "Place detail fades in on the map after the camera moves and the slide ends (450ms).", "450ms fade", "Detail appears without the fade."],
       ["List and chip entrances", "Rows and chips ease in as a list or screen appears (rail chips run 260ms on the rail's own deceleration curve).", "260ms rail chips, rail ease", "Shown at once."],
-      ["Town page entrance", "The sign settles in, the tab strip drops in, the About tiles stagger in, then the story and monarch card rise. Once per town: never on a refresh, GPS fix or tab change.", "--motion-slow, --ease-out", "Shown at once."],
+      ["Town page entrance", "The sign settles in, the tab strip drops in, the About count tiles pop into place in turn (a small overshoot), then the story and monarch card rise. The monarch portrait (not the box) replays its load animation once, when it is first scrolled into view. Once per town: never on a refresh, GPS fix or tab change.", "--motion-slow, --ease-out, --ease-in-out (shimmer, --motion-slow x 2)", "Shown at once, no shimmer."],
       ["Press feedback", "A pressed button or tile changes colour or scale.", "--motion-fast, --ease-out", "Kept, as a state change without movement."],
     ];
     demo("motion", { title: "Screen transitions", html: `<table class="ds-motion-table" style="border-collapse:collapse;width:100%;text-align:left"><thead><tr><th>Transition</th><th>What moves</th><th>Token</th><th>Reduced motion</th></tr></thead><tbody>${transitions.map((row) => `<tr>${row.map((cell) => `<td style="vertical-align:top;padding:var(--space-1) var(--space-2) var(--space-1) 0">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`, source: "js/inspector.js applyScreenTransition, js/section-tabs.js" });
@@ -414,7 +414,7 @@
       html: frame(`<div style="display:grid;gap:var(--space-3)"><span class="walk-chip walk-chip--ready" style="max-width:220px"><span class="walk-chip-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span><span class="nearest-walk" style="font-size:1rem"><span class="nearest-walk-values">173 m · 2 min</span>${icon("walking-large", "app-icon walk-icon")}</span></div>`, { cls: "" }),
       classes: [".walk-icon", "--walker-size"],
       source: "js/inspector.js walkInfoHtml(), nearestWalkInfoHtml(); css/map-ui.css .walk-icon; css/base.css --walker-size",
-      note: "One walker everywhere (place pill, result rows, radius chip, static pages): the <code>walking-large</code> artwork in <code>.walk-icon</code>, sized by <code>--walker-size</code> (24px, the figure reads about 20px, level with the 24px Check, Maps and Share glyphs). Never size a walker per screen.",
+      note: "One walker everywhere (place pill, result rows, static pages): the <code>walking-large</code> artwork in <code>.walk-icon</code>, sized by <code>--walker-size</code> (24px, the figure reads about 20px, level with the 24px Check, Maps and Share glyphs). Never size a walker per screen.",
     });
     if (towns && towns.length) {
       // The category art is the app's own icon for each filter (FILTER_SUBFILTERS_BY_KEY), as the About tab passes it in.
@@ -475,11 +475,6 @@
       source: "js/app.js filterRailHtml(), railChipHtml(); js/categories.js RAIL_CHIP_CHECK",
       note: "Markup written here with the real classes (the function reads live filter state). Chips and group discs are tappable: the pressed look is the real CSS.",
     });
-    demo("filters", {
-      title: "Radius pill",
-      html: frame(`<div class="nearby-radius-row"><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="true"><span class="walk-time">5 min</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-toggle" type="button" aria-pressed="false"><span class="walk-time">All</span> ${icon("walking-large", "app-icon walk-icon")}</button><button class="walk-chip walk-chip-btn" type="button">Reset</button></div>`, { cls: "" }),
-      classes: [".nearby-radius-row", ".walk-chip-toggle", ".walk-chip-btn", ".walk-time"], source: "js/app.js overviewRadiusChipHtml(), patched by js/inspector.js patchBodyRadiusPill()",
-    });
   }
 
   function listCta() {
@@ -508,7 +503,7 @@
     demo("buttons", {
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
       classes: items.map((i) => i[1]), source: "css/base.css .button; css/inspector.css; css/onboarding.css",
-      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here. Likewise the large town crest (<code>.town-map-badge</code>, desktop only, glow from <code>--town-badge-glow</code>) sits in the town map's upper-left corner.",
+      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
     });
   }
 

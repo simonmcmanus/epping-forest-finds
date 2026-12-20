@@ -29,9 +29,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   test.describe(`town count tiles at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    test("every town shows an even number of tiles in two equal columns, led by veteran trees, pubs, walks and history sites", async ({ page }) => {
-      const order = ["veteran tree", "pub", "walk", "history site"];
-      for (const slug of TOWNS) {
+    for (const slug of TOWNS) {
+      test(`${slug} shows an even number of tiles in two equal columns, led by veteran trees, pubs, walks and history sites`, async ({ page }) => {
+        const order = ["veteran tree", "pub", "walk", "history site"];
         const { list, tiles } = await tileBoxes(page, slug);
         expect(tiles.length % 2, `${slug}: an even number of tiles`).toBe(0);
         expect(tiles.length, `${slug}: at most six tiles`).toBeLessThanOrEqual(6);
@@ -42,8 +42,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         const firstOther = fixed.indexOf(-1) === -1 ? fixed.length : fixed.indexOf(-1);
         expect(fixed.slice(0, firstOther), `${slug}: the fixed tiles come first, in order`).toEqual([...fixed.slice(0, firstOther)].sort((x, y) => x - y));
         expect(fixed.slice(firstOther).every((index) => index === -1), `${slug}: no fixed tile after an other category`).toBe(true);
-      }
-    });
+      });
+    }
 
     test("the count tiles open the About tab with no visible title, and the section keeps an accessible name", async ({ page }) => {
       await tileBoxes(page, "loughton");

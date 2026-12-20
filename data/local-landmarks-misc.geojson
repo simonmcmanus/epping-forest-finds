@@ -784,39 +784,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/452993163",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0123635,
-          51.5755361
-        ]
-      },
-      "properties": {
-        "id": "way/452993163",
-        "osmType": "way",
-        "osmId": 452993163,
-        "name": "Johnston's Cafe",
-        "category": "yes",
-        "categoryLabel": "Yes",
-        "amenity": "cafe",
-        "shop": "yes",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "626 Lea Bridge Road, London E10 6AP",
-        "distanceToForestBoundaryMetres": 355.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/492182373",
       "geometry": {
         "type": "Point",
@@ -7039,40 +7006,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/513305723",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0097741,
-          51.5652258
-        ]
-      },
-      "properties": {
-        "id": "way/513305723",
-        "osmType": "way",
-        "osmId": 513305723,
-        "name": "Stone Mini Market",
-        "category": "alcohol",
-        "categoryLabel": "Alcohol",
-        "amenity": "bar",
-        "shop": "alcohol",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "719 High Road Leytonstone, London E11 4RD",
-        "distanceToForestBoundaryMetres": 461.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "Tu-Su 11:00-20:00"
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/885126728",
       "geometry": {
         "type": "Point",
@@ -7172,6 +7105,464 @@
         "distanceToForestBoundaryMetres": 137.7,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/waltham-abbey-church",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00347,
+          51.68758
+        ]
+      },
+      "properties": {
+        "id": "manual/waltham-abbey-church",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Waltham Abbey Church (Church of the Holy Cross and St Lawrence)",
+        "category": "place_of_worship",
+        "categoryLabel": "Place Of Worship",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": null,
+        "website": "https://www.visiteppingforest.org/things-to-do/attractions/waltham-abbey-church",
+        "description": "Parish church of Waltham Abbey, rebuilt by Harold Godwinson around 1060 and later an Augustinian abbey, where visitors can see the nave and a volunteer-run visitor centre in the crypt.",
+        "phone": null,
+        "address": "Highbridge Street, Waltham Abbey, Essex, EN9 1DG",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1301.4,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-st-barnabas-and-st-james-the-greater",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.02108,
+          51.57685
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-st-barnabas-and-st-james-the-greater",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of St Barnabas and St James the Greater",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065600",
+        "description": "Grade II* red-brick church in Walthamstow, built in 1902 to designs by W D Caroe in Arts and Crafts Perpendicular style, with a shingle-spired tower and east window glass by Clayton and Bell.",
+        "phone": null,
+        "address": "St Barnabas Road, E17",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 858.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/united-free-church-woodford-green",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.02096,
+          51.61109
+        ]
+      },
+      "properties": {
+        "id": "manual/united-free-church-woodford-green",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "United Free Church",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081029",
+        "description": "Grade II* cruciform church on High Elms, Woodford Green, built in 1904 to designs by Charles Harrison Townsend in red brick with yellow terracotta dressings.",
+        "phone": null,
+        "address": null,
+        "area": "Woodford Green, London",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 14.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-all-saints-1111135",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.04639,
+          51.74364
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-all-saints-1111135",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of All Saints",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1111135",
+        "description": "Grade I parish church on Betts Lane, Nazeing, dating from the late 12th century, with a mid-15th-century red brick west tower described as one of the earliest in Essex.",
+        "phone": null,
+        "address": "Betts Lane, Nazeing, Essex",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 2193.2,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-all-saints-1111168",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08897,
+          51.72074
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-all-saints-1111168",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of All Saints",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1111168",
+        "description": "Grade II* parish church in Epping Upland, with a 13th-century nave and chancel, an early 16th-century red brick west tower and a timber-framed 15th-century south porch.",
+        "phone": null,
+        "address": "Upland Road, Epping Upland, Essex",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1333.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/parish-church-of-st-mary-the-virgin-1165405",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.08039,
+          51.62449
+        ]
+      },
+      "properties": {
+        "id": "manual/parish-church-of-st-mary-the-virgin-1165405",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Parish Church of St Mary the Virgin",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1165405",
+        "description": "Grade II* parish church in Chigwell with a 12th-century chevron-ornamented south doorway, a timber bell-turret and spire, and memorial brasses including one to omnibus pioneer George Shillibeer.",
+        "phone": null,
+        "address": "High Road, Chigwell, Essex",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 2486.9,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-all-saints-1169440",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.12719,
+          51.67391
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-all-saints-1169440",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of All Saints",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1169440",
+        "description": "Grade I listed parish church at Theydon Garnon with 13th- to 16th-century origins, a red brick west tower of about 1520, a timber nave arcade of oak columns and altar tombs.",
+        "phone": null,
+        "address": "Church Lane, Theydon Garnon, Essex",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1854.3,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-st-mary-the-virgin-1190948",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.05953,
+          51.54843
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-st-mary-the-virgin-1190948",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of St Mary the Virgin",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "1",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1190948",
+        "description": "Small Grade I listed village church with 12th-century origins, extended in 1724 with a south porch and the Lethieullier chapel, which holds a monument to that family.",
+        "phone": null,
+        "address": "Church Road, Manor Park, Little Ilford, London E12",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 845.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/church-of-st-mary-of-eton-with-st-augustine",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.03063,
+          51.5454
+        ]
+      },
+      "properties": {
+        "id": "manual/church-of-st-mary-of-eton-with-st-augustine",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Church of St Mary of Eton with St Augustine",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1226605",
+        "description": "Grade II* listed church built 1890-92 to designs by G. F. Bodley for the Eton College mission, in red brick with an eight-bay nave and a Bodley screen.",
+        "phone": null,
+        "address": "Eastway, London E9",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 2932.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/parish-church-of-st-mary-the-virgin-1293623",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.01505,
+          51.56379
+        ]
+      },
+      "properties": {
+        "id": "manual/parish-church-of-st-mary-the-virgin-1293623",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Parish Church of St Mary the Virgin",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1293623",
+        "description": "Grade II* listed parish church, mainly rebuilt in the 19th century, with a tower dating from 1658 and monuments including works by John Flaxman.",
+        "phone": null,
+        "address": "Church Road, Leyton, London E10",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1165.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.06929,
+          51.55794
+        ]
+      },
+      "properties": {
+        "id": "manual/chapel-ilford-hospital-of-st-mary-and-st-thomas-of-canterbury",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Chapel, Ilford Hospital of St Mary and St Thomas of Canterbury",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1300587",
+        "description": "Grade II* listed hospital chapel, founded around 1145 by the Abbess of Barking as a hospice for elderly and infirm men, with a mainly 14th-century building and Burne-Jones windows.",
+        "phone": null,
+        "address": null,
+        "area": "High Road, Ilford, London Borough of Redbridge",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1240.1,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/midnight-chapel",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.00244,
+          51.6881
+        ]
+      },
+      "properties": {
+        "id": "manual/midnight-chapel",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Midnight Chapel",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1337453",
+        "description": "Grade II* listed late 12th- or early 13th-century stone-vaulted passageway at Waltham Abbey that once led into the cloister of the Abbey of the Holy Cross.",
+        "phone": null,
+        "address": null,
+        "area": "Waltham Abbey, Epping Forest district, Essex",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 1218.8,
+        "distanceLimitFromForestBoundaryMetres": 466.7
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "manual/parish-church-of-st-marys-1357600",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.0118,
+          51.58507
+        ]
+      },
+      "properties": {
+        "id": "manual/parish-church-of-st-marys-1357600",
+        "osmType": "manual",
+        "osmId": null,
+        "name": "Parish Church of St Mary\u2019s",
+        "category": "church",
+        "categoryLabel": "Church",
+        "amenity": "place_of_worship",
+        "shop": null,
+        "highway": null,
+        "tourism": null,
+        "historic": "church",
+        "railway": null,
+        "barrier": null,
+        "entrance": null,
+        "heritage": "2*",
+        "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357600",
+        "description": "Grade II* listed parish church at Walthamstow, mainly early 16th century with a c.1535 western tower and monuments including one to Sir Thomas and Lady Merry (1633).",
+        "phone": null,
+        "address": "Church End, London E17",
+        "openingHours": null,
+        "distanceToForestBoundaryMetres": 754.6,
+        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     }
   ]

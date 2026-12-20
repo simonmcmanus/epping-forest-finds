@@ -893,6 +893,27 @@ test.describe("External link snapshots", () => {
     await expect(page).toHaveScreenshot("place-detail-history-location.png", { fullPage: false });
   });
 
+  test("snapshot: a contested History place carries its Disputed label", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    const fixture = {
+      id: "history-disputed-snapshot",
+      name: "The Snapshot Disputed Camp",
+      type: "antiquarian claim / contested history",
+      coordinates: { latitude: 51.6652, longitude: 0.0452 },
+      story: "A fixture contested claim.",
+      confidence: "low",
+    };
+    await page.route("**/data/local-landmarks-*.geojson", (route) => route.fulfill({ json: EMPTY_LANDMARKS }));
+    await page.route("**/data/epping_forest_folklore_locations.json", (route) => route.fulfill({ json: { locations: [fixture] } }));
+    await setup(page, "/nearby?filters=false");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault && state.landmarks.some((p) => p.id === "history-disputed-snapshot"));
+    await page.locator("#inspectorBody .nearest-item", { hasText: "The Snapshot Disputed Camp" }).click();
+    await expect(page.locator("#inspectorTitle")).toContainText("The Snapshot Disputed Camp");
+    await expect(page.locator("#inspectorBody")).toContainText("Disputed");
+    await settle(page);
+    await expect(page).toHaveScreenshot("place-history-disputed.png", { fullPage: false });
+  });
+
   test("snapshot: folklore place with its sources and external links", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     const fixture = {
@@ -972,7 +993,7 @@ test.describe("External link snapshots", () => {
     await expect(link).toHaveCount(1);
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
-    await expect(page.locator("#inspectorBody .named-tree")).toContainText("Parish notebook, undated");
+    await expect(page.locator("#inspectorBody .tree-detail > .sources-block")).toContainText("Parish notebook, undated");
     const order = await page.locator("#inspectorBody .tree-detail").evaluate((panel) => {
       const children = [...panel.children];
       const sourceIndex = children.findIndex((child) => child.matches(".sources-block"));

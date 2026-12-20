@@ -1771,15 +1771,6 @@ function setupSearchAndNavHandlers() {
     setSearchQuery(input.value);
   });
 
-  // The walking-radius pill sits in the Nearby body (.nearby-radius-row), which is replaced whole: delegated here.
-  els.inspectorBody.addEventListener("click", (event) => {
-    if (!event.target.closest("[data-action='toggle-radius']")) return;
-    state.showAllOutsideRadius = !state.showAllOutsideRadius;
-    selectOverview();
-    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-    requestDraw();
-  });
-
   // Tab moves focus through the scrollable Nearby/Search results list using the browser's own
   // default order -- no keydown handler of ours runs for it -- so without this the focused row
   // can land outside the visible scroll area with nothing on screen to show it moved at all.
@@ -2948,9 +2939,15 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     if (!entry.blend) return;
   }
   // Progress counts frames' time, a slow frame at most ~30fps long, so a stalled page never carries a big step.
+  // It is credited once per animation frame (the timeline's time only moves between frames): a pinch's move events
+  // and the blend's own frame callback both land here, and on a slow frame each used to add its own capped step.
   const now = performance.now();
-  entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
-  entry.blendedAt = now;
+  const frame = typeof document !== "undefined" && document.timeline && document.timeline.currentTime != null ? document.timeline.currentTime : now;
+  if (entry.creditedFrame !== frame) {
+    entry.elapsed = (entry.elapsed || 0) + Math.min(now - (entry.blendedAt == null ? now : entry.blendedAt), 34);
+    entry.blendedAt = now;
+    entry.creditedFrame = frame;
+  }
   const t = clamp(entry.elapsed / RADIUS_ENTRY_BLEND_MS, 0, 1);
   if (t >= 1) {
     entry.blend = false;
@@ -4081,8 +4078,10 @@ function setupMapCanvasHandlers() {
     if (state.freePan || mapTakesGesturesAsFreePan()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.
       beginFreePan();
-      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
+      // The settle is armed before the zoom starts: zooming asks markerGroupingPaused(), which drops a pan pause
+      // nothing is holding (no drag, no settle timer), and the pins would come back on the old scan.
       schedulePanSettle();
+      zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
       return;
     }
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
@@ -4590,6 +4589,9 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
     selectOverview(enterAnimated);
     if (restoredFilters && typeof announceNearbyResultStatus === "function") announceNearbyResultStatus();
   }
+  // The address is about to be rewritten to plain /nearby, which names no card. Pin the card this render derived from the
+  // landing's path now, or any later render of the list (a late data refresh) would derive from /nearby and close it.
+  if (render && !closeCard && nearbyRailGroup()) pinRailGroup();
   springInspectorBack();
   // The sheet expands and the camera moves together, the camera aimed at the sheet's settled
   // footprint (assumeInspectorOpen) rather than refitting once its height transition ends.

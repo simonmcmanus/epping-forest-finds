@@ -705,3 +705,18 @@ test("a current edition (events first) is emailed events before businesses, road
   assert.strictEqual(chips[0][1], "");
   assert.ok(out.indexOf("Fair one") < out.indexOf("Cafe three"));
 });
+
+test("an edition that takes longer than ten minutes to go live is still sent, not failed", async () => {
+  // The site deploy can lag the merge by well over ten minutes; the run must keep waiting for it.
+  const world = fakeWorld({ siteStatus: (url, call) => (call < 60 ? 404 : 200) });
+  let clock = 0;
+  const result = await ledger.run(["2026-11-28"], {
+    env: { ...ENABLED, LEDGER_SITE_BASE: "https://site.test" },
+    fetch: world.fetchImpl,
+    sleep: async (ms) => { clock += ms; },
+    now: () => clock,
+    log: () => {},
+  });
+  assert.deepStrictEqual(result.sent, ["2026-11-28"]);
+  assert.strictEqual(world.created.length, 1);
+});

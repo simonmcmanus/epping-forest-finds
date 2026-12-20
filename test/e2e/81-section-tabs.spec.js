@@ -127,32 +127,21 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
     });
   }
 
-  test("the walking-radius pill sits in the Nearby body, not the header, and leaves with the Nearby list on Walks", async ({ page, context }) => {
-    // The pill belongs to a list of places, and the list needs a position: with no fix Nearby asks for location instead.
+  test("Nearby carries no walking-radius chip, in the header or the body, on Nearby or Walks", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/community/overlay", (route) => route.abort("failed"));
     await setup(page, "/nearby");
-    const pill = page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']");
-    await expect(pill).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await expect(page.locator("#inspectorHeaderAction")).toBeHidden();
-    await expect(page.locator(".panel-header [data-action='toggle-radius']")).toHaveCount(0);
-    await expect(page.locator("#inspectorType"), "the tagline, not a radius sentence").toHaveText("Explore the forest and its history");
-    const box = await pill.boundingBox();
-    const tap = await pill.evaluate((el) => { const r = getComputedStyle(el, "::after"); return parseFloat(r.height); });
-    expect(box.height + 0, "pill itself").toBeGreaterThan(20);
-    expect(tap, "tap target extends to the full touch target").toBeGreaterThanOrEqual(44);
-    await expect(pill.locator(".walk-time")).toHaveText("5 min");
-    await pill.click();
-    await expect(pill.locator(".walk-time")).toHaveText("All");
-    await pill.click();
-    await expect(pill.locator(".walk-time")).toHaveText("5 min");
     await strip(page).getByRole("link", { name: "Walks" }).click();
     await expect(strip(page).locator("[aria-current='page']")).toHaveText("Walks");
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await strip(page).getByRole("link", { name: "Nearby" }).click();
-    await expect(pill).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-summary")).toBeVisible();
+    await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
   });
 
   test("the bar is not pinned: it scrolls off the top with the list", async ({ page }) => {

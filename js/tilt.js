@@ -31,7 +31,22 @@ function setMap3dPreference(on) {
 
 let tiltFlatFitting = false;
 
+// While a draw frame is painting, tiltActive() is worked out once and reused for every projected vertex
+// (a tilted frame projects tens of thousands). Its inputs change between frames, so the value is never kept
+// past the frame (endTiltFrame), and a tilt-flat fit still bypasses it.
+let _tiltActiveFrame;
+
+function beginTiltFrame() {
+  _tiltActiveFrame = undefined;
+  _tiltActiveFrame = tiltActive();
+}
+
+function endTiltFrame() {
+  _tiltActiveFrame = undefined;
+}
+
 function tiltActive() {
+  if (_tiltActiveFrame !== undefined && !tiltFlatFitting) return _tiltActiveFrame;
   // Pitch is an independent motion axis. A browser may provide beta while its compass is
   // still waiting for iOS permission or magnetometer calibration, and the map can safely stay
   // north-up while still responding to the phone being lifted. Once a heading is available the

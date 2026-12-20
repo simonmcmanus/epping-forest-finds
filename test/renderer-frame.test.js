@@ -32,6 +32,8 @@ function loadRenderer({ matchMedia } = {}) {
     els: {}, ICON_PATHS: {}, worldToScreen: (p) => ({ x: p.x, y: p.y }),
     // Globals js/community.js defines before renderer.js loads in app.html.
     COMMUNITY_MOVED_COPY: { reportedHere: "Reported here" },
+    // js/tilt.js is not loaded here: the frame's tilt memo is stubbed as flat, which is what these draw tests expect.
+    tiltActive: () => false, beginTiltFrame: () => {}, endTiltFrame: () => {},
   };
   vm.createContext(context);
   // js/categories.js loads before js/renderer.js in app.html (filterKindColor gives the cluster kinds their hues).
