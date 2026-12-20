@@ -1007,31 +1007,6 @@ function townSheetReadyToRender() {
 }
 // True on /places/'s generated towns list (js/app.js boot): it stays until the forest places panel can replace it.
 let _serverRenderedTownsIndex = false;
-// A generated /walks/<id>/ page keeps its facts and stops on screen until walks.json has answered and the walk screen (or
-// its fallback) takes over: no Nearby list, skeleton or other title is painted over it in between. Beta visitors only
-// (without the walks beta the live app shows Nearby for a walk address, as before).
-function serverRenderedWalkAwaiting() {
-  if (state.selected || !els.inspectorBody || !els.inspectorBody.querySelector(".walk-static")) return false;
-  if (typeof walkIdFromPath !== "function" || !walkIdFromPath(window.location.pathname)) return false;
-  if (typeof walksEnabled !== "function" || !walksEnabled()) return false;
-  return !loadedWalks();
-}
-// While the generated walk is what is on screen, walks.json's answer shows beside it, never over it: nothing while it is on its
-// way, "couldn't be loaded" with Retry once it has failed. Returns true when the generated walk is held.
-function syncServerRenderedWalkNotice() {
-  if (!serverRenderedWalkAwaiting()) return false;
-  const holder = els.inspectorBody.querySelector(".walk-static");
-  let notice = holder.querySelector(".walk-static-notice");
-  const html = walksRegistry.settled && typeof walksUnavailableHtml === "function" ? walksUnavailableHtml() : "";
-  if (!html) { if (notice) notice.remove(); return true; }
-  if (!notice) {
-    notice = document.createElement("div");
-    notice.className = "walk-static-notice";
-    holder.appendChild(notice);
-  }
-  if (notice.innerHTML !== html) notice.innerHTML = html;
-  return true;
-}
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
@@ -1348,7 +1323,7 @@ function selectOverview(animate = false) {
   if (!animate && !_nearbySkeletonHold && locationRequestPending && els.inspectorBody?.querySelector(".nearby-locating")) return;
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
-  if (findLandingAwaitingPlace() || syncServerRenderedWalkNotice()) return;
+  if (findLandingAwaitingPlace()) return;
   // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
   // Only while that list is still what is on screen: after a place or another screen replaced it, coming back
   // paints the skeleton instead (screen-entry slide, and the one real render still comes on release).

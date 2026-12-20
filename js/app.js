@@ -4778,8 +4778,6 @@ function walksPageGroupsHtml(walks) {
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
 function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
-  // A generated walk page whose walks.json failed stays as it is, with the retry notice beside its facts.
-  if (keepUrl && syncServerRenderedWalkNotice()) return;
   // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
