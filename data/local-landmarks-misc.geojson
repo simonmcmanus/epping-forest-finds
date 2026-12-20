@@ -784,39 +784,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/452993163",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -0.0123635,
-          51.5755361
-        ]
-      },
-      "properties": {
-        "id": "way/452993163",
-        "osmType": "way",
-        "osmId": 452993163,
-        "name": "Johnston's Cafe",
-        "category": "yes",
-        "categoryLabel": "Yes",
-        "amenity": "cafe",
-        "shop": "yes",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "626 Lea Bridge Road, London E10 6AP",
-        "distanceToForestBoundaryMetres": 355.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/492182373",
       "geometry": {
         "type": "Point",
@@ -7035,40 +7002,6 @@
         "distanceToForestBoundaryMetres": 379.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "ledgerUrl": null
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "way/513305723",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0097741,
-          51.5652258
-        ]
-      },
-      "properties": {
-        "id": "way/513305723",
-        "osmType": "way",
-        "osmId": 513305723,
-        "name": "Stone Mini Market",
-        "category": "alcohol",
-        "categoryLabel": "Alcohol",
-        "amenity": "bar",
-        "shop": "alcohol",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "719 High Road Leytonstone, London E11 4RD",
-        "distanceToForestBoundaryMetres": 461.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7,
-        "openingHours": "Tu-Su 11:00-20:00"
       }
     },
     {

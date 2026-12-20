@@ -3225,39 +3225,6 @@
     },
     {
       "type": "Feature",
-      "id": "way/43171287",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0175513,
-          51.6344456
-        ]
-      },
-      "properties": {
-        "id": "way/43171287",
-        "osmType": "way",
-        "osmId": 43171287,
-        "name": "Queen Elizabeth's Hunting Lodge",
-        "category": "attraction",
-        "categoryLabel": "Attraction",
-        "amenity": null,
-        "shop": null,
-        "highway": null,
-        "tourism": "attraction",
-        "historic": "yes",
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/queen-elizabeths-hunting-lodge",
-        "phone": null,
-        "address": "6 Ranger's Road, London E4 7QH",
-        "distanceToForestBoundaryMetres": 116.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "way/84657073",
       "geometry": {
         "type": "Point",

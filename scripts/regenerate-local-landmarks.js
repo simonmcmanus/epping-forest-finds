@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
-const { loadCorrections, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
+const { loadCorrections, loadMergedDuplicates, correctedProperties, correctedCoordinates } = require("./landmark-corrections");
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "data");
@@ -232,7 +232,8 @@ async function main() {
   const refLatRad = (refLat * Math.PI) / 180;
 
   const corrections = loadCorrections(DATA_DIR);
-  const features = (parsed.elements || []).map((element) => {
+  const mergedDuplicates = loadMergedDuplicates(DATA_DIR);
+  const features = (parsed.elements || []).filter((element) => !Object.hasOwn(mergedDuplicates, `${element.type}/${element.id}`)).map((element) => {
     const feature = toFeature(element, boundarySegments, refLatRad);
     if (feature) {
       feature.properties = correctedProperties(feature.properties, element.tags || {}, corrections);
