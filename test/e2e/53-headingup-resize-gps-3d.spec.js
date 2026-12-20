@@ -1063,6 +1063,7 @@ test("when the heading is lost the selected place's compass arrow turns with the
 
 test("when the heading is lost the radar cone fades out with the map's turn instead of vanishing on the first frame", async ({ page }) => {
   await flatHeadingUp(page);
+  await useFrameClock(page);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
