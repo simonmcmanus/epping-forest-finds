@@ -959,6 +959,15 @@ test.describe("How to identify card", () => {
     // the card sits at the foot of the sheet's scroll, under the tab bar until it is scrolled to, as it is for a visitor reaching it
     await guide.locator("summary").scrollIntoViewIfNeeded();
     await settled(page);
+    // The move is read at its first frame, from where the stack photos and the thumbnails sit when the card is clicked, so what the test
+    // means is a card whose layout has stopped changing: fonts in, and every stack photo and thumbnail on the same box for 8 frames running.
+    await page.evaluate(() => document.fonts.ready);
+    await guide.evaluate((card) => new Promise((resolve) => {
+      const boxes = () => [...card.querySelectorAll(".tree-guide-stack-photo, .tree-guide-row-btn")].map((el) => { const b = el.getBoundingClientRect(); return `${b.x},${b.y},${b.width},${b.height}`; }).join("|");
+      let last = boxes(); let calm = 0;
+      const tick = () => { const now = boxes(); calm = now === last ? calm + 1 : 0; last = now; if (calm >= 8) resolve(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }));
     if (direction === "close") { await expandGuide(guide); await noAnimations(guide); }
     return guide.evaluate((card, { slices, direction }) => {
       const angle = (el) => { const m = getComputedStyle(el).transform; if (m === "none") return 0; const v = m.match(/matrix\((.*)\)/)[1].split(",").map(Number); return Math.atan2(v[1], v[0]) * 180 / Math.PI; };

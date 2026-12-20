@@ -158,7 +158,7 @@ calendar icon.
 - First screen is the map.
 - App title: `Forest Finds`.
 - Inspector supports overview mode and selected-detail mode.
-- Install button stays hidden for now (issue #1064); the `beforeinstallprompt` wiring is kept for when it ships.
+- The Install button (`#installButton`, in the Nearby tools row) is hidden until the browser fires `beforeinstallprompt`; the event is deferred, the button appears, and tapping it opens the browser's install prompt. It hides again once the prompt is used or the app is installed (`appinstalled`). Browsers that never fire the event (installed app, iOS Safari) never show it.
 - The installed app is named "Forest Finds" on the home screen (manifest `name` and `short_name`; `apple-mobile-web-app-title` and `application-name`; the native apps' `appName`, Android `app_name` and iOS `CFBundleDisplayName`; in-app copy and page titles keep "Epping Forest Finds"; iOS's Add to Home Screen otherwise defaults to the page title). Its icon is the homepage's oak leaf on a gold tile (see "Generated app icon assets" in `spec-icons.md`).
 - Search is available from the inspector's main navigation (see "Search Screen").
 - Mobile layout keeps controls compact and avoids overflow.
@@ -781,6 +781,7 @@ The Search, Filter, Settings, and Feedback screens all display the same fixed ma
   nearby match were removed because a fan of dotted lines to a dozen pins crowded the map and
   implied a walk the user had never chosen. A drawn route line always means "this is the
   destination you selected".
+- The walking-route network is built in the background once the map data is in and the browser is idle, not when a place is picked, so on a tilted map the route is already available the moment a place is chosen. Picking a place before it finishes still waits for it and then shows the route.
 - The selected-location compass arrow appears only when user location and a selected navigation target exist. It lives in the inspector title row, aligned to the far right edge of the modal and roughly three times the normal title-row arrow size; no separate top-of-screen title/distance box is shown.
 - The inspector panel title (`#inspectorTitle`) is one size, 1.25rem (20px), on every screen and every viewport, with one line-height and letter-spacing. Opening a place or tree record never resizes it, so the title does not jump when a screen swaps in. Covered by `test/e2e/67-inspector-title-size.spec.js`.
 - The user radar cone is drawn on the **overlay canvas** in all modes, keeping it aligned with the live user marker and other overlay artwork. The cone's centre line always points in the direction the user is facing — straight up on screen in heading-up mode (any target selected or not), or at the absolute compass heading in flat/north-up mode; it never swings to point at the selected destination (that bearing is shown by the dotted route line instead). It uses a soft blue fade, three progressively stronger curved range bands and a quiet centreline, keeping the direction readable without competing with pins. **In 3D tilt mode** (`tiltActive()` true), each arc point is explicitly projected through `projectCanvasPoint` (the same shared projection as overlay pins and the terrain), drawing the cone as 28 line-segment steps so it appears to lie flat on the tilted ground plane instead of as a vertical fin.
