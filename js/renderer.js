@@ -500,6 +500,7 @@ function draw() {
     _frameFade = null;
     _frameViewScope = false;
     _frameViewMemo = null;
+    endTiltFrame();
   }
 }
 
@@ -940,6 +941,8 @@ function drawFrame() {
   resetMapLabelHitRegions();
   const ctx = els.canvas.getContext("2d");
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
+  // From here the frame only paints: tiltActive() is answered once and reused for every vertex (see tilt.js).
+  beginTiltFrame();
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   const animatedEmojiScale = updateAnimatedEmojiScale();
@@ -2975,8 +2978,8 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
-// With the radius pill set to All (state.showAllOutsideRadius) no radius is applied, so the ring and its wash fade
-// out; switching the radius back on fades them in. Driven from the state on each draw, with its own fade so it
+// With the radius off (state.showAllOutsideRadius, a survey/landing state) no radius is applied, so the ring and its wash fade
+// out; the radius coming back on fades them in. Driven from the state on each draw, with its own fade so it
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 

@@ -4102,8 +4102,7 @@ function overviewHeadingText() {
   if (state.walksPage) return "";
   const origin = nearbyOrigin();
   const activePointFilters = getActivePointFilterKeys();
-  // The walking-radius pill beside this line names the radius ("5 min" / "All"), so the line does not:
-  // it says what is listed and where from, and reads the same whichever way the pill is set.
+  // The line says what is listed and where from, not the radius (the ring on the map shows it).
   // Filter titles are stored lower case ("trees", "pubs and bars") because they read as a
   // fragment everywhere else they are used; at the head of a sentence they need a capital.
   const rawTitle = activePointFilters.length === 1
@@ -6557,23 +6556,6 @@ function overviewNearestHtml() {
 
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
-// The walking-radius pill of the list built last: it sits in a row at the top of the list (.nearby-radius-row), and is "" wherever the list has none (no location, no places).
-let lastOverviewRadiusChipHtml = "";
-
-// The walking-radius pill for the current radius and toggle: "5 min" while the radius applies, "All" while it is off.
-function overviewRadiusChipHtml() {
-  // On a town there is no radius to toggle: the town's tabs lead to its walks.
-  if (townCategoryContext()) return "";
-  if (categoryLandingSurvey()) return "";
-  const radiusActive = !walkingRadiusOff();
-  const radius = formatWalkingRadius(state.walkingDistanceMinutes);
-  const chipTitle = radiusActive
-    ? `Showing within ${radius} walk — tap to show all`
-    : `Showing all distances — tap to filter to ${radius} walk`;
-  const chipLabel = radiusActive ? radius : "All";
-  return `<button class="walk-chip walk-chip-toggle${radiusActive ? "" : " walk-chip-toggle--off"}" type="button" data-action="toggle-radius" aria-pressed="${radiusActive}" title="${chipTitle}"><span class="walk-time">${chipLabel}</span> ${appIconHtml("walking-large", "app-icon walk-icon")}</button>`;
-}
-
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function overviewNearestListHtml() {
   const html = overviewPlacesListHtml();
@@ -6635,8 +6617,6 @@ function overviewSummaryHtml() {
 function overviewPlacesListHtml() {
   // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
   lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
-  // The Walks button belongs to the town whatever the list below says (empty, loading, walks only).
-  lastOverviewRadiusChipHtml = townCategoryContext() ? overviewRadiusChipHtml() : "";
   const townScope = townCategoryScope();
   // A new town or filter set starts again at the first stretch, whatever the render goes on to show (an empty result included).
   const listSig = townScope ? `${townScope.town.slug}|${state.overviewFilters.join(",")}` : "";
@@ -6645,8 +6625,7 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
-  const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
+  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
   if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;
@@ -6726,9 +6705,7 @@ function overviewPlacesListHtml() {
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
     : "";
-  lastOverviewRadiusChipHtml = overviewRadiusChipHtml();
-  // The pill row replaces the summary sentence only where it is actually rendered (here, with a list to show).
-  return `${lastOverviewRadiusChipHtml ? navigationBase : navigationHtml}${overviewCategoryContentHtml(`${lastOverviewRadiusChipHtml ? `<div class="nearby-radius-row">${lastOverviewRadiusChipHtml}</div>` : ""}${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+  return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

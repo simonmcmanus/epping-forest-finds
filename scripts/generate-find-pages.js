@@ -460,6 +460,20 @@ function collectPages(rules, inventory) {
 
 const NATURE_FILTER_KEYS = new Set(["trees", "ponds_streams"]);
 
+/** Every plaque with its own /plaques/<slug>/ page, A to Z, for the plaque hub: the nearest list above is capped at 10, so
+ * without this a crawler reaches only a handful of plaque pages from here. Name-only cards, as a place page's own link lists. */
+function allPlaquesHtml(plaques, rules) {
+  const cards = plaques
+    .filter((entry) => entry.plaque)
+    .map((entry) => ({ entry, subject: entry.plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() }))
+    .sort((a, b) => a.subject.localeCompare(b.subject))
+    .map(({ entry, subject }) => `<li>${staticNearestTileHtml(rules, entryPagePath(entry), rules.filterKindEmoji(entry.key), subject, null, {
+      typeLabel: entry.plaque.town || "",
+    })}</li>`);
+  if (!cards.length) return "";
+  return `<section class="nearby-category-results nearby-all-plaques" aria-labelledby="allPlaquesHeading"><h3 id="allPlaquesHeading" class="detail-section-heading">All plaques</h3><ul class="nearest-list related-cards">${cards.join("")}</ul></section>`;
+}
+
 function renderPage(page, appHtml, enrichment = {}) {
   const { waterFeatures = [], trees = [], rules = loadAppRules() } = enrichment;
   // Trailing slash: Netlify's static hosting serves nearby/<slug>/index.html directly only at
@@ -563,7 +577,8 @@ function renderPage(page, appHtml, enrichment = {}) {
     enrichedListHtml +
     (page.isGroup
       ? ""
-      : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : "")));
+      : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : ""))) +
+    (page.key === "plaques" && !page.isGroup ? allPlaquesHtml(businesses, rules) : "");
 
   let html = appHtml;
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -598,7 +613,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, page.label, typeLine);
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -653,7 +668,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Events", "Nearest Events around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
-  return html;
+  return titleAsH1(html);
 }
 
 /**
@@ -694,7 +709,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   html = inspectorHeadingHtml(html, rules, "Cows", "Nearest Cows around High Beach");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
-  return html;
+  return titleAsH1(html);
 }
 
 /**

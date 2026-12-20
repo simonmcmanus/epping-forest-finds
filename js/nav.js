@@ -1621,15 +1621,6 @@ function setupSearchAndNavHandlers() {
     setSearchQuery(input.value);
   });
 
-  // The walking-radius pill sits in the Nearby body (.nearby-radius-row), which is replaced whole: delegated here.
-  els.inspectorBody.addEventListener("click", (event) => {
-    if (!event.target.closest("[data-action='toggle-radius']")) return;
-    state.showAllOutsideRadius = !state.showAllOutsideRadius;
-    selectOverview();
-    ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-    requestDraw();
-  });
-
   // Tab moves focus through the scrollable Nearby/Search results list using the browser's own
   // default order -- no keydown handler of ours runs for it -- so without this the focused row
   // can land outside the visible scroll area with nothing on screen to show it moved at all.

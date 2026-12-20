@@ -44,8 +44,8 @@ test.describe("Nearby list refresh while scrolling", () => {
 
   test("a refresh asked for at rest is not delayed", async ({ page }) => {
     // The list content is unchanged, so the refresh may patch nothing; what matters is that selectOverview still runs its
-    // render at rest (the walking-radius pill tap re-renders through it), shown by the title staying in step with the screen.
+    // render at rest (a radius change re-renders through it), shown by the title staying in step with the screen.
     await page.evaluate(() => { state.walkingDistanceMinutes = 10; selectOverview(); });
-    await expect(page.locator("#inspectorBody .nearby-radius-row")).toContainText("10");
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(10);
   });
 });

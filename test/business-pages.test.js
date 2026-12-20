@@ -143,13 +143,13 @@ test("renderBusinessPage's no-JS panel carries the same headings and actions the
   const rules = loadAppRules();
   const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
 
-  assert.match(html, /<h2 id="inspectorTitle">The Forresters<\/h2>/);
+  assert.match(html, /<h1 id="inspectorTitle">The Forresters<\/h1>/);
   assert.match(html, /id="inspectorType"[^>]*>Pub<\/p>/);
   assert.match(html, /<a [^>]*href="https:\/\/maps\.google\.com[^"]*"[^>]*aria-label="Open in Maps"/);
   assert.match(html, /<button [^>]*data-action="share-location"[^>]*aria-label="Share link"/);
   assert.match(html, /<h3 class="detail-section-heading">Nearby<\/h3>/);
   assert.match(html, /<h3 class="detail-section-heading">Related<\/h3>/);
-  assert.ok(!html.includes("Epping Forest Finds</h2>"), "the generic app title is replaced on the business page");
+  assert.ok(!html.includes("Epping Forest Finds</h1>"), "the generic app title is replaced on the business page");
 });
 
 test("renderEventsIndexPage lists every event with its date and source link", () => {
@@ -158,6 +158,11 @@ test("renderEventsIndexPage lists every event with its date and source link", ()
   assert.match(html, /<title>Events in Epping Forest \| Epping Forest Finds<\/title>/);
   assert.match(html, /Autumn Fair/);
   assert.match(html, /href="https:\/\/example\.com\/fair"/);
+});
+
+test("the events index carries exactly one h1", () => {
+  const html = renderEventsIndexPage(APP_HTML, [{ title: "Walk", date: "2026-05-01", body: "x" }]);
+  assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
 });
 
 test("renderEventsIndexPage handles an empty event list without crashing", () => {
@@ -224,7 +229,7 @@ test("a plaque page names its subject, inscription, scheme and address in its ti
   for (const part of ["Ken Campbell lived here", "40 Baldwins Hill"]) assert.ok(description.includes(part), `description has ${part}`);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/www\.eppingforestfinds\.uk\/plaques\/ken-campbell\/">/);
-  assert.match(html, /<h2 id="inspectorTitle">Ken Campbell<\/h2>/);
+  assert.match(html, /<h1 id="inspectorTitle">Ken Campbell<\/h1>/);
   assert.match(html, /<p id="inspectorType" class="type">Blue plaque<\/p>/);
   assert.match(html, /<span id="inspectorTitleEmoji"[^>]*><img class="app-icon" src="data\/icons\/blue-plaques\.png"/);
   const body = html.slice(html.indexOf('id="inspectorBody"'));
@@ -312,4 +317,40 @@ test("a plaque page's title stays within 60 characters, dropping the town, then 
   assert.equal(plaquePageCopy(longName).titleTag, "Sir Alexander Fleming blue plaque | Epping Forest Finds");
   const longer = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Reverend Doctor Alexander Fleming Smith-Jones" } };
   assert.equal(plaquePageCopy(longer).titleTag, "Reverend Doctor Alexander Fleming Smith-Jones | Epping Forest Finds");
+});
+
+
+const HEADING_PLACE = {
+  slug: "the-forresters", key: "pubs", groupKey: "food", name: "The Forresters", address: "1 High St, Loughton",
+  lat: 51.65, lon: 0.05, distanceToForestBoundaryMetres: 120, id: "node/1",
+};
+const HEADING_PLAQUE = {
+  slug: "ken-campbell", key: "plaques", groupKey: "history", name: "Blue Plaque: Ken Campbell",
+  address: "40 Baldwins Hill, Loughton", lat: 51.65946, lon: 0.06252, id: "folklore-12",
+  plaque: { blue: true, subject: "Ken Campbell", scheme: "Loughton Town Council blue plaques", inscription: "Ken Campbell lived here.", town: "Loughton", sources: [], externalLinks: [] },
+};
+
+function headingsOfLevel(html, level) {
+  return [...html.matchAll(new RegExp(`<h${level}[ >][^]*?</h${level}>`, "g"))].map((m) => m[0]);
+}
+
+function assertOneH1(html, subject) {
+  const h1s = headingsOfLevel(html, 1);
+  assert.equal(h1s.length, 1, "exactly one h1");
+  assert.match(h1s[0], /id="inspectorTitle"/);
+  assert.ok(h1s[0].includes(subject), `h1 names ${subject}`);
+  assert.equal(headingsOfLevel(html, 2).filter((h) => /inspectorTitle/.test(h)).length, 0, "the title is not also an h2");
+}
+
+test("a generated /find/ page has exactly one h1 naming the place", () => {
+  assertOneH1(renderBusinessPage(HEADING_PLACE, APP_HTML, loadAppRules(), [HEADING_PLACE]), "The Forresters");
+});
+
+test("a generated /plaques/ page has exactly one h1 naming the subject", () => {
+  assertOneH1(renderBusinessPage(HEADING_PLAQUE, APP_HTML, loadAppRules(), [HEADING_PLAQUE]), "Ken Campbell");
+});
+
+test("a generated /nearby/<slug>/ page has exactly one h1 naming the category", () => {
+  const pubs = { key: "pubs", slug: "pubs", label: "Pubs & bars", title: "pubs and bars", count: 3, groupLabel: "Food", groupSlug: "food", siblings: [] };
+  assertOneH1(require("../scripts/generate-find-pages.js").renderPage(pubs, APP_HTML), "Pubs &amp; bars");
 });
