@@ -486,7 +486,19 @@ test.describe("town sheet and walks", () => {
     const at = await icon.boundingBox();
     expect(at.x + at.width / 2, "the icon is in the box's right half").toBeGreaterThan(box.x + box.width / 2);
     expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
-    expect(at.width).toBeLessThanOrEqual(32);
+    expect(at.width, "the icon is big enough to read as a lightbulb").toBeGreaterThanOrEqual(36);
+    expect(at.width).toBeLessThanOrEqual(48);
+  });
+  test("a walk stop's Did you know lightbulb glows on a loop, and does not animate when reduced motion is set", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await open(page, "/walks/save-the-forest");
+    await page.locator("[data-walk-stop]").first().click();
+    const icon = page.locator(".walk-stop-panel .walk-fact .walk-fact-icon");
+    await expect(icon).toBeVisible();
+    await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("walk-fact-bulb-glow");
+    await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("infinite");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   });
   test("moving between stops keeps the progress bar in place and slides only the highlighted section along it", async ({ page }) => {
     await open(page, "/walks/save-the-forest");

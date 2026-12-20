@@ -30,7 +30,7 @@ const V1_TOWN_SLUGS = [
 const LATER_TOWN_SLUGS = ["waltham-abbey", "leyton", "abridge"];
 const KNOWN_TOWN_SLUGS = new Set([...V1_TOWN_SLUGS, ...LATER_TOWN_SLUGS]);
 
-const BORDER_QUALITIES = ["osm_polygon", "approximate"];
+const BORDER_QUALITIES = ["osm_polygon", "ons_ward_union", "approximate"];
 const MIN_BORDER_VERTICES = 8;
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
@@ -67,6 +67,13 @@ function validateTowns(doc, options = {}) {
     const [west, south, east, north] = bounds;
     if (!(west < east && south < north)) fail(where, "bounds must have west < east and south < north");
     if (centre.lon < west || centre.lon > east || centre.lat < south || centre.lat > north) fail(where, "centre is outside bounds");
+    // The all-towns map camera frames this box when present (see spec-data-fetching.md), so it is held to the same rules.
+    if (town.cameraBounds !== undefined) {
+      const cb = town.cameraBounds;
+      if (!Array.isArray(cb) || cb.length !== 4 || !cb.every(isNumber)) fail(where, "cameraBounds must be [west, south, east, north]");
+      if (!(cb[0] < cb[2] && cb[1] < cb[3])) fail(where, "cameraBounds must have west < east and south < north");
+      if (centre.lon < cb[0] || centre.lon > cb[2] || centre.lat < cb[1] || centre.lat > cb[3]) fail(where, "centre is outside cameraBounds");
+    }
 
     if (!Array.isArray(border) || !border.every(isLonLat)) fail(where, "border must be a ring of [lon, lat] pairs");
     const first = border[0];
@@ -80,6 +87,10 @@ function validateTowns(doc, options = {}) {
     // A real boundary is OpenStreetMap data, so its source must carry the licence the attribution depends on.
     if (town.borderQuality === "osm_polygon" && !(typeof town.borderSource === "string" && /ODbL/.test(town.borderSource))) {
       fail(where, "borderSource must name ODbL for an osm_polygon border");
+    }
+    // A union of ONS wards is official data under the Open Government Licence, so its source must say so.
+    if (town.borderQuality === "ons_ward_union" && !(typeof town.borderSource === "string" && /ONS/.test(town.borderSource) && /Open Government Licence/.test(town.borderSource))) {
+      fail(where, "borderSource must name ONS and Open Government Licence for an ons_ward_union border");
     }
     // The curated neighbouring places (slugs) the About tab lists; each must be another town in this file.
     if (!Array.isArray(town.neighbours) || !town.neighbours.every((slug) => typeof slug === "string" && slug !== town.slug && doc.towns.some((other) => other && other.slug === slug))) fail(where, "neighbours must be an array of other town slugs");

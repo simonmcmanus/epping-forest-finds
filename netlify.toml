@@ -908,6 +908,12 @@
   to = "/find/tesco-ig8/"
   status = 301
 
+# was way/97417749 at 51.624323,0.042886
+[[redirects]]
+  from = "/find/the-3-colts/"
+  to = "/find/the-three-colts/"
+  status = 301
+
 # was manual/the-bull-ph at 51.671652,0.101997
 [[redirects]]
   from = "/find/the-bull-ph/"
@@ -918,6 +924,12 @@
 [[redirects]]
   from = "/find/the-corriander/"
   to = "/find/the-coriander-e11/"
+  status = 301
+
+# was manual/the-duke-of-wellington-p-h at 51.696576,0.108231
+[[redirects]]
+  from = "/find/the-duke-of-wellington-p-h/"
+  to = "/find/duke-of-wellington/"
   status = 301
 
 # was manual/the-sunflower at 51.566916,0.010150
@@ -972,4 +984,22 @@
 [[redirects]]
   from = "/find/zest-salad-and-juice-bar/"
   to = "/find/zest/"
+  status = 301
+
+# was manual/london-academy-of-sustainable-development-construction-college at 51.5600074,0.0013195
+[[redirects]]
+  from = "/find/london-academy-of-sustainable-development-construction-college-2/"
+  to = "/find/london-academy-of-sustainable-development-construction-college/"
+  status = 301
+
+# was manual/the-coriander-epping at 51.699348,0.111308
+[[redirects]]
+  from = "/find/the-coriander-epping/"
+  to = "/find/the-coriander-cm16/"
+  status = 301
+
+# was manual/village-indiya at 51.5995048,0.0200641
+[[redirects]]
+  from = "/find/village-indiya-e18/"
+  to = "/find/village-indiya/"
   status = 301

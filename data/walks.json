@@ -25,7 +25,7 @@
           "lat": 51.645594,
           "lon": 0.0534841,
           "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
-          "fact": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+          "fact": "The Loughton Town Council plaque says the Lopping Hall was built in 1883 out of compensation for the loss of lopping rights in Epping Forest.",
           "accuracy": "geocoded_address",
           "confidence": "high for plaque/address, house-level for coordinate (Photon/OpenStreetMap house-number match)",
           "folkloreId": "Blue Plaque: Lopping Hall",
@@ -41,7 +41,7 @@
           "lat": 51.65308,
           "lon": 0.06434,
           "address": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
-          "fact": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+          "fact": "The blue plaque on the wall of St John's churchyard says Thomas Willingale (1799-1870), a lopper who helped save the forest, is buried in this churchyard.",
           "accuracy": "gps_precise",
           "confidence": "high for plaque/address, high for GPS (OpenPlaques 1931)",
           "folkloreId": "Blue Plaque: Thomas Willingale",
@@ -140,11 +140,12 @@
           "lat": 51.6336,
           "lon": 0.0099,
           "locationNote": "location approximate",
-          "fact": "The Forest Hotel near the Hunting Lodge was reportedly renamed the Royal Forest Hotel after Queen Victoria’s 1882 visit, with celebrations marking the occasion.",
+          "fact": "A pub-history listing says the Forest Hotel near the Hunting Lodge was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria’s visit to Epping Forest.",
           "accuracy": "approximate: anchored to the Chingford visitor centre and Hunting Lodge area",
-          "confidence": "medium",
+          "confidence": "low",
           "folkloreId": "royal-forest-hotel-chingford-victoria-visit",
           "sourceLinks": [
+            "https://www.pubology.co.uk/pubs/1327.html",
             "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest",
             "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/"
           ]
@@ -1388,13 +1389,13 @@
     {
       "id": "forest-edge-ponds",
       "title": "Ponds of the forest edge",
-      "town": "leytonstone",
+      "town": "wanstead",
       "tag": "nature",
       "icon": "walk-badge-forest-edge-ponds",
       "note": "A long, spread-out walk across several towns: the stops are far apart.",
       "towns": [
-        "leytonstone",
-        "woodford"
+        "wanstead",
+        "chingford"
       ],
       "start": {
         "name": "Wanstead Flats Bandstand and Jubilee Ponds",

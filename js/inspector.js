@@ -548,12 +548,10 @@ function treeFormLabel(treeForm) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
-function showTreeDetails(tree, distance, label) {
-  setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
-  els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = treeDisplayName(tree);
-  const form = treeFormLabel(tree.treeForm);
-  els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
+// The tree's own facts, built once for the tree page (showTreeDetails) and a veteran-tree checkpoint's panel (walkCheckpointTreeHtml,
+// js/app.js), so a tree reads the same wherever it is opened. `summary` is the tag number and status; `story` the age and girth card with
+// the monarch history badge, then the register's comments; `technical` the Technical data disclosure.
+function treeDetailParts(tree) {
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
     ["Estimated age", estimatedAge],
@@ -592,22 +590,42 @@ function showTreeDetails(tree, distance, label) {
     ["Northing", tree.location.britishNationalGrid.northing],
     ["Record number", tree.recordNumber],
   ].filter(([, value]) => value != null && value !== "");
+  return {
+    summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
+    storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    technicalHtml: technicalRows.length
+      ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(technicalRows)}</details>`
+      : "",
+  };
+}
+
+// A tree's facts for a checkpoint's panel: the tree page's tag number, status, age, girth, monarch history badge, comments, named-tree
+// story and Technical data. The distance, arrival and community slots need the inspector's live state, so they stay on the tree page.
+function treeCheckpointDetailsHtml(tree) {
+  const parts = treeDetailParts(tree);
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.storyHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+}
+
+function showTreeDetails(tree, distance, label) {
+  setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
+  els.inspectorTools.hidden = true;
+  els.inspectorTitle.textContent = treeDisplayName(tree);
+  const form = treeFormLabel(tree.treeForm);
+  els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
+  const parts = treeDetailParts(tree);
   const arrivedPill = arrivedPillHtml();
-  const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoExpandableHtml(distance)}</span>` : "";
+  const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoRouteHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, tree.commonName || "Veteran tree");
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
-  const technicalHtml = technicalRows.length
-    ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(technicalRows)}</details>`
-    : "";
   const namedTreeHtml = namedTreeDetailsHtml(tree);
   const nearbySectionHtml = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
 }
 
 function placeDetailTitle(place) {
@@ -771,7 +789,7 @@ function showCowDetails(cow, distance) {
     ["Position updated", formatTimeAgo(state.cowLastUpdatedAt), "cow-updated"],
     ["Source", "Nofence open data"],
   ];
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, `Cow ${cow.serialNo}`);
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
   const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
@@ -806,7 +824,7 @@ function showPathDetails(path, distance) {
     ["Horse", path.horse],
     ["Approx length", path.totalLength ? formatDistance(path.totalLength) : null],
   ];
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: path.latitude, longitude: path.longitude, name: path.name || path.ref || "this trail" });
   transitionInspectorBody(`<article class="place-detail place-detail--path">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
@@ -866,7 +884,7 @@ function showRoadDetails(road, distance) {
 
   // Same live distance chip the other navigable selections show, so a selected street reads as
   // somewhere you are being guided to rather than a bare records list.
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   if (typeof ensureRoadAnchor === "function") ensureRoadAnchor(road);
   const nearbyHtml = nearbySectionsHtml({ latitude: road.latitude, longitude: road.longitude, name: displayName });
@@ -911,7 +929,7 @@ function showRailwayDetails(railway) {
   const anchor = typeof environmentFeatureAnchor === "function" ? environmentFeatureAnchor(railway) : null;
   if (anchor) Object.assign(railway, anchor);
   const distancePill = railway.latitude != null && typeof distanceFromUser === "function"
-    ? `<span data-live-field="distance">${walkInfoExpandableHtml(distanceFromUser(railway))}</span>` : "";
+    ? `<span data-live-field="distance">${walkInfoRouteHtml(distanceFromUser(railway))}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: railway.latitude, longitude: railway.longitude, name: displayName });
   transitionInspectorBody(`<article class="place-detail place-detail--railway">${topRow}${detailsHtml(primaryRows)}${technicalHtml}${nearbyHtml}</article>`, routeScreenDirection());
@@ -930,7 +948,7 @@ function showWaterDetails(water, distance) {
     ["Type", typeLabel],
     ["Source", water.id ? `OpenStreetMap ${water.id}` : "OpenStreetMap"],
   ];
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: water.latitude, longitude: water.longitude, name: water.name, subfilterKey: "ponds_streams" });
   transitionInspectorBody(`<article class="place-detail place-detail--water">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
@@ -957,7 +975,7 @@ function showEnvironmentDetails(feature) {
     ["Source", properties.id ? `OpenStreetMap ${properties.id}` : "OpenStreetMap"],
   ];
   const distance = anchor && typeof distanceFromUser === "function" ? distanceFromUser(feature) : null;
-  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoExpandableHtml(distance)}</span>` : "";
+  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
   const topRow = distancePill ? `<div class="detail-top-row">${distancePill}</div>` : "";
   const nearbyHtml = nearbySectionsHtml({ latitude: feature.latitude, longitude: feature.longitude, name });
   transitionInspectorBody(`<article class="place-detail place-detail--environment">${topRow}${detailsHtml(rows)}${nearbyHtml}</article>`, routeScreenDirection());
@@ -1005,9 +1023,13 @@ function townSheetReadyToRender() {
   // Without the walks beta no walks are ever fetched, so there is nothing to wait for: the live sheet takes over once the places are in.
   return townsKnown && placesKnown && (!walksEnabled() || walksRegistry.settled || Boolean(loadedWalks()));
 }
+// True on /places/'s generated towns list (js/app.js boot): it stays until the forest places panel can replace it.
+let _serverRenderedTownsIndex = false;
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
+  // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above).
+  if (_serverRenderedTownsIndex) return onTownsPage();
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
@@ -1041,6 +1063,27 @@ let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 let _landingBlurbSnapshot = null;
 
+// Says a loading line through the persistent #inspectorStatus. The heading announcer (announceInspectorStatus, js/nav.js) rewrites it
+// 250 ms after each screen change, so this lands just after that and only while the loading line it names is still on screen
+// (`stillShown` is a selector). The list is rewritten wholesale, so a live region inside it is not reliably read out.
+// Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
+const _loadingStatusTimers = new Map();
+const LOADING_STATUS_DELAY_MS = 400;
+function announceLoadingStatus(text, stillShown) {
+  const el = document.getElementById("inspectorStatus");
+  if (!el) return;
+  clearTimeout(_loadingStatusTimers.get(text));
+  _loadingStatusTimers.set(text, setTimeout(() => {
+    _loadingStatusTimers.delete(text);
+    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown) && el.textContent !== text) el.textContent = text;
+  }, LOADING_STATUS_DELAY_MS));
+}
+function clearLoadingStatus(text) {
+  const el = document.getElementById("inspectorStatus");
+  clearTimeout(_loadingStatusTimers.get(text));
+  _loadingStatusTimers.delete(text);
+  if (el && el.textContent === text) el.textContent = "";
+}
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
   // folded the rail, the slim bar alone (a summary line and the chevron) in that same row.
@@ -1053,7 +1096,9 @@ function nearbySkeletonHtml() {
   // The shared tab strip sits above the real rail, so it is drawn for real (outside the hidden placeholder) and the swap moves nothing.
   let tabs = "";
   try { tabs = typeof townTabsHtml === "function" ? townTabsHtml() : ""; } catch { tabs = ""; }
-  return `${tabs}<div class="nearby-skeleton" aria-hidden="true"><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list">${rows}</ul></div>`;
+  // The shapes are decoration; the one status line is what a screen reader gets.
+  announceLoadingStatus("Loading places\u2026", ".nearby-skeleton");
+  return `${tabs}<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul></div>`;
 }
 
 function nearbySkeletonShowing() {
@@ -3010,6 +3055,22 @@ function nearestWalkInfoHtml(distance) {
 const WALK_CHIP_MIN_LOADING_MS = 450;
 function walkChipPendingHtml() {
   return `<span class="walk-chip walk-chip--pending" role="status" aria-label="Working out walking time"><span class="walk-chip-spinner" aria-hidden="true"></span>${appIconHtml("walking-large", "app-icon walk-icon")}</span>`;
+}
+
+// The route is asked for before the paths and roads (or the graph built from them) are in: any figure would be the
+// crow-flies line dressed as a walk. Say what is happening until the graph is ready (ensureRoutingGraph, js/loader.js).
+const WALK_ROUTE_PENDING_TEXT = "Working out the walking route\u2026";
+function walkRoutePendingNow(target) {
+  return Boolean(target && target.point && !state.routingGraphReady && canGuideToPlaces() && hasRealLocation());
+}
+function walkRoutePendingHtml() {
+  return `<span class="walk-chip walk-chip--pending walk-chip--route-pending" role="status"><span class="walk-chip-spinner" aria-hidden="true"></span><span class="walk-chip-values">${escapeHtml(WALK_ROUTE_PENDING_TEXT)}</span></span>`;
+}
+// The detail panels' walking figure: the route chip while the graph is still being made, else the usual chip.
+function walkInfoRouteHtml(distance) {
+  return walkRoutePendingNow(typeof selectedCompassTarget === "function" ? selectedCompassTarget() : null)
+    ? walkRoutePendingHtml()
+    : walkInfoExpandableHtml(distance);
 }
 
 // The pill's form while the arrival line is showing (js/arrival.js): the walker is there, so no number that could

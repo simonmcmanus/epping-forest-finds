@@ -269,8 +269,11 @@ test.describe("Zooming from a category survey into a place", () => {
       await page.locator("#inspectorBody .nearest-item").first().click();
       await expect.poll(() => cameraMoves(page).then((moves) => moves.filter((m) => m.kind === "tween").length)).toBeGreaterThan(0);
       await waitForUiToSettle(page);
+      // The tap's zoom is the tween that changes the scale most. With the routing graph already built (it
+      // is built when idle after boot) a later refit can follow it, landing on the scale it already reached.
       const tweens = (await cameraMoves(page)).filter((m) => m.kind === "tween");
-      return tweens[tweens.length - 1];
+      const zoomOf = (m) => Math.max(m.toScale / m.fromScale, m.fromScale / m.toScale);
+      return tweens.reduce((best, m) => (zoomOf(m) > zoomOf(best) ? m : best));
     };
     const fromSurvey = await tapFirstRow();
     expect(fromSurvey.toScale, "the tap zooms in from the survey").toBeGreaterThan(surveyScale * 3);

@@ -441,6 +441,21 @@ test.describe("a walk's camera", () => {
       expect(outside, "every route point and stop is inside the visible map").toBe(0);
     });
   }
+  test("an unreached walk stop with a location follows the phone's tilt, while the route page and a reached stop stay flat", async ({ page }) => {
+    await open(page, "/nearby", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    const pitch = () => page.evaluate(() => Math.round(state.tiltBetaSmoothed));
+    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; });
+    await page.evaluate(() => openWalk("loughton-pub-crawl", { stopIndex: 0 }));
+    await waitForUiToSettle(page);
+    await settleCamera(page);
+    expect(await pitch(), "the stop keeps the phone's pitch").toBeGreaterThan(30);
+    expect(await page.evaluate(() => tiltActive()), "the stop is drawn in 3D").toBe(true);
+    await page.evaluate(() => openWalk("loughton-pub-crawl"));
+    await expect.poll(pitch, "the route page eases flat").toBe(0);
+    await page.evaluate(() => { markStopReached("loughton-pub-crawl", 0, loadedWalkById("loughton-pub-crawl").stops.length); openWalk("loughton-pub-crawl", { stopIndex: 0 }); });
+    await expect.poll(pitch, "a reached stop is flat").toBe(0);
+  });
   test("snapshot: a walk opened on a tilted map is flat with its whole route in view", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/nearby", { beta: true });

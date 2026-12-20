@@ -97,7 +97,7 @@ Epping Forest." so the first line leads.
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,307 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,302 pubs, cafés and shops. 1,597 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -136,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 | --- | --- |
 | 24,906 veteran trees | `data/trees/index.json` → `recordCount` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,307 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,302 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
@@ -145,17 +145,28 @@ approximately 500 food, 1,100 facilities and 520 transport features — all thre
 are now stale by a wide margin, which is precisely the drift a public page
 cannot afford. (Those `spec.md` figures should be corrected separately.)
 
-Implementation: the quoted figures are written into the committed `index.html`
-(only the veteran-tree headline remains on the page) and this document.
-`test/home-counts.test.js` holds the headline tree claim to
-`scripts/count-datasets.js`. The homepage no longer shows a map inventory
-(grouped category counts), so nothing on the page is held to
-`scripts/report/map-inventory.js`.
+Implementation: the counts are written into the committed `index.html`.
+`test/home-counts.test.js` holds the grouped inventory to
+`scripts/report/map-inventory.js`, the same classifier that supplies the
+Ledger, and holds the headline tree claim to `scripts/count-datasets.js`. A
+dataset or classification change fails the suite, and the copy is corrected
+in the same change.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the veteran-tree figure in `index.html`, as well as the headline
-figures in §3.4 and §4 of this document, from the current data. `--check`
-reports drift without changing anything and exits non-zero.
+rewrites the inventory total, group totals and subfilter rows in `index.html`,
+as well as the headline figures in §3.4 and §4 of this document, from the
+current data. `--check` reports drift without changing anything and exits
+non-zero.
+
+The homepage shows counts only. Each group lists its categories as links to the
+matching `/nearby/<slug>/` page with the category's count beside it; empty
+categories are hidden. On a wide screen (min-width 760px) the lists are always
+open and the expand control is hidden; on a phone they start collapsed behind
+a "Show … categories" summary. Without JavaScript they stay collapsed with the
+summary usable. There are no per-place lists or search on the homepage, so no generated per-category data
+files: the figures are checked against the map's own classification
+(`scripts/report/map-inventory.js`, and in the browser against the app's
+`placeLabelFilterKey` over the loaded places).
 
 It exists because the test alone left a person in the loop, and the weekly
 ledger run (`spec-weekly-report.md`) changes the food dataset unattended: every
@@ -174,7 +185,7 @@ rendered with thousands separators.
 
 ## 5. Homepage structure
 
-Copy stays brief: no introductory filler above the offline steps;
+Copy stays brief: no introductory filler above the inventory or offline steps;
 tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
@@ -207,8 +218,23 @@ Sections, in order:
    responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
    preload matches the WebP candidates and sizes, downloading only the selected
    image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **No inventory section.** The page has no "What's on the map" section or category counts: after the hero it goes straight to the Ledger card (item 8), then sign-up. The header tab strip (Places, Nearby) has no Walks tab (walks are behind the feature gate and this static page cannot know who is signed in).
-   The header brand mark is the transparent oak leaf from the app icon, without
+2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one neutral inventory card, matching the Ledger's
+   categorisation: a headline total with a 44px map-pin icon
+   (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
+   Transport, History, Locations and Stories), every subfilter and count, then
+   a full-width row for always-shown facilities. Each group heading uses an
+   independent homepage copy of the corresponding app category icon, with a
+   smaller app icon beside every subcategory. Parent icons are deliberately
+   larger so the group hierarchy remains clear. Both icon sizes sit centred
+   in the same 38px column, with aligned category and subcategory labels. The
+   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
+   `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
+   change together with the app art without marketing loading app assets. The
+   Group headings and subcategory labels are ordinary links to their matching
+   `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
+   `/nearby/pubs/`), so the homepage does not provide a separate category
+   search or results UI. The links work without JavaScript. The
+   header brand mark is the transparent oak leaf from the app icon, without
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
@@ -231,7 +257,7 @@ Sections, in order:
    that routes try to favour scenic forest paths and alleyways, without
    guaranteeing them. The screenshots are interim real captures from the app
    (`app-search.jpg`, `app-nearby-route.png`, `app-tree-age.png`), at
-   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each is framed as a
+   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each has a dark twin (`app-search-dark.jpg`, `app-nearby-route-dark.png`, `app-tree-age-dark.png`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page itself stays light and does not read the app's theme. Each is framed as a
    phone with a 4px dark-green rounded border and no card around it; its white
    caption card, exactly the phone's width, tucks behind the bottom of the
    phone, and the three caption cards stretch to a common height on wide
@@ -258,7 +284,7 @@ Sections, in order:
    statement covers joining the waitlist (news of when there’s room for you on the map) and weekly Epping Forest Ledger updates.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
-   the cattle note share one white shadowed card (like the Ledger card), so
+   the cattle note share one white shadowed card (like the map inventory), so
    there are no floating boxes. Each step has a round dark-green number badge
    with its bold title beside it and a short line beneath; the steps are split
    by thin rules — three columns on wide screens, stacked on mobile — with a
@@ -282,7 +308,7 @@ Sections, in order:
    No battery-use question. All answers stay visible (no accordion) in one
    white rounded card, each question-and-answer pair divided by a hairline;
    on wide screens the question sits in a left column beside its answer.
-8. **From the Ledger** — directly after the hero and before sign-up: an
+8. **From the Ledger** — directly after the map inventory (item 2) and before sign-up, so the map content leads the page: an
    inset editorial card matching the sign-up card's layout: responsive padding, a green left border and shadow, the “Round the forest · Every week”
    eyebrow above a 44px newspaper icon (`assets/home/ledger.png`, same style as
    the envelope) centred beside the heading, aligned like the sign-up card.
@@ -1294,15 +1320,17 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--tree-deep` | `#1d4a2f` | Hero panel |
 | `--bark` | `#9c6b34` | Offline-step accent |
 
-Theme colour stays `#24382f`. Headings, the eyebrow, step numbers and the
+Theme colour stays `#24382f`. The homepage hero headline (`h1`, including its tagline) uses
+self-hosted `Fraunces` (`--display-font`, weight 600, then Georgia), preloaded from
+`index.html`; every other heading, the eyebrow, step numbers and the
 ledger headings use `Roboto Slab` (the app's panel-heading face, `--panel-heading-font`:
 Roboto Slab, then the Times-metric `Roboto Slab Fallback`, then Georgia) and body
 copy uses `Public Sans`. Both are self-hosted variable latin woff2 files in
-`assets/home/fonts/` (Roboto Slab, Public Sans), declared with `@font-face` and
+`assets/home/fonts/` (Fraunces, Roboto Slab, Public Sans), declared with `@font-face` and
 `font-display: swap` in `assets/home/home.css` (and inline in `terms.html` and
 `beta.html`) and preloaded from each page, so no marketing page makes a request to
 `fonts.googleapis.com` or `fonts.gstatic.com` and the text shows in the fallback at
-once. Their SIL Open Font Licences sit beside the files (`OFL-RobotoSlab.txt`,
+once. Their SIL Open Font Licences sit beside the files (`OFL-Fraunces.txt`, `OFL-RobotoSlab.txt`,
 `OFL-PublicSans.txt`). The public `/contribute`, `/terms.html` and `/beta` pages use
 the same two faces and body stack, so every public page reads as one site. Marketing
 still never imports app CSS or JS; the Roboto Slab file is a separate copy of the

@@ -93,12 +93,16 @@ function searchEntryRank(entry, needle, tokens) {
 // named features a person could actually be looking for. Cows are deliberately absent: their
 // positions refresh on a timer, so they are scanned live in searchMapFeatures instead.
 let _searchIndex = null;
-let _searchIndexSources = null;
+// One segment per source array, in the order the index lists them: { array, length, entries }. A segment is kept
+// while its array is the same one and has not shrunk, grown arrays index only their new tail, and a replaced array
+// rebuilds that segment alone. A dataset landing therefore never re-indexes the ones that did not change (Search open
+// while the map loads used to rebuild every source, ~7,000 landmarks each with their ~35 filter labels, per arrival).
+let _searchIndexSegments = null;
 
-// The index is rebuilt when any source array is replaced or has grown -- which is what a
-// chunked load, a data refresh and a test fixture all look like. Both the array identity and
-// its length are compared, so neither swapping an array for a different one of the same size
-// nor pushing into the one already indexed can leave a stale index behind.
+// The index follows a source array being replaced or having grown -- which is what a chunked load, a data refresh and a
+// test fixture all look like. Both the array identity and its length are compared, so neither swapping an array for a
+// different one of the same size nor pushing into the one already indexed can leave a stale index behind. Arrays only
+// ever grow at their end (a load pushes, a refresh replaces), so a grown one needs just its new items indexed.
 function searchIndexSources() {
   return [
     state.trees,
@@ -108,14 +112,6 @@ function searchIndexSources() {
     state.waterFeatures,
     state.environmentFeatures,
   ];
-}
-
-function searchIndexSourcesChanged(sources) {
-  if (!_searchIndexSources || _searchIndexSources.length !== sources.length) return true;
-  return sources.some((source, index) => {
-    const previous = _searchIndexSources[index];
-    return previous.array !== source || previous.length !== source.length;
-  });
 }
 
 function searchIndexEntry(type, item, rawFields) {
@@ -165,41 +161,58 @@ function searchLandmarkFields(place) {
   return fields;
 }
 
-function buildSearchIndex() {
+// The index entries for items [from, array.length) of one source, in the order the source lists them. The sources are
+// the ones searchIndexSources() returns, by position.
+function searchSourceEntries(sourceIndex, array, from) {
   const entries = [];
   const push = (type, item, rawFields) => {
     const entry = searchIndexEntry(type, item, rawFields);
     if (entry) entries.push(entry);
   };
-
-  for (const tree of state.trees) {
-    push("tree", tree, ["tree", "trees", tree.commonName, tree.latinName, tree.tagNumber, tree.nationalDatabaseTagNumber, tree.recordNumber]);
-  }
-  for (const place of state.landmarks) {
-    push("landmark", place, searchLandmarkFields(place));
-  }
-  for (const path of state.paths) {
-    push("path", path, [path.name, path.ref, path.pathType, path.highway, path.foot, path.horse, path.access]);
-  }
-  for (const road of state.roads) {
-    push("road", road, [road.name, road.ref, road.roadType, road.highway, road.service]);
-  }
-  for (const water of state.waterFeatures) {
-    push("water", water, [water.name, water.featureType, water.waterway]);
-  }
-  for (const feature of state.environmentFeatures) {
-    const props = feature && feature.properties;
-    if (!props || props.featureType !== "railway") continue;
-    push("railway", feature, [props.name, props.ref, props.railway, props.service]);
+  for (let i = from; i < array.length; i += 1) {
+    const item = array[i];
+    switch (sourceIndex) {
+      case 0:
+        push("tree", item, ["tree", "trees", item.commonName, item.latinName, item.tagNumber, item.nationalDatabaseTagNumber, item.recordNumber]);
+        break;
+      case 1:
+        push("landmark", item, searchLandmarkFields(item));
+        break;
+      case 2:
+        push("path", item, [item.name, item.ref, item.pathType, item.highway, item.foot, item.horse, item.access]);
+        break;
+      case 3:
+        push("road", item, [item.name, item.ref, item.roadType, item.highway, item.service]);
+        break;
+      case 4:
+        push("water", item, [item.name, item.featureType, item.waterway]);
+        break;
+      default: {
+        const props = item && item.properties;
+        if (!props || props.featureType !== "railway") break;
+        push("railway", item, [props.name, props.ref, props.railway, props.service]);
+      }
+    }
   }
   return entries;
 }
 
 function ensureSearchIndex() {
   const sources = searchIndexSources();
-  if (_searchIndex && !searchIndexSourcesChanged(sources)) return _searchIndex;
-  _searchIndex = buildSearchIndex();
-  _searchIndexSources = sources.map((array) => ({ array, length: array.length }));
+  const previous = _searchIndexSegments;
+  let changed = !_searchIndex || !previous;
+  const segments = sources.map((array, index) => {
+    const kept = previous && previous[index];
+    if (kept && kept.array === array && kept.length === array.length) return kept;
+    changed = true;
+    if (kept && kept.array === array && kept.length < array.length) {
+      return { array, length: array.length, entries: kept.entries.concat(searchSourceEntries(index, array, kept.length)) };
+    }
+    return { array, length: array.length, entries: searchSourceEntries(index, array, 0) };
+  });
+  if (!changed) return _searchIndex;
+  _searchIndexSegments = segments;
+  _searchIndex = [].concat(...segments.map((segment) => segment.entries));
   return _searchIndex;
 }
 
@@ -488,8 +501,9 @@ function searchResultsHtml(query) {
   if (state.searchSpecies && treeGuideByKey(state.searchSpecies)) return searchSpeciesHtml(state.searchSpecies);
   // Trees or places still arriving: a miss now may match once they land, so the screen says so
   // rather than reporting "nothing matches" (the results re-run when that data arrives).
-  const loading = treesOrPlacesLoading();
-  const loadingHtml = loading ? `<p class="empty">Still loading trees, results may be incomplete</p>` : "";
+  // Roads and trails arrive after the places too, so a road or trail name can miss for the same reason.
+  const loading = treesOrPlacesLoading() || pathsOrRoadsLoading();
+  const loadingHtml = loading ? `<p class="empty">${treesOrPlacesLoading() ? "Still loading trees" : "Still loading paths and roads"}, results may be incomplete</p>` : "";
   const needle = normalizeSearchText(query);
   if (!needle) {
     updateSearchHighlight([]);
