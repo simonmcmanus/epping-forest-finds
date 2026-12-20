@@ -22,7 +22,7 @@ const transparent = (page) => pageColour(page, "transparent");
 const { formatCount, readCounts } = require("../../scripts/count-datasets.js");
 
 test.describe("the marketing homepage", () => {
-  test("marketing pages use self-hosted Roboto Slab headings and never call Google Fonts", async ({ page }) => {
+  test("marketing pages use self-hosted Fraunces for the homepage hero and Roboto Slab for other headings, and never call Google Fonts", async ({ page }) => {
     const external = [];
     page.on("request", (request) => {
       const host = new URL(request.url()).hostname;
@@ -33,7 +33,14 @@ test.describe("the marketing homepage", () => {
       await page.evaluate(() => document.fonts.ready);
       const heading = page.locator("h1").first();
       const family = await heading.evaluate((el) => getComputedStyle(el).fontFamily);
-      expect(family, path).toMatch(/^"?Roboto Slab"?,/);
+      if (path === "/") {
+        expect(family, path).toMatch(/^"?Fraunces"?,/);
+        expect(await page.evaluate(() => document.fonts.check('600 1em "Fraunces"')), path).toBe(true);
+        const h2 = await page.locator("h2").first().evaluate((el) => getComputedStyle(el).fontFamily);
+        expect(h2, "homepage h2").toMatch(/^"?Roboto Slab"?,/);
+      } else {
+        expect(family, path).toMatch(/^"?Roboto Slab"?,/);
+      }
       expect(await page.evaluate(() => document.fonts.check('700 1em "Roboto Slab"')), path).toBe(true);
     }
     expect(external).toEqual([]);

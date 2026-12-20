@@ -4897,6 +4897,15 @@ function showWalkRewardState({ walkId, stopIndex = null, checkpointIds = [] }) {
   }, 900);
 }
 
+// A veteran-tree checkpoint shows the same tree facts as the tree's own page, read from the loaded register by record number. Empty
+// until the register has loaded (the panel then shows today's fact box, and the loader redraws it when the trees land).
+function walkCheckpointTreeHtml(cp) {
+  const feature = cp && cp.feature;
+  if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees)) return "";
+  const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
+  return tree ? treeCheckpointDetailsHtml(tree) : "";
+}
+
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
   const pace = walkingDistanceToMetres(1);
@@ -4917,7 +4926,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [] });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
@@ -5179,10 +5188,20 @@ function walkBackToRoute() {
 
 // Screens whose map is always flat: a walk, the walks pages (/walks and a town's Walks tab), the forest-wide towns map and a town's own
 // page on any tab (and a place opened inside that town). The pitch eases to 0 there (the phone's own tilt is ignored) and the 3D view returns on leaving.
+function walkStopNavigable(screen) {
+  if (!Number.isInteger(screen.stopIndex) || screen.complete || !hasRealLocation()) return false;
+  const walk = loadedWalkById(screen.walkId);
+  return Boolean(walk && walk.stops[screen.stopIndex]) && !walkProgressOf(walk).reached.includes(screen.stopIndex);
+}
+
 function tiltFlatScreenActive() {
   // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
   // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
-  if (state.townChoosing || walksPageShowing() || walkScreen()) return true;
+  if (state.townChoosing || walksPageShowing()) return true;
+  // A walk screen is flat (route page, list of stops, reached stop, finish card) except an unreached stop with a location: the
+  // reader is being navigated to it, so it follows the phone's pitch. Mirrors selectedCompassTarget's navTarget condition without creating it.
+  const walkOpen = walkScreen();
+  if (walkOpen) return !walkStopNavigable(walkOpen);
   // Read the selection's type, not selectedCompassTarget(), which can create a walk stop's navTarget as a side effect.
   const placeOpen = Boolean(state.selected) && state.selected.type !== "walk";
   return Boolean(townFrameScope()) && !placeOpen;
