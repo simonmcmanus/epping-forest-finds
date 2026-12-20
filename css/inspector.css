@@ -5118,6 +5118,8 @@ body.nearby-missing-open { overflow: hidden; }
 }
 /* The compass corner (a selected place, tree or walk) keeps its room at the right. */
 .panel-header:has(.title-compass-arrow:not([hidden])) { padding-right: calc(var(--space-4) + 44px); }
+/* A walk's stop or checkpoint keeps that room whether or not the arrow is up (it is gone at a reached stop and back at the next), so the title never changes width, re-wraps and moves the heading between stops. */
+.inspector.is-walk-stop .panel-header { padding-right: calc(var(--space-4) + 44px); }
 .panel-header > .inspector-title-emoji {
   grid-column: 1; grid-row: 1; align-self: center;
   width: var(--panel-icon); height: var(--panel-icon); padding: 0; margin: 0 calc(var(--space-3) / 2) 0 0;
