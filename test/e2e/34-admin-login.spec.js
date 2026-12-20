@@ -631,15 +631,15 @@ test.describe("Admin login", () => {
 
   test("the current page link is exposed with aria-current and the map toggle with aria-pressed", async ({ page }) => {
     await signInOnPhone(page);
-    const current = () => page.evaluate(() => ["overviewBtn", "peopleBtn", "placesBtn", "navigationBtn", "mapBtn", "communityBtn", "betaBtn"].map((id) => document.getElementById(id).getAttribute("aria-current")));
+    const current = () => page.evaluate(() => ["overviewBtn", "peopleBtn", "placesBtn", "navigationBtn", "walksBtn", "mapBtn", "communityBtn", "betaBtn"].map((id) => document.getElementById(id).getAttribute("aria-current")));
     const pressed = () => page.evaluate(() => ["tracksBtn", "heatmapBtn"].map((id) => document.getElementById(id).getAttribute("aria-pressed")));
-    const only = (i) => [0, 1, 2, 3, 4, 5, 6].map((n) => (n === i ? "page" : null));
-    expect(await current()).toEqual(only(4));
+    const only = (i) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => (n === i ? "page" : null));
+    expect(await current()).toEqual(only(5));
     expect(await pressed()).toEqual(["true", "false"]);
     await page.click("#heatmapBtn");
-    expect(await current()).toEqual(only(4));
+    expect(await current()).toEqual(only(5));
     expect(await pressed()).toEqual(["false", "true"]);
-    for (const [id, i] of [["navigationBtn", 3], ["overviewBtn", 0], ["communityBtn", 5], ["betaBtn", 6], ["mapBtn", 4]]) {
+    for (const [id, i] of [["navigationBtn", 3], ["overviewBtn", 0], ["walksBtn", 4], ["communityBtn", 6], ["betaBtn", 7], ["mapBtn", 5]]) {
       await page.click(`#${id}`);
       expect(await current(), id).toEqual(only(i));
     }
@@ -858,9 +858,9 @@ test.describe("Admin login", () => {
     test(`at ${width}px wide no nav link or rail button overlaps another or runs off screen`, async ({ page }) => {
       await signInOnPhone(page);
       await page.setViewportSize({ width, height: width >= 768 ? 800 : 700 });
-      const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
+      const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #walksBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
       const boxes = await boxesOf(page, ids);
-      expect(boxes).toHaveLength(9);
+      expect(boxes).toHaveLength(10);
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
           expect(intersects(boxes[i], boxes[j]), `${boxes[i].id} overlaps ${boxes[j].id} at ${width}px`).toBe(false);
@@ -967,11 +967,11 @@ test.describe("Admin login", () => {
 
   test("the rail is a left column above 720px and a top bar with a tab row at 720px, with no overlaps either way", async ({ page }) => {
     await signInOnPhone(page);
-    const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
+    const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #walksBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
     for (const [width, side] of [[721, true], [720, false]]) {
       await page.setViewportSize({ width, height: 900 });
       const boxes = await boxesOf(page, ids);
-      expect(boxes).toHaveLength(9);
+      expect(boxes).toHaveLength(10);
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
           expect(intersects(boxes[i], boxes[j]), `${boxes[i].id} overlaps ${boxes[j].id} at ${width}px`).toBe(false);
@@ -1454,9 +1454,9 @@ test.describe("Admin login", () => {
       await signInOnPhone(page);
       await page.setViewportSize({ width: 768, height: 900 });
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-      const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
+      const ids = "#overviewBtn, #peopleBtn, #placesBtn, #navigationBtn, #walksBtn, #mapBtn, #communityBtn, #betaBtn, #refreshBtn, #logoutBtn";
       const boxes = await page.evaluate((sel) => [...document.querySelectorAll(sel)].map((el) => { const r = el.getBoundingClientRect(); return { id: el.id, left: r.left, right: r.right, top: r.top, bottom: r.bottom, h: r.height }; }), ids);
-      expect(boxes).toHaveLength(9);
+      expect(boxes).toHaveLength(10);
       for (const b of boxes) expect(b.h, `${b.id} height`).toBeGreaterThanOrEqual(43.95);
       for (let i = 0; i < boxes.length; i++) {
         for (let j = i + 1; j < boxes.length; j++) {
