@@ -182,6 +182,12 @@
       "source": "https://www.openstreetmap.org/way/43171287",
       "verifiedOn": "2026-12-20",
       "reason": "Same building as the folklore entry; merged into that richer entry, which now carries the OSM address and website."
+    },
+    "way/97417749": {
+      "mergedInto": "manual/the-three-colts",
+      "source": "https://www.openstreetmap.org/way/97417749",
+      "verifiedOn": "2026-12-20",
+      "reason": "Same pub, The 3 Colts and The Three Colts (54 Princes Road, Buckhurst Hill), mapped twice; merged into the hand-added record, which carries the address and the usual spelling of the name."
     }
   }
 }
