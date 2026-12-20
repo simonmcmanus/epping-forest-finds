@@ -206,6 +206,17 @@ test.describe("installing", () => {
     assert.equal(after.cached, after.total);
   });
 
+  test("after a worker restart, a saved-for-offline check carrying the screen density counts the right badge size", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA", devicePixelRatio: 3 });
+    sw.constant("(precacheBadgeSize = DEFAULT_BADGE_SIZE)");
+    const [asked] = await sw.message({ type: "PRECACHE_STATUS", devicePixelRatio: 3 });
+    assert.equal(asked.complete, true, "the 384 badges are wanted, and they are cached");
+    assert.ok(sw.constant("allDataUrls()").some((u) => /walk-badges\/.*-384\.png$/.test(u)));
+  });
+
   test("a denser screen precaches the larger badge size instead", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");

@@ -340,7 +340,6 @@ function showOfflineSavedToast() {
   dismiss.id = "offlineSavedDismiss";
   dismiss.textContent = "Dismiss";
   dismiss.addEventListener("click", () => toast.remove());
-  toast.addEventListener("keydown", (event) => { if (event.key === "Escape") toast.remove(); });
   toast.append(text, dismiss);
   document.body.append(toast);
 }
@@ -360,14 +359,14 @@ function applyPrecacheStatus(status) {
   let shown = false;
   try { shown = localStorage.getItem(OFFLINE_SAVED_TOAST_KEY) === "1"; } catch {}
   if (shown) return;
-  try { localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1"); } catch {}
   showOfflineSavedToast();
+  try { localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1"); } catch {}
 }
 
 function requestPrecacheStatus() {
   const controller = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
   if (!controller || serviceWorkerDisabled) return;
-  try { controller.postMessage({ type: "PRECACHE_STATUS" }); } catch {}
+  try { controller.postMessage({ type: "PRECACHE_STATUS", devicePixelRatio: window.devicePixelRatio || 1 }); } catch {}
 }
 
 function renderAppUpdateStatus() {

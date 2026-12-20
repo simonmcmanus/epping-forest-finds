@@ -1006,6 +1006,8 @@ async function precacheStatus() {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "PRECACHE_STATUS") {
+    // The worker's in-memory badge size resets when it restarts, so the page's density rides along.
+    if (event.data.devicePixelRatio) precacheBadgeSize = badgeSizeForDensity(event.data.devicePixelRatio);
     event.waitUntil(precacheStatus().then((reply) => { if (event.source) event.source.postMessage(reply); }).catch(() => {}));
     return;
   }

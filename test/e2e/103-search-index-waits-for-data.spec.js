@@ -2,7 +2,7 @@
 // The search index (every named tree, place, path and road, normalised for matching) is the most expensive thing
 // Search needs, and Search is not open at boot. It used to be built as soon as the map first drew, over whatever
 // had arrived, and again as each dataset landed. It is now built in idle time once every dataset has arrived (or
-// failed), or when Search opens, whichever is first. spec/spec-data-fetching.md "Boot work".
+// failed), or when Search opens, whichever is first. spec/spec-data-fetching.md "Search index timing".
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
 
@@ -16,13 +16,23 @@ test("the search index is not built while map data is still arriving, then is bu
   await page.waitForFunction(() => state.dataLoaded === true && loadStepStatus.get("places") === "done");
   expect(await page.evaluate(() => loadStepStatus.get("roads"))).toBe("loading");
 
-  // Longer than the idle callbacks' own two second bound: anything meant to run at boot has run by now.
-  await page.waitForTimeout(3000);
-  expect(await page.evaluate(() => _searchIndex === null), "no index is built over partial data").toBe(true);
+  // Count builds, and run the idle preparation again now, while roads are still arriving. Its last step is the walks warm-up,
+  // so once that has run, the step that would build the index has run too (no waiting on a timer).
+  await page.evaluate(() => {
+    window.__indexBuilds = 0;
+    window.__prepareDone = false;
+    const build = buildSearchIndex;
+    buildSearchIndex = function () { window.__indexBuilds += 1; return build.apply(this, arguments); };
+    const warm = warmWalksPage;
+    warmWalksPage = function () { try { return warm.apply(this, arguments); } finally { window.__prepareDone = true; } };
+    prepareNavScreensWhenIdle();
+  });
+  await page.waitForFunction(() => window.__prepareDone === true, null, { timeout: 15_000 });
+  expect(await page.evaluate(() => window.__indexBuilds), "no index is built over partial data").toBe(0);
 
   release();
   await page.waitForFunction(() => loadStepStatus.get("roads") === "done");
-  await page.waitForFunction(() => _searchIndex !== null, null, { timeout: 15_000 });
+  await page.waitForFunction(() => window.__indexBuilds > 0, null, { timeout: 15_000 });
 });
 
 test("opening Search with data still arriving still shows a working Search", async ({ page }) => {
