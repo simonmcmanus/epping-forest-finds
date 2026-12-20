@@ -566,6 +566,8 @@ test.describe("Searching the map with a location fix", () => {
   // The camera fit starts SEARCH_CAMERA_FIT_DEBOUNCE_MS after the last results recompute, then
   // animates. Wait for the viewport to actually change from its pre-search value, then for the
   // animation to finish (viewportAnimationTo clears once it lands), so it is never read mid-flight.
+  // worldToScreen is in logical pixels; els.canvas.width shrinks while the camera moves (motion
+  // resolution), so on-screen checks compare against visibleCanvasRect() instead.
   async function waitForSearchFitToSettle(page, before) {
     await page.waitForFunction(
       (prev) => state.viewport.scale !== prev.scale || state.viewport.tx !== prev.tx || state.viewport.ty !== prev.ty,
@@ -587,7 +589,8 @@ test.describe("Searching the map with a location fix", () => {
     const onscreen = await page.evaluate(() => {
       const origin = nearbyOrigin();
       const point = worldToScreen(origin.point);
-      return point.x >= 0 && point.x <= els.canvas.width && point.y >= 0 && point.y <= els.canvas.height;
+      const view = visibleCanvasRect();
+      return point.x >= 0 && point.x <= view.width && point.y >= 0 && point.y <= view.height;
     });
     expect(onscreen).toBe(true);
   });
@@ -621,7 +624,7 @@ test.describe("Searching the map with a location fix", () => {
       const point = worldToScreen(origin.point);
       return {
         scale: state.viewport.scale,
-        userOnscreen: point.x >= 0 && point.x <= els.canvas.width && point.y >= 0 && point.y <= els.canvas.height,
+        userOnscreen: point.x >= 0 && point.x <= visibleCanvasRect().width && point.y >= 0 && point.y <= visibleCanvasRect().height,
       };
     });
     // The ring fit is a much wider/tighter scale than the search fit settled on above -- a
