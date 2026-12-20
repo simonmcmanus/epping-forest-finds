@@ -2,8 +2,8 @@
 "use strict";
 
 /**
- * Rewrites the dataset sizes quoted on the marketing homepage (the veteran-tree headline) (and in
- * spec-marketing.md, which quotes the same figures) from the real data.
+ * Rewrites the dataset sizes quoted on the marketing homepage (the veteran-tree headline) and in
+ * spec-marketing.md, which quotes the same figures, from the real data.
  *
  * scripts/count-datasets.js reads the numbers and test/home-counts.test.js
  * fails when the page has drifted from them. Between the two there was

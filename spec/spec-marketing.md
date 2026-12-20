@@ -207,8 +207,8 @@ Sections, in order:
    responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
    preload matches the WebP candidates and sizes, downloading only the selected
    image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **(No map inventory.)** The page has no "What's on the map" section or category counts: after the hero it goes straight to the Ledger card (item 8), then sign-up. The header tab strip (Places, Nearby) has no Walks tab, because walks are behind the feature gate and this static page cannot know who is signed in. The
-   header brand mark is the transparent oak leaf from the app icon, without
+2. **No inventory section.** The page has no "What's on the map" section or category counts: after the hero it goes straight to the Ledger card (item 8), then sign-up. The header tab strip (Places, Nearby) has no Walks tab (walks are behind the feature gate and this static page cannot know who is signed in).
+   The header brand mark is the transparent oak leaf from the app icon, without
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
