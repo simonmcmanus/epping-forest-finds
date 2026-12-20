@@ -42,9 +42,6 @@ main:focus-visible { outline: none; }
 .skip-link:focus { top: 0; }
 main, .site-head, .site-foot { max-width: 1040px; margin: 0 auto; padding-right: 24px; padding-left: 24px; }
 
-/* The same Places | Nearby | Walks tabs as the app (js/section-tabs.js), drawn here by hand: the homepage never loads app CSS or JS.
-   A 44px strip with a hairline rule, equal columns, none current. Not sticky, so it scrolls away with the page. On wide screens it is
-   capped at 480px and lines up with the hero card's left edge (main's 24px / 18px side padding) instead of spreading across the page. */
 .site-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 22px; padding-bottom: 22px; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); font-weight: 700; text-decoration: none; }
 .brand-mark { width: 44px; height: 44px; }
@@ -250,7 +247,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .faq-item dd { margin: 0; }
   .inventory-total { padding: 26px 24px; }
   .inventory-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .inventory-group { min-height: 190px; padding: 20px; }
+  .inventory-group { padding: 20px; }
   .inventory-group:nth-child(3n + 2), .inventory-group:nth-child(3n + 3) { border-left: 1px solid var(--line); }
   .inventory-always { padding: 20px 24px; }
 }

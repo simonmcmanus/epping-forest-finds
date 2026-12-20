@@ -234,7 +234,6 @@ Sections, in order:
    `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
    `/nearby/pubs/`), so the homepage does not provide a separate category
    search or results UI. The links work without JavaScript. The
-   header tab strip (Places, Nearby) has no Walks tab (walks are behind the feature gate and this static page cannot know who is signed in). The
    header brand mark is the transparent oak leaf from the app icon, without
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
