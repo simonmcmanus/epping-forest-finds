@@ -501,6 +501,7 @@ function draw() {
     _frameViewScope = false;
     _frameViewMemo = null;
     endTiltFrame();
+    if (typeof endTownFrame === "function") endTownFrame();
   }
 }
 
@@ -943,6 +944,7 @@ function drawFrame() {
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
   // From here the frame only paints: tiltActive() is answered once and reused for every vertex (see tilt.js).
   beginTiltFrame();
+  if (typeof beginTownFrame === "function") beginTownFrame();
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   const animatedEmojiScale = updateAnimatedEmojiScale();
