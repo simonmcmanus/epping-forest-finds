@@ -6920,16 +6920,17 @@ function drawLandmarkIcon(ctx, place, x, y, iconSize) {
   return drawEmojiMapPin(ctx, landmarkEmoji(place), x, y, iconSize);
 }
 
-// Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
-// redraw as the live user marker. Always points in the direction the user is facing (forward
-// in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
-// radar cone, is what shows the bearing to a selected target.
+// The cone's outer radius in device pixels: the walking-scale metres, or on a town's map at least TOWN_RADAR_MIN_RADIUS_CSS_PX.
 function userRadarOuterRadius(point, toScreen, dpr) {
   const metric = radarRadiusForMetres(point, USER_RADAR_RADIUS_METRES, toScreen);
   const enlarged = typeof townMapShowing === "function" && townMapShowing() ? TOWN_RADAR_MIN_RADIUS_CSS_PX * dpr : 0;
   return Math.max(0.5, metric, enlarged);
 }
 
+// Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
+// redraw as the live user marker. Always points in the direction the user is facing (forward
+// in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
+// radar cone, is what shows the bearing to a selected target.
 function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   // isDefault: see drawUser's own comment -- the device's real heading pointing out of a
   // High Beach stand-in the reader isn't actually standing at would be its own false signal,
