@@ -414,7 +414,6 @@ const state = {
   // Safari's trackpad pinch (gesturestart/change/end) measures from where the gesture began,
   // like the two-finger pinch does -- see startNearbyRadiusGesture, js/nav.js.
   gestureRadiusBaseMinutes: null,
-  showAllOutsideRadius: false,
   townChoosing: false,
   forestOutline: null,
   townHover: null,
@@ -6034,22 +6033,20 @@ function refitCategorySurveyAfterData() {
   }
 }
 
-// The one "radius off" camera behaviour: a category landing, or the plain Nearby pill set to All. Both frame
-// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix. The pill's
-// All only surveys the Nearby overview itself: a selection, an expanded cluster or another screen frames its own.
+// The one "radius off" camera behaviour: a category landing or the all-walks page. Both frame
+// every point of the active filters (see categorySurveyFramePoints), draw no ring and never follow a GPS fix.
 function radiusOffSurvey() {
   const filters = state.overviewFilters;
-  const on = categoryLandingSurvey() || walksPageSurvey()
-    || Boolean(state.showAllOutsideRadius && !state.clusterExpanded && isOverviewScreenActive() && filters.length);
+  const on = categoryLandingSurvey() || walksPageSurvey();
   // The hand-moved flag belongs to one survey: once it ends, or another filter set replaces it, the next one starts fresh.
   if (state.surveyCameraMovedFor != null && (!on || state.surveyCameraMovedFor !== filters.join(","))) state.surveyCameraMovedFor = null;
   return on;
 }
 
-// No walking radius applies: the reader's own "All" choice, or the category survey above.
+// No walking radius applies: a category survey, a town category or the all-walks page.
 function walkingRadiusOff() {
   // A town category also lists the whole town, whatever the radius; so does the all-walks page, which frames every route.
-  return state.showAllOutsideRadius || categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
+  return categoryLandingSurvey() || Boolean(townCategoryScope()) || walksPageSurvey();
 }
 
 function allEntriesForActiveFilters() {

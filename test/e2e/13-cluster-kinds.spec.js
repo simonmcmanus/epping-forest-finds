@@ -197,8 +197,8 @@ test.describe("Per-kind map clusters", () => {
     const found = await page.evaluate(() => {
       stopViewportAnimation();
       const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
-      // The whole register (the radius filter off), where kinds crowd enough for the mixed fallback to occur.
-      state.showAllOutsideRadius = true;
+      // The whole register (a walking radius wide enough to hold all of it), where kinds crowd enough for the mixed fallback to occur.
+      state.walkingDistanceMinutes = 600;
       const mixed = () => buildActiveMapMarkers(worldToScreen).find((m) => m.kind === "_mixed" && m.items.length > 1);
       const base = state.viewport.scale;
       for (const factor of [0.5, 1, 1.5, 2, 3, 4, 6, 8]) {
