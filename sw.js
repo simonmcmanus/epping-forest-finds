@@ -678,11 +678,14 @@ async function storePage(request, response) {
   const copy = response.clone();
   const text = await copy.clone().text();
   if (!text.includes("js/app-cache-version.js")) return;
-  // A newer release is waiting: this page already references its scripts, which this release's
-  // cache must not hold (the page cache is named from this release's version).
-  if (self.registration && self.registration.waiting) return;
+  // A newer release is installing or waiting: this page already references its scripts, which this
+  // release's cache must not hold (the page cache is named from this release's version).
+  const newerRelease = () => Boolean(self.registration && (self.registration.waiting || self.registration.installing));
+  if (newerRelease()) return;
   const key = pageCacheKey(request.url);
   await inPagesQueue(async () => {
+    // Re-checked here: the release may have started installing while this write waited its turn.
+    if (newerRelease()) return;
     const cache = await caches.open(PAGES_CACHE_NAME);
     await cache.delete(key);
     await cache.put(key, copy);

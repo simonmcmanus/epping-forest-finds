@@ -65,8 +65,9 @@ function makeCacheStorage(failPuts = []) {
 // network: (url, init) => Response | throws. Defaults to 200 with the URL as the body.
 // update: an older worker is already active in this registration (an app or data release), as
 // opposed to a visitor's very first install.
-function loadServiceWorker({ dev = false, network, update = false, waiting = false, fastTimers = false, failPuts = [] } = {}) {
+function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [] } = {}) {
   const handlers = {};
+  const registration = { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: {} } : {}), ...(installing ? { installing: {} } : {}) };
   const cacheStorage = makeCacheStorage(failPuts);
   const requested = [];
   const posted = [];
@@ -91,7 +92,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
         claim: async () => {},
         matchAll: (...args) => matchAllImpl(...args),
       },
-      registration: { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: {} } : {}) },
+      registration,
     },
     importScripts: (...files) => {
       for (const file of files) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context);
@@ -137,7 +138,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  return { setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
+  return { registration, setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
 }
 
 const body = async (response) => response.text();
@@ -700,7 +701,15 @@ test.describe("recently opened generated pages offline", () => {
     assert.equal((await store.keys()).length, cap);
   });
 
-  const tick = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
+  const drainPagesQueue = (sw) => sw.constant("inPagesQueue")(async () => {});
+  // Polls (bounded, yielding to the event loop) until the condition holds.
+  const until = async (condition) => {
+    for (let i = 0; i < 1000; i += 1) {
+      if (await condition()) return;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.fail("condition was never met");
+  };
   const storedBody = async (sw, pathname) => {
     const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
     const hit = await store.match(`${ORIGIN}${pathname.replace(/\/+$/, "")}`);
@@ -715,7 +724,7 @@ test.describe("recently opened generated pages offline", () => {
     const { response } = await sw.request("/find/slow-page/", { mode: "navigate" });
     assert.equal(await body(response), "cached shell", "the shell is shown while the network is slow");
     release(html("slow page arrived"));
-    await tick();
+    await until(async () => (await storedBody(sw, "/find/slow-page/")) !== undefined);
     assert.match(await storedBody(sw, "/find/slow-page/"), /slow page arrived/);
   });
 
@@ -732,7 +741,6 @@ test.describe("recently opened generated pages offline", () => {
     const held = sw.constant("inPagesQueue")(() => gate);
     net.answer = () => html("version two");
     await body((await sw.request("/find/page-5/", { mode: "navigate" })).response);
-    await tick();
     // Offline now, the stored (older) copy is shown and its recency refresh is queued after the store.
     net.hang = true;
     assert.match(await body((await sw.request("/find/page-5/", { mode: "navigate" })).response), /version one/);
@@ -741,7 +749,8 @@ test.describe("recently opened generated pages offline", () => {
     await body((await sw.request("/find/brand-new/", { mode: "navigate" })).response);
     openGate();
     await held;
-    await tick(100);
+    await until(async () => /version two/.test((await storedBody(sw, "/find/page-5/")) || ""));
+    await drainPagesQueue(sw);
     assert.match(await storedBody(sw, "/find/page-5/"), /version two/, "the fresher copy wins");
     const store = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
     assert.ok((await store.keys()).length <= cap, "never over the cap");
@@ -753,6 +762,30 @@ test.describe("recently opened generated pages offline", () => {
     await withShell(sw);
     await open(sw, "/find/during-update/");
     assert.equal(await storedBody(sw, "/find/during-update/"), undefined);
+  });
+
+  test("a page fetched while a newer release is installing is not stored under this release", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network, installing: true });
+    await withShell(sw);
+    await open(sw, "/find/during-install/");
+    await drainPagesQueue(sw);
+    assert.equal(await storedBody(sw, "/find/during-install/"), undefined);
+  });
+
+  test("a newer release that starts installing while a page waits to be written stops that write", async () => {
+    const net = switchable();
+    const sw = loadServiceWorker({ network: net.network });
+    await withShell(sw);
+    let openGate;
+    const gate = new Promise((resolve) => { openGate = resolve; });
+    const held = sw.constant("inPagesQueue")(() => gate);
+    await open(sw, "/find/raced-install/");
+    sw.registration.installing = {};
+    openGate();
+    await held;
+    await drainPagesQueue(sw);
+    assert.equal(await storedBody(sw, "/find/raced-install/"), undefined);
   });
 
   test("only real 200 HTML pages from this app are stored", async () => {
