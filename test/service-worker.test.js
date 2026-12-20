@@ -639,7 +639,10 @@ test.describe("recently opened generated pages offline", () => {
     await appCache.put("./app.html", new Response("cached shell"));
     return appCache;
   }
-  const open = async (sw, pathname) => { const { response } = await sw.request(pathname, { mode: "navigate" }); const text = await body(response); await sw.settle(); return text; };
+  // Lets the in-memory page write start (a macrotask turn runs every pending microtask), then waits
+  // for the page cache's queue to run everything queued so far. No fixed delay.
+  const flushPageWrites = async (sw) => { await new Promise((resolve) => setImmediate(resolve)); await drainPagesQueue(sw); };
+  const open = async (sw, pathname) => { const { response } = await sw.request(pathname, { mode: "navigate" }); const text = await body(response); await flushPageWrites(sw); return text; };
 
   test("a find page the visitor opened is served from its stored copy when the network is down, not the generic shell", async () => {
     const net = switchable();
@@ -780,11 +783,17 @@ test.describe("recently opened generated pages offline", () => {
     let openGate;
     const gate = new Promise((resolve) => { openGate = resolve; });
     const held = sw.constant("inPagesQueue")(() => gate);
-    await open(sw, "/find/raced-install/");
-    sw.registration.installing = {};
+    // The first look at `installing` is the write's outer check (nothing installing yet, so it queues
+    // behind the gate); every later look is the check made when its turn comes, and sees one installing.
+    let looks = 0;
+    Object.defineProperty(sw.registration, "installing", { configurable: true, get: () => { looks += 1; return looks > 1 ? {} : undefined; } });
+    const { response } = await sw.request("/find/raced-install/", { mode: "navigate" });
+    await body(response);
+    await until(() => looks === 1);
     openGate();
     await held;
     await drainPagesQueue(sw);
+    assert.ok(looks >= 2, "the write's own turn re-checked for a newer release");
     assert.equal(await storedBody(sw, "/find/raced-install/"), undefined);
   });
 
