@@ -975,7 +975,7 @@ function isHistoryCategory(place) {
   return Boolean(place) && (
     place.folkloreCategory === "history"
     || place.category === "history"
-    || ["historic", "memorial", "monument", "archaeological_site", "ruins", "castle", "boundary_stone", "roman_road", "museum", "folly"].includes(place.category)
+    || ["historic", "memorial", "monument", "archaeological_site", "ruins", "castle", "boundary_stone", "roman_road", "museum", "folly", "attraction"].includes(place.category)
     || hasPlaceTag(place, "historic_site")
     || hasPlaceTag(place, "war_history")
     || hasPlaceTag(place, "local_history")
