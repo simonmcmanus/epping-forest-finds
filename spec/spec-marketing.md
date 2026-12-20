@@ -483,6 +483,8 @@ business list is capped at the same 10-item display limit as the live list, whil
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
+**One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), styled by id in `css/inspector.css` exactly as the live `<h2>` was, and kept in place by boot (the live app only changes its text). Covered by `test/business-pages.test.js`.
+
 **Governing principle: progressive enhancement, with the static and live
 renders matching as closely as possible.** Every one of these pages must work
 and read as real, specific content with no JS at all — a crawler or a
