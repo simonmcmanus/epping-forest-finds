@@ -1219,7 +1219,7 @@ button.settings-toggle.has-update::after {
 
 .settings-label {
   display: grid;
-  gap: 5px;
+  gap: var(--space-1);
   font-size: 0.9rem;
   color: var(--ink);
   font-weight: 700;
