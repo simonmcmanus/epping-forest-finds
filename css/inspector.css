@@ -248,7 +248,7 @@
 .nearby-anchor-bar-text {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
   color: var(--ink);
