@@ -746,6 +746,8 @@ globalThis.__forestFindsTest = {
   navigationFocusPoint,
   nearbyHeadingUpFocusY,
   tiltActive,
+  beginTiltFrame,
+  endTiltFrame,
   tiltAllowedForCurrentScreen,
   isOverviewScreenActive,
   secondaryScreenActive,
@@ -4289,6 +4291,27 @@ test("tiltActive can respond to pitch before heading-up is active when a real lo
   app.state.compassHeading = null;
   app.state.tiltBetaSmoothed = 45;
   assert.equal(app.tiltActive(), true, "pitch should not wait for a compass heading");
+});
+
+test("a draw frame projects every vertex exactly as unmemoised tiltActive would, and forgets the answer when the frame ends", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  const points = Array.from({ length: 200 }, (_, i) => ({ x: app.state.userLocation.point.x + (i - 100) * 3, y: app.state.userLocation.point.y + (i % 17) * 5 }));
+  const unmemoised = points.map((p) => JSON.stringify(app.worldToScreen(p)));
+  assert.equal(app.tiltActive(), true);
+
+  app.beginTiltFrame();
+  try {
+    assert.deepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised, "projected output is byte-identical inside a frame");
+    app.state.tiltBetaSmoothed = 0; // the frame has already answered: it does not re-read per vertex
+    assert.equal(app.tiltActive(), true);
+  } finally {
+    app.endTiltFrame();
+  }
+  assert.equal(app.tiltActive(), false, "the next frame reads the current pitch, not the last frame's answer");
+  assert.notDeepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised);
 });
 
 test("later real GPS fixes preserve an already tilted camera", () => {
