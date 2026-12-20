@@ -4779,11 +4779,11 @@
         "medical history"
       ],
       "coordinates": {
-        "latitude": 51.7122,
-        "longitude": 0.1226,
-        "accuracy": "street/area approximate"
+        "latitude": 51.70439,
+        "longitude": 0.12344,
+        "accuracy": "building-level point from OpenStreetMap way 863515003 \"Saint Margaret's Hospital\" (via Nominatim), The Plain, Epping CM16 6TL; hospital site, not the plaque position on the building"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "osm_building_point",
       "address": "St Margaret's Hospital, Epping",
       "story": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
       "plaque": {
@@ -4792,10 +4792,11 @@
         "inscription_or_summary": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected from the earlier town-level guess (51.7122, 0.1226, outside the Epping town border) to the OpenStreetMap hospital site (way 863515003, The Plain, Epping). It marks the hospital, not the exact plaque position on the building.",
+      "confidence": "high for plaque/address, site-level for coordinate (OpenStreetMap)",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://www.openstreetmap.org/way/863515003"
       ],
       "external_links": [
         {
@@ -4888,15 +4889,12 @@
       "has_more_detail_links": true
     },
     {
-      "name": "Blue Plaque: Buckhurst Hill Heritage Locations",
+      "name": "Buckhurst Hill Heritage Locations",
       "aliases": [
-        "Buckhurst Hill Heritage Locations",
-        "Buckhurst Hill Heritage Locations blue plaque"
+        "Buckhurst Hill Heritage Locations"
       ],
       "category": [
-        "blue plaque",
-        "heritage plaque",
-        "Buckhurst Hill heritage plaques",
+        "Buckhurst Hill heritage locations",
         "local history"
       ],
       "coordinates": {
@@ -4906,14 +4904,8 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Buckhurst Hill",
-      "story": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
-      "plaque": {
-        "scheme_or_authority": "Buckhurst Hill heritage plaques",
-        "subject": "Buckhurst Hill Heritage Locations",
-        "inscription_or_summary": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
-        "public_location": true
-      },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
+      "story": "Buckhurst Hill Parish Council maintains a list of heritage locations and local history markers around the village.",
+      "notes": "Group entry pointing to the Buckhurst Hill Parish Council heritage locations page. It is not a single plaque; the individual Buckhurst Hill plaques are their own records. Coordinates are approximate village-level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
         "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/"
@@ -6934,7 +6926,6 @@
   ],
   "category_index": {
     "BBC": 1,
-    "Buckhurst Hill heritage plaques": 1,
     "Chigwell": 1,
     "Chingford": 1,
     "Chipping Ongar": 1,
@@ -7083,7 +7074,8 @@
     "wartime remains": 1,
     "wildlife": 2,
     "wood pasture": 4,
-    "woodland": 7
+    "woodland": 7,
+    "Buckhurst Hill heritage locations": 1
   },
   "umbrella_external_links": {
     "official_forest_history": [
