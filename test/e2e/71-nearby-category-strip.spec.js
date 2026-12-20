@@ -2677,12 +2677,16 @@ test.describe("Nearby category rail fold motion", () => {
   // Samples the list's top on a deterministic clock: the click runs inside the page, every animation it starts is paused
   // and stepped through its whole timeline by hand, and the list is measured at each step. A slow or starved CI frame
   // loop can no longer skip the middle of the move, so a real jump in the motion is the only way a step can leap.
+  // Trade-off: the 20 uniform steps measure the animation's trajectory, so a too-fast or too-short glide is not caught
+  // by frame count, and real time-based jank during the glide is not sampled in this loop.
   async function sampleListTop(page) {
     const tops = await page.evaluate(async (steps) => {
       const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
       const out = [top()];
       document.querySelector("#inspectorBody .rail-fold").click();
-      const anims = document.getAnimations();
+      // Scoped to the inspector body (rail and list): a page-wide lookup would also pick up unrelated infinite animations (a spinner).
+      const anims = document.querySelector("#inspectorBody").getAnimations({ subtree: true })
+        .filter((anim) => Number.isFinite(anim.effect.getComputedTiming().endTime));
       const end = Math.max(...anims.map((anim) => anim.effect.getComputedTiming().endTime));
       anims.forEach((anim) => anim.pause());
       for (let step = 1; step <= steps; step += 1) {
