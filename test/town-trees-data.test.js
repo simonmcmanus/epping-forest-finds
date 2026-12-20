@@ -16,20 +16,24 @@ const chunks = index.chunks.map((entry) => ({
 }));
 const trees = chunks.flatMap((c) => c.data.trees);
 
-test("town trees: OpenStreetMap trees total 1857 with the expected per-town counts", () => {
+// Counts below come from the current borders in data/towns.json: each tree is
+// assigned once, to the first of epping, theydon-bois, woodford, wanstead,
+// leytonstone (file order) whose border contains it.
+test("town trees: OpenStreetMap trees total 2915 with the expected per-town counts", () => {
   const osm = trees.filter((t) => t.source === "osm");
-  assert.equal(osm.length, 1857);
+  assert.equal(osm.length, 2915);
   const byTown = {};
   for (const t of osm) byTown[t.town] = (byTown[t.town] || 0) + 1;
-  assert.deepEqual(byTown, { leytonstone: 800, wanstead: 391, woodford: 500, "theydon-bois": 144, epping: 22 });
-  assert.equal(index.sources.osm.recordCount, 1857);
+  assert.deepEqual(byTown, { leytonstone: 1992, wanstead: 468, woodford: 289, "theydon-bois": 144, epping: 22 });
+  assert.equal(index.sources.osm.recordCount, 2915);
 });
 
-test("town trees: Waltham Forest has 385 protected trees, 344 current", () => {
+test("town trees: Waltham Forest has 269 protected trees, 233 current, all inside the Leytonstone border", () => {
   const wf = trees.filter((t) => t.source === "waltham-forest");
-  assert.equal(wf.length, 385);
-  assert.equal(wf.filter((t) => t.current).length, 344);
-  assert.equal(index.sources["waltham-forest"].recordCount, 385);
+  assert.equal(wf.length, 269);
+  assert.equal(wf.filter((t) => t.current).length, 233);
+  assert.equal(index.sources["waltham-forest"].recordCount, 269);
+  assert.ok(wf.every((t) => t.town === "leytonstone"));
 });
 
 test("town trees: every tree sits inside the index bounds with unique ids per town", () => {
@@ -46,10 +50,10 @@ test("town trees: every chunk file count matches its index entry", () => {
     assert.equal(data.trees.length, entry.count, entry.key);
     assert.equal(data.count, entry.count, entry.key);
   }
-  assert.equal(chunks.reduce((s, c) => s + c.entry.count, 0), 1857 + 385);
+  assert.equal(chunks.reduce((s, c) => s + c.entry.count, 0), 2915 + 269);
 });
 
-test("town trees: every tree id is unique across the whole index, including trees shared by two towns", () => {
+test("town trees: every tree id is unique across the whole index, so no tree is listed under two towns", () => {
   const ids = trees.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length);
   const osmIds = {};
@@ -58,8 +62,7 @@ test("town trees: every tree id is unique across the whole index, including tree
     (osmIds[raw] = osmIds[raw] || []).push(t);
   }
   const shared = Object.values(osmIds).filter((list) => list.length > 1);
-  assert.equal(shared.length, 7);
-  for (const list of shared) assert.equal(new Set(list.map((t) => t.id)).size, list.length);
+  assert.equal(shared.length, 0);
 });
 
 test("town trees: the committed data/town-trees is exactly a fresh build", () => {
