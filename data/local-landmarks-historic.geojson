@@ -2280,8 +2280,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1427620",
+        "description": "Two surviving stretches of a 13th-century bank and ditch, at Theydon Bois golf course and Epping Lower Forest, that marked the edge of the medieval Forest of Essex.",
         "phone": null,
-        "address": null,
+        "address": "Boundary between Theydon Bois golf course and Great Gregories Farm, west of M25 Jn27; within woodland south of the B181 (The Plain and Epping Road). Parishes: Theydon Bois, Epping, North Weald Bassett; Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 4.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2313,6 +2314,7 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008893",
+        "description": "Buried remains of a Roman villa on a south-facing slope above the River Roding at Abridge, with masonry buildings, heated floors and tessellated pavements, occupied until the fourth century.",
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 2336.1,
@@ -2346,8 +2348,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1008896",
+        "description": "Buried Roman villa in Loughton, found in 1976, where fieldwalking turned up roof tile, pottery and quern fragments; most of the buildings survive undisturbed below the ploughsoil.",
         "phone": null,
-        "address": null,
+        "address": "Loughton parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1013.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2379,8 +2382,9 @@
         "entrance": null,
         "heritage": "2",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1111129",
+        "description": "A small late 18th-century mansion on Abridge Road, Theydon Bois, built of pale gault brick with a slate roof; it is a Grade II listed building.",
         "phone": null,
-        "address": null,
+        "address": "Theydon Hall, Abridge Road, Theydon Bois, Essex",
         "distanceToForestBoundaryMetres": 1367.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2412,8 +2416,9 @@
         "entrance": null,
         "heritage": "2",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1169643",
+        "description": "A listed building on Stewards Green Road, recorded in the National Heritage List for England.",
         "phone": null,
-        "address": null,
+        "address": "Coopersale Hall, Stewards Green Road",
         "distanceToForestBoundaryMetres": 981.9,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2445,8 +2450,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017386",
+        "description": "Site of a 12th-century Augustinian priory; the crossing of the priory church still stands, alongside buried remains, a moated inner precinct and a fishpond, though most of the site is not open to the public.",
         "phone": null,
-        "address": null,
+        "address": "Latton Priory, London Road, Epping Forest, Essex, CM17 9LH",
         "distanceToForestBoundaryMetres": 1365.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2478,8 +2484,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002158",
+        "description": "A scheduled obelisk in the parish of Waltham Abbey, about 325 metres north-west of Cobbin Pond, protected as a monument of national importance.",
         "phone": null,
-        "address": null,
+        "address": "Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 802.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2511,8 +2518,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017249",
+        "description": "A medieval moated site near Thornwood in North Weald Bassett, with a water-filled moat around a small island, thought to be the manor of the Mareschal family, who held land there by 1280.",
         "phone": null,
-        "address": null,
+        "address": "North Weald Bassett parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 104.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2544,8 +2552,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1020391",
+        "description": "A Second World War decoy airfield at Nazeing, designed to draw bombers away from RAF North Weald, where two brick and concrete night shelters survive.",
         "phone": null,
-        "address": null,
+        "address": "Nazeing parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 985.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2577,8 +2586,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1016618",
+        "description": "The former Royal Gunpowder Factory beside the River Lea, where gunpowder and later explosives were made; surviving mills, blast walls, canals and powder barges can be seen.",
         "phone": null,
-        "address": null,
+        "address": "Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 797.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2610,8 +2620,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1019487",
+        "description": "A Second World War heavy anti-aircraft battery on Lippitts Hill built to guard London's eastern approaches, with surviving gun emplacements, a command post, an underground magazine and anti-tank blocks at the entrance.",
         "phone": null,
-        "address": null,
+        "address": "Heavy Anti-Aircraft Gun Emplacement, Metropolitan Police Cadet Training Centre, Lippitts Hill, Loughton, Essex, IG10 4AL",
         "distanceToForestBoundaryMetres": 196.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2643,6 +2654,7 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1002181",
+        "description": "Remains of Waltham Abbey, a major medieval abbey and burial place of King Harold II, where a 14th-century gatehouse and bridge can be seen free during daylight hours.",
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 1207.5,
@@ -2676,8 +2688,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1016799",
+        "description": "A medieval moated site on Rye Hill Common in North Weald Bassett, with a raised island, a surviving moat on three sides and a probable fishpond.",
         "phone": null,
-        "address": null,
+        "address": "North Weald Bassett and Epping Upland parishes, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 491.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2709,8 +2722,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1021000",
+        "description": "A 1940 concrete Bofors anti-aircraft gun platform with two towers overlooking the Lee Valley, one of only a few of its type to survive in the country.",
         "phone": null,
-        "address": null,
+        "address": "Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 801.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2742,8 +2756,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1017471",
+        "description": "A Grade I listed medieval cross on Waltham Cross High Street, raised by Edward I in 1291 to mark a resting place of Queen Eleanor's funeral procession; one of only three survivors.",
         "phone": null,
-        "address": null,
+        "address": "Broxbourne district, Hertfordshire, non-civil parish",
         "distanceToForestBoundaryMetres": 2737.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2775,8 +2790,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000843",
+        "description": "A Grade II registered public park in Ilford, laid out from older estate gardens and opened between 1899 and 1913, with a 1690s mansion, a long canal, grottoes, lakes and gardens.",
         "phone": null,
-        "address": null,
+        "address": "Redbridge London Borough, Greater London",
         "distanceToForestBoundaryMetres": 1287.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2808,8 +2824,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1001485",
+        "description": "A Grade II registered park and garden near Epping around a late-17th and 18th-century house, with a lake, a walled kitchen garden planned in 1758 and 18th-century landscaping.",
         "phone": null,
-        "address": null,
+        "address": "Epping parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 953.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2841,8 +2858,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1000194",
+        "description": "A Grade II* registered park on the site of a 16th-century deer park, with the Ornamental Water, a grotto, a temple and woodland; part has been public since 1882 as part of Epping Forest.",
         "phone": null,
-        "address": null,
+        "address": "Redbridge and Waltham Forest London Boroughs, Greater London",
         "distanceToForestBoundaryMetres": 75.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2874,8 +2892,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081001",
+        "description": "Grade II* memorial on Tanners Lane, Barkingside, designed by George Frampton in 1908 to honour Thomas Barnardo, founder of Dr Barnardo's Homes, whose ashes were interred here in 1905; it features a bronze figure of Charity with two children.",
         "phone": null,
-        "address": null,
+        "address": "Tanners Lane, Barkingside, London Borough of Redbridge",
         "distanceToForestBoundaryMetres": 2971.7,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2907,8 +2926,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1081014",
+        "description": "Grade II* listed mansion in Valentines Park, built in the late 17th century by James Chadwick and reconstructed around 1769, with a distinctive columned porte cochere and a Venetian staircase window.",
         "phone": null,
-        "address": null,
+        "address": "Valentines Mansion, Valentines Park, London Borough of Redbridge",
         "distanceToForestBoundaryMetres": 1115.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2940,8 +2960,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1124156",
+        "description": "Mid-14th-century stone and brick gatehouse to the Abbey of the Holy Cross at Waltham Abbey, with a pointed archway, listed Grade II* as part of the abbey group.",
         "phone": null,
-        "address": null,
+        "address": "Abbey Gateway, Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1303.4,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -2973,8 +2994,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1183475",
+        "description": "Neo-classical Portland stone mausoleum of about 1797 in St Mary's churchyard, topped with a carved sarcophagus and bearing an epitaph for Martha Pelly, wife of Bank of England director William Raikes.",
         "phone": null,
-        "address": null,
+        "address": "Church of St Mary, High Road, London, E18 2PA",
         "distanceToForestBoundaryMetres": 450.5,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3006,8 +3028,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1357983",
+        "description": "Tall Corinthian column monument of about 1742 in St Mary's churchyard, designed by Sir Robert Taylor to commemorate his early patron Edward Godfrey.",
         "phone": null,
-        "address": null,
+        "address": "Church of St Mary, High Road, London, E18 2PA",
         "distanceToForestBoundaryMetres": 458.3,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3039,8 +3062,9 @@
         "entrance": null,
         "heritage": "1",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1140098",
+        "description": "Grade I building of 1861 at the Royal Gunpowder Factory, Waltham Abbey, a steam-powered gunpowder incorporating mill described as the first such mill to survive on the site and probably in the world.",
         "phone": null,
-        "address": null,
+        "address": "Ministry of Defence Building L157 (Group C), Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1060.2,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3072,8 +3096,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251016",
+        "description": "Grade II* mixing house and saltpetre mill built between 1787 and 1800 at the Royal Gunpowder Factory, Waltham Abbey, where gunpowder ingredients were mixed and crushed; a rare survival of the late 18th-century industry.",
         "phone": null,
-        "address": null,
+        "address": "Ministry of Defence Buildings A201 and A202, Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1271.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3105,6 +3130,7 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251159",
+        "description": "Engine house at the Royal Gunpowder Factory, Waltham Abbey, built with the 1857 boiler house to power the site's earliest steam-driven gunpowder incorporating mill, which has since been demolished.",
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 1168.9,
@@ -3138,8 +3164,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251161",
+        "description": "Grade II* building at the Royal Gunpowder Factory, Waltham Abbey, begun about 1869 as pellet powder buildings and converted in 1877-8 to gunpowder incorporating mills.",
         "phone": null,
-        "address": null,
+        "address": "Ministry of Defence Building L149 (Group E), Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 958.0,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3171,8 +3198,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1251162",
+        "description": "Grade II* yellow-brick incorporating mill of 1867-8 at the Royal Gunpowder Factory, Waltham Abbey, where steam-driven edge runners mixed saltpetre, sulphur and charcoal into gunpowder; later converted for cordite.",
         "phone": null,
-        "address": null,
+        "address": "Ministry of Defence Building L153 (Group D), Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1022.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3204,8 +3232,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1262902",
+        "description": "Grade II* gunpowder incorporating mill of 1888-9 at the Royal Gunpowder Factory, Waltham Abbey, later adapted for cordite and repaired after an explosion in 1902.",
         "phone": null,
-        "address": null,
+        "address": "Ministry of Defence Building L148 (Group G), Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 995.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3237,8 +3266,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1329390",
+        "description": "Grade II* boiler house of 1857 at the Royal Gunpowder Factory, Waltham Abbey, which powered the site's earliest steam-driven incorporating mill, with a dynamo house (L177) added in 1902.",
         "phone": null,
-        "address": null,
+        "address": "Ministry of Defence Buildings L176 (boiler house) and L177, Waltham Abbey parish, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1181.5,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }

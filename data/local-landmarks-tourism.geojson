@@ -3910,8 +3910,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/theydon-bois-earthworks-sculpture-and-woodland-p1641731",
+        "description": "Young woodland and wildflower meadow near Theydon Bois, with a roughly 130 m earthwork sculpture of seed-like mounds that visitors can walk along.",
         "phone": null,
-        "address": null,
+        "address": "Abridge Road, Theydon Bois, Essex",
         "distanceToForestBoundaryMetres": 976.7,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3943,8 +3944,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/attractions/epping-forest-district-museum",
+        "description": "Free museum in a Grade II* listed Tudor building in Waltham Abbey, telling the story of the district through over 50,000 objects and changing exhibitions.",
         "phone": null,
-        "address": null,
+        "address": "39-41 Sun Street, Waltham Abbey, Essex, EN9 1EL",
         "distanceToForestBoundaryMetres": 1081.7,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -3976,8 +3978,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/attractions/the-royal-gunpowder-mills",
+        "description": "Former gunpowder and explosives factory in Waltham Abbey, now a visitor attraction offering guided tours, a gunpowder museum, a rocket vault and site railways.",
         "phone": null,
-        "address": null,
+        "address": "Beaulieu Drive, Waltham Abbey, Essex, EN9 1JY",
         "distanceToForestBoundaryMetres": 661.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -4009,8 +4012,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/attractions/the-national-jazz-archive",
+        "description": "Heritage centre on the first floor of Loughton Library holding photographs, journals, posters and oral histories on the history of jazz in the UK.",
         "phone": null,
-        "address": null,
+        "address": "Loughton Library, Traps Hill, Loughton, Essex, IG10 1HD",
         "distanceToForestBoundaryMetres": 24.1,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -4042,8 +4046,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/attractions/north-weald-and-district-miniature-railway",
+        "description": "Volunteer-run 7¼-inch gauge miniature railway at Hastingwood, where visitors can ride steam, diesel-electric or petrol-hauled trains on selected weekends.",
         "phone": null,
-        "address": null,
+        "address": "Harlow Garden Centre, Canes Lane, Hastingwood, Essex, CM17 9LD",
         "distanceToForestBoundaryMetres": 2160.2,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -4075,8 +4080,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/activities/high-beech-riding-school",
+        "description": "Riding school in High Beech village, open since 1970, offering lessons, pony rides and escorted rides through the surrounding Epping Forest woodland.",
         "phone": null,
-        "address": null,
+        "address": "Pynest Green Lane, Waltham Abbey, Essex, EN9 3QL",
         "distanceToForestBoundaryMetres": 68.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -4108,8 +4114,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/attractions/redwings-ada-cole-horse-sanctuary",
+        "description": "Free-entry visitor centre at Roydon run by the Redwings horse charity, home to almost 70 rescued horses, ponies, donkeys and mules that visitors can meet.",
         "phone": null,
-        "address": null,
+        "address": "Redwings Ada Cole Visitor Centre, Broadlands, Epping Road, Roydon, Essex, EN9 2DH",
         "distanceToForestBoundaryMetres": 1897.7,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -4141,8 +4148,9 @@
         "entrance": null,
         "heritage": null,
         "website": "https://www.visiteppingforest.org/things-to-do/roding-valley-meadows-p1762771",
+        "description": "Nature reserve on the River Roding between Chigwell and Loughton, described as the largest remaining species-rich water meadow in Essex, with footpaths, wildflowers and birds.",
         "phone": null,
-        "address": null,
+        "address": "Grange Farm Centre, Grange Farm Lane, Chigwell, Essex, IG7 6DP",
         "distanceToForestBoundaryMetres": 2377.2,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
@@ -4174,8 +4182,9 @@
         "entrance": null,
         "heritage": "2*",
         "website": "https://historicengland.org.uk/listing/the-list/list-entry/1065620",
+        "description": "Grade II* listed brick house of 1762 in Lloyd Park, now a museum, which was the childhood home of William Morris.",
         "phone": null,
-        "address": null,
+        "address": "The Water House, Lloyd Park (William Morris Gallery), Forest Road, Walthamstow, London E17",
         "distanceToForestBoundaryMetres": 1272.8,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
