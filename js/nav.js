@@ -991,8 +991,17 @@ function setupBackgroundDataSync() {
   setInterval(syncWhenVisible, BACKGROUND_DATA_SYNC_CHECK_INTERVAL_MS);
   syncWhenVisible();
   // While the offline copy is still being saved, ask the worker how far it has got every few seconds.
+  // Stop after SAVING_POLL_STALL_LIMIT polls with no change in the count, so a file that can never be
+  // cached does not keep the page polling all session; the row keeps its last percentage.
+  let lastCached = -1;
+  let stalledPolls = 0;
   const savingTimer = setInterval(() => {
-    if (state.offlineSaved && state.offlineSaved.complete) { clearInterval(savingTimer); return; }
+    const saved = state.offlineSaved;
+    if (saved && saved.complete) { clearInterval(savingTimer); return; }
+    const cached = saved ? saved.cached : -1;
+    stalledPolls = cached === lastCached ? stalledPolls + 1 : 0;
+    lastCached = cached;
+    if (stalledPolls >= 12) { clearInterval(savingTimer); return; }
     requestPrecacheStatus();
   }, 5000);
 }

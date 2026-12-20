@@ -513,6 +513,37 @@ test.describe("Settings screen", () => {
     });
   });
 
+  test.describe("saving for offline polling", () => {
+    test("a status that never completes stops being polled after a bounded number of checks", async ({ page }) => {
+      await page.addInitScript(() => {
+        window.__statusRequests = 0;
+        window.__pollTicks = [];
+        const realSetInterval = window.setInterval.bind(window);
+        window.setInterval = (fn, ms, ...rest) => {
+          const id = realSetInterval(fn, ms, ...rest);
+          if (ms === 5000) window.__pollTicks.push({ id, fn });
+          return id;
+        };
+        const fake = { postMessage: (m) => { if (m && m.type === "PRECACHE_STATUS") window.__statusRequests++; } };
+        Object.defineProperty(navigator.serviceWorker, "controller", { configurable: true, get: () => fake });
+      });
+      await setup(page);
+      await page.click("#settingsToggle");
+      await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", {
+        data: { type: "PRECACHE_STATUS", cached: 40, total: 100, complete: false },
+      })));
+      await expect(page.locator("#offlineSavedStatus")).toHaveText("Saving for offline: 40%");
+      const requests = await page.evaluate(() => {
+        const start = window.__statusRequests;
+        for (let i = 0; i < 40; i++) window.__pollTicks.forEach((t) => t.fn());
+        return window.__statusRequests - start;
+      });
+      expect(requests).toBeGreaterThan(0);
+      expect(requests).toBeLessThanOrEqual(13);
+      await expect(page.locator("#offlineSavedStatus")).toHaveText("Saving for offline: 40%");
+    });
+  });
+
   test.describe("saved for offline", () => {
     // The worker is blocked in these tests, so what it would post (its own count of cached files
     // against its offline list) is delivered at the page boundary.

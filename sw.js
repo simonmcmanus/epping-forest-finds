@@ -587,7 +587,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // A forced refresh must be able to repair a partially populated data cache as well as
 // revalidate the entries it already has. Keep this derived list next to the two source lists so
 // adding a new offline asset cannot make the refresh path forget to download it.
-// One badge size is precached per device (the largest list badge is 88 CSS px, so size = 88 x devicePixelRatio, rounded up to a
+// The smallest badge size (96) plus one density size are precached per device (the largest list badge is 88 CSS px, so size = 88 x devicePixelRatio, rounded up to a
 // size we ship). The page reports its density with each sync; until then a 2x phone is assumed. Other sizes are fetched on demand
 // if the device changes density. This list stays the single source of truth for "everything offline".
 const BADGE_CSS_PX = 88;
@@ -598,7 +598,10 @@ function badgeSizeForDensity(density) {
   return WALK_BADGE_SIZES.find((size) => size >= wanted) || WALK_BADGE_SIZES[WALK_BADGE_SIZES.length - 1];
 }
 function precacheBadgeUrls() {
-  return RESPONSIVE_BADGE_URLS.filter((url) => url.endsWith(`-${precacheBadgeSize}.png`));
+  // Always the smallest size too: srcset (js/categories.js) serves 96 at 1x to the small display sizes (town 48px,
+  // walk-next 40px, share 28px), so 96 is always kept.
+  const smallest = WALK_BADGE_SIZES.reduce((a, b) => Math.min(a, b));
+  return RESPONSIVE_BADGE_URLS.filter((url) => url.endsWith(`-${precacheBadgeSize}.png`) || url.endsWith(`-${smallest}.png`));
 }
 function dataCacheOpportunistic() {
   return [...DATA_CACHE_OPPORTUNISTIC.slice(0, GUIDE_PHOTO_URLS.length + WALK_STOP_BADGE_URLS.length), ...precacheBadgeUrls(), ...DATA_CACHE_OPPORTUNISTIC.slice(GUIDE_PHOTO_URLS.length + WALK_STOP_BADGE_URLS.length)];

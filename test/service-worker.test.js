@@ -182,14 +182,25 @@ test.describe("installing", () => {
     assert.ok(synced.has(absolute("./data/local-environment.geojson")), "a file the page never handed over is fetched by the sync");
   });
 
-  test("a phone precaches one badge size, not all three, and keeps them in the offline list", async () => {
+  test("a phone precaches the small badges plus its density size, not all three, and keeps them in the offline list", async () => {
     const sw = loadServiceWorker();
     await sw.dispatchLifecycle("install");
     await sw.dispatchLifecycle("activate");
     await sw.message({ type: "SYNC_DATA", devicePixelRatio: 2 });
     const badgeSizes = (urls) => new Set(urls.filter((u) => /badge|walk-badges/.test(u) && /-(96|192|384)\.png$/.test(u) && !/icons\/badges\//.test(u)).map((u) => u.match(/-(96|192|384)\.png$/)[1]));
-    assert.deepEqual([...badgeSizes(sw.constant("allDataUrls()"))], ["192"]);
-    assert.deepEqual([...badgeSizes(sw.requested.map((r) => r.url))], ["192"], "only that size is downloaded");
+    assert.deepEqual([...badgeSizes(sw.constant("allDataUrls()"))].sort(), ["192", "96"]);
+    assert.deepEqual([...badgeSizes(sw.requested.map((r) => r.url))].sort(), ["192", "96"], "only those sizes are downloaded");
+  });
+
+  test("a 2x phone still has the 96 badges offline for the small town and walk badges", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    await sw.dispatchLifecycle("activate");
+    await sw.message({ type: "SYNC_DATA", devicePixelRatio: 2 });
+    const urls = sw.constant("allDataUrls()");
+    assert.ok(urls.some((u) => /walk-badges\/.*-96\.png$/.test(u)), "walk badges at 96");
+    assert.ok(urls.some((u) => /town.*-96\.png$/.test(u) || /badges\/.*-96\.png$/.test(u)), "town badges at 96");
+    assert.ok(!urls.some((u) => /walk-badges\/.*-384\.png$/.test(u)), "384 is not wanted at 2x");
   });
 
   test("the worker reports the map as saved for offline only once everything in its list is cached", async () => {
@@ -224,6 +235,7 @@ test.describe("installing", () => {
     await sw.message({ type: "SYNC_DATA", devicePixelRatio: 3 });
     assert.ok(sw.constant("allDataUrls()").some((u) => /walk-badges\/.*-384\.png$/.test(u)));
     assert.ok(!sw.constant("allDataUrls()").some((u) => /walk-badges\/.*-192\.png$/.test(u)));
+    assert.ok(sw.constant("allDataUrls()").some((u) => /walk-badges\/.*-96\.png$/.test(u)));
   });
 
   test("the beta walks files are not downloaded by install or the first data sync", async () => {
