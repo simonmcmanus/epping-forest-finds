@@ -710,7 +710,7 @@ function walkSegmentsMarkup({ items, current, currentReached, groupLabel, stepAr
 
 function walkFactMarkup(labelId, text, escape) {
   if (!text) return "";
-  return `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="${labelId}"><span class="walk-fact-text"><span class="walk-fact-label" id="${labelId}">Did you know</span>${escape(text)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 24)}</p>`;
+  return `<p class="walk-fact" role="group" tabindex="0" aria-labelledby="${labelId}"><span class="walk-fact-text"><span class="walk-fact-label" id="${labelId}">Did you know</span>${escape(text)}</span>${walkIconImg("did-you-know", "walk-fact-icon", 40)}</p>`;
 }
 
 // `back.inRow` puts the back button at the left of the progress row (a stop, which has step arrows); otherwise it sits at the end of the

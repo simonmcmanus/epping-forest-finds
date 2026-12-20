@@ -486,7 +486,8 @@ test.describe("town sheet and walks", () => {
     const at = await icon.boundingBox();
     expect(at.x + at.width / 2, "the icon is in the box's right half").toBeGreaterThan(box.x + box.width / 2);
     expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
-    expect(at.width).toBeLessThanOrEqual(32);
+    expect(at.width, "the icon is big enough to read as a lightbulb").toBeGreaterThanOrEqual(36);
+    expect(at.width).toBeLessThanOrEqual(48);
   });
   test("moving between stops keeps the progress bar in place and slides only the highlighted section along it", async ({ page }) => {
     await open(page, "/walks/save-the-forest");
