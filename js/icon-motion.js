@@ -142,7 +142,7 @@ const IconMotion = (() => {
         parts = [rect(85, 0, 38, 86), rect(123, 0, 48, 86)];
         break;
       case "walking":
-        parts = [rect(0, 0, 256, 72)];
+        parts = [rect(0, 0, 256, 107)];
         break;
       case "tree":
         parts = [rect(0, 0, 256, 155)];
@@ -710,8 +710,8 @@ const IconMotion = (() => {
         part(
           ctx,
           L.parts[0],
-          139,
-          73,
+          129,
+          107,
           b * 0.13 * e,
           1,
           1,

@@ -150,6 +150,36 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-history.png", { fullPage: false });
   });
 
+  const WALK_PROGRESS = { "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null }, "save-the-forest": { reached: [0], startedAt: 2, completedAt: 3 } };
+
+  test("the signed-in Community page shows the walks started: stops reached on one, Done on another, nothing before any is started", async ({ page }) => {
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-walks" }, reports: [] });
+    await setup(page, "/community");
+    await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
+    await expect(page.locator("[data-hero='walks']")).toBeHidden();
+    await page.evaluate((value) => { localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)); }, WALK_PROGRESS);
+    await page.reload();
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
+    const walks = page.locator("[data-hero='walks']");
+    await expect(walks).toContainText("Your walks");
+    await expect(walks.locator("[data-walk-progress='loughton-pub-crawl']")).toContainText("2 of 5 stops");
+    await expect(walks.locator("[data-walk-progress='save-the-forest']")).toContainText("Done");
+    await expect(walks.getByRole("heading", { name: "Your walks" })).toBeVisible();
+    await expect(walks.locator("[data-walk-progress='loughton-pub-crawl'] .walk-progress-ring")).toBeVisible();
+    await walks.locator("[data-walk-progress='loughton-pub-crawl'] a").click();
+    await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
+  });
+
+  test("snapshot: community screen, signed in with walk progress", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript((value) => localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)), WALK_PROGRESS);
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-walks" }, reports: [] });
+    await setup(page, "/community");
+    await expect(page.locator("[data-hero='walks']")).toContainText("Your walks");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-signed-in-walks.png", { fullPage: false });
+  });
+
   test("snapshot: community screen, signed in with a provider picture", async ({ page }) => {
     const PICTURE = "https://pictures.example.test/sam.png";
     const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
@@ -1090,7 +1120,7 @@ test.describe("Your Finds points", () => {
     await row.locator(".community-find-toggle").click();
     const panel = row.locator(".community-find-points");
     await expect(panel).toContainText("outside the 10m check zone");
-    await expect(panel).toContainText("+0 coins");
+    await expect(panel).toContainText("+0");
     await expect(panel).not.toContainText("earned so far");
   });
 
@@ -1206,7 +1236,7 @@ test.describe("Your Finds points snapshots", () => {
     await openYourFindsLog(page, 2);
     await openRow(page, rowFor(page, "English Oak"));
     await openRow(page, rowFor(page, "Tree #900002"));
-    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText("up to +10");
+    await expect(rowFor(page, "Tree #900002").locator(".community-find-points")).toContainText(/Can still arrive later.*The City of London register agrees \+10/);
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-later.png");
   });
 

@@ -1,0 +1,984 @@
+{
+ "dataset": "Walk checkpoints (candidates reviewed by Simon 2026-12-15)",
+ "note": "Checkpoints sit on a trail walk route line, in walking order. A veteran-tree checkpoint is the route point nearest a register tree (treeOffsetM is how far that tree stands from the route, the detour to verify it). A corner checkpoint is a route corner where no tree was used. Walkers are ticked off within 10 m. Veteran-tree checkpoints may be verified from the route point for the existing verify points, within 10 m of the tree. Checkpoints add no stops and earn no coins.",
+ "tickRadiusM": 10,
+ "treeVerifyRadiusM": 10,
+ "checkpoints": [
+  {
+   "walk": "warlies-park-trail",
+   "order": 1,
+   "lat": 51.69277,
+   "lon": 0.04858,
+   "alongM": 0,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 21515,
+    "named": null,
+    "treeOffsetM": 23,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "warlies-park-trail",
+   "order": 2,
+   "lat": 51.69676,
+   "lon": 0.03891,
+   "alongM": 939,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 64,
+    "name": "Checkpoint 2"
+   }
+  },
+  {
+   "walk": "warlies-park-trail",
+   "order": 3,
+   "lat": 51.69067,
+   "lon": 0.05042,
+   "alongM": 2866,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 92,
+    "name": "Checkpoint 3"
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 1,
+   "lat": 51.56939,
+   "lon": 0.04468,
+   "alongM": 451,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 123,
+    "name": "Checkpoint 1"
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 2,
+   "lat": 51.56917,
+   "lon": 0.0495,
+   "alongM": 2123,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 117,
+    "name": "Checkpoint 2"
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 3,
+   "lat": 51.56572,
+   "lon": 0.04146,
+   "alongM": 3362,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 106,
+    "name": "Near Wanstead Tea Hut"
+   }
+  },
+  {
+   "walk": "chestnut-trail",
+   "order": 4,
+   "lat": 51.5675,
+   "lon": 0.04156,
+   "alongM": 4770,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 109,
+    "name": "Near The Temple"
+   }
+  },
+  {
+   "walk": "gifford-wood-trail",
+   "order": 1,
+   "lat": 51.68538,
+   "lon": 0.05072,
+   "alongM": 963,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 126,
+    "name": "Green Lane"
+   }
+  },
+  {
+   "walk": "gifford-wood-trail",
+   "order": 2,
+   "lat": 51.68941,
+   "lon": 0.0415,
+   "alongM": 2056,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 180,
+    "name": "Sergeants Green Lane"
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 1,
+   "lat": 51.64406,
+   "lon": 0.01365,
+   "alongM": 1091,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 24248,
+    "named": null,
+    "treeOffsetM": 11,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 2,
+   "lat": 51.64642,
+   "lon": 0.01748,
+   "alongM": 1472,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 17578,
+    "named": null,
+    "treeOffsetM": 9,
+    "girthMetres": 2.25
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 3,
+   "lat": 51.64712,
+   "lon": 0.0276,
+   "alongM": 2634,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 18049,
+    "named": null,
+    "treeOffsetM": 12,
+    "girthMetres": 2.93
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 4,
+   "lat": 51.63856,
+   "lon": 0.01792,
+   "alongM": 3901,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 21722,
+    "named": null,
+    "treeOffsetM": 21,
+    "girthMetres": 2.52
+   }
+  },
+  {
+   "walk": "hornbeam-trail",
+   "order": 1,
+   "lat": 51.58914,
+   "lon": 0.00569,
+   "alongM": 1858,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 20725,
+    "named": null,
+    "treeOffsetM": 5,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "hornbeam-trail",
+   "order": 2,
+   "lat": 51.57429,
+   "lon": 0.01507,
+   "alongM": 5242,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 97,
+    "name": "Near Leyton Way"
+   }
+  },
+  {
+   "walk": "lime-trail",
+   "order": 1,
+   "lat": 51.56073,
+   "lon": 0.01582,
+   "alongM": 87,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 80,
+    "name": "Near Harrow Road Car Park"
+   }
+  },
+  {
+   "walk": "lime-trail",
+   "order": 2,
+   "lat": 51.5659,
+   "lon": 0.02007,
+   "alongM": 1720,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 78,
+    "name": "Checkpoint 2"
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 1,
+   "lat": 51.67155,
+   "lon": 0.10148,
+   "alongM": 95,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 80,
+    "name": "Near The Bull"
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 2,
+   "lat": 51.68901,
+   "lon": 0.10497,
+   "alongM": 2468,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 96,
+    "name": "Ivy Chimneys Road"
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 3,
+   "lat": 51.68904,
+   "lon": 0.09373,
+   "alongM": 4199,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 63,
+    "name": "Near Forest Side Car Park"
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 4,
+   "lat": 51.68244,
+   "lon": 0.08046,
+   "alongM": 5494,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 17034,
+    "named": null,
+    "treeOffsetM": 21,
+    "girthMetres": 2
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 5,
+   "lat": 51.67677,
+   "lon": 0.07462,
+   "alongM": 6343,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 16496,
+    "named": null,
+    "treeOffsetM": 11,
+    "girthMetres": 2.65
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 6,
+   "lat": 51.67039,
+   "lon": 0.07834,
+   "alongM": 7394,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 11714,
+    "named": null,
+    "treeOffsetM": 12,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "oak-trail",
+   "order": 7,
+   "lat": 51.67056,
+   "lon": 0.08108,
+   "alongM": 8467,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 13301,
+    "named": null,
+    "treeOffsetM": 15,
+    "girthMetres": 2.5
+   }
+  },
+  {
+   "walk": "rowan-trail",
+   "order": 1,
+   "lat": 51.61904,
+   "lon": 0.03256,
+   "alongM": 595,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 21334,
+    "named": null,
+    "treeOffsetM": 13,
+    "girthMetres": 2.47
+   }
+  },
+  {
+   "walk": "rowan-trail",
+   "order": 2,
+   "lat": 51.6214,
+   "lon": 0.04063,
+   "alongM": 1529,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 22110,
+    "named": null,
+    "treeOffsetM": 6,
+    "girthMetres": 2.44
+   }
+  },
+  {
+   "walk": "rowan-trail",
+   "order": 3,
+   "lat": 51.62234,
+   "lon": 0.03308,
+   "alongM": 2286,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 21588,
+    "named": null,
+    "treeOffsetM": 8,
+    "girthMetres": 3.2
+   }
+  },
+  {
+   "walk": "willow-trail",
+   "order": 1,
+   "lat": 51.64228,
+   "lon": 0.03219,
+   "alongM": 939,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 19566,
+    "named": null,
+    "treeOffsetM": 25,
+    "girthMetres": 2.83
+   }
+  },
+  {
+   "walk": "willow-trail",
+   "order": 2,
+   "lat": 51.64752,
+   "lon": 0.0324,
+   "alongM": 1860,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 24351,
+    "named": null,
+    "treeOffsetM": 15,
+    "girthMetres": 2.8
+   }
+  },
+  {
+   "walk": "willow-trail",
+   "order": 3,
+   "lat": 51.64345,
+   "lon": 0.02499,
+   "alongM": 2726,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 17586,
+    "named": null,
+    "treeOffsetM": 19,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 1,
+   "lat": 51.552602,
+   "lon": 0.046602,
+   "alongM": 0,
+   "feature": {
+    "type": "start",
+    "name": "Manor Park Car Park"
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 2,
+   "lat": 51.5901,
+   "lon": 0.00673,
+   "alongM": 6486,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 22524,
+    "named": null,
+    "treeOffsetM": 17,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 3,
+   "lat": 51.60123,
+   "lon": 0.00886,
+   "alongM": 7900,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 22358,
+    "named": null,
+    "treeOffsetM": 5,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 4,
+   "lat": 51.61332,
+   "lon": 0.01033,
+   "alongM": 9390,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 22136,
+    "named": null,
+    "treeOffsetM": 13,
+    "girthMetres": 3.08
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 5,
+   "lat": 51.61648,
+   "lon": 0.01118,
+   "alongM": 9784,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 21738,
+    "named": null,
+    "treeOffsetM": 7,
+    "girthMetres": 1.6
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 6,
+   "lat": 51.63063,
+   "lon": 0.02019,
+   "alongM": 11661,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 18898,
+    "named": null,
+    "treeOffsetM": 23,
+    "girthMetres": 3.27
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 7,
+   "lat": 51.63336,
+   "lon": 0.01816,
+   "alongM": 12021,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 19108,
+    "named": null,
+    "treeOffsetM": 15,
+    "girthMetres": 3.64
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 8,
+   "lat": 51.64349,
+   "lon": 0.02495,
+   "alongM": 13311,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 17586,
+    "named": null,
+    "treeOffsetM": 24,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 9,
+   "lat": 51.65004,
+   "lon": 0.02866,
+   "alongM": 14096,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 22541,
+    "named": null,
+    "treeOffsetM": 20,
+    "girthMetres": 2.85
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 10,
+   "lat": 51.65504,
+   "lon": 0.03529,
+   "alongM": 14865,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Quercus robur",
+    "latin": "Quercus robur",
+    "recordNumber": 21365,
+    "named": null,
+    "treeOffsetM": 21,
+    "girthMetres": 2.2
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 11,
+   "lat": 51.66279,
+   "lon": 0.04107,
+   "alongM": 16010,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 7956,
+    "named": null,
+    "treeOffsetM": 9,
+    "girthMetres": 3.5
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 12,
+   "lat": 51.6646,
+   "lon": 0.04842,
+   "alongM": 16763,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 2217,
+    "named": null,
+    "treeOffsetM": 15,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 13,
+   "lat": 51.66257,
+   "lon": 0.05469,
+   "alongM": 17528,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 2531,
+    "named": null,
+    "treeOffsetM": 19,
+    "girthMetres": 1.43
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 14,
+   "lat": 51.66575,
+   "lon": 0.06112,
+   "alongM": 18278,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 11763,
+    "named": null,
+    "treeOffsetM": 7,
+    "girthMetres": 2.1
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 15,
+   "lat": 51.67023,
+   "lon": 0.0696,
+   "alongM": 19076,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 11891,
+    "named": null,
+    "treeOffsetM": 22,
+    "girthMetres": 4.15
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 16,
+   "lat": 51.67676,
+   "lon": 0.07457,
+   "alongM": 19965,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 16496,
+    "named": null,
+    "treeOffsetM": 8,
+    "girthMetres": 2.65
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 17,
+   "lat": 51.6824,
+   "lon": 0.08015,
+   "alongM": 20792,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 17034,
+    "named": null,
+    "treeOffsetM": 20,
+    "girthMetres": 2
+   }
+  },
+  {
+   "walk": "epping-forest-big-walk",
+   "order": 18,
+   "lat": 51.69376,
+   "lon": 0.11371,
+   "alongM": 24266,
+   "feature": {
+    "type": "end",
+    "name": "End of the walk"
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 1,
+   "lat": 51.63502,
+   "lon": 0.02596,
+   "alongM": 1111,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 19932,
+    "named": null,
+    "treeOffsetM": 5,
+    "girthMetres": 2.95
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 2,
+   "lat": 51.63234,
+   "lon": 0.03503,
+   "alongM": 1863,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 22012,
+    "named": null,
+    "treeOffsetM": 6,
+    "girthMetres": 3.7
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 3,
+   "lat": 51.63315,
+   "lon": 0.05389,
+   "alongM": 3520,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 121,
+    "name": "Near Pentlow Way"
+   }
+  },
+  {
+   "walk": "london-loop-section-19",
+   "order": 4,
+   "lat": 51.62814,
+   "lon": 0.0661,
+   "alongM": 4996,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 86,
+    "name": "Checkpoint 4"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 1,
+   "lat": 51.62418,
+   "lon": 0.08496,
+   "alongM": 849,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 91,
+    "name": "Vicarage Lane"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 2,
+   "lat": 51.62559,
+   "lon": 0.09391,
+   "alongM": 1602,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 88,
+    "name": "Checkpoint 2"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 3,
+   "lat": 51.62101,
+   "lon": 0.10571,
+   "alongM": 2711,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 100,
+    "name": "Checkpoint 3"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 4,
+   "lat": 51.61722,
+   "lon": 0.11654,
+   "alongM": 3854,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 93,
+    "name": "Romford Road"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 5,
+   "lat": 51.61432,
+   "lon": 0.126,
+   "alongM": 4611,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 101,
+    "name": "Checkpoint 5"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 6,
+   "lat": 51.62279,
+   "lon": 0.13696,
+   "alongM": 6119,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 106,
+    "name": "Checkpoint 6"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 7,
+   "lat": 51.61487,
+   "lon": 0.15644,
+   "alongM": 7963,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 96,
+    "name": "Checkpoint 7"
+   }
+  },
+  {
+   "walk": "london-loop-section-20",
+   "order": 8,
+   "lat": 51.61539,
+   "lon": 0.16461,
+   "alongM": 8965,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 93,
+    "name": "Checkpoint 8"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 1,
+   "lat": 51.69407,
+   "lon": 0.11411,
+   "alongM": 44,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 83,
+    "name": "Near Epping Underground Railway Station"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 2,
+   "lat": 51.68853,
+   "lon": 0.12276,
+   "alongM": 966,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 97,
+    "name": "Stewards Green Road"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 3,
+   "lat": 51.69438,
+   "lon": 0.13333,
+   "alongM": 2194,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 99,
+    "name": "Stonards Hill"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 4,
+   "lat": 51.7026,
+   "lon": 0.13523,
+   "alongM": 3303,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 120,
+    "name": "Checkpoint 4"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 5,
+   "lat": 51.69967,
+   "lon": 0.1919,
+   "alongM": 7520,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 104,
+    "name": "Checkpoint 5"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 6,
+   "lat": 51.70055,
+   "lon": 0.21033,
+   "alongM": 9199,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 97,
+    "name": "Checkpoint 6"
+   }
+  },
+  {
+   "walk": "essex-way-epping-start",
+   "order": 7,
+   "lat": 51.70573,
+   "lon": 0.22466,
+   "alongM": 10568,
+   "feature": {
+    "type": "corner",
+    "turnDeg": 99,
+    "name": "Checkpoint 7"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 1,
+   "lat": 51.663168,
+   "lon": 0.065479,
+   "alongM": 0,
+   "feature": {
+    "type": "start",
+    "name": "Golding’s Hill Pond"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 2,
+   "lat": 51.65965,
+   "lon": 0.06104,
+   "alongM": 577,
+   "feature": {
+    "type": "far-point",
+    "name": "Far point of the walk"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 3,
+   "lat": 51.66266,
+   "lon": 0.05569,
+   "alongM": 1229,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 20828,
+    "named": null,
+    "treeOffsetM": 9,
+    "girthMetres": 2.04
+   }
+  }
+ ]
+}

@@ -4,9 +4,17 @@
 
 const ONBOARDING_KEY = "forest-finds-onboarding-v1";
 
+// The Walks chip lists walks rather than choosing map pins, so map setup leaves it out of its group: no chip, and the
+// "Showing N of total" counts are of the place categories only.
+// Map setup offers place categories only, so the merged "Events & walks" group reads "Events" here.
+const ONBOARDING_FILTER_GROUPS = FILTER_GROUPS.map((group) => {
+  const subfilters = group.subfilters.filter((subfilter) => !WALK_FILTER_KEYS.has(subfilter.key));
+  return { ...group, label: subfilters.length < group.subfilters.length && group.key === "events" ? "Events" : group.label, subfilters };
+});
+
 const ONBOARDING_STEPS = [
   { type: "welcome" },
-  ...FILTER_GROUPS.map((g) => ({ type: "group", group: g })),
+  ...ONBOARDING_FILTER_GROUPS.map((g) => ({ type: "group", group: g })),
 ];
 
 if (typeof globalThis !== "undefined") {
@@ -45,7 +53,7 @@ function mapSetupIconMarkup() {
 }
 
 function mapSetupSelectionPreviewMarkup(selected) {
-  const groups = FILTER_GROUPS.map((group) => {
+  const groups = ONBOARDING_FILTER_GROUPS.map((group) => {
     const shown = group.subfilters.filter((subfilter) => selected.has(subfilter.key)).length;
     return { ...group, shown, total: group.subfilters.length };
   });
@@ -71,7 +79,7 @@ function mapSetupSelectionPreviewMarkup(selected) {
 }
 
 function mapSetupShownCategoryCopy(selected) {
-  const total = FILTER_GROUPS.reduce((count, group) => count + group.subfilters.length, 0);
+  const total = ONBOARDING_FILTER_GROUPS.reduce((count, group) => count + group.subfilters.length, 0);
   const shown = Math.min(total, selected.size);
   return `Showing ${shown} of ${total}. Tap a group to change it.`;
 }
@@ -117,7 +125,7 @@ function showOnboarding({ mode = "first-run" } = {}) {
     overlay.classList.remove("fading-out", "opening", "filter-intro");
 
     const steps = filterSetupMode
-      ? [{ type: "filter-intro" }, ...FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
+      ? [{ type: "filter-intro" }, ...ONBOARDING_FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
       : ONBOARDING_STEPS;
     let stepIndex = 0;
     const total = steps.length;

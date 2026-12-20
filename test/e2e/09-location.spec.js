@@ -56,7 +56,7 @@ test.describe("Location and GPS — happy path", () => {
       await expect(page.locator("#inspectorBody")).not.toContainText("Showing things near High Beach");
     });
 
-    test("distance info appears as an always-visible combined distance and walk chip after a GPS fix", async ({ page }) => {
+    test("distance info appears as an always-visible combined walking figure after a GPS fix", async ({ page }) => {
       // Navigate to a tree via URL hash (tree search toggle is hidden on desktop viewports)
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(
@@ -83,10 +83,10 @@ test.describe("Location and GPS — happy path", () => {
       await page.evaluate(() => { els.consentBanner.hidden = true; });
       const row = page.locator("#inspectorBody .nearest-item.is-cue");
       await expect(row).toBeVisible({ timeout: 10_000 });
-      const plural = await page.evaluate(() => POINTS_CURRENCY.plural);
       await expect(row.locator(".nearest-cue")).toContainText(/A tree worth finding/);
       await expect(row.locator(".nearest-cue-tap")).toHaveText("Tap to find out more");
-      await expect(row.locator(".nearest-cue-note")).toHaveText(new RegExp(`^earn \\d+ ${plural}$`));
+      await expect(row.locator(".nearest-cue-note")).toHaveText(/^earn \+\d+$/);
+      await expect(row.locator(".nearest-cue-note [role=img]")).toHaveAccessibleName(/^\d+ coins?$/);
       await expect(row.locator(".nearest-cue")).not.toContainText(/look for tag/i);
       await expect(page.locator(".nearest-cue")).toHaveCount(1);
       // The mocked overlay has been applied, so the map frame cannot precede any high-value cue.
@@ -483,6 +483,13 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     const notice = (page) => page.locator("#locationInviteBanner");
+    // A far visitor lands on the nearest town's screen; these tests are about plain Nearby, so they go back to it first.
+    const backToNearby = async (page) => {
+      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
+      await page.evaluate(() => chooseTown(""));
+      await expect(page).toHaveURL(/\/nearby/);
+      await waitForUiToSettle(page);
+    };
 
     test("says the visitor is too far away to use the app fully, in a notice rather than a blocking dialog", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
@@ -504,15 +511,18 @@ test.describe("Location and GPS — happy path", () => {
       expect(await page.evaluate(() => localStorage.getItem("ff-location-v1"))).not.toBe("declined");
     });
 
-    test("Nearby is centred on High Beach rather than on the visitor", async ({ page }) => {
+    test("Nearby is centred on High Beach rather than on the visitor, and shows the radius pill row instead of the summary sentence", async ({ page }) => {
+      await backToNearby(page);
       const origin = await page.evaluate(() => ({ lat: nearbyOrigin().latitude, lon: nearbyOrigin().longitude, you: state.userLocation.latitude }));
       expect(origin.lat).toBeCloseTo(51.667591, 4);
       expect(origin.lon).toBeCloseTo(0.037454, 4);
       expect(origin.you).toBeCloseTo(51.508, 3);
-      await expect(page.locator("#inspectorType")).toContainText("around High Beach");
+      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
+      await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
     });
 
     test("while browsing a spot the bar keeps its wording but offers no 'Use my location' button", async ({ page }) => {
+      await backToNearby(page);
       await page.evaluate(() => setNearbyAnchor(51.66, 0.02, projectLonLat(0.02, 51.66), "Chingford"));
       await expect(page.locator("#nearbyAnchorBar")).toBeVisible();
       await expect(page.locator("#nearbyAnchorBar .nearby-anchor-bar-text")).toContainText("Chingford");
@@ -520,6 +530,7 @@ test.describe("Location and GPS — happy path", () => {
     });
 
     test("a pin on the map opens from here", async ({ page }) => {
+      await backToNearby(page);
       // A tree drawn where a tap reaches it (not under the sheet or the notice), found with the tap
       // handler's own hit test. Nothing tappable on screen would be a broken precondition, so the
       // test fails rather than skipping. The outside-the-ring case is covered in forest-finds.test.js.
@@ -592,14 +603,14 @@ test.describe("Location and GPS — happy path", () => {
 expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beach, zoomed in on, should be)").not.toBeNull();
       await page.mouse.click(pin.x, pin.y);
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
     });
 
     test("a selected place is shown without directions", async ({ page }) => {
       await page.goto("/nearby#tree=11383");
       await page.waitForFunction(() => { const el = document.getElementById("loadingOverlay"); return !el || el.hidden === true; });
       await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-      await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
       await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
     });
 
@@ -630,6 +641,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
     });
 
     test("picking a far place from a compass-turned Nearby map eases the map back to north and centres on the place without a jump", async ({ page }) => {
+      await backToNearby(page);
       // The ease is what is under test, so motion is on (the suite defaults to reduced motion).
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.evaluate(async () => {
@@ -674,13 +686,21 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       expect(frames[frames.length - 1].offset, "the picked place ends centred in the visible map").toBeLessThan(0.2);
     });
 
-    test("a place page shows the place but no walking distance or compass arrow", async ({ page }) => {
+    test("a place page says too far to walk and shows no compass arrow", async ({ page }) => {
       const key = await page.evaluate(() => placeHashKey(state.landmarks.find((p) => p.latitude != null && p.name)));
       const name = await page.evaluate(() => state.landmarks.find((p) => p.latitude != null && p.name).name);
       await page.goto(`/nearby#place=${key}`);
       await expect(page.locator("#inspectorBody")).toContainText(name);
-      await expect(page.locator("#inspectorBody .walk-chip, #inspectorBody .walk-chip-pending")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
+      await expect(page.locator("#inspectorBody .walk-chip-pending")).toHaveCount(0);
       await expect(page.locator("#compassArrow")).toBeHidden();
+    });
+
+    test("takes the visitor to the nearest town's screen so they can look around, the notice still showing", async ({ page }) => {
+      await expect(notice(page)).toBeVisible();
+      await expect(page).toHaveURL(/\/places\/[a-z-]+\/$/);
+      await expect(page.locator("#inspectorBody .town-tabs")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 
     test("snapshot: far from the forest notice", async ({ page }) => {
@@ -733,7 +753,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
         expect(await page.evaluate(() => ({ onMap: state.userInMapArea, far: state.farFromForest }))).toEqual({ onMap: false, far: false });
         await page.evaluate(() => focusOverviewItem("tree", "11383"));
         await expect(page.locator("#inspectorBody .detail-top-row, #inspectorBody .tree-detail").first()).toBeVisible();
-        await expect(page.locator("#inspectorBody .walk-chip")).toHaveCount(0);
+        await expect(page.locator("#inspectorBody .walk-chip")).toHaveText(/Too far to walk/);
         await expect(page.locator("#compassArrow, .title-compass-arrow").first()).toBeHidden();
         expect(await page.evaluate(() => selectedRouteMetres(selectedCompassTarget())), "no route is drawn").toBeNull();
         expect(await page.evaluate(() => selectedNavigationTargetPoints().length), "the place alone is framed").toBe(1);
@@ -978,10 +998,10 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
     });
 
-    test("the list says it is showing High Beach because no location was shared, for as long as the stand-in is active", async ({ page }) => {
-      // Folded into the Nearby heading's own type line (overviewHeadingText(), js/app.js) rather
-      // than a separate sentence at the top of the list body -- see spec.md "No real location fix".
-      await expect(page.locator("#inspectorType")).toContainText("around High Beach");
+    test("while the High Beach stand-in is active the list shows the radius pill row, not the summary sentence", async ({ page }) => {
+      // The pill row replaces the "Nearest ... around X" summary sentence whenever the list has places to show.
+      await expect(page.locator("#inspectorBody .nearby-radius-row [data-action='toggle-radius']")).toBeVisible();
+      await expect(page.locator("#inspectorBody .nearby-summary"), "the pill row replaced the sentence").toHaveCount(0);
     });
 
     test("the walking radius keeps the ordinary 5-minute default while the anchor is temporary", async ({ page }) => {
@@ -1087,9 +1107,9 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
       expect(isDefault).toBe(true);
       const firstItem = page.locator("#inspectorBody .nearest-list li").first();
       await expect(firstItem).toBeVisible();
-      // A walk-time chip only renders when the list has a real origin to measure from -- the
+      // Passive walking metadata only renders when the list has a real origin to measure from -- the
       // old "list the whole category" fallback for landing pages rendered no distance at all.
-      await expect(firstItem.locator(".walk-chip")).toBeVisible();
+      await expect(firstItem.locator(".nearest-walk")).toBeVisible();
     });
   });
 
@@ -1577,5 +1597,59 @@ test.describe("Asking for location from an empty Nearby list", () => {
     await expect.poll(() => page.evaluate(() => state.compassPermission)).toBe("denied");
     await expect(page.locator("#locationGate")).toBeHidden();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+});
+
+test.describe("Walking time chip on place and tree screens", () => {
+  test.use({ geolocation: { latitude: 51.5, longitude: -0.12, accuracy: 10 }, permissions: ["geolocation"] });
+
+  async function open(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+      localStorage.setItem("ff-location-v1", "granted");
+    });
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length && state.trees?.length);
+  }
+  const showPlace = (page) => page.evaluate(() => {
+    const place = state.landmarks.find((x) => x.latitude != null);
+    state.selected = { type: "landmark", item: place };
+    showLandmarkDetails(place, distanceFromUser(place));
+  });
+  const showTree = (page) => page.evaluate(() => {
+    const tree = state.trees[0];
+    state.selected = { type: "tree", item: tree };
+    showTreeDetails(tree, distanceFromUser(tree), "Tree record");
+  });
+
+  test("a visitor far from the forest says too far to walk on a place and a tree", async ({ page }) => {
+    await open(page);
+    await expect.poll(() => page.evaluate(() => hasRealLocation() && visitorOffMap())).toBe(true);
+    await showPlace(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
+    await showTree(page);
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveText(/Too far to walk/);
+  });
+});
+
+test.describe("Walking time chip with no location", () => {
+  test.use({ permissions: [] });
+
+  test("with no location a place screen shows no walking time", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.landmarks?.length);
+    await page.evaluate(() => {
+      const place = state.landmarks.find((x) => x.latitude != null);
+      state.selected = { type: "landmark", item: place };
+      showLandmarkDetails(place, distanceFromUser(place));
+      return new Promise((r) => setTimeout(r, 900));
+    });
+    await expect(page.locator('#inspectorBody [data-live-field="distance"]')).toBeAttached();
+    await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
   });
 });

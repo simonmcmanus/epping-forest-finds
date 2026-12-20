@@ -36,6 +36,59 @@ test.describe("Loading experience", () => {
     releasePlaces();
   });
 
+  test("while data loads the progress bar never covers the map or nav, and tapping still works", async ({ page }) => {
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    const overlay = page.locator("#loadingOverlay");
+    await expect(overlay).toBeVisible();
+    const box = await overlay.boundingBox();
+    expect(box.height).toBeLessThanOrEqual(4);
+    await expect(overlay).toHaveCSS("pointer-events", "none");
+    const covered = await page.evaluate(() => {
+      const overlayEl = document.getElementById("loadingOverlay");
+      const nav = document.getElementById("settingsToggle");
+      const navRect = nav.getBoundingClientRect();
+      const points = [
+        [innerWidth / 2, innerHeight / 2],
+        [navRect.left + navRect.width / 2, navRect.top + navRect.height / 2]
+      ];
+      return points.map(([x, y]) => overlayEl.contains(document.elementFromPoint(x, y)));
+    });
+    expect(covered).toEqual([false, false]);
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/settings/);
+    releasePlaces();
+  });
+
+  test("in an installed or native launch the progress bar still never covers the map or nav", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "android" };
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query) => (/display-mode:\s*standalone/.test(query)
+        ? { ...original("all"), matches: true, media: query }
+        : original(query));
+    });
+    let releasePlaces;
+    const placesReleased = new Promise((resolve) => { releasePlaces = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson", async (route) => {
+      await placesReleased;
+      await route.continue();
+    });
+    await page.goto("/nearby");
+    const overlay = page.locator("#loadingOverlay");
+    await expect(overlay).toBeVisible();
+    expect((await overlay.boundingBox()).height).toBeLessThanOrEqual(4);
+    await expect(overlay).toHaveCSS("pointer-events", "none");
+    await page.locator("#settingsToggle").click();
+    await expect(page).toHaveURL(/settings/);
+    releasePlaces();
+  });
+
   test("allows browser zoom: the viewport does not disable pinch-zoom, and the map keeps its own touch gestures", async ({ page }) => {
     await page.goto("/nearby");
     const viewport = page.locator('meta[name="viewport"]');
@@ -140,7 +193,7 @@ test.describe("Loading experience", () => {
     await expect(page.locator("[data-step-count='cows']")).toContainText("2");
   });
 
-  test("installs as Forest Finds with the homepage's oak as its logo", async ({ page, request }) => {
+  test("installs as Forest Finds with the trees logo on the loading screen", async ({ page, request }) => {
     await page.goto("/nearby");
     await expect(page.locator(".loading-logo")).toBeVisible();
 
@@ -163,12 +216,12 @@ test.describe("Loading experience", () => {
       expect(size).toBe(icon.sizes);
     }
 
-    // The app's logo is the same oak the homepage shows top left.
-    const bytesOf = async (src) => (await request.get(new URL(src, page.url()).href)).body();
-    const appLogo = await bytesOf(await page.locator(".loading-logo").getAttribute("src"));
-    await page.goto("/");
-    const homepageMark = await bytesOf(await page.locator(".brand-mark").getAttribute("src"));
-    expect(appLogo.equals(homepageMark)).toBe(true);
+    // The loading logo is the app's own trees logo (the homepage keeps its own oak; the two surfaces are independent).
+    const logoSize = await page.locator(".loading-logo").evaluate(async (img) => {
+      await img.decode();
+      return img.naturalWidth > 0 && img.naturalHeight > 0;
+    });
+    expect(logoSize).toBe(true);
   });
 
   test("snapshot: boot loading state, inline progress over the map shell", async ({ page }) => {

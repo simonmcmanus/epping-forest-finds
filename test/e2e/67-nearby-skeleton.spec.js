@@ -187,7 +187,7 @@ test.describe("Nearby loading hold", () => {
     // The one real render is at the radius the reader chose.
     expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(radiusAfter);
     // The header's radius pill names the radius the list was built for (the subtitle no longer repeats it).
-    await expect(page.locator("#inspectorHeaderAction .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
+    await expect(page.locator("#inspectorBody .nearby-radius-row .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
   });
 
   test("the skeleton is hidden from assistive tech and has no focusable placeholders", async ({ page }) => {
@@ -198,7 +198,7 @@ test.describe("Nearby loading hold", () => {
     await expect(skeleton).toBeVisible();
     await expect(skeleton).toHaveAttribute("aria-hidden", "true");
     await expect(skeleton.locator("a, button, input, [tabindex]")).toHaveCount(0);
-    await expect(page.locator("#inspectorType")).toHaveText("Finding places near you…");
+    await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
   });
 
   test("a slow first fix is shown as locating once the bound passes, never as a stand-in list that repaints", async ({ page }) => {
@@ -253,6 +253,8 @@ test.describe("Nearby loading hold", () => {
         rail: box(document.querySelector(railSelector)),
         row: box(document.querySelector(rowSelector)),
         scrollTop: document.querySelector(".inspector-scroll").scrollTop,
+        // The walking-radius pill row appears with the live list only; the skeleton deliberately reserves none.
+        pillRowTop: document.querySelector(".nearby-radius-row")?.getBoundingClientRect().top ?? null,
       };
     }, [railSel, rowSel]);
     await expect(page.locator(".nearby-skel-row").first()).toBeVisible();
@@ -268,7 +270,9 @@ test.describe("Nearby loading hold", () => {
     });
     const after = await measure(".filter-rail", ".nearest-item");
     for (const part of ["heading", "rail", "row"]) {
-      expect(Math.abs(before[part].top - after[part].top), `${part} top`).toBeLessThanOrEqual(4);
+      // The live list's first row sits below the pill row, so the row slot is judged where the pill row begins.
+      const afterTop = part === "row" && after.pillRowTop !== null ? after.pillRowTop : after[part].top;
+      expect(Math.abs(before[part].top - afterTop), `${part} top`).toBeLessThanOrEqual(4);
       expect(Math.abs(before[part].height - after[part].height), `${part} height`).toBeLessThanOrEqual(4);
     }
     expect(after.scrollTop).toBe(before.scrollTop);
@@ -363,7 +367,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Settings"));
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await page.click("#nearbyToggle");
-    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Epping Forest Finds"
       && !document.querySelector("#inspectorBody .settings-form")));
     await expect(page.locator("#inspectorBody .nearby-skeleton, #inspectorBody .nearest-item").first()).toBeVisible();
     await expect(page.locator("#inspectorBody .settings-form")).toHaveCount(0);
@@ -410,7 +414,7 @@ test.describe("Nearby loading hold on the static index", () => {
     const radiusAfter = await page.evaluate(() => state.walkingDistanceMinutes);
     expect(radiusAfter, "the wheel changed the walking radius").not.toBe(radiusBefore);
     // The live list replaced the static one: its header pill names the new radius (the static index ships none).
-    await expect(page.locator("#inspectorHeaderAction .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
+    await expect(page.locator("#inspectorBody .nearby-radius-row .walk-time")).toHaveText(`${Math.round(radiusAfter)} min`);
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
     await expectRenders(page, 1);
     // The fix then lands. The fixture fix sits at the stand-in's own spot, so the list is unchanged and no new list is
@@ -465,7 +469,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await page.evaluate(() => els.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 200, clientY: 200, bubbles: true, cancelable: true })));
     await page.clock.runFor(1000);
     await page.click("#nearbyToggle");
-    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Nearby"
+    await advanceUntil(page, () => page.evaluate(() => document.getElementById("inspectorTitle").textContent === "Epping Forest Finds"
       && !document.querySelector("#inspectorBody .settings-form")));
     await expect(page.locator("#inspectorBody .nearby-skeleton")).toBeVisible();
     await expectRenders(page, 0);

@@ -26,7 +26,7 @@ async function holdLocationFix(page) {
 }
 
 async function expectNearbyShown(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   expect(await page.evaluate(() => state.selected)).toBeNull();
 }
 

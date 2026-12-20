@@ -17,25 +17,52 @@ function loadIconRegistry() {
   return vm.runInContext("ICON_PATHS", context);
 }
 
+function renderIcon(name, className) {
+  const context = { console, projectLonLat: () => null };
+  vm.createContext(context);
+  for (const file of ["js/shared.js", "js/categories.js", "js/normalize.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(APP_ROOT, file), "utf8"), context, { filename: file });
+  }
+  return vm.runInContext(`appIconHtml(${JSON.stringify(name)}, ${JSON.stringify(className)})`, context);
+}
+
 const iconRegistry = loadIconRegistry();
 const mapIcons = mapIconEntries(iconRegistry);
+
+test("walk badges render three responsive image sizes", () => {
+  const html = renderIcon("walk-badge-save-the-forest", "app-icon walk-card-app-icon");
+  assert.match(html, /src="data\/icons\/walk-badges\/save-the-forest-96\.png"/);
+  assert.match(html, /srcset="[^"]*save-the-forest-96\.png 96w[^"]*save-the-forest-192\.png 192w[^"]*save-the-forest-384\.png 384w/);
+  assert.match(html, /sizes="88px"/);
+});
+
+test("town badges keep their canonical source and render three responsive image sizes", () => {
+  const html = renderIcon("town-loughton-badge", "app-icon");
+  assert.match(html, /src="data\/icons\/town-loughton-badge\.png"/);
+  assert.match(html, /srcset="[^"]*town-loughton-badge-96\.png 96w[^"]*town-loughton-badge-192\.png 192w[^"]*town-loughton-badge-384\.png 384w/);
+  assert.match(html, /sizes="48px"/);
+});
 
 test("every registered app icon has a transparent background around its artwork", () => {
   for (const [slug, file] of Object.entries(iconRegistry)) {
     const { width, height, data } = pngPixels(fs.readFileSync(path.join(APP_ROOT, file)));
+    // A town badge is trimmed tight to its artwork (no side padding), so a rectangular sign can touch its
+    // corners; it must still sit on a transparent background rather than a filled box.
+    // A town's landmark picture is trimmed the same way.
+    const trimmed = /^town-[a-z-]+-badge$/.test(slug) || /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|high-beach)$/.test(slug);
     let transparent = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const alpha = data[(y * width + x) * 4 + 3];
         // Ignore barely visible antialiasing residue in illustrated masters.
         if (alpha < 16) transparent++;
-        if ((x < width * 0.05 || x >= width * 0.95) &&
+        if (!trimmed && (x < width * 0.05 || x >= width * 0.95) &&
             (y < height * 0.05 || y >= height * 0.95)) {
           assert.ok(alpha < 16, `${slug} must have transparent corners`);
         }
       }
     }
-    assert.ok(transparent > width * height * 0.2, `${slug} must have empty space around its silhouette`);
+    assert.ok(transparent > width * height * (trimmed ? 0.02 : 0.2), `${slug} must have empty space around its silhouette`);
   }
 });
 

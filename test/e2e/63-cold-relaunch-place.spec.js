@@ -23,7 +23,7 @@ async function expectPlaceShown(page, name = PLACE_NAME) {
 }
 
 async function expectNearbyShown(page) {
-  await expect(page.locator("#inspectorTitle")).toHaveText("Nearby");
+  await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   await expect(page.locator("#inspectorBody > .place-detail")).toHaveCount(0);
 }
 
@@ -366,7 +366,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await launch.evaluate(() => failFix());
     await waitForBootToFinish(launch);
     await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
-    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     expect(new URL(launch.url()).hash).not.toContain("place=");
     expect(new URL(launch.url()).hash).toContain("cow=");
   });
@@ -425,7 +425,7 @@ test.describe("what the reader does while the app is still starting", () => {
     await launch.evaluate(() => releaseFix());
     await waitForBootToFinish(launch);
     await launch.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
-    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Nearby");
+    await expect(launch.locator("#inspectorTitle")).not.toHaveText("Epping Forest");
     await expect(launch.locator("#inspectorTitle")).not.toHaveText(PLACE_NAME);
     expect(await launch.evaluate(() => state.selected?.type)).toBe("cow");
     expect(new URL(launch.url()).hash).toContain("cow=");

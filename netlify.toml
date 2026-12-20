@@ -105,6 +105,66 @@
   to = "/nearby-index.html"
   status = 200
 
+# The old /towns URLs now live under /places (a 301 applies whatever files exist; /towns has none).
+[[redirects]]
+  from = "/towns/*"
+  to = "/places/:splat"
+  status = 301
+
+[[redirects]]
+  from = "/towns"
+  to = "/places/"
+  status = 301
+
+# /places is the generated towns page (scripts/generate-find-pages.js, generateTownsIndexPage).
+[[redirects]]
+  from = "/places"
+  to = "/places/index.html"
+  status = 200
+
+# A town category with no place in the town has no generated page (scripts/generate-find-pages.js writes only the
+# ones with places); the app itself answers it with its empty state. Netlify applies a non-forced rewrite only when
+# no file exists, so every generated /places/<town>/<category>/ page is still served as the file. The category slugs
+# are js/towns.js TOWN_CATEGORY_DEFS.
+[[redirects]]
+  from = "/places/:town/pubs/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/cafes/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/restaurants/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/shops/"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/places/:town/history/"
+  to = "/app.html"
+  status = 200
+
+# /places/<town>/walks/ is the app page itself (walks are a beta feature: no generated page). With the beta it is the town's
+# Walks tab; without it the app shows the town page.
+[[redirects]]
+  from = "/places/:town/walks/"
+  to = "/app.html"
+  status = 200
+
+# /places/<town>/nearby/ is the town page's Nearby tab, a generated page (scripts/generate-find-pages.js, generateTownNearbyPages). Netlify applies
+# this non-forced rewrite only when no file exists, so the generated file is served and the app shell is only the fallback.
+[[redirects]]
+  from = "/places/:town/nearby/"
+  to = "/app.html"
+  status = 200
+
 [[redirects]]
   from = "/nearby/search"
   to = "/app.html"
@@ -129,6 +189,50 @@
   from = "/community"
   to = "/app.html"
   status = 200
+
+# /walks is the app page itself, the list of every walk (a beta feature: without it the app shows Nearby).
+[[redirects]]
+  from = "/walks"
+  to = "/app.html"
+  status = 200
+
+# /walks/<id>/ is the app page itself: walks are a beta feature, so no static page is generated and none is public. Without the beta
+# the app shows the same fallback as /walks. Never indexed (see the X-Robots-Tag header below).
+[[redirects]]
+  from = "/walks/:id"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/walks/:id/"
+  to = "/app.html"
+  status = 200
+
+# /plaques/<slug>/ is a plaque's own page, generated (scripts/generate-business-pages.js) from the app page with the plaque as static
+# markup. Netlify applies these non-forced rewrites only when no file exists, so the generated file is served and the app shell is only
+# the fallback for a plaque with no generated page. Public like /find/**: never on the alpha gate's path list, never noindex.
+[[redirects]]
+  from = "/plaques/:slug"
+  to = "/app.html"
+  status = 200
+
+[[redirects]]
+  from = "/plaques/:slug/"
+  to = "/app.html"
+  status = 200
+
+# Bare /plaques is not a page: the plaques list is the Nearby category page.
+[[redirects]]
+  from = "/plaques"
+  to = "/nearby/plaques/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/plaques/"
+  to = "/nearby/plaques/"
+  status = 301
+  force = true
 
 # The beta sign-in page: a standalone page outside the app (beta.html imports no app CSS or JS),
 # deliberately not on the alpha gate's path list. It redeems the code, then sends the person to /nearby.
@@ -326,6 +430,22 @@
   for = "/js/data-cache-version.js"
   [headers.values]
     Cache-Control = "no-cache"
+
+# The walks list, a walk's own URL and a town's walks tab are the app shell: never indexed, in step with robots.txt's Disallow lines.
+[[headers]]
+  for = "/walks"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/walks/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/places/*/walks/"
+  [headers.values]
+    X-Robots-Tag = "noindex"
 
 # The native app (whose pages are served from the app bundle, not this site) downloads changed
 # datasets from here, so the public data is readable cross-origin. The manifest that lists what

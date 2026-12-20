@@ -23,6 +23,8 @@ function headsUpScore(entry, origin, heading) {
 // without orientation -- this is the plain nearest-first order it has always been.
 function headsUpSortedEntries(entries) {
   if (!Array.isArray(entries) || entries.length < 2) return entries;
+  // A town category (js/app.js townCategoryScope) lists the whole town nearest first, the order its generated page has.
+  if (typeof townCategoryScope === "function" && townCategoryScope()) return entries;
   const heading = nearbyListHeading();
   const origin = nearbyOrigin();
   if (!Number.isFinite(heading) || !origin) return entries;

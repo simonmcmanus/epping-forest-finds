@@ -192,6 +192,8 @@ async function firstSelectionDestination(page, { heading, panFirst }) {
       state.renderedNavigationHeading = h + 50;
     }, heading);
   }
+  // Let the opening layout (sheet height, list) land, so both selections are framed against the same sheet.
+  await waitForUiToSettle(page);
   await page.evaluate(() => {
     window.__firstDestination = null;
     const original = moveCamera;
