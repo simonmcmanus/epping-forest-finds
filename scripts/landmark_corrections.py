@@ -13,7 +13,7 @@ def load_corrections(data_dir):
 def load_merged_duplicates(data_dir):
     """OSM ids that duplicate a place already on the map; a refresh from Overpass drops them so a merge is not undone."""
     path = data_dir / 'landmark-corrections.json'
-    return json.loads(path.read_text()).get('mergedDuplicates', {}) if path.exists() else {}
+    return json.loads(path.read_text()).get('mergedDuplicates') or {} if path.exists() else {}
 
 
 def corrected_coordinates(feature_id, coordinates, corrections):

@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
-from landmark_corrections import corrected_coordinates  # noqa: E402
+from landmark_corrections import corrected_coordinates, load_merged_duplicates  # noqa: E402
 
 
 def expected_distance(point):
@@ -81,6 +81,12 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 self.assertEqual(corrected_coordinates('node/1', osm, {'node/1': {'coordinates': override}}), osm)
         good = {'node/1': {'coordinates': [0.0575, 51.6505], 'coordinatesSource': 'https://example.org'}}
         self.assertEqual(corrected_coordinates('node/1', osm, good), [0.0575, 51.6505])
+
+    def test_a_null_or_missing_merged_duplicates_list_is_treated_as_empty(self):
+        for body in ({'corrections': {}, 'mergedDuplicates': None}, {'corrections': {}}):
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as directory:
+                (Path(directory) / 'landmark-corrections.json').write_text(json.dumps(body))
+                self.assertEqual(load_merged_duplicates(Path(directory)), {})
 
 
 if __name__ == '__main__':
