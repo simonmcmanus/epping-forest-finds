@@ -616,6 +616,8 @@ async function loadMapData() {
   const notifyInteractiveDataChange = () => scheduleInteractiveDataChange();
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
+  // What the open place panel shows (see showLandmarkDetails).
+  const OPEN_PLACE_FIELDS = ["name", "type", "categoryLabel", "address", "area", "openingHours", "website", "phone", "description", "summary", "folkloreSummary", "folkloreCategory", "findSlug", "royal", "verifiedAt", "businessAddress", "sourceUrl", "status", "startDate", "endDate"];
   const businessById = new Map();
   const attachBusinessMetadata = () => {
     state.landmarks = state.landmarks.map((place) => {
@@ -725,14 +727,19 @@ async function loadMapData() {
 
     return Promise.all([businessSlugsPromise, ...landmarkPromises, folklorePromise, eventsPromise]).then((results) => {
       if (swapOnce && landmarkSources.length && !landmarkFileMissing) {
+        // An open place still holds the pre-swap object until the swap re-points it below.
+        const openBefore = state.selected?.type === "landmark" ? state.selected.item : null;
         state.landmarks = reconcileLinkedLandmarks(landmarkSources);
         pruneBeyondMapReach({ trees: false, cows: false });
         attachBusinessMetadata();
-        // An open place still holds the pre-swap object: point it at the swapped-in place with the same id.
-        const selected = state.selected;
-        if (selected?.type === "landmark") {
-          const swappedIn = state.landmarks.find((place) => place.id === selected.item.id);
-          if (swappedIn && swappedIn !== selected.item) showLandmarkDetails(swappedIn, distanceFromUser(swappedIn));
+        if (openBefore?.id != null) {
+          const swappedIn = state.landmarks.find((place) => place.id === openBefore.id);
+          if (swappedIn) {
+            state.selected = { ...state.selected, item: swappedIn };
+            // Re-render only when the panel would read differently, so scroll and the walk chip are left alone.
+            const shown = (place) => JSON.stringify(OPEN_PLACE_FIELDS.map((key) => place[key] ?? null));
+            if (shown(swappedIn) !== shown(openBefore)) showLandmarkDetails(swappedIn, distanceFromUser(swappedIn));
+          }
         }
         setLoadStep("places", "loading", state.landmarks.length);
         notifyInteractiveDataChange();

@@ -157,6 +157,46 @@ test("a stale boot file never shrinks the places list while the source files reb
   expect(counts[counts.length - 1]).toBeGreaterThan(real.count - 50);
 });
 
+test("a place open during the rebuild stays open and is the rebuilt place", async ({ page }) => {
+  const real = await (await page.request.get("/data/boot-places.json")).json();
+  const stale = {
+    ...real,
+    sources: { ...real.sources, "data/business-slugs.json": "0".repeat(64) },
+    canonicalSources: { ...real.canonicalSources, "data/business-slugs.json": "0".repeat(64) },
+  };
+  await page.route("**/data/boot-places.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(stale) }));
+  let foodRequests = 0;
+  let releaseFood = () => {};
+  const foodHeld = new Promise((resolve) => { releaseFood = resolve; });
+  await page.route(/\/data\/local-landmarks-food\.geojson/, async (route) => {
+    foodRequests += 1;
+    if (foodRequests > 1) await foodHeld;
+    await route.continue();
+  });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.goto("/nearby");
+  await page.waitForFunction(() => document.querySelector('[data-load-step="places"]')?.classList.contains("done"));
+  const title = await page.evaluate(() => {
+    const place = state.landmarks.find((p) => p.id && !p.findSlug && !p.aliasIds && p.name);
+    window.__bootPlace = place;
+    // The open place differs from the rebuilt one in something the panel shows.
+    place.categoryLabel = "Stale boot label";
+    state.selected = { type: "landmark", item: place };
+    showLandmarkDetails(place, null);
+    return document.getElementById("inspectorTitle").textContent;
+  });
+  await expect(page.locator("#inspectorType")).toHaveText("Stale boot label");
+  releaseFood();
+  await page.waitForFunction(() => !state.landmarks.includes(window.__bootPlace), null, { timeout: 30000 });
+  await page.evaluate(() => mapDataHandOverSettled());
+  // The open selection is the place now in the list, not the discarded boot object, and the panel still shows it.
+  expect(await page.evaluate(() => state.selected.type === "landmark" && state.landmarks.includes(state.selected.item))).toBe(true);
+  expect(await page.evaluate(() => state.selected.item.id === window.__bootPlace.id)).toBe(true);
+  await expect(page.locator("#inspectorTitle")).toHaveText(title);
+  await expect(page.locator("#inspectorType")).not.toHaveText("Stale boot label");
+});
+
 test("a landmark file that fails during the rebuild leaves the boot places as they are", async ({ page }) => {
   const real = await (await page.request.get("/data/boot-places.json")).json();
   const stale = {
