@@ -67,6 +67,10 @@ const SELECTION_MARKER_EXIT_MAX_STAGGER_MS = 60; // keep a dense view's exit sho
 const SELECTION_MARKER_REVEAL_DELAY_MS = 180; // let the old Nearby pins leave before the destination arrives
 const SELECTION_MARKER_REVEAL_MS = 220; // selected destination fade-in after that handoff gap
 const OVERVIEW_REFIT_ANIMATION_MS = 420; // recompute the overview/secondary-screen camera fit after a UI state change (filter change, opening Filter/Settings/Report, radius toggle, a late location fix)
+// The first /places/ open of a page load: the towns frame eases in from a slightly zoomed-out copy of itself (a
+// cinematic push, not a jump), while the map fades up. Nothing like a fly-in: the start is only this much wider.
+const TOWNS_LOAD_REVEAL_START_SCALE = 0.92;
+const TOWNS_LOAD_REVEAL_MS = 900;
 const OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS = 520; // ensureOverviewTargetsVisible's (and centerOverviewOnUserLocation's) own default when a caller doesn't specify one
 const HEADING_UP_NAV_ANIMATION_MS = 500; // standard duration for heading-up alignment and selection-commit transitions (goToInitialView, zoomToSelection)
 const MIN_HEADING_UP_ANIMATION_MS = 200; // floor for animateToHeadingUpNavigationViewport's duration
@@ -5741,6 +5745,35 @@ function restorePageBehind(overlay) {
 }
 
 // `restoreToken` reopens the picker for a history entry that already carries it (Forward onto it), without pushing another.
+// The direct /places/ load's towns frame plays its reveal once per page load (see townsPageLoadReveal).
+let townsPageRevealPlayed = false;
+
+// The first /places/ open after its towns arrive. Before the towns come in the forest is drawn at a tiny scale (the
+// dot); animating from there to the towns frame zoomed in almost five times in one sweep. Instead the camera starts
+// at a slightly zoomed-out copy of the final towns frame, eases to it, and the canvas fades up in the same beat.
+// Reduced motion keeps the plain snap (the caller falls back to ensureOverviewTargetsVisible).
+function townsPageLoadReveal() {
+  townsPageRevealPlayed = true;
+  const canvas = els.canvas;
+  // The final frame, computed exactly as the towns map frames it on a plain open.
+  ensureOverviewTargetsVisible({ animate: false });
+  const final = { scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty };
+  if (!(final.scale > 0) || !canvas) return;
+  const k = TOWNS_LOAD_REVEAL_START_SCALE;
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  state.viewport.scale = final.scale * k;
+  state.viewport.tx = cx - (cx - final.tx) * k;
+  state.viewport.ty = cy - (cy - final.ty) * k;
+  // Eases from that start to the same final fit: a small zoom ratio, so the ordinary cubic ease applies (no arc).
+  ensureOverviewTargetsVisible({ animate: true, durationMs: TOWNS_LOAD_REVEAL_MS });
+  const stage = els.mapStage;
+  if (stage) {
+    stage.classList.add("towns-load-in");
+    stage.addEventListener("animationend", () => stage.classList.remove("towns-load-in"), { once: true });
+  }
+}
+
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
@@ -5764,7 +5797,8 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   townPickerState.sheetWasMinimized = els.inspector.classList.contains("minimized");
   // The sheet stays open: it is the Epping Forest panel here (forestPanelHtml), at the one shared sheet height (50%, or the height the reader dragged it to; css/map-ui.css), so the towns frame is fitted against that footprint.
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
-  ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
+  if (restoreToken === "towns-page" && !townsPageRevealPlayed && state.dataLoaded && !prefersReducedMotion()) townsPageLoadReveal();
+  else ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();
   // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
   if (!restoreToken) writeHistoryEntry(onTownsPage() ? "replaceState" : "pushState", { ...(history.state || {}), townPicker: townPickerState.token }, "/places/");
