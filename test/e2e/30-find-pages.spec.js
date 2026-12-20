@@ -970,6 +970,14 @@ test("the page title is the one h1, on a generated page before boot and in the l
   const staticText = (await staticTitle.textContent()).trim();
   const titleStyle = (loc) => loc.evaluate((el) => { const s = getComputedStyle(el); return { fontSize: s.fontSize, fontWeight: s.fontWeight }; });
   const staticStyle = await titleStyle(staticTitle);
+  // The page title must outrank an ordinary inspector heading (an h2 in the same panel), not shrink to it.
+  const h2Size = await staticPage.evaluate(() => {
+    const h2 = document.createElement("h2");
+    h2.textContent = "probe";
+    document.querySelector("#inspectorTitle").closest(".inspector").appendChild(h2);
+    return parseFloat(getComputedStyle(h2).fontSize);
+  });
+  expect(parseFloat(staticStyle.fontSize)).toBeGreaterThan(h2Size);
   await context.close();
 
   await skipOnboarding(page);
@@ -977,11 +985,11 @@ test("the page title is the one h1, on a generated page before boot and in the l
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h1#inspectorTitle")).toHaveText(staticText);
   expect(await titleStyle(page.locator("h1#inspectorTitle"))).toEqual(staticStyle);
-  // Both are the shared panel heading size (1.45rem = 23.2px), not a smaller h1-only override.
-  expect(staticStyle.fontSize).toBe("23.2px");
 
   // The live app's own screens (no generated page behind them) carry the same single h1.
   await gotoAndWaitForMap(page, "/nearby/filter");
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(page.locator("h1#inspectorTitle")).toBeVisible();
+  // The app shell's own panel heading is the reference: the generated page must not render its h1 smaller.
+  expect(await titleStyle(page.locator("h1#inspectorTitle"))).toEqual(staticStyle);
 });
