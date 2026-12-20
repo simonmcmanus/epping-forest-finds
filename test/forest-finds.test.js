@@ -2211,6 +2211,19 @@ test("a dense patch the size of a phone screen is never reduced to one or two cl
   }
 });
 
+test("a dense phone-sized patch lays out the same with grouping memory as from scratch, and a pan keeps it spread", () => {
+  const items = markerScatter(1200, 300, ["tree"]);
+  const sizes = (markers) => markers.map((m) => m.items.length).sort((a, b) => a - b).join(",");
+  app.resetMarkerGroupMemory();
+  const fresh = sizes(app.buildMapMarkers(markerLookup(items), markerScreen));
+  const again = sizes(app.buildMapMarkers(markerLookup(items), markerScreen));
+  assert.equal(again, fresh, "a rebuild with memory matches the first build");
+  app.resetMarkerGroupMemory();
+  const panned = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + 211, y: p.y - 95 }));
+  assert.ok(panned.length >= 3, `a pan keeps the patch spread over several clusters (${panned.length})`);
+  app.resetMarkerGroupMemory();
+});
+
 test("zooming in subdivides the clusters of a dense patch, and no two faces ever overlap at any zoom", () => {
   const items = markerScatter(2000, 900, ["tree"]);
   let previousCount = 0;

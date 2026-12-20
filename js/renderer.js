@@ -4873,6 +4873,8 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // CLUSTER_MAX_REFINEMENTS times, each finer grid kept only when it shows more clusters. The common case (enough
   // clusters already) pays nothing. (Not for a what-if probe of a tapped group's own members, whose few clusters say
   // nothing about the live map: the probe must answer for the grid the live map uses. Nor for an opened cluster's members or search results, which are a narrowed view that taps zoom through.)
+  // The level remembered is the one before any refinement, so a build with memory and a fresh one settle alike.
+  const baseLevel = cellLevel;
   const shown = (layout) => layout.groups.filter((g) => g.members.length).length;
   for (let refined = 0; !countsOnly && memoryKey === "main" && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
     const finer = layoutAt(cellWidth / 2);
@@ -4913,7 +4915,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
     });
   }
   const anchors = placedAnchors;
-  _markerMemory.set(memoryKey, { seeds: nextMemory, level: cellLevel === null ? (memoryEntry && memoryEntry.level) : cellLevel, anchors });
+  _markerMemory.set(memoryKey, { seeds: nextMemory, level: baseLevel === null ? (memoryEntry && memoryEntry.level) : baseLevel, anchors });
   return markers;
 }
 
