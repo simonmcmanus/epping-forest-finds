@@ -50,6 +50,19 @@
        required for as="fetch" and makes the preload match the loader's same-origin fetch. Walks are a beta feature
        fetched only when switched on, so they are not preloaded. -->
   <link rel="preload" href="data/towns.json" as="fetch" crossorigin>
+  <!-- The first screen (the Nearby and Places lists and the forest silhouette) is built from these small files: the seven
+       place files (LANDMARK_URLS), the forest outline and the tree chunk index. Starting them with the HTML lets them download
+       alongside the scripts instead of after js/app.js has run; the loader's own fetches (same URL, default same-origin
+       credentials) reuse these requests. They stay in the service worker's DATA_SHELL, so offline is unchanged. -->
+  <link rel="preload" href="data/local-landmarks-food.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-transport.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-gates.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-facilities.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-historic.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-tourism.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/local-landmarks-misc.geojson" as="fetch" crossorigin>
+  <link rel="preload" href="data/forest-outline.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/trees/index.json" as="fetch" crossorigin>
   <link rel="preload" href="data/icons/pin.png" as="image">
   <link rel="preload" href="data/icons/trees/logo.png" as="image">
   <link rel="preload" href="assets/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>
