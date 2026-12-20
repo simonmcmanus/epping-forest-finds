@@ -600,7 +600,7 @@ test.describe("Admin refresh and visibility", () => {
 
 test.describe("Admin touch targets on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const NAV = ["overviewBtn", "peopleBtn", "placesBtn", "navigationBtn", "mapBtn", "communityBtn", "betaBtn"];
+  const NAV = ["overviewBtn", "peopleBtn", "placesBtn", "navigationBtn", "walksBtn", "mapBtn", "communityBtn", "betaBtn"];
 
   test("every navigation link and the map view toggle are at least 44px tall, and the toggle sits inside a 390px screen", async ({ page }) => {
     await openAdmin(page);
@@ -623,7 +623,7 @@ test.describe("Admin on the narrowest phone", () => {
   test("every navigation link is reachable by Tab and is scrolled fully into view when focused", async ({ page }) => {
     await openAdmin(page);
     await page.locator("#overviewBtn").focus();
-    for (const id of ["peopleBtn", "placesBtn", "navigationBtn", "mapBtn", "communityBtn", "betaBtn"]) {
+    for (const id of ["peopleBtn", "placesBtn", "navigationBtn", "walksBtn", "mapBtn", "communityBtn", "betaBtn"]) {
       await page.keyboard.press("Tab");
       await expect(page.locator(`#${id}`)).toBeFocused();
       await expect.poll(async () => {

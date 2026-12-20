@@ -1009,6 +1009,9 @@ globalThis.__forestFindsTest = {
   ledgerMentionHtml,
   openFiltersScreen,
   openSettings,
+  openTownPicker,
+  chooseTown,
+  dismissTownPicker,
   openReportModal,
   goToInitialView,
   applySelectionFromHash,
@@ -10200,6 +10203,47 @@ test("select_map_item GA event carries a specific venue category for landmarks, 
     for (const value of Object.values(call[2])) {
       assert.notEqual(typeof value, "number", "GA item events must never carry raw coordinates");
     }
+  }
+});
+
+test("opening the Places map sends one GA screen_view, without coordinates", () => {
+  const calls = [];
+  const originalGtag = app.windowStub.gtag;
+  app.windowStub.gtag = (...args) => calls.push(args);
+  const names = () => calls.filter((c) => c[1] === "screen_view").map((c) => c[2].screen_name);
+  try {
+    withTownCategory(app, () => {
+      try { app.openTownPicker(null); } catch (_) { /* the stub DOM may stop a later step; the view is sent first */ }
+      assert.deepEqual(names(), ["Places"], "Places sends screen_view exactly once");
+      for (const c of calls) for (const v of Object.values(c[2] || {})) assert.notEqual(typeof v, "number");
+      try { app.dismissTownPicker({ refit: false, render: false, keepUrl: true }); } catch (_) { /* nothing to close */ }
+    });
+  } finally {
+    app.windowStub.gtag = originalGtag;
+  }
+});
+
+test("choosing a town sends one Town screen_view, not for a repeat choice or the automatic open", () => {
+  const calls = [];
+  const originalGtag = app.windowStub.gtag;
+  app.windowStub.gtag = (...args) => calls.push(args);
+  const names = () => calls.filter((c) => c[1] === "screen_view").map((c) => c[2].screen_name);
+  const savedSlug = app.state.townSlug;
+  try {
+    withTownCategory(app, () => {
+      app.state.townSlug = null;
+      try { app.chooseTown("loughton", { automatic: true }); } catch (_) { /* the stub DOM may stop a later step */ }
+      assert.deepEqual(names(), [], "the automatic open sends nothing");
+      app.state.townSlug = null;
+      try { app.chooseTown("loughton"); } catch (_) { /* as above */ }
+      assert.deepEqual(names(), ["Town"], "a visitor's choice sends one view");
+      app.state.townSlug = "loughton";
+      try { app.chooseTown("loughton"); } catch (_) { /* as above */ }
+      assert.deepEqual(names(), ["Town"], "choosing the open town again sends nothing");
+    });
+  } finally {
+    app.state.townSlug = savedSlug;
+    app.windowStub.gtag = originalGtag;
   }
 });
 

@@ -1651,7 +1651,7 @@ function openNearestTownWhenFar() {
   state.farTownPending = false;
   if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
   const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
-  if (town) chooseTown(town.slug);
+  if (town) chooseTown(town.slug, { automatic: true });
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -4768,6 +4768,7 @@ function walksPageGroupsHtml(walks) {
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
 function openWalksPage({ keepUrl = false } = {}) {
   if (!walksEnabled()) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walks");
   // Clicked from the /places/ page's own tab strip, the towns map is still choosing: that choice is over, so the Walks page takes the panel and the map.
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
@@ -5366,13 +5367,19 @@ function walkReachCurrentStop() {
     refreshWalkReachZone();
     return;
   }
-  const wasComplete = walkProgressOf(walk).status === "complete";
+  const before = walkProgressOf(walk);
+  const wasComplete = before.status === "complete";
   let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
   if (!progress.saved) {
     // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
     const live = document.getElementById("walkLive");
     if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
     return;
+  }
+  // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
+  if (typeof trackWalkEvent === "function" && !before.reached.includes(screen.stopIndex)) {
+    if (!before.reached.length) trackWalkEvent("start", walk.id, screen.stopIndex, walk.stops.length);
+    trackWalkEvent("stage", walk.id, screen.stopIndex, walk.stops.length);
   }
   if (progress.count >= walk.stops.length && !progress.completedAt) {
     progress = markWalkComplete(walk.id, walk.stops.length);
@@ -5382,6 +5389,7 @@ function walkReachCurrentStop() {
       if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
       return;
     }
+    if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
   }
   if (typeof appHaptic === "function") appHaptic("reward");
   const finished = progress.status === "complete" && !wasComplete;
@@ -5462,6 +5470,7 @@ function openWalkShare(opener) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk || walkShareState.overlay) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Walk share");
   const stopIndex = Number.isInteger(screen.stopIndex) ? screen.stopIndex : null;
   const title = stopIndex == null ? "Share this walk" : "Share this fact";
   const url = walkShareUrl(walk);
@@ -5637,6 +5646,7 @@ function restorePageBehind(overlay) {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
+  if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");
   overlay.className = "town-picker town-choose-bar";
   overlay.setAttribute("role", "region");
@@ -5757,8 +5767,10 @@ if (history.state && history.state.townPicker) history.replaceState({ ...history
 
 // A town chosen: the town sheet on its About tab, the camera on the town, and the town's About address /places/<slug>/ (replacing
 // the picker's own history entry). "" is the whole forest: no town.
-function chooseTown(slug) {
+function chooseTown(slug, { automatic = false } = {}) {
   const next = slug && loadedTownBySlug(slug) ? slug : null;
+  // Counted when the visitor opens a different town, not for the automatic far-from-the-forest open or a repeat choice.
+  if (next && !automatic && next !== state.townSlug && typeof trackGaScreenView === "function") trackGaScreenView("Town");
   const wasPicker = Boolean(townPickerState.overlay && history.state && history.state.townPicker === townPickerState.token);
   // The camera goes straight to the town below: no refit to the whole forest on the way (one move, not two).
   // Its own render is skipped: it would sync the address to the town before this choice and push a second entry; the render below draws the chosen town.
