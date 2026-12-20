@@ -3028,7 +3028,8 @@ function endNearbyRadiusGesture() {
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  return Boolean(state.userLocation && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
+  // A town's map is framed on the town, with no walking radius to resize: the wheel and pinch zoom the camera.
+  return Boolean(state.userLocation && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3068,7 +3069,7 @@ function startFreePanPinch(kind, point, distance) {
   }
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
-  if (freePanEligible()) beginFreePan();
+  if (freePanEligible() && !townMapShowing()) beginFreePan();
   stopViewportAnimation();
   cancelZoomChase();
   beginPanLimitGesture();
@@ -3641,6 +3642,8 @@ function mapTakesGesturesAsFreePan() {
 // A free pan the screen has just lost eligibility for is ended first, so the zoom never starts under a pan that
 // reconcileFreePan would end next frame.
 function mapGestureZoomsCamera() {
+  // A town's map zooms in place like Community far from the forest: no free pan, so no recentre button to leave behind.
+  if (townMapShowing()) return true;
   if (communityScreenOpen()) {
     if (state.freePan && !freePanEligible()) endFreePan();
     return true;

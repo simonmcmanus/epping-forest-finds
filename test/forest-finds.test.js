@@ -808,6 +808,7 @@ globalThis.__forestFindsTest = {
   beginFreePan,
   endFreePan,
   drawUserRadarOverlayTilted,
+  drawUserRadarOverlay,
   drawUser,
   worldToScreenForOverlayTilted,
   worldToScreenFlat,
@@ -28426,6 +28427,42 @@ test("searching folklore finds History items as well as legends", () => {
   app.state.landmarks.push(place);
   const found = app.searchMapFeatures("folklore");
   assert.ok(found.some((match) => match.item === place), "a History item is found by folklore");
+});
+
+test("on a town page the reader's radar cone is drawn larger than the 80 m cone, so it shows at the town's zoom", () => {
+  const app = loadAppForTests();
+  app.windowStub.matchMedia = (query) => ({ matches: /max-width:\s*760px/.test(query), addEventListener() {}, removeEventListener() {} });
+  resetData(app);
+  useSmallForest(app);
+  const realTowns = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "towns.json"), "utf8"));
+  app.setLoadedTowns({ towns: realTowns.towns });
+  app.state.map3dEnabled = false;
+  app.state.canvasVisibleWidth = 390;
+  app.state.canvasVisibleHeight = 520;
+  withRealFix(app, 51.6415, 0.0780);
+  app.state.userInMapArea = true;
+  app.state.compassHeading = 40;
+  const coneRadius = () => {
+    app.prepareCanvasForDraw();
+    const radii = [];
+    const ctx = recordingCtx();
+    ctx.arc = (x, y, radius) => radii.push(radius);
+    app.drawUserRadarOverlay(ctx);
+    return Math.max(0, ...radii);
+  };
+  app.state.townSlug = "loughton";
+  app.state.townTab = "about";
+  app.ensureOverviewTargetsVisible({ animate: false, force: true });
+  app.stopViewportAnimation();
+  const onTown = coneRadius();
+  const shown = app.state.viewport.scale;
+  assert.ok(onTown >= 48 * app.pixelRatio(), `the cone is at least 48 CSS px long at the town's zoom, got ${onTown}`);
+  // The same zoom off a town page keeps the true 80 m cone, which is only a few pixels here.
+  app.state.townSlug = null;
+  app.location.pathname = "/nearby";
+  app.state.viewport.scale = shown;
+  const elsewhere = coneRadius();
+  assert.ok(elsewhere < onTown / 2, `off a town the cone stays the plain 80 m (${elsewhere} vs ${onTown})`);
 });
 
 // Keep this call last: a test() registered below it would be too late to run.
