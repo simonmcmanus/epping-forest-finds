@@ -182,8 +182,15 @@
         "https://www.visiteppingforest.org/things-to-do/queen-elizabeths-hunting-lodge-p1763291",
         "https://historicengland.org.uk/listing/the-list/list-entry/1293481"
       ],
-      "external_links": [],
-      "has_more_detail_links": false
+      "external_links": [
+        {
+          "title": "City of London: Queen Elizabeth's Hunting Lodge",
+          "url": "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/where-to-go-in-epping-forest/queen-elizabeths-hunting-lodge",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true,
+      "address": "6 Ranger's Road, London E4 7QH"
     },
     {
       "id": "connaught-water",

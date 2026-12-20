@@ -610,22 +610,6 @@
       "id": "way/146355475"
     },
     {
-      "slug": "arfan-supermarket",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Arfan Supermarket",
-      "address": "377 Hoe Street, Walthamstow, London, E17 9AP",
-      "phone": null,
-      "website": null,
-      "lat": 51.5761474,
-      "lon": -0.0144531,
-      "distanceToForestBoundaryMetres": 419.8,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/arfan-supermarket"
-    },
-    {
       "slug": "ark",
       "key": "restaurants",
       "groupKey": "food",
@@ -2530,22 +2514,6 @@
       "id": "manual/cafe-teos"
     },
     {
-      "slug": "caff-nero-554006",
-      "key": "cafes",
-      "groupKey": "food",
-      "name": "Caffè Nero",
-      "address": null,
-      "phone": null,
-      "website": "https://www.caffenero.com/uk/stores/loughton",
-      "lat": 51.6475411,
-      "lon": 0.0555585,
-      "distanceToForestBoundaryMetres": 465.5,
-      "openingHours": "Mo-Sa 07:00-18:00; Su 08:00-17:30",
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "node/6604554006"
-    },
-    {
       "slug": "caff-nero-cm16",
       "key": "cafes",
       "groupKey": "food",
@@ -2578,7 +2546,23 @@
       "id": "way/681099015"
     },
     {
-      "slug": "caffe-nero-cm16",
+      "slug": "caff-nero-ig10",
+      "key": "cafes",
+      "groupKey": "food",
+      "name": "Caffè Nero",
+      "address": "233 High Road, Loughton, Essex, IG10 1AD",
+      "phone": null,
+      "website": "https://www.caffenero.com/uk/stores/loughton",
+      "lat": 51.6475411,
+      "lon": 0.0555585,
+      "distanceToForestBoundaryMetres": 465.5,
+      "openingHours": "Mo-Sa 07:00-18:00; Su 08:00-17:30",
+      "summary": null,
+      "verifiedAt": "2026-12-19",
+      "id": "node/6604554006"
+    },
+    {
+      "slug": "caffe-nero",
       "key": "restaurants",
       "groupKey": "food",
       "name": "Caffe Nero",
@@ -2588,38 +2572,6 @@
       "lat": 51.700897,
       "lon": 0.113469,
       "distanceToForestBoundaryMetres": 72.6,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/caffe-nero"
-    },
-    {
-      "slug": "caffe-nero-e4",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Caffe Nero",
-      "address": "65 Station Road, Chingford, London, E4 7BU",
-      "phone": null,
-      "website": null,
-      "lat": 51.6315796,
-      "lon": 0.0049438,
-      "distanceToForestBoundaryMetres": 145.9,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/caffe-nero"
-    },
-    {
-      "slug": "caffe-nero-ig10",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Caffe Nero",
-      "address": "233 High Road, Loughton, Essex, IG10 1AD",
-      "phone": null,
-      "website": null,
-      "lat": 51.6475304,
-      "lon": 0.0555462,
-      "distanceToForestBoundaryMetres": 305.8,
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
@@ -5838,22 +5790,6 @@
       "id": "manual/epping-roof-garden"
     },
     {
-      "slug": "epping-sandwhich-bar-and-bakery",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Epping Sandwhich Bar & Bakery",
-      "address": "Epping Sandwich Bar & Bakery, 166 High Street, Epping, Essex, CM16 4AQ",
-      "phone": null,
-      "website": null,
-      "lat": 51.6987354,
-      "lon": 0.1113663,
-      "distanceToForestBoundaryMetres": 335,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/epping-sandwhich-bar-bakery"
-    },
-    {
       "slug": "epping-sandwich-bar-and-bakery",
       "key": "shops",
       "groupKey": "food",
@@ -6638,22 +6574,6 @@
       "id": "node/6872871558"
     },
     {
-      "slug": "frred-and-dougs",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Frred and Dougs",
-      "address": "Fred and Dougs, 148 High Street, Epping, Essex, CM16 4AG",
-      "phone": null,
-      "website": null,
-      "lat": 51.6984523,
-      "lon": 0.1111071,
-      "distanceToForestBoundaryMetres": 370.2,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/frred-and-dougs"
-    },
-    {
       "slug": "funky-monk-hotel-restaurant-bar",
       "key": "restaurants",
       "groupKey": "food",
@@ -7155,22 +7075,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/2960190026"
-    },
-    {
-      "slug": "glade-food-and-wines",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Glade Food & Wines",
-      "address": "122 James Lane, Leyton, London, E10 6HL",
-      "phone": null,
-      "website": null,
-      "lat": 51.574681,
-      "lon": 0.0025122,
-      "distanceToForestBoundaryMetres": 227.4,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/glade-food-wines"
     },
     {
       "slug": "global-food-and-wine",
@@ -8505,22 +8409,6 @@
       "key": "restaurants",
       "groupKey": "food",
       "name": "Homies on Donkeys",
-      "address": "Ground Floor 686 - 690 High Road Leytonstone, Leytonstone, London, E11 3AA",
-      "phone": null,
-      "website": null,
-      "lat": 51.5689771,
-      "lon": 0.0121171,
-      "distanceToForestBoundaryMetres": 318.9,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/homies-on-donkeys"
-    },
-    {
-      "slug": "homies-on-donkies",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Homies on Donkies",
       "address": "686 High Road Leytonstone, London E11 3AA",
       "phone": null,
       "website": "https://www.homiesondonkeys.com/",
@@ -8707,22 +8595,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/550432139"
-    },
-    {
-      "slug": "hugs-with-mugs-store",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Hugs With Mugs Store",
-      "address": "64 Parade Gardens, Chingford, London, E4 8DF",
-      "phone": null,
-      "website": null,
-      "lat": 51.6033804,
-      "lon": -0.0152306,
-      "distanceToForestBoundaryMetres": 64.2,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/hugs-with-mugs-store"
     },
     {
       "slug": "hulali-tiki-shack",
@@ -9317,10 +9189,10 @@
       "id": "folklore-59"
     },
     {
-      "slug": "johnstons-cafe",
+      "slug": "johnston-s-cafe",
       "key": "cafes",
       "groupKey": "food",
-      "name": "Johnstons Cafe",
+      "name": "Johnston's Cafe",
       "address": "626 Lea Bridge Road, Leyton, London, E10 6AP",
       "phone": null,
       "website": null,
@@ -10881,22 +10753,6 @@
       "id": "node/8515119328"
     },
     {
-      "slug": "local-express",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Local Express",
-      "address": "31 Rowden Park Gardens Chingford Road, London E4 8SB",
-      "phone": null,
-      "website": null,
-      "lat": 51.6055329,
-      "lon": -0.0163495,
-      "distanceToForestBoundaryMetres": 72.4,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "way/685459484"
-    },
-    {
       "slug": "lokkum-bar-and-grill",
       "key": "restaurants",
       "groupKey": "food",
@@ -11375,22 +11231,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/11036233887"
-    },
-    {
-      "slug": "magazin-romanesc",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Magazin Romanesc",
-      "address": "730 Chigwell Road, Woodford Green, IG8 8AL",
-      "phone": null,
-      "website": null,
-      "lat": 51.606819,
-      "lon": 0.0556276,
-      "distanceToForestBoundaryMetres": 429.6,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/magazin-romanesc"
     },
     {
       "slug": "maghreb-bites",
@@ -18365,22 +18205,6 @@
       "id": "node/12227791422"
     },
     {
-      "slug": "tariq-halal-meat",
-      "key": "shops",
-      "groupKey": "food",
-      "name": "Tariq Halal Meat",
-      "address": "792 - 794 High Road Leyton, Leyton, London, E10 6AE",
-      "phone": null,
-      "website": null,
-      "lat": 51.5743832,
-      "lon": -0.0106334,
-      "distanceToForestBoundaryMetres": 91.3,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/tariq-halal-meat"
-    },
-    {
       "slug": "tariq-halal-meats",
       "key": "shops",
       "groupKey": "food",
@@ -19326,22 +19150,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/290976944"
-    },
-    {
-      "slug": "the-corriander",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "The Corriander",
-      "address": "17 Cambridge Park, London E11 2PU",
-      "phone": null,
-      "website": null,
-      "lat": 51.5753567,
-      "lon": 0.0267753,
-      "distanceToForestBoundaryMetres": 445.4,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "way/595097794"
     },
     {
       "slug": "the-county-arms",
@@ -21400,7 +21208,7 @@
       "key": "restaurants",
       "groupKey": "food",
       "name": "Trilobyte",
-      "address": null,
+      "address": "625 High Road Leyton, Leyton, London, E10 6RF",
       "phone": null,
       "website": null,
       "lat": 51.5694985,
@@ -21426,22 +21234,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/148888449"
-    },
-    {
-      "slug": "triobite",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Triobite",
-      "address": "625 High Road Leyton, Leyton, London, E10 6RF",
-      "phone": null,
-      "website": null,
-      "lat": 51.5695266,
-      "lon": -0.0084788,
-      "distanceToForestBoundaryMetres": 460.5,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/triobite"
     },
     {
       "slug": "tun",
@@ -21538,22 +21330,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/332768885"
-    },
-    {
-      "slug": "uffizzi-pizzeria-and-pasta-bar",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Uffizzi Pizzeria and Pasta Bar",
-      "address": "753 - 755 Lea Bridge Road, Walthamstow, London, E17 9DZ",
-      "phone": null,
-      "website": null,
-      "lat": 51.5794783,
-      "lon": -0.0051286,
-      "distanceToForestBoundaryMetres": 51.9,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/uffizzi-pizzeria-and-pasta-bar"
     },
     {
       "slug": "uk-stores-sidak-ltd",
