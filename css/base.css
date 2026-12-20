@@ -336,7 +336,6 @@ textarea:focus-visible,
 }
 
 .install {
-  display: none;
   background: #f3d36b;
   color: #1f271f;
 }

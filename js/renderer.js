@@ -501,6 +501,7 @@ function draw() {
     _frameViewScope = false;
     _frameViewMemo = null;
     endTiltFrame();
+    if (typeof endTownFrame === "function") endTownFrame();
   }
 }
 
@@ -943,6 +944,7 @@ function drawFrame() {
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
   // From here the frame only paints: tiltActive() is answered once and reused for every vertex (see tilt.js).
   beginTiltFrame();
+  if (typeof beginTownFrame === "function") beginTownFrame();
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   const animatedEmojiScale = updateAnimatedEmojiScale();
@@ -2978,7 +2980,7 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
-// With the radius off (state.showAllOutsideRadius, a survey/landing state) no radius is applied, so the ring and its wash fade
+// With the radius off (walkingRadiusOff(), a survey/landing state) no radius is applied, so the ring and its wash fade
 // out; the radius coming back on fades them in. Driven from the state on each draw, with its own fade so it
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
@@ -3421,6 +3423,12 @@ const MARKER_SPLIT_MARGIN_CSS_PX = 6;
 // cell is a power of two in world units (so cells nest as the map zooms in), chosen so it is at least this many
 // painted faces wide on screen: neighbouring faces then fit side by side with room to spare.
 const CLUSTER_CELL_FACES = 4;
+// Fewer clusters than this on one map is read as "too coarse": the grid is retried at half the cell width (see groupMapMarkers).
+// Whether a face over a place of another cluster of its kind takes that cluster in. Off: a dense patch may be several
+// clusters whose faces sit over each other's places (the footprints are cut around the faces), so the map shows its spread.
+const CLUSTER_FACE_OVER_PLACE_MERGES = false;
+const CLUSTER_MIN_CLUSTERS = 6;
+const CLUSTER_MAX_REFINEMENTS = 2;
 // Clusters are per kind: inside a cell each kind of place gets its own cluster (badge, count and coverage of only its own
 // members), so the map shows where trees are dense apart from where food or shops are. A kind is a coarse group of the
 // categories the face already tells apart (see clusterKindOf). Each kind has a fixed slot in a 3x3 sub-grid of the
@@ -4247,7 +4255,7 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     // A cluster whose face would cover a place that belongs to another cluster takes it in: that place's footprint
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
-    {
+    if (CLUSTER_FACE_OVER_PLACE_MERGES) {
       const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
       for (const group of fresh) {
         if (group.members.length < 2) continue;
@@ -4803,8 +4811,6 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // A chain wider than one world cell is cut along the cell grid (clusterCellLevel): one group per occupied cell,
   // anchored on the member nearest the cell's centre (on the visible map when any is). Then mergeOverlappingGroups
   // makes sure no painted face sits under another.
-  let groups = [];
-  let cutAny = false;
   let cellWidth = 0, cellLevel = null;
   const levelOf = () => {
     if (cellLevel === null) {
@@ -4817,45 +4823,71 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // clusters cut from them: those follow from the layout alone, and an anchor chosen by the cut would feed back into
   // the next build's chains.
   const nextMemory = new Map();
+  const chains = [];
   for (const root of roots) {
     const members = [];
     for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
     if (!countsOnly) nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
-    if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
-    const width = levelOf();
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const i of members) {
-      const point = nodes[i].item.point;
-      if (point.x < minX) minX = point.x;
-      if (point.x > maxX) maxX = point.x;
-      if (point.y < minY) minY = point.y;
-      if (point.y > maxY) maxY = point.y;
-    }
-    cutAny = true;
-    const firstKind = nodes[members[0]].kind;
-    const oneKind = members.every((i) => nodes[i].kind === firstKind);
-    if (oneKind && Math.max(maxX - minX, maxY - minY) <= width) { groups.push({ members, seed: nodes[root].seed, cut: true }); continue; }
-    // One cluster per kind in each cell it occupies.
-    const byCell = new Map();
-    for (const i of members) {
-      const point = nodes[i].item.point;
-      const cx = Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width);
-      const key = clusterWorldCellKey(nodes[i].kind, cx, cy);
-      const cell = byCell.get(key);
-      if (cell) cell.part.push(i); else byCell.set(key, { cx, cy, kind: nodes[i].kind, part: [i] });
-    }
-    for (const { cx, cy, kind, part } of byCell.values()) {
-      if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
-      const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
-      const centreX = CLUSTER_GRID_ORIGIN + (cx + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + (slot[1] + 0.5) / 3) * width;
-      // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
-      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${cx},${cy},${kind}#${part[0]}` });
-    }
+    chains.push({ root, members });
   }
-  // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
-  // the same way build after build and a pan, which changes what is visible, moves none.
-  const placedAnchors = cutAny ? placeClusterAnchors(nodes, groups, threshold, dpr, margin, nodeOfItem, memoryEntry && memoryEntry.anchors) : new Map();
-  if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
+  // The groups of the chains cut along a grid of `width`-wide world cells, their anchors placed and overlaps merged.
+  const layoutAt = (width) => {
+    let groups = [];
+    let cutAny = false;
+    for (const { root, members } of chains) {
+      if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const i of members) {
+        const point = nodes[i].item.point;
+        if (point.x < minX) minX = point.x;
+        if (point.x > maxX) maxX = point.x;
+        if (point.y < minY) minY = point.y;
+        if (point.y > maxY) maxY = point.y;
+      }
+      cutAny = true;
+      const firstKind = nodes[members[0]].kind;
+      const oneKind = members.every((i) => nodes[i].kind === firstKind);
+      if (oneKind && Math.max(maxX - minX, maxY - minY) <= width) { groups.push({ members, seed: nodes[root].seed, cut: true }); continue; }
+      // One cluster per kind in each cell it occupies.
+      const byCell = new Map();
+      for (const i of members) {
+        const point = nodes[i].item.point;
+        const cx = Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width);
+        const key = clusterWorldCellKey(nodes[i].kind, cx, cy);
+        const cell = byCell.get(key);
+        if (cell) cell.part.push(i); else byCell.set(key, { cx, cy, kind: nodes[i].kind, part: [i] });
+      }
+      for (const { cx, cy, kind, part } of byCell.values()) {
+        if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
+        const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
+        const centreX = CLUSTER_GRID_ORIGIN + (cx + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + (slot[1] + 0.5) / 3) * width;
+        // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
+        groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${cx},${cy},${kind}#${part[0]}` });
+      }
+    }
+    // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
+    // the same way build after build and a pan, which changes what is visible, moves none.
+    const placedAnchors = cutAny ? placeClusterAnchors(nodes, groups, threshold, dpr, margin, nodeOfItem, memoryEntry && memoryEntry.anchors) : new Map();
+    if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, width);
+    return { groups, placedAnchors, cutAny };
+  };
+  const firstWidth = chains.some((chain) => chain.members.length > 1) ? levelOf() : 0;
+  let { groups, placedAnchors, cutAny } = layoutAt(firstWidth);
+  // The map should show how places are spread, never one or two clusters where there is room for several: a cell wide
+  // enough to hold a whole small view (or a patch that is all one kind) is tried again at half the width, up to
+  // CLUSTER_MAX_REFINEMENTS times, each finer grid kept only when it shows more clusters. The common case (enough
+  // clusters already) pays nothing. (Not for a what-if probe of a tapped group's own members, whose few clusters say
+  // nothing about the live map: the probe must answer for the grid the live map uses. Nor for an opened cluster's members or search results, which are a narrowed view that taps zoom through.)
+  // The level remembered is the one before any refinement, so a build with memory and a fresh one settle alike.
+  const baseLevel = cellLevel;
+  const shown = (layout) => layout.groups.filter((g) => g.members.length).length;
+  for (let refined = 0; !countsOnly && memoryKey === "main" && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
+    const finer = layoutAt(cellWidth / 2);
+    if (shown(finer) <= shown({ groups })) break;
+    ({ groups, placedAnchors, cutAny } = finer);
+    cellLevel -= 1;
+    cellWidth /= 2;
+  }
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
   if (countsOnly) {
@@ -4888,7 +4920,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
     });
   }
   const anchors = placedAnchors;
-  _markerMemory.set(memoryKey, { seeds: nextMemory, level: cellLevel === null ? (memoryEntry && memoryEntry.level) : cellLevel, anchors });
+  _markerMemory.set(memoryKey, { seeds: nextMemory, level: baseLevel === null ? (memoryEntry && memoryEntry.level) : baseLevel, anchors });
   return markers;
 }
 
@@ -6073,10 +6105,8 @@ function lonePinOpacity(type, item) {
 const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
 const _outOfRingMemo = new WeakMap();
 
-// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed: with the
-// ring off ("All" distances) there is nothing to be outside of. Resolved once per draw pass.
+// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
 function ringOutsideSet() {
-  if (state.showAllOutsideRadius) return null;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
   return outside && outside.size ? outside : null;

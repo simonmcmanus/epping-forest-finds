@@ -164,6 +164,9 @@ test.describe("Back returns to the expanded group", () => {
         for (const single of buildMapMarkers(activeIconLookup(), worldToScreen).filter((marker) => marker.items.length === 1)) {
           const point = { x: single.screenPt.x, y: single.screenPt.y - iconSize * 0.416 };
           const hit = findHit(point, screenToWorld(point.x, point.y));
+          // (A touch within a finger's width of the sheet is the sheet's, not the map's.)
+          const reach = bestVisibleCanvasRect();
+          if (point.x < reach.x || point.x > reach.x + reach.width || point.y < reach.y || point.y > reach.y + reach.height - 30 * pixelRatio()) continue;
           if (!findClusterHit(point) && hit && hit.item === single.items[0]) return point;
         }
         const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };

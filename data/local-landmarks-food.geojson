@@ -3133,15 +3133,11 @@
         "distanceToForestBoundaryMetres": 74.4,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "royal": {
-          "fact": "The Royal Forest is said to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
+          "fact": "A pub-history listing says the Royal Forest was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria's visit to Epping Forest. That the visit prompted the renaming is not confirmed.",
           "monarch": "Queen Victoria",
           "icon": "monarch-queen-victoria",
           "figure": "1882",
           "sources": [
-            {
-              "label": "Boak & Bailey",
-              "url": "https://boakandbailey.com/2018/08/notable-pubs-the-royal-forest-hotel-chingford/"
-            },
             {
               "label": "Pubology",
               "url": "https://www.pubology.co.uk/pubs/1327.html"
@@ -9730,39 +9726,6 @@
         "distanceToForestBoundaryMetres": 454.2,
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "openingHours": "Mo-Fr 08:00-20:30; Sa 08:00-20:00; Su 10:30-16:30"
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "way/97417749",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0428864,
-          51.6243226
-        ]
-      },
-      "properties": {
-        "id": "way/97417749",
-        "osmType": "way",
-        "osmId": 97417749,
-        "name": "The 3 Colts",
-        "category": "pub",
-        "categoryLabel": "Pub",
-        "amenity": "pub",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": null,
-        "distanceToForestBoundaryMetres": 455.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },
     {
@@ -38233,40 +38196,6 @@
         "address": "700 High Road Leyton, Leyton, London, E10 6JP",
         "openingHours": null,
         "distanceToForestBoundaryMetres": 227.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
-      "id": "manual/the-duke-of-wellington-p-h",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.108231,
-          51.696576
-        ]
-      },
-      "properties": {
-        "id": "manual/the-duke-of-wellington-p-h",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "The Duke of Wellington P.H",
-        "category": "pub",
-        "categoryLabel": "Pub",
-        "amenity": "pub",
-        "shop": null,
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "Duke Of Wellington Public House, 36 High Street, Epping, Essex, CM16 4AE",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 300.6,
         "distanceLimitFromForestBoundaryMetres": 466.7
       }
     },

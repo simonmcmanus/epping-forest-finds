@@ -786,10 +786,12 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       for (const marker of buildMapMarkers(activeIconLookup(), worldToScreen)) {
         if (marker.items.length < 2) continue;
         const box = clusterBadgeGeometry(marker.screenPt.x, marker.screenPt.y, marker.items.length, dpr);
-        const y = box.top + box.height / 2;
-        const opens = (x) => { const h = findClusterHit({ x, y }); return h && h.items.length === marker.items.length && h.items[0] === marker.items[0] && findHit({ x, y }, screenToWorld(x, y)).type === 'none'; };
-        const left = { x: box.left + 8 * dpr, y }, right = { x: box.left + box.width - 8 * dpr, y };
-        if (opens(left.x) && opens(right.x)) return { point: left, count: marker.items.length };
+        const opens = (x, y) => { const h = findClusterHit({ x, y }); return h && h.items.length === marker.items.length && h.items[0] === marker.items[0] && ['none', 'road'].includes(findHit({ x, y }, screenToWorld(x, y)).type); };
+        // Any row of the face will do (a road or pin showing through one row is not the cluster's fault).
+        for (let y = box.top + box.height / 2; y < box.top + box.height - 2 * dpr; y += 3 * dpr) {
+          const left = { x: box.left + 8 * dpr, y }, right = { x: box.left + box.width - 8 * dpr, y };
+          if (opens(left.x, y) && opens(right.x, y)) return { point: left, count: marker.items.length };
+        }
       }
       return null;
     });

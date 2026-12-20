@@ -707,9 +707,10 @@
         "lng": 0.0099,
         "accuracy": "approximate: anchored to the Chingford visitor centre and Hunting Lodge area"
       },
-      "folklore_summary": "The Forest Hotel near the Hunting Lodge was reportedly renamed the Royal Forest Hotel after Queen Victoria’s 1882 visit, with celebrations marking the occasion. This gives the hotel site a local royal-commemoration story.",
-      "confidence": "medium",
+      "folklore_summary": "A pub-history listing says the Forest Hotel near the Hunting Lodge was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria’s visit to Epping Forest. Whether the visit prompted the renaming, or the hotel marked it with celebrations, is not confirmed by a source found.",
+      "confidence": "low",
       "source_links": [
+        "https://www.pubology.co.uk/pubs/1327.html",
         "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest",
         "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/"
       ],
@@ -2752,11 +2753,11 @@
       },
       "location_precision": "geocoded_address",
       "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
-      "story": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+      "story": "The Loughton Town Council plaque says the Lopping Hall was built in 1883 out of compensation for the loss of lopping rights in Epping Forest.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Lopping Hall",
-        "inscription_or_summary": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+        "inscription_or_summary": "The Lopping Hall, built in 1883 out of compensation for the loss of lopping rights in Epping Forest",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (187 High Road, Loughton/IG10); not a GPS survey.",
@@ -3255,11 +3256,11 @@
       },
       "location_precision": "gps_precise",
       "address": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
-      "story": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+      "story": "The blue plaque on the wall of St John's churchyard says Thomas Willingale (1799-1870), a lopper who helped save the forest, is buried in this churchyard.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Thomas Willingale",
-        "inscription_or_summary": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+        "inscription_or_summary": "Thomas Willingale (1799-1870) Lopper, who helped save the forest, is buried in this churchyard",
         "public_location": true
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1931, whose address matches this plaque.",
@@ -4779,11 +4780,11 @@
         "medical history"
       ],
       "coordinates": {
-        "latitude": 51.7122,
-        "longitude": 0.1226,
-        "accuracy": "street/area approximate"
+        "latitude": 51.70439,
+        "longitude": 0.12344,
+        "accuracy": "building-level point from OpenStreetMap way 863515003 \"Saint Margaret's Hospital\" (via Nominatim), The Plain, Epping CM16 6TL; hospital site, not the plaque position on the building"
       },
-      "location_precision": "public_address_known_coordinates_approximate",
+      "location_precision": "osm_building_point",
       "address": "St Margaret's Hospital, Epping",
       "story": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
       "plaque": {
@@ -4792,10 +4793,11 @@
         "inscription_or_summary": "The work on Epping Jaundice is commemorated at St Margaret's Hospital.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
-      "confidence": "high for plaque/address, approximate for coordinate",
+      "notes": "Public plaque/address included. Coordinate corrected from the earlier town-level guess (51.7122, 0.1226, outside the Epping town border) to the OpenStreetMap hospital site (way 863515003, The Plain, Epping). It marks the hospital, not the exact plaque position on the building.",
+      "confidence": "high for plaque/address, site-level for coordinate (OpenStreetMap)",
       "sources": [
-        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx"
+        "https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx",
+        "https://www.openstreetmap.org/way/863515003"
       ],
       "external_links": [
         {
@@ -4888,15 +4890,12 @@
       "has_more_detail_links": true
     },
     {
-      "name": "Blue Plaque: Buckhurst Hill Heritage Locations",
+      "name": "Buckhurst Hill Heritage Locations",
       "aliases": [
-        "Buckhurst Hill Heritage Locations",
-        "Buckhurst Hill Heritage Locations blue plaque"
+        "Buckhurst Hill Heritage Locations"
       ],
       "category": [
-        "blue plaque",
-        "heritage plaque",
-        "Buckhurst Hill heritage plaques",
+        "Buckhurst Hill heritage locations",
         "local history"
       ],
       "coordinates": {
@@ -4906,14 +4905,8 @@
       },
       "location_precision": "public_address_known_coordinates_approximate",
       "address": "Buckhurst Hill",
-      "story": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
-      "plaque": {
-        "scheme_or_authority": "Buckhurst Hill heritage plaques",
-        "subject": "Buckhurst Hill Heritage Locations",
-        "inscription_or_summary": "Buckhurst Hill Parish Council maintains heritage locations and plaque-style local history markers around the village.",
-        "public_location": true
-      },
-      "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
+      "story": "Buckhurst Hill Parish Council maintains a list of heritage locations and local history markers around the village.",
+      "notes": "Group entry pointing to the Buckhurst Hill Parish Council heritage locations page. It is not a single plaque; the individual Buckhurst Hill plaques are their own records. Coordinates are approximate village-level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
         "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/"
@@ -6934,7 +6927,6 @@
   ],
   "category_index": {
     "BBC": 1,
-    "Buckhurst Hill heritage plaques": 1,
     "Chigwell": 1,
     "Chingford": 1,
     "Chipping Ongar": 1,
@@ -7083,7 +7075,8 @@
     "wartime remains": 1,
     "wildlife": 2,
     "wood pasture": 4,
-    "woodland": 7
+    "woodland": 7,
+    "Buckhurst Hill heritage locations": 1
   },
   "umbrella_external_links": {
     "official_forest_history": [

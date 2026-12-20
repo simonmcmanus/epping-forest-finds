@@ -705,6 +705,8 @@ globalThis.__forestFindsTest = {
   selectOverview,
   ensureOverviewTargetsVisible,
   townFrameScope,
+  beginTownFrame,
+  endTownFrame,
   alignHeadingUpNavigationViewport,
   maxScaleForHeadingUpPoints,
   maxHeadingUpNavigationScale,
@@ -1364,7 +1366,6 @@ function resetData(app) {
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
   app.state.walkingDistanceMinutes = 5;
-  app.state.showAllOutsideRadius = false;
   app.state.overviewOutsideRadiusFallback = false;
   app.state.transportLookupCache = new Map();
   app.state.transportLookupRequests = new Map();
@@ -2122,9 +2123,7 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     return calls;
   };
   const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
-  const previousAll = app.state.showAllOutsideRadius;
   try {
-    app.state.showAllOutsideRadius = false;
     const alphas = (calls, names) => calls.filter((c) => names.includes(c.name)).map((c) => c.alpha);
     const dimmed = paint();
     const footprint = alphas(dimmed, ["fill"]);
@@ -2151,33 +2150,25 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     assert.ok(faint(paint()) > midway, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
     lookup.outOfRadius = new Set([out1, out2, out3]);
     assert.ok(faint(paint()) < midway, "and out again dims it again");
-    app.state.showAllOutsideRadius = true;
-    assert.ok(faint(paint()) > midway, "with All distances nothing is dimmed");
   } finally {
-    app.state.showAllOutsideRadius = previousAll;
     app.swapGlobalFunction("activeIconLookup", original);
   }
 });
 
-test("a cluster wholly outside the walking ring is drawn quieter; one straddling it, the All radius and a lone pin are not", () => {
+test("a cluster wholly outside the walking ring is drawn quieter; one straddling it and a lone pin are not", () => {
   const inside = markerItem("tree", "in", 0, 0).item;
   const out1 = markerItem("tree", "o1", 500, 0).item;
   const out2 = markerItem("tree", "o2", 510, 0).item;
   const lookup = { tree: new Set([inside, out1, out2]), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set([out1, out2]) };
   const groupOf = (items) => ({ items, itemsByType: { tree: items }, itemType: "tree", screenPt: { x: 0, y: 0 }, worldPt: items[0].point });
   const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
-  const previousAll = app.state.showAllOutsideRadius;
   try {
-    app.state.showAllOutsideRadius = false;
     const outside = app.groupOpacity(groupOf([out1, out2]));
     assert.ok(outside < 1 && outside >= 0.4, `wholly outside the ring: quieter but still legible (${outside})`);
     assert.equal(app.groupOpacity(groupOf([inside, out1])), 1, "a group straddling the ring is a group you can reach: not dimmed");
     assert.equal(app.groupOpacity(groupOf([inside, markerItem("tree", "in2", 5, 0).item])), 1, "a group inside the ring is not dimmed");
     assert.equal(app.lonePinOpacity("tree", out1), 1, "a lone pin outside the ring is not dimmed");
-    app.state.showAllOutsideRadius = true;
-    assert.equal(app.groupOpacity(groupOf([out1, out2])), 1, "with the ring off (All) there is no outside to dim");
   } finally {
-    app.state.showAllOutsideRadius = previousAll;
     app.swapGlobalFunction("activeIconLookup", original);
   }
 });
@@ -2197,6 +2188,32 @@ test("a dense patch is shown as a grid of clusters each about one pin wide: ever
       }
     }
   }
+});
+
+test("a dense patch the size of a phone screen is never reduced to one or two clusters", () => {
+  for (const spread of [250, 300, 380, 420]) {
+    for (const types of [["tree"], ["tree", "landmark", "cow"]]) {
+      const items = markerScatter(1200, spread, types);
+      app.resetMarkerGroupMemory();
+      const markers = app.buildMapMarkers(markerLookup(items), markerScreen);
+      assert.equal(markers.reduce((n, m) => n + m.items.length, 0), items.length, "every place is counted");
+      assertNoPaintedMarkerCovered(markers, `spread ${spread}`);
+      assert.ok(markers.length >= 3, `spread ${spread}px, ${types.length} kind(s): ${markers.length} clusters is too few to show the distribution`);
+    }
+  }
+});
+
+test("a dense phone-sized patch lays out the same with grouping memory as from scratch, and a pan keeps it spread", () => {
+  const items = markerScatter(1200, 300, ["tree"]);
+  const sizes = (markers) => markers.map((m) => m.items.length).sort((a, b) => a - b).join(",");
+  app.resetMarkerGroupMemory();
+  const fresh = sizes(app.buildMapMarkers(markerLookup(items), markerScreen));
+  const again = sizes(app.buildMapMarkers(markerLookup(items), markerScreen));
+  assert.equal(again, fresh, "a rebuild with memory matches the first build");
+  app.resetMarkerGroupMemory();
+  const panned = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x + 211, y: p.y - 95 }));
+  assert.ok(panned.length >= 3, `a pan keeps the patch spread over several clusters (${panned.length})`);
+  app.resetMarkerGroupMemory();
 });
 
 test("zooming in subdivides the clusters of a dense patch, and no two faces ever overlap at any zoom", () => {
@@ -2284,24 +2301,24 @@ function groupingFingerprint(markers) {
   return `${markers.length}:${require("node:crypto").createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
 }
 const GROUPING_GOLDEN = {
-  "dense-mixed@0.2/limit24": "3:b0e1c4fda0a3f817 3:83f5a2a9ee0de762 3:f53b0f50dc4dc608",
+  "dense-mixed@0.2/limit24": "1:b013ada3c07c727c 1:c5cd6b8ae75380a7 1:045c028655e8b8c3",
   "dense-mixed@0.2/limit1": "1:b013ada3c07c727c 1:c5cd6b8ae75380a7 1:045c028655e8b8c3",
-  "dense-mixed@1/limit24": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
-  "dense-mixed@1/limit1": "25:7e1182e9203cc9b7 25:c1db108dc19cdff4 25:bb36625d6f9bd5be",
-  "dense-mixed@3/limit24": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
-  "dense-mixed@3/limit1": "124:a50a1911ef9aa12d 124:8532fca41178f0de 124:76f044efd9526068",
-  "town-trees@0.2/limit24": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
-  "town-trees@0.2/limit1": "8:2000278d122853d1 8:9c170a0fd7f576da 8:88aba781de7d560b",
-  "town-trees@1/limit24": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
-  "town-trees@1/limit1": "158:fb69a37f54f38514 158:192b29fdc102af0e 158:2a34d5ff34dadee5",
-  "town-trees@3/limit24": "1183:a253ba2228853a49 1183:646f7de5bb76fef0 1183:e5275763e6ec0672",
-  "town-trees@3/limit1": "1177:84f485f3a38da46d 1177:ad3f907e4fac47c0 1177:66b3a30e738f3bc2",
+  "dense-mixed@1/limit24": "31:d0e35c5ddf067701 31:4b64cfda1baad7d3 31:5e8305beb829cd05",
+  "dense-mixed@1/limit1": "31:d0e35c5ddf067701 31:4b64cfda1baad7d3 31:5e8305beb829cd05",
+  "dense-mixed@3/limit24": "127:3a33b6fb70482d16 127:43aa9587526f6640 127:5a7efe8191901883",
+  "dense-mixed@3/limit1": "127:3a33b6fb70482d16 127:43aa9587526f6640 127:5a7efe8191901883",
+  "town-trees@0.2/limit24": "12:4fd8ae098b63820b 12:d1d09c26cc68a820 12:ebcb4275c0669622",
+  "town-trees@0.2/limit1": "12:4fd8ae098b63820b 12:d1d09c26cc68a820 12:ebcb4275c0669622",
+  "town-trees@1/limit24": "177:3a865b9dd026023c 177:6679007c23ba6d83 177:d26bb05c51ca5bda",
+  "town-trees@1/limit1": "177:3a865b9dd026023c 177:6679007c23ba6d83 177:d26bb05c51ca5bda",
+  "town-trees@3/limit24": "1189:637df53ed7ed2065 1189:709b059ea6748341 1189:b08f30122099508e",
+  "town-trees@3/limit1": "1183:735ab46ebb3550e5 1183:75418478cdeb9d99 1183:01666b2a84c36388",
   "one-spot-heaps@0.2/limit24": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
   "one-spot-heaps@0.2/limit1": "1:e0f1d3975d65be7a 1:084c43c2cd8925f9 1:8e5d06f70d481212",
   "one-spot-heaps@1/limit24": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
   "one-spot-heaps@1/limit1": "1:adc14059a167346d 1:51edde1a04719bed 1:4a60e28a46c0b79e",
-  "one-spot-heaps@3/limit24": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
-  "one-spot-heaps@3/limit1": "2:3a4ff08a421166a8 2:b3681c221686dcd0 2:08a7d7479e5aa34c",
+  "one-spot-heaps@3/limit24": "8:86a976614e9d3aae 8:4d76af24a1d1e4e6 8:52dc6094db58bdc0",
+  "one-spot-heaps@3/limit1": "8:86a976614e9d3aae 8:4d76af24a1d1e4e6 8:52dc6094db58bdc0",
   "sparse-trees@0.2/limit24": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
   "sparse-trees@0.2/limit1": "129:1770c1390c54c5a2 129:1cae7d2b3cb4de61 129:2fc4b4a7aecfe227",
   "sparse-trees@1/limit24": "672:031d66fd802f3519 672:a85a68a8775bf9b7 672:a6b341d469a024a7",
@@ -2344,12 +2361,12 @@ test("the map groups places into exactly the same clusters as before its cost wa
 });
 
 const FOOTPRINT_GOLDEN = {
-  "town@0.4": "9:56792ca3e857f196 9:55e5b912c47ae126 9:b2c1ab7c95276588",
-  "town@1": "61:c6013f9d0669dab3 61:63a560a7e6f2edf3 61:e01fcfb24f4f2fbb",
-  "town@2.5": "201:a9b0912c4895f7f6 201:2beb065b0e87b80a 201:2fb7290bd5340b65",
-  "mixed@0.4": "2:2c13265b56253b4f 2:9d54e8f3dfa29e09 2:7a64af83dd78234a",
-  "mixed@1": "4:5c7300505a5b0436 4:cf1ae50c853fdd91 4:955993bc3dca3700",
-  "mixed@2.5": "35:f1dc0a45faf0d792 35:f99f51a7ee13c400 35:f7b2b043a945e9e2",
+  "town@0.4": "13:0044223880c81e22 13:9433289e1794b770 13:29b6ffcba4611a2a",
+  "town@1": "80:655ff441934e132d 80:7dcec4a9e234862d 80:4f1da522a9639e11",
+  "town@2.5": "212:52e84dba3c95eb94 212:72367059a144dc14 212:48d22379c0d8a3b7",
+  "mixed@0.4": "3:73c64246a85320be 3:76024dfb9310a107 3:61d6644e316f8473",
+  "mixed@1": "11:9ffe23285efcd265 11:c1ed841642fcd274 11:18fff2805fc146c4",
+  "mixed@2.5": "45:7dd128958d02d865 45:b189b5f073db2ea0 45:1a413651748c5549",
   "heaps@0.4": "1:1ad7e5a08f7fefd3 1:7ac389890f0f0dfe 1:2e13de1cf8ff5bb3",
   "heaps@1": "1:4b96e7990442cb0c 1:cdf8501b2932743c 1:f14c94c88ce72fc2",
   "heaps@2.5": "1:0eccde00396ca1ab 1:c34fbaa7adef0d5b 1:22a72c7d747d47a9",
@@ -2399,7 +2416,7 @@ test("probing how far a group must zoom to fall apart answers exactly as before,
   if (process.env.PRINT_GOLDEN) console.log(JSON.stringify(answers));
   assert.deepEqual(answers, SPLIT_GOLDEN);
 });
-const SPLIT_GOLDEN = {"trees":  [0.9795881028715668, 0.9802027332603777, 1.1371698584075833], "mixed":  [0.16755708541801237, 0.4100407340208021, 0.4931046426290805], "spread":  [14.075122419816351, null, 40]};
+const SPLIT_GOLDEN = {"trees":[0.9795881028715668,0.9802027332603777,1.1371698584075833],"mixed":[0.1751053345157286,0.36031780269899255,0.4001451242302989],"spread":[14.075122419816351,null,40]};
 
 test("in a tilted view, group faces and pins drawn at their tilt scales never cover one another", () => {
   const items = markerScatter(300, 600, ["tree", "landmark", "cow"]);
@@ -4314,6 +4331,28 @@ test("a draw frame projects every vertex exactly as unmemoised tiltActive would,
   assert.notDeepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised);
 });
 
+test("a draw frame answers the town frame scope exactly as unmemoised would, and forgets the answer when the frame ends", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  app.state.townSlug = "loughton";
+  app.location.pathname = "/places/loughton/";
+  const unmemoised = app.townFrameScope();
+  assert.ok(unmemoised, "a town is framed");
+
+  app.beginTownFrame();
+  try {
+    assert.equal(app.townFrameScope(), unmemoised, "same answer inside the frame");
+    app.state.townSlug = null;
+    app.location.pathname = "/nearby";
+    assert.equal(app.townFrameScope(), unmemoised, "the frame has already answered: it does not re-read per call");
+  } finally {
+    app.endTownFrame();
+  }
+  assert.equal(app.townFrameScope(), null, "the next frame reads the current town, not the last frame's answer");
+});
+
 test("later real GPS fixes preserve an already tilted camera", () => {
   resetData(app);
   const coords = { latitude: 51.6538, longitude: 0.04, accuracy: 10 };
@@ -5561,7 +5600,7 @@ const townFixturePlace = (kind, name, latitude, longitude, extra = {}) => ({ id:
 function withTownCategory(app, body, { path = "/places/loughton/pubs/", filters = ["pubs"], places = null } = {}) {
   const saved = {
     landmarks: app.state.landmarks, filters: app.state.overviewFilters, userLocation: app.state.userLocation,
-    compassHeading: app.state.compassHeading, nearbyListHeading: app.state.nearbyListHeading, showAll: app.state.showAllOutsideRadius,
+    compassHeading: app.state.compassHeading, nearbyListHeading: app.state.nearbyListHeading,
     registry: { ...app.townsRegistry },
   };
   const location = app.windowStub.location;
@@ -5579,7 +5618,6 @@ function withTownCategory(app, body, { path = "/places/loughton/pubs/", filters 
     app.state.userLocation = saved.userLocation;
     app.state.compassHeading = saved.compassHeading;
     app.state.nearbyListHeading = saved.nearbyListHeading;
-    app.state.showAllOutsideRadius = saved.showAll;
     app.townsRegistry.towns = saved.registry.towns;
     app.townsRegistry.failed = saved.registry.failed;
     app.loadStepStatus.delete("places");
@@ -5618,13 +5656,10 @@ test("a town category measures from the town centre until the reader has a real 
   });
 });
 
-test("walkingRadiusOff follows the reader's own All toggle off a town path", () => {
+test("walkingRadiusOff keeps the radius on an ordinary Nearby path off a town path", () => {
   withTownCategory(app, () => {
     app.windowStub.location.pathname = "/nearby/pubs/";
-    app.state.showAllOutsideRadius = false;
-    assert.equal(app.walkingRadiusOff(), false, "an ordinary landing keeps its radius");
-    app.state.showAllOutsideRadius = true;
-    assert.equal(app.walkingRadiusOff(), true, "and the reader's All switches it off");
+    assert.equal(app.walkingRadiusOff(), false, "an ordinary Nearby list keeps its radius");
   });
 });
 
@@ -5877,7 +5912,6 @@ test("categoryLandingSurvey: a category landing browsing a #near= spot is places
   app.state.overviewFiltersEphemeral = true;
   app.state.selected = null;
   app.state.clusterExpanded = null;
-  app.state.showAllOutsideRadius = false;
   app.state.nearbyAnchor = null;
   assert.equal(app.categoryLandingSurvey(), true, "the bare landing surveys the category");
   app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
@@ -5886,7 +5920,7 @@ test("categoryLandingSurvey: a category landing browsing a #near= spot is places
   app.state.nearbyAnchor = null;
 });
 
-test("radiusOffSurvey: the all-distances setting shares the category landing's survey behaviour, only on the overview with no expanded cluster", () => {
+test("radiusOffSurvey: a category landing surveys its filters; the plain Nearby list, an expanded cluster and a browse point do not", () => {
   resetData(app);
   addFixtureData(app);
   app.location.pathname = "/nearby/";
@@ -5895,19 +5929,23 @@ test("radiusOffSurvey: the all-distances setting shares the category landing's s
   app.state.overviewFiltersEphemeral = false;
   app.state.selected = null;
   app.state.clusterExpanded = null;
-  app.state.showAllOutsideRadius = false;
+  app.refreshAddress();
   assert.equal(app.radiusOffSurvey(), false, "a radius in force is no survey");
-  app.state.showAllOutsideRadius = true;
-  assert.equal(app.radiusOffSurvey(), true, "all distances surveys the active filters");
+  app.location.pathname = "/nearby/plaques/";
+  app.state.overviewFiltersEphemeral = true;
+  app.refreshAddress();
+  assert.equal(app.radiusOffSurvey(), true, "a category landing surveys the active filters");
   app.state.clusterExpanded = { members: [] };
   assert.equal(app.radiusOffSurvey(), false, "an expanded cluster frames its own members");
   app.state.clusterExpanded = null;
-  app.state.selected = { type: "landmark", item: {} };
-  assert.equal(app.radiusOffSurvey(), false, "a selection frames itself");
-  app.state.selected = null;
+  app.state.nearbyAnchor = { latitude: 51.65, longitude: 0.06, point: { x: 0, y: 0 }, label: "Onest" };
+  assert.equal(app.radiusOffSurvey(), false, "a browse point is not a survey");
+  app.state.nearbyAnchor = null;
   assert.equal(app.nearbyNavigationAnchorActive(), false, "no heading-up anchor while surveying");
-  app.state.showAllOutsideRadius = false;
-  assert.equal(app.radiusOffSurvey(), false, "a radius back on restores the ring framing");
+  app.location.pathname = "/nearby/";
+  app.state.overviewFiltersEphemeral = false;
+  app.refreshAddress();
+  assert.equal(app.radiusOffSurvey(), false, "leaving the landing restores the ring framing");
 });
 
 test("a category landing applies no walking radius and with or without a real location; an edited filter or another screen restores both", () => {
@@ -9151,13 +9189,18 @@ test("the nearby heading names the walking radius, not just the filter", () => {
   assert.equal(html, "1 Trees around you", "the count and category, with no radius in it");
   assert.ok(!/walk|min/.test(html), "the subtitle does not name the radius");
 
-  // With the radius toggled off the count has nothing to count within, so it says nearest.
-  app.state.showAllOutsideRadius = true;
+  // On the category landing the radius is off, so the count has nothing to count within and it says nearest.
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
   assert.equal(app.overviewHeadingText(), "Nearest Trees around you");
-  app.state.showAllOutsideRadius = false;
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
 });
 
-test("the nearby heading says 'around this spot' while browsing from an anchor, with the radius on or off", () => {
+test("the nearby heading says 'around this spot' while browsing from an anchor, keeping the radius", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.nearbyAnchor = makePoint(app, 0.01, 0);
@@ -9165,13 +9208,11 @@ test("the nearby heading says 'around this spot' while browsing from an anchor, 
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
   assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
-  app.state.showAllOutsideRadius = true;
-  assert.equal(app.overviewHeadingText(), "Nearest Trees around this spot");
-  app.state.showAllOutsideRadius = false;
+  assert.equal(app.walkingRadiusOff(), false, "browsing from an anchor keeps the radius");
   app.state.nearbyAnchor = null;
 });
 
-test("showing all distances lists at least every place the walking radius showed", () => {
+test("a category landing lists at least every place the walking radius showed", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.walkingDistanceMinutes = 30;
@@ -9181,10 +9222,15 @@ test("showing all distances lists at least every place the walking radius showed
   }
   const within = app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius);
   assert.equal(within.length, 25, "sanity: the radius holds all 25");
-  app.state.showAllOutsideRadius = true;
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
   const all = app.overviewItemsForActiveFilter();
   assert.equal(app.overviewItemsForActiveFilter(), all, "the full list is reused until something it depends on changes, not re-sorted every frame");
-  app.state.showAllOutsideRadius = false;
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
   assert.ok(all.length >= within.length, `all distances (${all.length}) must not show fewer than the radius (${within.length})`);
 });
 
@@ -9225,9 +9271,14 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   app.state.walkingDistanceMinutes = 75;
   assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
-  app.state.showAllOutsideRadius = true;
+  app.location.pathname = "/nearby/cows/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
   assert.equal(app.overviewHeadingText(), "Nearest Cows around you");
-  app.state.showAllOutsideRadius = false;
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
 });
 
 test("untagged trees each keep their own identity instead of collapsing onto one another", () => {
@@ -10384,9 +10435,15 @@ test("the automatic grow-back stands off gestures and open selections", () => {
   assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "an open selection must not be replaced by the nearby list");
   app.state.selected = null;
 
-  app.state.showAllOutsideRadius = true;
-  assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "showing all distances has no empty ring to fix");
-  app.state.showAllOutsideRadius = false;
+  app.state.overviewFilters = ["trees"];
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = true;
+  assert.equal(app.ensureWalkingRadiusCoversNearest(), false, "a category landing has no empty ring to fix");
+  app.location.pathname = "/nearby/";
+  app.refreshAddress();
+  app.state.overviewFiltersEphemeral = false;
 
   assert.equal(app.state.walkingDistanceMinutes, 0.5, "none of the above changed the radius");
 
@@ -18797,7 +18854,12 @@ test("in the nearby view, tapping a location pin beyond the nearest area selects
     ...makePoint(app, 51.65, 0.07),
   };
   app.state.trees.push(tree);
-  app.state.showAllOutsideRadius = true;
+  // The /nearby/trees/ category landing lists every tree, whatever its distance: the pin is drawn although it is past the ring.
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFilters = ["trees"];
+  app.state.overviewFiltersEphemeral = true;
   app.state.map3dEnabled = false;
   app.selectOverview();
   app.state.viewport = { scale: 100000, tx: 0, ty: 0 };
@@ -18828,7 +18890,12 @@ test("far from the forest, a location beyond the nearest area opens rather than 
     ...makePoint(app, 51.65, 0.07),
   };
   app.state.trees.push(tree);
-  app.state.showAllOutsideRadius = true;
+  // The /nearby/trees/ category landing lists every tree, whatever its distance: the pin is drawn although it is past the ring.
+  app.location.pathname = "/nearby/trees/";
+  app.location.search = "";
+  app.refreshAddress();
+  app.state.overviewFilters = ["trees"];
+  app.state.overviewFiltersEphemeral = true;
   app.state.map3dEnabled = false;
   app.selectOverview();
   app.state.viewport = { scale: 100000, tx: 0, ty: 0 };
@@ -22206,6 +22273,11 @@ test("the CSV report neutralises spreadsheet formulas in text cells but keeps ne
   assert.ok(questioned.includes(`"'=HYPERLINK(""http://x"")"`), questioned);
   assert.ok(questioned.includes(",'+cmd,'@SUM(A1)"), questioned);
   assert.ok(lines.find((line) => line.startsWith("new_tree")).includes(",-0.03,"), "numeric coordinates stay numbers");
+});
+
+test("the community report page loads no third-party font host", () => {
+  const page = communityReportData.renderReportHtml(communityReportData.buildReportData({ overlay: {}, conflictDetails: [], generatedAt: 1, reportCount: 0 }, {}, ""));
+  assert.ok(!/fonts\.googleapis\.com|fonts\.gstatic\.com|Fraunces/.test(page), "no Google Fonts host or Fraunces");
 });
 
 test("the report page escapes what it prints and explains an empty report", () => {
@@ -27245,6 +27317,32 @@ test("restoring an account keeps a verify and a moved-spot confirmation of the s
   }
 });
 
+test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) and WWII art from its own copies", () => {
+  const root = path.join(__dirname, "..");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const shown = (selector) => {
+    const [img] = queryHtmlAll(html, selector);
+    assert.ok(img, `the marketing inventory has ${selector}`);
+    return img.attrs.get("src");
+  };
+  const rows = [
+    ["Plaques", '[data-inventory-key="plaques"] img', "blue-plaques.png"],
+    ["Stories group", 'a[href="/nearby/stories/"] img', "stories.png"],
+    ["Legends", '[data-inventory-key="legends"] img', "ghost.png"],
+    ["WWII sites", '[data-inventory-key="ww2"] img', "wwII.png"],
+  ];
+  for (const [label, selector, appArt] of rows) {
+    const src = shown(selector);
+    assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
+    const file = path.join(root, src);
+    assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
+    assert.ok(
+      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
+      `${label} image matches the app art data/icons/${appArt}`
+    );
+  }
+});
+
 test("memoised tag and search normalisation return identical output on repeated calls", () => {
   const tagInputs = ["Blue Plaque", "Place of Worship", "  Pubs & Bars ", "café/bar", "", null, undefined, 0, 42, "___x___"];
   const tagExpected = ["blue_plaque", "place_of_worship", "pubs_and_bars", "caf_bar", "", "", "", "", "42", "x"];
@@ -27944,6 +28042,9 @@ const footprintInvariants = (markers, toScreen, label) => {
       const at = toScreen(other.worldPt);
       const face = app.clusterMarkerRect(at.x, at.y, other.items.length, dpr, 1);
       if (face.right < Math.min(...polygon.map((p) => p.x)) || face.left > Math.max(...polygon.map((p) => p.x))) continue;
+      // A face may sit over a place of this cluster (the face is painted above the footprint): the footprint must keep that
+      // place, so it may run under the face only there.
+      if (marker.items.some((item) => { const q = toScreen(item.point); return q.x > face.left && q.x < face.right && q.y > face.top && q.y < face.bottom; })) continue;
       const box = [{ x: face.left, y: face.top }, { x: face.right, y: face.top }, { x: face.right, y: face.bottom }, { x: face.left, y: face.bottom }];
       const hit = app.footprintClipConvex(polygon, box);
       if (hit.length >= 3) underFace = Math.max(underFace, polygonArea(hit));

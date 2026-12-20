@@ -18605,22 +18605,6 @@
       "id": "node/1872601863"
     },
     {
-      "slug": "the-3-colts",
-      "key": "pubs",
-      "groupKey": "food",
-      "name": "The 3 Colts",
-      "address": null,
-      "phone": null,
-      "website": null,
-      "lat": 51.6243226,
-      "lon": 0.0428864,
-      "distanceToForestBoundaryMetres": 455.1,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": "2026-12-19",
-      "id": "way/97417749"
-    },
-    {
       "slug": "the-71-grill-and-lounge",
       "key": "restaurants",
       "groupKey": "food",
@@ -19278,22 +19262,6 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/163505839"
-    },
-    {
-      "slug": "the-duke-of-wellington-p-h",
-      "key": "pubs",
-      "groupKey": "food",
-      "name": "The Duke of Wellington P.H",
-      "address": "Duke Of Wellington Public House, 36 High Street, Epping, Essex, CM16 4AE",
-      "phone": null,
-      "website": null,
-      "lat": 51.696576,
-      "lon": 0.108231,
-      "distanceToForestBoundaryMetres": 300.6,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/the-duke-of-wellington-p-h"
     },
     {
       "slug": "the-elms-campsite",
@@ -20357,15 +20325,11 @@
       "openingHours": null,
       "summary": null,
       "royal": {
-        "fact": "The Royal Forest is said to have opened as the Forest Hotel in 1879 or 1880 and became the Royal Forest Hotel after Queen Victoria's visit in 1882.",
+        "fact": "A pub-history listing says the Royal Forest was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria's visit to Epping Forest. That the visit prompted the renaming is not confirmed.",
         "monarch": "Queen Victoria",
         "icon": "monarch-queen-victoria",
         "figure": "1882",
         "sources": [
-          {
-            "label": "Boak & Bailey",
-            "url": "https://boakandbailey.com/2018/08/notable-pubs-the-royal-forest-hotel-chingford/"
-          },
           {
             "label": "Pubology",
             "url": "https://www.pubology.co.uk/pubs/1327.html"

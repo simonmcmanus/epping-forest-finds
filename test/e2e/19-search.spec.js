@@ -587,7 +587,11 @@ test.describe("Searching the map with a location fix", () => {
     const onscreen = await page.evaluate(() => {
       const origin = nearbyOrigin();
       const point = worldToScreen(origin.point);
-      return point.x >= 0 && point.x <= els.canvas.width && point.y >= 0 && point.y <= els.canvas.height;
+      // worldToScreen is in full-resolution canvas pixels (visibleCanvasRect). els.canvas.width is
+      // not that space: the bitmap drops to a lower motion resolution while the camera moves, so
+      // right after the fit lands it can still be half the size and reject an on-screen point.
+      const rect = visibleCanvasRect();
+      return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
     });
     expect(onscreen).toBe(true);
   });
@@ -619,9 +623,10 @@ test.describe("Searching the map with a location fix", () => {
     const after = await page.evaluate(() => {
       const origin = nearbyOrigin();
       const point = worldToScreen(origin.point);
+      const rect = visibleCanvasRect();
       return {
         scale: state.viewport.scale,
-        userOnscreen: point.x >= 0 && point.x <= els.canvas.width && point.y >= 0 && point.y <= els.canvas.height,
+        userOnscreen: point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height,
       };
     });
     // The ring fit is a much wider/tighter scale than the search fit settled on above -- a

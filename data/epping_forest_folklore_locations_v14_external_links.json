@@ -682,9 +682,10 @@
         "lng": 0.0099,
         "accuracy": "approximate: anchored to the Chingford visitor centre and Hunting Lodge area"
       },
-      "folklore_summary": "The Forest Hotel near the Hunting Lodge was reportedly renamed the Royal Forest Hotel after Queen Victoria’s 1882 visit, with celebrations marking the occasion. This gives the hotel site a local royal-commemoration story.",
-      "confidence": "medium",
+      "folklore_summary": "A pub-history listing says the Forest Hotel near the Hunting Lodge was renamed the Royal Forest Hotel in 1882, the year of Queen Victoria’s visit to Epping Forest. Whether the visit prompted the renaming, or the hotel marked it with celebrations, is not confirmed by a source found.",
+      "confidence": "low",
       "source_links": [
+        "https://www.pubology.co.uk/pubs/1327.html",
         "https://free-4883429.webadorsite.com/4-chingford-town-and-epping-forest",
         "https://news.cityoflondon.gov.uk/kings-tree-planted-in-epping-forest-to-mark-coronation/"
       ],
@@ -3592,11 +3593,11 @@
       "location_precision": "geocoded_address",
       "address": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
       "location_description": "Lopping Hall, 187-191 High Road, Loughton IG10 4LF",
-      "story": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+      "story": "The Loughton Town Council plaque says the Lopping Hall was built in 1883 out of compensation for the loss of lopping rights in Epping Forest.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Lopping Hall",
-        "inscription_or_summary": "Lopping Hall was built from compensation for loss of lopping rights in Epping Forest.",
+        "inscription_or_summary": "The Lopping Hall, built in 1883 out of compensation for the loss of lopping rights in Epping Forest",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
@@ -4054,11 +4055,11 @@
       "location_precision": "postcode_centroid",
       "address": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
       "location_description": "St John's churchyard wall, Church Lane, Loughton IG10 1RZ",
-      "story": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+      "story": "The blue plaque on the wall of St John's churchyard says Thomas Willingale (1799-1870), a lopper who helped save the forest, is buried in this churchyard.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Thomas Willingale",
-        "inscription_or_summary": "Thomas Willingale, the lopper who helped save Epping Forest, is buried in this churchyard.",
+        "inscription_or_summary": "Thomas Willingale (1799-1870) Lopper, who helped save the forest, is buried in this churchyard",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
