@@ -1238,10 +1238,27 @@ async function boot() {
 // projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
 // images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
 let _warmedWalkImages = [];
+// The cards are built a few at a time, each slice its own idle step (a step may return the next one to run), so the warm-up
+// never holds the main thread for the whole page's worth of map backdrops while the reader is part-way through a move.
+const WARM_WALKS_SLICE_MS = 8;
 function warmWalksPage() {
   if (typeof walksEnabled !== "function" || !walksEnabled() || typeof loadedWalks !== "function") return;
   const walks = loadedWalks();
   if (!walks || !walks.length || typeof document === "undefined") return;
+  const pending = walks.filter((walk) => !isStartOnlyWalk(walk));
+  const warmSlice = () => {
+    const started = performance.now();
+    while (pending.length) {
+      walkCardTileHtml(pending.shift());
+      if (performance.now() - started >= WARM_WALKS_SLICE_MS) break;
+    }
+    return pending.length ? warmSlice : warmWalkImages;
+  };
+  return warmSlice;
+}
+function warmWalkImages() {
+  const walks = loadedWalks();
+  if (!walks || !walks.length) return;
   const template = document.createElement("template");
   template.innerHTML = walksPageGroupsHtml(walks);
   const images = [];
@@ -1267,7 +1284,7 @@ function prepareNavScreensWhenIdle() {
   const steps = [
     () => { if (state.dataLoaded) ensureSearchIndex(); },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
-    () => { if (state.dataLoaded) warmWalksPage(); },
+    () => (state.dataLoaded ? warmWalksPage() : undefined),
   ];
   const next = () => {
     const step = steps.shift();
@@ -1276,7 +1293,14 @@ function prepareNavScreensWhenIdle() {
       if (_navScreensPrepareRerun) { _navScreensPrepareRerun = false; prepareNavScreensWhenIdle(); }
       return;
     }
-    try { step(); } catch (error) { console.error(error); }
+    // Not while something is moving: the step waits for the move to end rather than costing it a frame.
+    if (typeof document !== "undefined" && typeof document.getAnimations === "function"
+      && document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getComputedTiming().iterations !== Infinity)) {
+      steps.unshift(step);
+      idle(next);
+      return;
+    }
+    try { const more = step(); if (typeof more === "function") steps.unshift(more); } catch (error) { console.error(error); }
     idle(next);
   };
   idle(next);
