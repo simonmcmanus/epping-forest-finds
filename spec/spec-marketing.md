@@ -875,6 +875,14 @@ inscription note, the Address row, Places close by, Nearby, Related (Plaques
 and History) and one Sources section, then External links. Every internal link
 to a plaque (Places close by on any page, `/nearby/plaques/`, `/nearby/history/`,
 the town History pages, the sitemap) is its `/plaques/<slug>/` address.
+`/nearby/plaques/` also ends with an "All plaques" list (name-only cards, A to Z)
+linking every plaque page, so no plaque depends on the capped nearest-ten list or a
+town list to be crawlable. A plaque whose approximate coordinates fall outside every
+town border is left out of the town lists (the town rule is the point-in-border test),
+so the hub list is its guaranteed inbound link; correcting its coordinates is a data
+change. Sitemap `lastmod` for `/find/<slug>/` is the record's `verifiedAt` date when
+`data/business-slugs.json` has one, otherwise the build date; plaque records carry no
+date, so their `lastmod` stays the build date.
 
 In the app, a selected plaque's address is `/plaques/<slug>/` (the loader
 attaches `plaqueSlug`; `urlPartsForRouteValue` writes it and
