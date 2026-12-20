@@ -31,7 +31,7 @@
      | Before | After |
      | --- | --- |
      | ![before](https://raw.githubusercontent.com/<owner>/<repo>/<before-sha>/test/e2e/__screenshots__/<name>.png) | ![after](https://raw.githubusercontent.com/<owner>/<repo>/<after-sha>/test/e2e/__screenshots__/<name>.png) |
-     CI fills this section automatically. Delete it only if nothing visual changed. -->
+     CI fills this section automatically, and every push clears it until CI finishes on the new commit (draft pushes run no CI until the PR is marked ready). Delete it only if nothing visual changed. -->
 
 ## Verification
 
