@@ -30,7 +30,7 @@ const V1_TOWN_SLUGS = [
 const LATER_TOWN_SLUGS = ["waltham-abbey", "leyton", "abridge"];
 const KNOWN_TOWN_SLUGS = new Set([...V1_TOWN_SLUGS, ...LATER_TOWN_SLUGS]);
 
-const BORDER_QUALITIES = ["osm_polygon", "approximate"];
+const BORDER_QUALITIES = ["osm_polygon", "ons_ward_union", "approximate"];
 const MIN_BORDER_VERTICES = 8;
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
@@ -80,6 +80,10 @@ function validateTowns(doc, options = {}) {
     // A real boundary is OpenStreetMap data, so its source must carry the licence the attribution depends on.
     if (town.borderQuality === "osm_polygon" && !(typeof town.borderSource === "string" && /ODbL/.test(town.borderSource))) {
       fail(where, "borderSource must name ODbL for an osm_polygon border");
+    }
+    // A union of ONS wards is official data under the Open Government Licence, so its source must say so.
+    if (town.borderQuality === "ons_ward_union" && !(typeof town.borderSource === "string" && /ONS/.test(town.borderSource) && /Open Government Licence/.test(town.borderSource))) {
+      fail(where, "borderSource must name ONS and Open Government Licence for an ons_ward_union border");
     }
     // The curated neighbouring places (slugs) the About tab lists; each must be another town in this file.
     if (!Array.isArray(town.neighbours) || !town.neighbours.every((slug) => typeof slug === "string" && slug !== town.slug && doc.towns.some((other) => other && other.slug === slug))) fail(where, "neighbours must be an array of other town slugs");
