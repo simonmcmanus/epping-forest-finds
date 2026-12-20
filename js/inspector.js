@@ -548,12 +548,10 @@ function treeFormLabel(treeForm) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
-function showTreeDetails(tree, distance, label) {
-  setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
-  els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = treeDisplayName(tree);
-  const form = treeFormLabel(tree.treeForm);
-  els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
+// The tree's own facts, built once for the tree page (showTreeDetails) and a veteran-tree checkpoint's panel (walkCheckpointTreeHtml,
+// js/app.js), so a tree reads the same wherever it is opened. `summary` is the tag number and status; `story` the age and girth card with
+// the monarch history badge, then the register's comments; `technical` the Technical data disclosure.
+function treeDetailParts(tree) {
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
     ["Estimated age", estimatedAge],
@@ -592,22 +590,42 @@ function showTreeDetails(tree, distance, label) {
     ["Northing", tree.location.britishNationalGrid.northing],
     ["Record number", tree.recordNumber],
   ].filter(([, value]) => value != null && value !== "");
+  return {
+    summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
+    storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    technicalHtml: technicalRows.length
+      ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(technicalRows)}</details>`
+      : "",
+  };
+}
+
+// A tree's facts for a checkpoint's panel: the tree page's tag number, status, age, girth, monarch history badge, comments, named-tree
+// story and Technical data. The distance, arrival and community slots need the inspector's live state, so they stay on the tree page.
+function treeCheckpointDetailsHtml(tree) {
+  const parts = treeDetailParts(tree);
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.storyHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+}
+
+function showTreeDetails(tree, distance, label) {
+  setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
+  els.inspectorTools.hidden = true;
+  els.inspectorTitle.textContent = treeDisplayName(tree);
+  const form = treeFormLabel(tree.treeForm);
+  els.inspectorType.textContent = form ? `Veteran tree · ${form} form` : "Veteran tree";
+  const parts = treeDetailParts(tree);
   const arrivedPill = arrivedPillHtml();
   const distancePill = arrivedPill || distance != null ? `<span data-live-field="distance">${arrivedPill || walkInfoExpandableHtml(distance)}</span>` : "";
   const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, tree.commonName || "Veteran tree");
   const verified = communityVerifiedSlotsHtml(tree);
   const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${verified.pointer}${verified.chip}${mapsLink}${shareLocationHtml()}</span></div>`;
-  const technicalHtml = technicalRows.length
-    ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(technicalRows)}</details>`
-    : "";
   const namedTreeHtml = namedTreeDetailsHtml(tree);
   const nearbySectionHtml = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: tree.commonName || null, subfilterKey: "trees" });
   const issueHtml = reportIssueHtml({ type: "Veteran tree", name: treeDisplayName(tree), latitude: tree.latitude, longitude: tree.longitude });
   const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts"><dl class="tree-summary">${tagHtml}${statusHtml}</dl>${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${measurementStoryHtml}${commentsHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
 }
 
 function placeDetailTitle(place) {

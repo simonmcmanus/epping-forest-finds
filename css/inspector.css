@@ -3917,7 +3917,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* Tree record: compact cards and clear text hierarchy. */
 .inspector-screen:has(.tree-detail:not(.town-royal)) .inspector-title-section { background: transparent; }
-.tree-detail { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
+.tree-detail, .tree-embedded { --tree-rule: var(--line); --tree-card: var(--surface-soft); --tree-inset: 12px; }
 .tree-facts { margin: 0; }
 .tree-facts .row { min-width: 0; border: 0; background: transparent; }
 .tree-facts dt { color: var(--muted); font-size: 0.72rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.015em; }
@@ -4201,7 +4201,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .community-check .community-range { padding: 4px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); }
 .tree-detail .community-check .community-range strong { font-size: 0.75rem; font-weight: 500; }
 .tree-detail .community-check .community-range svg { width: 15px; height: 15px; }
-.tree-detail > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
+.tree-detail > .technical-details, .tree-embedded > .technical-details { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--tree-rule); }
 /* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
    right of the same card, centred against it. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
@@ -4269,7 +4269,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 }
 @media (max-width: 340px) {
-  .tree-detail { --tree-inset: 10px; }
+  .tree-detail, .tree-embedded { --tree-inset: 10px; }
   :root { --monarch-pic: 64px; }
   .tree-measurements dd { font-size: 1.2rem; }
   .tree-measurement-unit { font-size: 0.65rem; }
