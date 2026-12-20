@@ -53,8 +53,8 @@ function isSectionTabSwitch(before, after, titles = null) {
   // The live header sits outside the screen (js/inspector.js captureScreenSnapshot keeps the outgoing title), so the app passes both titles.
   if (titles) return String(titles.before || "").trim() === String(titles.after || "").trim();
   const titleOf = (root) => {
-    // The h2 alone: the header also holds chips and buttons (Sign out) that differ per tab.
-    const title = root.querySelector && root.querySelector(".inspector-title-section h2");
+    // The h1 alone: the header also holds chips and buttons (Sign out) that differ per tab.
+    const title = root.querySelector && root.querySelector(".inspector-title-section h1");
     return title ? String(title.textContent || "").trim() : "";
   };
   return titleOf(before) === titleOf(after);

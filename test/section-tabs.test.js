@@ -57,7 +57,7 @@ function fakeDom() {
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
     querySelectorAll(sel) {
       if (sel === "[aria-current]") return this.descendants().filter((n) => n.attrs.has("aria-current"));
-      if (sel === ".inspector-title-section h2") return this.descendants().filter((n) => n.tag === "h2" && n.parent && n.parent.classList.contains("inspector-title-section"));
+      if (sel === ".inspector-title-section h1") return this.descendants().filter((n) => n.tag === "h1" && n.parent && n.parent.classList.contains("inspector-title-section"));
       if (sel === ".inspector-title-section") return this.descendants().filter((n) => n.classList.contains("inspector-title-section"));
       if (sel === ".town-tabs") return this.descendants().filter((n) => n.classList.contains("town-tabs"));
       if (sel === "[id]") return this.descendants().filter((n) => n.attrs.has("id"));
@@ -123,7 +123,7 @@ test("a switch between two tabs of the strip is told apart from any other screen
     const root = new El("div");
     if (title) {
       const header = root.appendChild(new El("div", { cls: ["inspector-title-section"], text: title + extra }));
-      header.appendChild(new El("h2", { text: title }));
+      header.appendChild(new El("h1", { text: title }));
       if (extra) header.appendChild(new El("span", { text: extra }));
     }
     if (!tabs.length) return root;
