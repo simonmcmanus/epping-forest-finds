@@ -538,6 +538,7 @@ globalThis.__forestFindsTest = {
   searchFieldRank,
   searchEntryRank,
   searchIndexEntry,
+  ensureSearchIndex,
   searchMapFeatures,
   searchResultsHtml,
   searchMissingHtml,
@@ -1247,6 +1248,8 @@ globalThis.__forestFindsTest = {
   HEADING_SOURCE_ABSOLUTE,
   ANIMATION_FRAME_WEDGED_MS,
   handleForegroundResume,
+  deviceBadgeSizes,
+  RESPONSIVE_BADGE_SIZES,
   COMPASS_STALE_MS,
   COMPASS_HEADINGLESS_PROMPT_MS,
   SENSOR_WATCHDOG_INTERVAL_MS,
@@ -9466,6 +9469,36 @@ test("a multi-word query no single field answers still matches when every word i
   assert.equal(app.searchEntryRank(entry, "oak 9999", ["oak", "9999"]), null);
 });
 
+test("a dataset landing re-indexes only that dataset for Search, and leaves the rest as they were", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const before = app.ensureSearchIndex();
+  const landmarkEntries = before.filter((entry) => entry.type === "landmark");
+  const roadEntries = before.filter((entry) => entry.type === "road");
+  assert.ok(landmarkEntries.length > 0 && roadEntries.length > 0);
+  assert.equal(app.ensureSearchIndex(), before, "nothing changed, so the same index comes back");
+
+  // The tree data is replaced (a refresh) and then grows (a later chunk): neither touches the other datasets.
+  app.state.trees = [{ id: "ash-1", commonName: "Ash", latinName: "Fraxinus", tagNumber: "5150", ...makePoint(app, 0.004, 0) }];
+  const afterReplace = app.ensureSearchIndex();
+  assert.notEqual(afterReplace, before);
+  assert.deepEqual(afterReplace.filter((entry) => entry.type === "landmark"), landmarkEntries);
+  afterReplace.filter((entry) => entry.type === "landmark").forEach((entry, i) => assert.equal(entry, landmarkEntries[i], "the landmark entries are not rebuilt"));
+  afterReplace.filter((entry) => entry.type === "road").forEach((entry, i) => assert.equal(entry, roadEntries[i], "the road entries are not rebuilt"));
+  assert.equal(app.searchMapFeatures("5150").length, 1);
+  assert.equal(app.searchMapFeatures("1234").length, 0, "the replaced trees are gone from Search");
+
+  app.state.trees.push({ id: "elm-1", commonName: "Wych Elm", latinName: "Ulmus glabra", tagNumber: "7777", ...makePoint(app, 0.005, 0) });
+  assert.equal(app.searchMapFeatures("7777").length, 1, "a tree added to the same list is found");
+  assert.equal(app.searchMapFeatures("5150").length, 1, "and the ones already there still are");
+
+  // A list that gets shorter is read afresh rather than trusted.
+  app.state.trees.length = 1;
+  assert.equal(app.searchMapFeatures("7777").length, 0);
+  assert.equal(app.searchMapFeatures("5150").length, 1);
+});
+
 test("search finds a shop, a road and a tree tag, the three things the map is searched for", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10561,6 +10594,16 @@ test("the walking radius is left alone when trees land and no fix has been seen"
   resetData(app);
   app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
   app.state.userLocation = null;
+  app.state.walkingDistanceMinutes = 0.5;
+  assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
+  assert.equal(app.state.walkingDistanceMinutes, 0.5);
+});
+
+test("the walking radius is left alone when trees land and only the High Beach stand-in is shown", () => {
+  // The stand-in is not a fix: growing the ring around it would hand the real position a ring nobody chose.
+  resetData(app);
+  app.state.trees.push({ id: "far-tree", commonName: "Far tree", ...makePoint(app, 0.009, 0) });
+  app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
   app.state.walkingDistanceMinutes = 0.5;
   assert.equal(app.resumeWalkingRadiusGrowBackAfterTrees(), false);
   assert.equal(app.state.walkingDistanceMinutes, 0.5);
@@ -12531,12 +12574,15 @@ test("the app asks the controlling worker for a background data sync, but not of
   const controller = { postMessage: (m) => messages.push(m) };
 
   await withFakeServiceWorker(app, { controller }, () => Promise.all([app.requestBackgroundDataSync(), app.requestBackgroundDataSync({ force: true })]));
-  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  const syncs = () => JSON.parse(JSON.stringify(messages)).filter((m) => m.type === "SYNC_DATA");
+  // Each sync also says which badge size this screen renders, so the worker saves that one only (spec-data-fetching.md).
+  assert.deepEqual(syncs().map(({ type, force }) => ({ type, force })), [{ type: "SYNC_DATA", force: false }, { type: "SYNC_DATA", force: true }]);
+  assert.ok(syncs().every((m) => Array.isArray(m.badgeSizes) && m.badgeSizes.length === 1));
 
   messages.length = 0;
   await withFakeServiceWorker(app, { controller, online: false }, () => app.requestBackgroundDataSync());
   await withFakeServiceWorker(app, { controller: null }, () => app.requestBackgroundDataSync());
-  assert.deepEqual(messages, [], "nothing is sent offline, or on a first load with nothing cached to refresh");
+  assert.deepEqual(syncs(), [], "no sync is requested offline, or on a first load with nothing cached to refresh");
 });
 
 test("on a first visit the background sync waits until the page's own map downloads have reached the cache", async () => {
@@ -12563,7 +12609,7 @@ test("on a first visit the background sync waits until the page's own map downlo
     assert.deepEqual(messages, [], "no sync while the file is still on its way into the cache");
     finishHandOver();
     await sync;
-    assert.equal(messages.length, 1, "the sync goes out once the hand-over has landed");
+    assert.equal(messages.filter((m) => m.type === "SYNC_DATA").length, 1, "the sync goes out once the hand-over has landed");
   } finally {
     nav.onLine = wasOnline;
     app.swapGlobalFunction("fetch", previousFetch);
@@ -28508,6 +28554,21 @@ test("a town's button and list-row icon is its sign without the post, falling ba
   assert.ok(iconPath(townButtonIconName("town-loughton-sign")), "the town badge is a registered icon");
   assert.equal(townButtonIconName("nearby"), "nearby", "an icon with no no-post form is unchanged");
   assert.equal(townButtonIconName(null), null);
+});
+
+// "Saved for offline" must count every badge size the screens can ask the browser for. A walk or town badge is
+// drawn from 28 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
+test("the badge sizes a device reports are every size its screens can select at its density", () => {
+  const { deviceBadgeSizes, RESPONSIVE_BADGE_SIZES, windowStub } = app;
+  const widths = [28, 40, 48, 56, 64, 80, 84, 88];
+  for (const density of [1, 2, 2.625, 3]) {
+    windowStub.devicePixelRatio = density;
+    const wanted = new Set(widths.map((css) => RESPONSIVE_BADGE_SIZES.find((size) => size >= css * density) || RESPONSIVE_BADGE_SIZES.at(-1)));
+    assert.deepEqual(deviceBadgeSizes(), RESPONSIVE_BADGE_SIZES.filter((size) => wanted.has(size)), `density ${density}`);
+  }
+  windowStub.devicePixelRatio = 3;
+  assert.ok(deviceBadgeSizes().includes(384), "an 88 px badge on a 3x screen needs the 384 px file");
+  windowStub.devicePixelRatio = 1;
 });
 
 function folkloreDetailsText(record) {

@@ -792,7 +792,7 @@ async function revealMapCenteredOnUser() {
   // The loading strip stays visible while the remaining datasets arrive; boot hides it once the
   // background promise has settled, so the user can see that locations and map layers are still
   // being added without blocking the map they are already using.
-  _serverRenderedNearbyList = (landingListIsServerRendered() || _staticNearbyIndex)
+  _serverRenderedNearbyList = (landingListIsServerRendered() || _staticNearbyIndex || _serverRenderedTownsIndex)
     && serverRenderedNearbyListStillValid();
 }
 
@@ -833,7 +833,9 @@ async function boot() {
   const serverTown = document.querySelector("[data-server-rendered-town]");
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
-  _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault());
+  // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
+  _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
+  _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
   // A landing whose generated page has no list rows (only the blurb) holds a skeleton until the live survey list is ready.
   _landingStaticListEmpty = isNearbyCategoryLandingPath() && !findLandingSlug()
     && !document.querySelector("#inspectorBody .nearest-list li");
@@ -848,7 +850,7 @@ async function boot() {
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
   // real and specific (landings, places, other screens) skip it.
   if (_landingStaticListEmpty) beginNearbySkeleton("skeleton");
-  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage) {
+  else if (!findLandingSlug() && !isLandingPageArrival() && routeValueFromLocation() === "" && !isNearbyCategoryLandingPath() && !_serverRenderedTownPage && !_serverRenderedTownsIndex) {
     if (_staticNearbyIndex) { if (_serverRenderedNearbyList) beginNearbySkeleton("static"); }
     else beginNearbySkeleton("skeleton");
   }
@@ -1238,10 +1240,27 @@ async function boot() {
 // projected once) and decodes their badge images, so the first Walks tab or nav tap lands on cards that are ready. The decoded
 // images are held in a short array so the browser keeps them in memory; a new warm-up replaces the last.
 let _warmedWalkImages = [];
+// The cards are built a few at a time, each slice its own idle step (a step may return the next one to run), so the warm-up
+// never holds the main thread for the whole page's worth of map backdrops while the reader is part-way through a move.
+const WARM_WALKS_SLICE_MS = 8;
 function warmWalksPage() {
   if (typeof walksEnabled !== "function" || !walksEnabled() || typeof loadedWalks !== "function") return;
   const walks = loadedWalks();
   if (!walks || !walks.length || typeof document === "undefined") return;
+  const pending = walks.filter((walk) => !isStartOnlyWalk(walk));
+  const warmSlice = () => {
+    const started = performance.now();
+    while (pending.length) {
+      walkCardTileHtml(pending.shift());
+      if (performance.now() - started >= WARM_WALKS_SLICE_MS) break;
+    }
+    return pending.length ? warmSlice : warmWalkImages;
+  };
+  return warmSlice;
+}
+function warmWalkImages() {
+  const walks = loadedWalks();
+  if (!walks || !walks.length) return;
   const template = document.createElement("template");
   template.innerHTML = walksPageGroupsHtml(walks);
   const images = [];
@@ -1267,8 +1286,9 @@ function prepareNavScreensWhenIdle() {
   const steps = [
     () => { if (state.dataLoaded) ensureSearchIndex(); },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
-    () => { if (state.dataLoaded) warmWalksPage(); },
+    () => (state.dataLoaded ? warmWalksPage() : undefined),
   ];
+  let deferrals = 0;
   const next = () => {
     const step = steps.shift();
     if (!step) {
@@ -1276,7 +1296,17 @@ function prepareNavScreensWhenIdle() {
       if (_navScreensPrepareRerun) { _navScreensPrepareRerun = false; prepareNavScreensWhenIdle(); }
       return;
     }
-    try { step(); } catch (error) { console.error(error); }
+    // Not while something is moving: the step waits for the move to end rather than costing it a frame.
+    // After a few deferrals it runs anyway, so a long finite animation cannot hold warm-up back for good.
+    if (deferrals < 5 && typeof document !== "undefined" && typeof document.getAnimations === "function"
+      && document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getComputedTiming().iterations !== Infinity)) {
+      deferrals += 1;
+      steps.unshift(step);
+      idle(next);
+      return;
+    }
+    deferrals = 0;
+    try { const more = step(); if (typeof more === "function") steps.unshift(more); } catch (error) { console.error(error); }
     idle(next);
   };
   idle(next);
@@ -1824,28 +1854,53 @@ function applyCanvasBitmapSize() {
   }
 }
 
+// Each dataset's own extent, worked out once. A dataset is replaced as a whole when it changes (state.trees and
+// state.landmarks are new arrays on every change, a layer is a new object), never edited in place, so its identity is
+// the cache key. Every dataset landing used to re-project every coordinate of every layer again.
+// (var, created on first use: boot() calls calculateBounds before this line has run, which a let or const would reject.)
+var datasetBoundsCache;
+function emptyBounds() {
+  return { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+}
+function growBoundsToPoint(bounds, point) {
+  if (point.x < bounds.minX) bounds.minX = point.x;
+  if (point.y < bounds.minY) bounds.minY = point.y;
+  if (point.x > bounds.maxX) bounds.maxX = point.x;
+  if (point.y > bounds.maxY) bounds.maxY = point.y;
+}
+// `size` (an array's length) also has to match, so a point added to the same array still counts.
+function cachedDatasetBounds(key, compute, size = 0) {
+  if (!datasetBoundsCache) datasetBoundsCache = new WeakMap();
+  let bounds = datasetBoundsCache.get(key);
+  if (!bounds || bounds.size !== size) {
+    bounds = emptyBounds();
+    compute(bounds);
+    bounds.size = size;
+    datasetBoundsCache.set(key, bounds);
+  }
+  return bounds;
+}
+
 function calculateBounds() {
-  const points = [];
-  for (const tree of state.trees) points.push(tree.point);
-  for (const place of state.landmarks) points.push(place.point);
+  const total = emptyBounds();
+  const include = (bounds) => {
+    if (bounds.minX < total.minX) total.minX = bounds.minX;
+    if (bounds.minY < total.minY) total.minY = bounds.minY;
+    if (bounds.maxX > total.maxX) total.maxX = bounds.maxX;
+    if (bounds.maxY > total.maxY) total.maxY = bounds.maxY;
+  };
+  include(cachedDatasetBounds(state.trees, (bounds) => { for (const tree of state.trees) growBoundsToPoint(bounds, tree.point); }, state.trees.length));
+  include(cachedDatasetBounds(state.landmarks, (bounds) => { for (const place of state.landmarks) growBoundsToPoint(bounds, place.point); }, state.landmarks.length));
   for (const layer of state.layers) {
-    forEachGeojsonCoordinate(layer.data, ([longitude, latitude]) => {
-      points.push(projectLonLat(longitude, latitude));
-    });
+    include(cachedDatasetBounds(layer, (bounds) => {
+      forEachGeojsonCoordinate(layer.data, ([longitude, latitude]) => growBoundsToPoint(bounds, projectLonLat(longitude, latitude)));
+    }));
   }
-  if (!points.length) {
-    const fallback = [
-      projectLonLat(-0.03, 51.55),
-      projectLonLat(0.13, 51.73),
-    ];
-    points.push(...fallback);
+  if (total.minX === Infinity) {
+    growBoundsToPoint(total, projectLonLat(-0.03, 51.55));
+    growBoundsToPoint(total, projectLonLat(0.13, 51.73));
   }
-  return points.reduce((bounds, point) => ({
-    minX: Math.min(bounds.minX, point.x),
-    minY: Math.min(bounds.minY, point.y),
-    maxX: Math.max(bounds.maxX, point.x),
-    maxY: Math.max(bounds.maxY, point.y),
-  }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+  return total;
 }
 
 function fitToBounds(announce = true, options = {}) {
@@ -6668,10 +6723,33 @@ function forestTopLevelHeader() {
   if (typeof townSheetContext === "function" && townSheetContext()) return false;
   return walksPageShowing() || !railSelectionCategoryLabel();
 }
-function overviewSummaryHtml() {
+// The veteran trees land seconds after the places, and the nearest list reorders when they do. Until then the summary line above the
+// list says so (replaced in place, so no row moves), so a pub first and a tree later reads as the list finishing, not changing its mind.
+const TREES_LOADING_TEXT = "Loading veteran trees\u2026";
+function nearbyTreesStillLoading() {
+  return Boolean(state.dataLoaded && treesLoading() && getActivePointFilterKeys().includes("trees"));
+}
+// With no row to show yet the wait is the body message itself ("No nearby ... found" would be untrue).
+function nearbyTreesLoadingHtml() {
+  if (!nearbyTreesStillLoading()) {
+    // Once the trees have landed the spoken line is cleared, so a later wait is announced afresh.
+    clearLoadingStatus(TREES_LOADING_TEXT);
+    return "";
+  }
+  announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
+  return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
+}
+function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
-  return text ? `<p class="source-note nearby-summary">${escapeHtml(text)}</p>` : "";
+  if (!text) return "";
+  if (withTreesLoading && nearbyTreesStillLoading()) {
+    announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
+    // The wait's wording stands in for the sentence (one line either way), so the first row below does not move when it goes.
+    return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
+  }
+  if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
+  return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
 function overviewPlacesListHtml() {
   // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
@@ -6684,7 +6762,8 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationHtml = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml()}`;
+  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
   if (walksListActive() && (walksPageShowing() || !getActivePointFilterKeys().length)) return navigationHtml;
@@ -6692,7 +6771,9 @@ function overviewPlacesListHtml() {
   // empty states ("No nearby pubs found.", "No pubs found in <Town>.") that mean the answer is none.
   const loadingText = townCategoryLoadingText();
   if (loadingText) return `${navigationHtml}${overviewCategoryContentHtml(nearbyLoadingHtml(loadingText))}`;
-  if (!state.userLocation && !townScope) {
+  // A browse anchor is an origin of its own (nearbyOrigin, js/nav.js): a link from a place (near=) lists what is within the
+  // walking radius of that place, sorted and capped like any other list, never every place of the category.
+  if (!state.userLocation && !townScope && !state.nearbyAnchor) {
     // A /nearby/<slug> category page -- a subfilter's own, or a whole group's -- lands here with
     // no location yet (no prompt answered, or declined), as does a reader who has deliberately
     // narrowed to one filter of their own -- list what it actually contains rather than the
@@ -6744,6 +6825,9 @@ function overviewPlacesListHtml() {
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
   if (!allEntries.length) {
+    // "None found" would be untrue while the trees are still on their way.
+    const treesNote = nearbyTreesLoadingHtml();
+    if (treesNote) return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml(false)}${overviewCategoryContentHtml(treesNote)}`;
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
@@ -12086,6 +12170,12 @@ function updateSelectedDetailFields() {
   }
   // While the arrival line shows, the pill says "Here" instead of a walking figure that could contradict it.
   const arrived = Boolean(arrivalLineText(arrivalCurrentStep()));
+  // Paths and roads still on their way: the figure would be the straight line presented as a route.
+  if (distancePill && !arrived && walkRoutePendingNow(item)) {
+    if (!distancePill.querySelector(".walk-chip--route-pending")) distancePill.innerHTML = walkRoutePendingHtml();
+    updateCowTimeAgoField();
+    return;
+  }
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
     const changed = setLiveWalkFigure(distancePill, arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres));

@@ -1823,7 +1823,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/boots"
+      "id": "manual/boots-wanstead"
     },
     {
       "slug": "boots-2",
@@ -1855,7 +1855,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/boots"
+      "id": "manual/boots-south-woodford"
     },
     {
       "slug": "boots-e4",
@@ -1871,7 +1871,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/boots"
+      "id": "manual/boots-chingford"
     },
     {
       "slug": "boots-the-chemist",
@@ -2495,7 +2495,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/cafe-royale"
+      "id": "manual/cafe-royale-chingford"
     },
     {
       "slug": "cafe-teos",
@@ -5119,7 +5119,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/domino-s-pizza"
+      "id": "manual/domino-s-pizza-wanstead"
     },
     {
       "slug": "dominos-pizza",
@@ -6667,7 +6667,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/gail-s-bakery"
+      "id": "manual/gail-s-bakery-epping"
     },
     {
       "slug": "gail-s-bakery-e18",
@@ -7554,7 +7554,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/greggs"
+      "id": "manual/greggs-epping"
     },
     {
       "slug": "greggs-e11",
@@ -9538,7 +9538,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/kfc"
+      "id": "manual/kfc-leytonstone"
     },
     {
       "slug": "kfc-loughton",
@@ -10862,26 +10862,10 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/londis"
+      "id": "manual/londis-walthamstow"
     },
     {
       "slug": "london-academy-of-sustainable-development-construction-college",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "London Academy of Sustainable Development Construction College",
-      "address": "442 Cathall Road, Leytonstone, London, E11 4LB",
-      "phone": null,
-      "website": null,
-      "lat": 51.5600074,
-      "lon": 0.0013195,
-      "distanceToForestBoundaryMetres": 435.2,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/london-academy-of-sustainable-development-construction-college"
-    },
-    {
-      "slug": "london-academy-of-sustainable-development-construction-college-2",
       "key": "education",
       "groupKey": "locations",
       "name": "London Academy of Sustainable Development Construction College",
@@ -11438,7 +11422,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/marks-spencer"
+      "id": "manual/marks-spencer-leytonstone"
     },
     {
       "slug": "marks-and-spencer-ig10",
@@ -13630,7 +13614,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/oriental-chef"
+      "id": "manual/oriental-chef-south-woodford"
     },
     {
       "slug": "oriental-chef-e4",
@@ -16410,7 +16394,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/shazans-at-tesco"
+      "id": "manual/shazans-at-tesco-leyton"
     },
     {
       "slug": "shazans-at-tesco-e11",
@@ -17418,7 +17402,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/starbucks"
+      "id": "manual/starbucks-epping"
     },
     {
       "slug": "starbucks-e18",
@@ -17610,7 +17594,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/subway"
+      "id": "manual/subway-larkshall-road"
     },
     {
       "slug": "subway-2",
@@ -17626,7 +17610,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/subway"
+      "id": "manual/subway-hatch-lane"
     },
     {
       "slug": "subway-3",
@@ -17642,7 +17626,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/subway"
+      "id": "manual/subway-high-road-leyton"
     },
     {
       "slug": "subway-4",
@@ -17658,7 +17642,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/subway"
+      "id": "manual/subway-lea-bridge-road"
     },
     {
       "slug": "subway-cm16",
@@ -17674,7 +17658,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/subway"
+      "id": "manual/subway-epping"
     },
     {
       "slug": "subway-e11",
@@ -17690,7 +17674,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/subway"
+      "id": "manual/subway-church-lane"
     },
     {
       "slug": "subway-e18",
@@ -17802,7 +17786,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/superdrug"
+      "id": "manual/superdrug-leytonstone"
     },
     {
       "slug": "superdrug-ig10",
@@ -17834,7 +17818,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/superdrug-stores"
+      "id": "manual/superdrug-stores-epping"
     },
     {
       "slug": "superdrug-stores-e11",
@@ -19028,7 +19012,7 @@
       "key": "restaurants",
       "groupKey": "food",
       "name": "The Coriander",
-      "address": "The Coriander (Epping), Cottis Lane, Epping, Essex, CM16 4BL",
+      "address": "The Coriander Epping, 199 High Street, Epping, Essex, CM16 4BL",
       "phone": null,
       "website": null,
       "lat": 51.6994848,
@@ -19037,7 +19021,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/the-coriander"
+      "id": "manual/the-coriander-epping"
     },
     {
       "slug": "the-coriander-e11",
@@ -19054,22 +19038,6 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/the-coriander"
-    },
-    {
-      "slug": "the-coriander-epping",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "The coriander Epping",
-      "address": "The Coriander Epping, 199 High Street, Epping, Essex, CM16 4BL",
-      "phone": null,
-      "website": null,
-      "lat": 51.699348,
-      "lon": 0.111308,
-      "distanceToForestBoundaryMetres": 290.4,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/the-coriander-epping"
     },
     {
       "slug": "the-coriander-ig9",
@@ -21261,7 +21229,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/tz-peri-peri"
+      "id": "manual/tz-peri-peri-loughton"
     },
     {
       "slug": "tz-peri-peri-ig8",
@@ -21764,22 +21732,6 @@
       "key": "restaurants",
       "groupKey": "food",
       "name": "Village Indiya",
-      "address": null,
-      "phone": null,
-      "website": null,
-      "lat": 51.6450973,
-      "lon": 0.0530804,
-      "distanceToForestBoundaryMetres": 22.9,
-      "openingHours": null,
-      "summary": null,
-      "verifiedAt": null,
-      "id": "manual/village-indiya"
-    },
-    {
-      "slug": "village-indiya-e18",
-      "key": "restaurants",
-      "groupKey": "food",
-      "name": "Village Indiya",
       "address": "241-245 High Road, South Woodford, E18 2PB",
       "phone": null,
       "website": null,
@@ -22237,7 +22189,7 @@
       "openingHours": null,
       "summary": null,
       "verifiedAt": null,
-      "id": "manual/well-pharmacy"
+      "id": "manual/well-pharmacy-the-avenue"
     },
     {
       "slug": "well-pharmacy-2",
