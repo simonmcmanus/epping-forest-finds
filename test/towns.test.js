@@ -173,11 +173,14 @@ test("data/towns.json holds the nine v1 towns in precedence order", () => {
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
-  assert.equal(highBeach.border.length - 1, 32, "a 32-vertex circle");
-  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone"];
+  assert.equal(highBeach.borderQuality, "ons_ward_union", "drawn solid like the other ward unions");
+  assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
+  assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
+  assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
   for (const town of towns) {
-    // The ONS ward unions and the High Beach circle are areas, not parishes.
-    assert.equal(town.parish, !wardUnions.includes(town.slug) && town.slug !== "high-beach", `${town.slug} parish flag`);
+    // The ONS ward unions, High Beach included, are areas, not parishes.
+    assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
   }
   const real = towns.filter((t) => t.borderQuality === "osm_polygon").map((t) => t.slug);
   assert.deepEqual(real, ["loughton", "epping", "buckhurst-hill", "theydon-bois"]);
@@ -224,11 +227,11 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
   }
 });
 
-test("Chingford, Woodford, Wanstead and Leytonstone have real ONS ward borders and no longer read as approximate", () => {
+test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS ward borders and no longer read as approximate", () => {
   const towns = loadTowns(ROOT);
   const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
   const escape = (value) => String(value);
-  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone"]) {
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
     const town = towns.find((t) => t.slug === slug);
     assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
     assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
@@ -242,8 +245,6 @@ test("Chingford, Woodford, Wanstead and Leytonstone have real ONS ward borders a
     assert.match(about, /in the area/, `${slug} counts are for the area`);
     assert.equal(townCategoryCountLine({ noun: "pubs", singular: "pub" }, 3, town), "3 pubs in the area");
   }
-  // High Beach is still a small circle and stays approximate.
-  assert.equal(towns.find((t) => t.slug === "high-beach").borderQuality, "approximate");
 });
 
 test("the Loughton station is in Loughton and an Epping High Street point is not", () => {
@@ -264,7 +265,7 @@ test("counts are keyed by filter chip and only list categories the town has plac
     }
   }
   // A category with no places in a town is absent, not zero.
-  assert.ok(!("shops" in counts["high-beach"]), "High Beach has no shops");
+  assert.ok(!("underground" in counts["high-beach"]), "High Beach has no Underground station");
   assert.ok(!("events" in counts.loughton));
 
   const loughton = counts.loughton;
