@@ -172,6 +172,16 @@ test("the score view counts only verified-tree checkpoint coins, and says nothin
   assert.match(withTrees, /<strong>3 coins<\/strong> earned/, "the total is the checkpoint coins alone");
 });
 
+test("the score view shows the coins earned and the coins still to earn across the walks", () => {
+  const progressOf = (target) => (target.id === "save-the-forest" ? partway(target, [0]) : none(target));
+  const totals = { "save-the-forest": 5, "loughton-pub-crawl": 4 };
+  const markup = walksLib.walksScoreMarkup(WALKS, progressOf, esc, (target) => (target.id === "save-the-forest" ? 2 : 0), (target) => totals[target.id] || 0);
+  const text = markup.replace(/<[^>]+>/g, "");
+  assert.match(text, /2 coins earned · 7 coins still to earn · \d+ of \d+ done/);
+  assert.match(text, /Coins show in the app only\./);
+  assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc, () => 0, (target) => totals[target.id] || 0), "", "nothing started and no coins: no block");
+});
+
 test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {
   const forest = walk("save-the-forest");
   assert.equal(walksLib.walkSharePath(forest), "/walks/save-the-forest");

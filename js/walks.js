@@ -923,14 +923,16 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
 }
 
 /** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
-function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0) {
+function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0, checkpointCoinTotalOf = () => 0) {
   let coins = 0;
+  let remaining = 0;
   let started = 0;
   let done = 0;
   // Only verified-tree checkpoint coins score; walking the route itself earns none.
   for (const walk of walks || []) coins += checkpointCoinsOf(walk) || 0;
   walks = (walks || []).filter((walk) => !isStartOnlyWalk(walk));
   for (const walk of walks) {
+    remaining += Math.max(0, (checkpointCoinTotalOf(walk) || 0) - (checkpointCoinsOf(walk) || 0));
     const progress = progressOf(walk);
     if (progress.status === "not-started") continue;
     started += 1;
@@ -938,7 +940,7 @@ function walksScoreMarkup(walks, progressOf, escape, checkpointCoinsOf = () => 0
   }
   if (!started && !coins) return "";
   return `<section class="walk-score" aria-labelledby="walkScoreHeading"><h3 id="walkScoreHeading">Walk progress</h3>` +
-    `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned · ${done} of ${(walks || []).length} done</p>` +
+    `<p class="walk-score-line"><strong>${escape(walkCoinsPhrase(coins))}</strong> earned${remaining > 0 ? ` · ${escape(walkCoinsPhrase(remaining))} still to earn` : ""} · ${done} of ${(walks || []).length} done</p>` +
     `<p class="walk-score-note">Coins show in the app only.</p></section>`;
 }
 
