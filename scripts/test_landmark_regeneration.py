@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
-from landmark_corrections import corrected_coordinates  # noqa: E402
+from landmark_corrections import corrected_coordinates, load_merged_duplicates  # noqa: E402
 
 
 def expected_distance(point):
@@ -42,7 +42,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 (data / 'landmark-corrections.json').write_text(json.dumps({'corrections': {
                     'node/1': {'properties': {'memorial': 'blue_plaque', 'aliasIds': ['folklore-1']}, 'source': 'https://example.org/survey', 'verifiedOn': '2026-10-31',
                                 'coordinates': [0.0505, 51.6505], 'coordinatesReason': 'OSM point is on the wrong building'}
-                }}))
+                }, 'mergedDuplicates': {'node/5': {'mergedInto': 'node/1', 'source': 'https://example.org/survey', 'verifiedOn': '2026-12-20'}}}))
                 tags = [
                     {'historic': 'memorial'},
                     {'historic': 'memorial', 'memorial': 'plaque', 'colour': 'blue'},
@@ -50,7 +50,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                     {'historic': 'memorial', 'memorial': 'statue', 'colour': 'blue'},
                 ]
                 (data / 'local-landmarks.overpass.json').write_text(json.dumps({'elements': [
-                    {'type': 'node', 'id': i + 1, 'lon': 0.05, 'lat': 51.65, 'tags': tag} for i, tag in enumerate(tags)
+                    {'type': 'node', 'id': i + 1, 'lon': 0.05, 'lat': 51.65, 'tags': tag} for i, tag in enumerate(tags + [{'historic': 'memorial'}])
                 ]}))
                 for _ in range(2):
                     run = subprocess.run([executable, str(ROOT / 'scripts' / script), '--use-cache'], cwd=root, capture_output=True, text=True, timeout=15)
@@ -69,6 +69,7 @@ class LandmarkRegenerationTests(unittest.TestCase):
                     self.assertEqual(places['node/3']['memorial:type'], 'plaque')
                     self.assertEqual(places['node/4']['category'], 'memorial')
                     self.assertEqual(places['node/1']['historic'], 'memorial')
+                    self.assertNotIn('node/5', places, 'a merged duplicate must not return on refresh')
                     (data / 'local-landmarks.geojson').write_text('{}')
 
     def test_malformed_or_implausible_coordinate_overrides_keep_the_osm_point(self):
@@ -80,6 +81,12 @@ class LandmarkRegenerationTests(unittest.TestCase):
                 self.assertEqual(corrected_coordinates('node/1', osm, {'node/1': {'coordinates': override}}), osm)
         good = {'node/1': {'coordinates': [0.0575, 51.6505], 'coordinatesSource': 'https://example.org'}}
         self.assertEqual(corrected_coordinates('node/1', osm, good), [0.0575, 51.6505])
+
+    def test_a_null_or_missing_merged_duplicates_list_is_treated_as_empty(self):
+        for body in ({'corrections': {}, 'mergedDuplicates': None}, {'corrections': {}}):
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as directory:
+                (Path(directory) / 'landmark-corrections.json').write_text(json.dumps(body))
+                self.assertEqual(load_merged_duplicates(Path(directory)), {})
 
 
 if __name__ == '__main__':
