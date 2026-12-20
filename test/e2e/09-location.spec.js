@@ -1652,3 +1652,36 @@ test.describe("Walking time chip with no location", () => {
     await expect(page.locator('#inspectorBody [data-live-field="distance"] .walk-chip')).toHaveCount(0);
   });
 });
+
+test.describe("A location request that nothing answers", () => {
+  test.use({ permissions: ["geolocation"] });
+
+  async function startUnansweredRequest(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    // Chromium answers neither way for an undecided permission, and a page restored from the back/forward cache
+    // has lost its request: the callbacks never fire.
+    await page.evaluate(() => {
+      navigator.geolocation.getCurrentPosition = () => {};
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+  }
+
+  test("the Nearby list comes back when the page is restored from the back/forward cache", async ({ page }) => {
+    await startUnansweredRequest(page);
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
+  });
+
+  test("the Nearby list comes back instead of waiting for ever on the requesting-location state", async ({ page }) => {
+    await page.clock.install();
+    await startUnansweredRequest(page);
+    await page.clock.fastForward(60 * 1000);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
+  });
+});

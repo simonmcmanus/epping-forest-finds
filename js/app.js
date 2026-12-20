@@ -1462,6 +1462,11 @@ function withBootLocationTimeout(locationPromise) {
   ]);
 }
 
+// The browser's own 15 s request timeout plus slack. Past it an unanswered request is given up on.
+const LOCATION_REQUEST_ABANDON_MS = 20000;
+// Gives up the location request in flight, if any (see locateUser).
+let abandonPendingLocationRequest = null;
+
 function locateUser({ initial, preserveSelection = false }) {
   if (!Native.geolocation) {
     setStatus("This browser does not support location access.");
@@ -1490,8 +1495,31 @@ function locateUser({ initial, preserveSelection = false }) {
   // from this tap before the fix arrives. Non-iOS needs no gesture and is handled in the callback.
   if (!initial && compassPermissionCanBeRequested()) requestCompassPermissionIfNeeded({ fromGesture: true });
   setLocationRequestPending(true);
+  // A request nothing answers (an undecided permission starts the browser's own timeout only once decided, and a page
+  // restored from the back/forward cache has lost it) must not leave the "requesting" state on screen for ever.
+  // It settles through the refusal path below, without the refusal's memory or message. A late answer still applies.
+  let settled = false;
+  let abandonTimer = null;
+  const abandon = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(abandonTimer);
+    if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
+    setLocationRequestPending(false);
+    if (showsLoadingState && !hasRealLocation()) {
+      if (landingRequest) applyDefaultLocation();
+      selectOverview();
+    }
+    syncSettingsLocationRow();
+    setStatus(initial ? "Location was not available yet." : "Location access was not available.");
+  };
+  abandonPendingLocationRequest = abandon;
+  abandonTimer = setTimeout(abandon, LOCATION_REQUEST_ABANDON_MS);
   Native.geolocation.getCurrentPosition(
     (position) => {
+      settled = true;
+      clearTimeout(abandonTimer);
+      if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
       setLocationRequestPending(false);
       const shouldPreserveSelection = selectionToPreserve && state.selected === selectionToPreserve;
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
@@ -1543,6 +1571,10 @@ function locateUser({ initial, preserveSelection = false }) {
       requestDraw();
     },
     (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(abandonTimer);
+      if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
       setLocationRequestPending(false);
       // Back to the same default boot() uses when there is no fix: the High Beach list the landing
       // showed before the request, rebuilt now that the loading state has replaced it.
@@ -7224,7 +7256,11 @@ function setupVisibilityRecovery() {
   // here too and removed: it fires on every tab/window focus, so the resume work ran
   // constantly rather than on an actual resume. The watchdog below is the real safety net.
   window.addEventListener("pageshow", (event) => {
-    if (event && event.persisted) handleForegroundResume();
+    if (event && event.persisted) {
+      // A restored page's earlier location request will never answer.
+      if (abandonPendingLocationRequest) abandonPendingLocationRequest();
+      handleForegroundResume();
+    }
   });
 
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation
