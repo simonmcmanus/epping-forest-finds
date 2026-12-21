@@ -1,9 +1,50 @@
 {
  "dataset": "Walk checkpoints (candidates reviewed by Simon 2026-12-15)",
- "note": "Checkpoints sit on a trail walk route line, in walking order. A veteran-tree checkpoint is the route point nearest a register tree (treeOffsetM is how far that tree stands from the route, the detour to verify it). A corner checkpoint is a route corner where no tree was used. Walkers are ticked off within 10 m. Veteran-tree checkpoints may be verified from the route point for the existing verify points, within 10 m of the tree. Checkpoints add no stops and earn no coins.",
+ "note": "Checkpoints sit on a trail walk route line, in walking order. A veteran-tree checkpoint is the route point nearest a register tree (treeOffsetM is how far that tree stands from the route, the detour to verify it). A corner checkpoint is a route corner where no tree was used. Walkers are ticked off within 10 m. Veteran-tree checkpoints may be verified from the route point for the existing verify points, within 10 m of the tree. Checkpoints add no stops. A veteran-tree checkpoint with `points`, `tag` and `info` is a verifiable tree (within 30 m of the route, at least 1600 m from the previous one along the route; chosen by scripts/select-tree-checkpoints.js) that earns those points.",
  "tickRadiusM": 10,
  "treeVerifyRadiusM": 10,
  "checkpoints": [
+  {
+   "walk": "golden-hill-trail",
+   "order": 1,
+   "lat": 51.663168,
+   "lon": 0.065479,
+   "alongM": 0,
+   "feature": {
+    "type": "start",
+    "name": "Golding’s Hill Pond"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 2,
+   "lat": 51.65965,
+   "lon": 0.06104,
+   "alongM": 577,
+   "feature": {
+    "type": "far-point",
+    "name": "Far point of the walk"
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 3,
+   "lat": 51.66266,
+   "lon": 0.05569,
+   "alongM": 1229,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 20828,
+    "named": null,
+    "treeOffsetM": 9,
+    "girthMetres": 2.04,
+    "tag": "T-20828",
+    "info": "Common Beech (Fagus sylvatica), girth 2.04 m.",
+    "points": 10
+   }
+  },
   {
    "walk": "warlies-park-trail",
    "order": 1,
@@ -17,7 +58,10 @@
     "recordNumber": 21515,
     "named": null,
     "treeOffsetM": 23,
-    "girthMetres": 0
+    "girthMetres": 0,
+    "tag": "T-21515",
+    "info": "English Oak (Quercus robur).",
+    "points": 10
    }
   },
   {
@@ -145,7 +189,10 @@
     "recordNumber": 17578,
     "named": null,
     "treeOffsetM": 9,
-    "girthMetres": 2.25
+    "girthMetres": 2.25,
+    "tag": "T-17578",
+    "info": "English Oak (Quercus robur), girth 2.25 m.",
+    "points": 10
    }
   },
   {
@@ -177,7 +224,10 @@
     "recordNumber": 21722,
     "named": null,
     "treeOffsetM": 21,
-    "girthMetres": 2.52
+    "girthMetres": 2.52,
+    "tag": "T-21722",
+    "info": "English Oak (Quercus robur), girth 2.52 m.",
+    "points": 10
    }
   },
   {
@@ -193,7 +243,10 @@
     "recordNumber": 20725,
     "named": null,
     "treeOffsetM": 5,
-    "girthMetres": 0
+    "girthMetres": 0,
+    "tag": "T-20725",
+    "info": "Hornbeam (Carpinus betulus).",
+    "points": 10
    }
   },
   {
@@ -297,7 +350,10 @@
     "recordNumber": 16496,
     "named": null,
     "treeOffsetM": 11,
-    "girthMetres": 2.65
+    "girthMetres": 2.65,
+    "tag": "T-16496",
+    "info": "English Oak (Quercus robur), girth 2.65 m.",
+    "points": 10
    }
   },
   {
@@ -329,7 +385,10 @@
     "recordNumber": 13301,
     "named": null,
     "treeOffsetM": 15,
-    "girthMetres": 2.5
+    "girthMetres": 2.5,
+    "tag": "T-13301",
+    "info": "English Oak (Quercus robur), girth 2.5 m.",
+    "points": 10
    }
   },
   {
@@ -345,7 +404,10 @@
     "recordNumber": 21334,
     "named": null,
     "treeOffsetM": 13,
-    "girthMetres": 2.47
+    "girthMetres": 2.47,
+    "tag": "T-21334",
+    "info": "English Oak (Quercus robur), girth 2.47 m.",
+    "points": 10
    }
   },
   {
@@ -377,7 +439,10 @@
     "recordNumber": 21588,
     "named": null,
     "treeOffsetM": 8,
-    "girthMetres": 3.2
+    "girthMetres": 3.2,
+    "tag": "T-21588",
+    "info": "English Oak (Quercus robur), girth 3.2 m.",
+    "points": 10
    }
   },
   {
@@ -393,7 +458,10 @@
     "recordNumber": 19566,
     "named": null,
     "treeOffsetM": 25,
-    "girthMetres": 2.83
+    "girthMetres": 2.83,
+    "tag": "T-19566",
+    "info": "English Oak (Quercus robur), girth 2.83 m.",
+    "points": 10
    }
   },
   {
@@ -425,7 +493,10 @@
     "recordNumber": 17586,
     "named": null,
     "treeOffsetM": 19,
-    "girthMetres": 0
+    "girthMetres": 0,
+    "tag": "T-17586",
+    "info": "English Oak (Quercus robur).",
+    "points": 10
    }
   },
   {
@@ -452,7 +523,10 @@
     "recordNumber": 22524,
     "named": null,
     "treeOffsetM": 17,
-    "girthMetres": 0
+    "girthMetres": 0,
+    "tag": "T-22524",
+    "info": "Hornbeam (Carpinus betulus).",
+    "points": 10
    }
   },
   {
@@ -484,7 +558,10 @@
     "recordNumber": 22136,
     "named": null,
     "treeOffsetM": 13,
-    "girthMetres": 3.08
+    "girthMetres": 3.08,
+    "tag": "T-22136",
+    "info": "English Oak (Quercus robur), girth 3.08 m.",
+    "points": 10
    }
   },
   {
@@ -532,7 +609,10 @@
     "recordNumber": 19108,
     "named": null,
     "treeOffsetM": 15,
-    "girthMetres": 3.64
+    "girthMetres": 3.64,
+    "tag": "T-19108",
+    "info": "English Oak (Quercus robur), girth 3.64 m.",
+    "points": 10
    }
   },
   {
@@ -564,7 +644,10 @@
     "recordNumber": 22541,
     "named": null,
     "treeOffsetM": 20,
-    "girthMetres": 2.85
+    "girthMetres": 2.85,
+    "tag": "T-22541",
+    "info": "English Oak (Quercus robur), girth 2.85 m.",
+    "points": 10
    }
   },
   {
@@ -596,7 +679,10 @@
     "recordNumber": 7956,
     "named": null,
     "treeOffsetM": 9,
-    "girthMetres": 3.5
+    "girthMetres": 3.5,
+    "tag": "T-7956",
+    "info": "English Oak (Quercus robur), girth 3.5 m.",
+    "points": 10
    }
   },
   {
@@ -660,7 +746,10 @@
     "recordNumber": 11891,
     "named": null,
     "treeOffsetM": 22,
-    "girthMetres": 4.15
+    "girthMetres": 4.15,
+    "tag": "T-11891",
+    "info": "Common Beech (Fagus sylvatica), girth 4.15 m.",
+    "points": 10
    }
   },
   {
@@ -692,7 +781,10 @@
     "recordNumber": 17034,
     "named": null,
     "treeOffsetM": 20,
-    "girthMetres": 2
+    "girthMetres": 2,
+    "tag": "T-17034",
+    "info": "Common Beech (Fagus sylvatica), girth 2 m.",
+    "points": 10
    }
   },
   {
@@ -735,7 +827,10 @@
     "recordNumber": 22012,
     "named": null,
     "treeOffsetM": 6,
-    "girthMetres": 3.7
+    "girthMetres": 3.7,
+    "tag": "T-22012",
+    "info": "English Oak (Quercus robur), girth 3.7 m.",
+    "points": 10
    }
   },
   {
@@ -940,44 +1035,6 @@
     "type": "corner",
     "turnDeg": 99,
     "name": "Checkpoint 7"
-   }
-  },
-  {
-   "walk": "golden-hill-trail",
-   "order": 1,
-   "lat": 51.663168,
-   "lon": 0.065479,
-   "alongM": 0,
-   "feature": {
-    "type": "start",
-    "name": "Golding’s Hill Pond"
-   }
-  },
-  {
-   "walk": "golden-hill-trail",
-   "order": 2,
-   "lat": 51.65965,
-   "lon": 0.06104,
-   "alongM": 577,
-   "feature": {
-    "type": "far-point",
-    "name": "Far point of the walk"
-   }
-  },
-  {
-   "walk": "golden-hill-trail",
-   "order": 3,
-   "lat": 51.66266,
-   "lon": 0.05569,
-   "alongM": 1229,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Common Beech",
-    "latin": "Fagus sylvatica",
-    "recordNumber": 20828,
-    "named": null,
-    "treeOffsetM": 9,
-    "girthMetres": 2.04
    }
   }
  ]
