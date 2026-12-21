@@ -5349,9 +5349,8 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-heading .walk-chip { margin-top: var(--space-2); } /* the distance chip and the coin chip sit under "Stop N of M", beside the badge */
 .walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }
-/* "Starts at" and "Difficulty" read as a label over its value. */
-.walk-trail-start strong { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.walk-trail-status { color: var(--gold-ink); font-weight: 700; }
+.walk-trail-credit { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.walk-trail-credit p { margin: 0; }
 /* Stops are the shared Nearby tile (.nearest-item in .nearest-list) under a .detail-section-heading; only what is specific to a stop is set here. */
 .walk-stops { margin: var(--space-2) 0 0; }
 .walk-stop-item { position: relative; }

@@ -537,29 +537,37 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
 }
 
 /**
- * What a trail walk (an official route or a start marker, data/walks-trails.json) shows in place of a numbered list of stops: where
- * it starts, its terrain and highlights, the route's status ("Official route, simplified" or "Route approximate / see source"),
- * and the source's attribution and links. "" for a walk with stops of its own.
+ * What a trail walk (an official route or a start marker, data/walks-trails.json) shows in the body of its screen: its terrain,
+ * highlights and any route note. "" when it has none, or for a walk with stops of its own. The start and the status are not repeated
+ * here (the start is the first stop; the credit says "Start marker only"); the credit and links are trailCreditMarkup, last in the panel.
  */
-function trailWalkMarkup(walk, escape) {
+function trailWalkBodyMarkup(walk, escape) {
   if (!walk.routeKind) return "";
-  const stop = walk.stops[0];
-  const label = walkLabelMarkup(stop, escape);
+  const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
+  const inner = `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
+    `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}`;
+  return inner ? `<div class="walk-trail">${inner}</div>` : "";
+}
+
+/**
+ * The licence credit (for example "Route from OpenStreetMap, ODbL ... \u00a9 OpenStreetMap contributors") and the shared Sources block
+ * for a trail walk: required attribution, so it always sits at the very bottom of the walk's panel. "" for a walk with stops of its own.
+ */
+function trailCreditMarkup(walk, escape) {
+  if (!walk.routeKind) return "";
   const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
-  const status = walk.geometryStatus || (walk.routeKind === "start-only" ? "Route approximate / see source" : "");
   const assets = Array.isArray(walk.sourceAssets) ? walk.sourceAssets.filter((asset) => asset && /^https:\/\//.test(asset.url) && asset.label) : [];
   const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
   const rows = links.map((href, index) => ({ url: href, title: index ? "More about the route" : "Route source" })).concat(assets.map((asset) => ({ url: asset.url, title: asset.label })));
   const sourcesMarkup = build(rows, { heading: "Sources", kind: "sources", level: 3 });
   const assetNote = assets.length ? `<p class="source-note">Link only; owned by the publisher</p>` : "";
-  const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
-  return `<div class="walk-trail">` +
-    `<p class="walk-trail-start"><strong>Starts at</strong> ${escape(stop.name)}${label}</p>` +
-    `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
-    `${status ? `<p class="walk-trail-status">${escape(status)}</p>` : ""}` +
-    `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}` +
-    `${walk.attribution && walk.attribution.text ? `<p class="source-note">${escape(walk.attribution.text)}</p>` : ""}` +
-    `${sourcesMarkup}${assetNote}</div>`;
+  const credit = walk.attribution && walk.attribution.text ? `<p class="source-note">${escape(walk.attribution.text)}</p>` : "";
+  return `<div class="walk-trail-credit">${credit}${sourcesMarkup}${assetNote}</div>`;
+}
+
+/** A trail walk's body and its credit together (the credit is placed last by walkDetailMarkup). */
+function trailWalkMarkup(walk, escape) {
+  return trailWalkBodyMarkup(walk, escape) + trailCreditMarkup(walk, escape);
 }
 
 /** The registry icon for a walk figure (stops, distance or time), a PNG from data/icons. */
@@ -606,7 +614,8 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
       `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +
       `${walkLabelMarkup(stop, escape)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button></li>`;
   }).join("");
-  const trail = trailWalkMarkup(walk, escape);
+  const trail = walk.routeKind ? trailWalkBodyMarkup(walk, escape) || " " : "";
+  const credit = trailCreditMarkup(walk, escape);
   const primary = complete
     ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
     : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start><span class="walk-btn-icon-slot" aria-hidden="true">${startIconHtml || walkIconImg("walk-start-large", "walk-start-icon", 32)}</span><span>${progress.count ? "Continue the walk" : "Start the walk"}</span></button>`;
@@ -619,7 +628,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
-    `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${credit}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its
@@ -1023,6 +1032,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkSummaryText,
     walkLengthTimeText,
     trailWalkMarkup,
+    trailWalkBodyMarkup,
+    trailCreditMarkup,
     walksForPlace,
     walkThumbnailSvg,
     walkProgressMarkup,

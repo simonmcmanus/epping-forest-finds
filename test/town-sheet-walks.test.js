@@ -267,7 +267,7 @@ test("trail walks summarise from the source's own figures, never 0.0 km", () => 
 test("a start-only trail walk labels its route approximate and links and credits its source", () => {
   const walk = require("../data/walks-trails.json").walks.find((item) => item.routeKind === "start-only");
   const html = walksLib.trailWalkMarkup(walk, esc);
-  assert.match(html, /Route approximate \/ see source/);
+  assert.match(html, /Start marker only/);
   assert.match(html, /href="https:\/\//);
   assert.match(html, /<section class="sources-block"><h3[^>]*>Sources<\/h3>/);
   assert.match(html, /<a class="sources-row" href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"><span class="sources-row-text"><span class="sources-row-title">Route source<\/span>/);
