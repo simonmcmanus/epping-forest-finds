@@ -1835,6 +1835,7 @@ function setupSearchAndNavHandlers() {
   window.addEventListener("popstate", () => {
     restoreNearbyAnchorFromHistory();
     applyRouteFromUrl(popstateDirection());
+    if (typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
   window.addEventListener("hashchange", () => {
     applyRouteFromUrl();

@@ -4904,7 +4904,7 @@ function walkCardsHtml(entries) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
   const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
   const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardTileHtml(walk)).join("")}</ul>` : "";
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}">`)).join("")}</ul>` : "";
   return cards;
 }
 
@@ -5137,6 +5137,17 @@ function walkCheckpointTreeHtml(cp) {
   return tree ? treeCheckpointDetailsHtml(tree) : "";
 }
 
+// The tree page's own check card (community.js communityCardParts) for a checkpoint that earns a coin: its "Verify this tree" button
+// when the reader is within reach, the walk-to-it distance guidance when farther, and the verified state once they have. A bend or
+// landmark has no register record, so no card.
+function walkCheckpointVerifyHtml(cp) {
+  const feature = cp && cp.feature;
+  if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees) || typeof communityCardParts !== "function") return "";
+  const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
+  const parts = tree ? communityCardParts("tree", tree) : null;
+  return parts ? `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${parts.html}</div>` : "";
+}
+
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
   const pace = walkingDistanceToMetres(1);
@@ -5157,7 +5168,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
@@ -5324,6 +5335,51 @@ function scheduleWalkTrustCheck() {
   walkTrustTimer = setTimeout(() => { refreshWalkReachZone(); scheduleWalkTrustCheck(); }, WALK_TRUST_RECHECK_MS);
 }
 
+// The progress bars of the stage just rebuilt are replaced by the ones already on screen, brought up to date, so they never blink
+// between stages: only the yellow marker moves, sliding across with a transform (the shared slow motion, none for reduced motion).
+function keepWalkSegments(kept) {
+  // A stop's progress row (back control, step arrows, bars) is kept whole: only the arrows' disabled state is brought up to date.
+  const isRow = kept.classList.contains("walk-segments-row");
+  const fresh = els.inspectorBody.querySelector(isRow ? ".walk-segments-row" : ".walk-segments");
+  if (!fresh || fresh === kept) return;
+  const keptStrip = isRow ? kept.querySelector(".walk-segments") : kept;
+  const freshStrip = isRow ? fresh.querySelector(".walk-segments") : fresh;
+  if (!keptStrip || !freshStrip) return;
+  if (isRow) {
+    const arrows = Array.from(kept.querySelectorAll(".walk-step-arrow"));
+    const freshArrows = Array.from(fresh.querySelectorAll(".walk-step-arrow"));
+    const keptEnd = kept.querySelector(".walk-end");
+    const freshEnd = fresh.querySelector(".walk-end");
+    if (arrows.length !== freshArrows.length || Boolean(keptEnd) !== Boolean(freshEnd) || (keptEnd && keptEnd.outerHTML !== freshEnd.outerHTML)) return;
+    arrows.forEach((arrow, i) => { arrow.disabled = freshArrows[i].disabled; });
+  }
+  const keptBars = Array.from(keptStrip.querySelectorAll(".walk-segment"));
+  const freshBars = Array.from(freshStrip.querySelectorAll(".walk-segment"));
+  const keptMarker = keptStrip.querySelector(".walk-segments-marker");
+  const freshMarker = freshStrip.querySelector(".walk-segments-marker");
+  const sameKind = keptBars.length && keptBars.length === freshBars.length && keptMarker && freshMarker
+    && keptBars[0].getAttributeNames().some((name) => name.startsWith("data-walk-") && freshBars[0].hasAttribute(name));
+  if (!sameKind) return;
+  const fromIndex = Number(keptMarker.dataset.index);
+  keptBars.forEach((bar, i) => {
+    const next = freshBars[i];
+    bar.className = next.className;
+    bar.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.removeAttribute(name));
+    next.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.setAttribute(name, next.getAttribute(name)));
+  });
+  keptStrip.setAttribute("aria-label", freshStrip.getAttribute("aria-label") || "");
+  keptMarker.className = freshMarker.className;
+  keptMarker.dataset.index = freshMarker.dataset.index;
+  keptMarker.style.cssText = freshMarker.style.cssText;
+  fresh.replaceWith(kept);
+  const toIndex = Number(keptMarker.dataset.index);
+  if (fromIndex !== toIndex && !prefersReducedMotion()) {
+    keptMarker.getAnimations().forEach((animation) => animation.cancel());
+    const step = keptMarker.offsetWidth + 4;
+    keptMarker.animate([{ transform: `translateX(${(fromIndex - toIndex) * step}px)` }, { transform: "translateX(0)" }], { duration: motionToken("--motion-slow", 280), easing: motionToken("--ease-in-out", "cubic-bezier(0.4, 0, 0.2, 1)") });
+  }
+}
+
 function renderWalkScreen({ inPlace = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
@@ -5335,6 +5391,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   else {
     setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
     walkChromeId = walk.id;
+    syncTownCrumb(walksCrumbMarkup(escapeHtml));
   }
   els.inspectorTools.hidden = true;
   const kicker = walkKickerText(walk, walkTownName(walk));
@@ -5348,7 +5405,9 @@ function renderWalkScreen({ inPlace = false } = {}) {
   const walkColour = walkColourFor(walk);
   els.inspector.style.setProperty("--walk-colour", walkColour.light);
   els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
+  const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments-row, .walk-segments") : null;
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
+  if (keptSegments) keepWalkSegments(keptSegments);
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
@@ -7481,6 +7540,15 @@ function syncNearbySunsetLine() {
   footer.insertAdjacentHTML("beforebegin", nearbySunsetLineHtml());
 }
 
+// A page restored from the back-forward cache (Safari) or a history step landing on /walks comes back with the list as it was
+// left, or stale. Draw the list again from current state, the same render a fresh /walks load uses, so it never shows the
+// empty Nearby state.
+function redrawRestoredWalksList() {
+  if (!walksPageShowing() || !isOverviewScreenActive()) return;
+  overviewRefreshNow = true;
+  try { selectOverview(); } finally { overviewRefreshNow = false; }
+}
+
 function setupVisibilityRecovery() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
@@ -7502,6 +7570,7 @@ function setupVisibilityRecovery() {
       // A restored page's earlier location request will never answer.
       if (abandonPendingLocationRequest) abandonPendingLocationRequest();
       handleForegroundResume();
+      redrawRestoredWalksList();
     }
   });
 

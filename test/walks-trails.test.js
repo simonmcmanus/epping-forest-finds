@@ -180,3 +180,21 @@ test("the OpenStreetMap route importer can be required without running, and join
   assert.equal(joined.length, 4, "the members are chained into one line");
   assert.throws(() => routeLineFor("london-loop-section-19", { type: "Point", coordinates: [0, 51] }), /LineString/);
 });
+
+test("walk page: no technical blob above the stops; the credit and Sources come last in the panel", () => {
+  const walksLib = require("../js/walks.js");
+  const esc = (text) => String(text);
+  const walk = DOC.walks.find((w) => w.id === "epping-forest-big-walk") || DOC.walks.find((w) => w.routeKind === "osm");
+  const html = walksLib.walkDetailMarkup({
+    walk, progress: { status: "not-started", reached: [], count: 0, total: walk.stops.length }, summary: "", stats: [],
+    checkpointsHtml: '<section class="walk-checkpoints">CHECKPOINTS</section>', nearbyHtml: '<section class="nearby">NEARBY</section>', partOfHtml: '<section class="part-of">PARTOF</section>',
+  }, esc);
+  assert.doesNotMatch(html, /Starts at/);
+  assert.doesNotMatch(html, /walk-trail-start|walk-trail-status/);
+  assert.doesNotMatch(html, /Route from OpenStreetMap \(ODbL\), simplified/);
+  const credit = html.indexOf(walk.attribution.text);
+  const sources = html.indexOf('class="sources-block"');
+  assert.ok(credit > html.indexOf("PARTOF"), "the OSM credit sits after every other section");
+  assert.ok(sources > html.indexOf("PARTOF") && sources > html.indexOf("NEARBY") && sources > html.indexOf("CHECKPOINTS"), "Sources sit after every other section");
+  assert.equal(html.slice(sources).includes("PARTOF"), false, "nothing follows Sources");
+});

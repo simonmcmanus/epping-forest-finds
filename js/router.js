@@ -157,6 +157,12 @@ function navigateBack() {
     history.back();
     return;
   }
+  // A walk opened from a link or a new tab has nothing of the app's own behind it: Back goes up to the Walks list the walk
+  // belongs to, never to Nearby (which, away from the forest, reads "No nearby places found").
+  if (typeof walkScreen === "function" && walkScreen() && typeof openWalksPage === "function" && walksEnabled()) {
+    openWalksPage();
+    return;
+  }
   goToInitialView();
 }
 
@@ -428,6 +434,12 @@ function canonicalRouteValue(value) {
   return String(value);
 }
 
+function walkLinkPending() {
+  const walkId = walkIdFromPath(window.location.pathname);
+  if (!walkId || typeof walkScreen !== "function" || walkScreen()) return false;
+  return typeof loadedWalkById === "function" && !loadedWalkById(walkId) && walksEnabled() && !walksRegistry.settled;
+}
+
 function syncHashFromSelection(options) {
   setHashFromSelection(currentScreenRoute(), options);
 }
@@ -446,6 +458,10 @@ function setHashFromSelection(value, { force = false } = {}) {
   }
   // The /places/ map is a view of its own address: a render under it must not push /nearby over the entry Back should leave from.
   if (typeof townsPageMapShowing === "function" && townsPageMapShowing()) return;
+  // A walk's address whose walk has not arrived yet (the walks file is still loading) names the screen the reader is about to
+  // get: an incidental render of Nearby meanwhile (a cow refresh, a location fix) must not push /nearby over it, or the walk is
+  // lost and Back from it lands on an empty Nearby.
+  if (!force && walkLinkPending()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -1090,7 +1106,10 @@ function isLandingPageArrival() {
   return filterKeysFromFindPath(window.location.pathname).length > 0
     || filterKeysFromQuery(window.location.search).length > 0
     || hasSelectionHash
-    || placePage != null;
+    || placePage != null
+    // The Walks pages list walks, not what is near the reader: boot never holds them for a location answer (location only re-sorts later).
+    || window.location.pathname === WALKS_PAGE_PATH
+    || walkIdFromPath(window.location.pathname) != null;
 }
 
 // Boot never blocks the page: every launch (browser tab, installed PWA, native wrapper, and every

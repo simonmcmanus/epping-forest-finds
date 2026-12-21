@@ -202,6 +202,7 @@ module.exports = defineConfig({
         "**/73-appearance.spec.js",
         "**/74-contrast-audit.spec.js",
         "**/78-walk-quest.spec.js",
+        "**/101-walk-stop-chip-and-coin.spec.js",
         "**/100-walk-title-steady-between-stops.spec.js",
         "**/79-town-tabs.spec.js",
         "**/96-town-count-tiles.spec.js",

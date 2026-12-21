@@ -5297,6 +5297,8 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 .walk-card-title, .walk-card-meta { padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
+/* "3 stops" stays on one line at any count (10, 100). */
+.walk-card-count { white-space: nowrap; }
 .walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
 /* The difficulty and coin chips on a card are the walk page's chips (.walk-chip, sized by the shared rule under "Walks as quests"). */
 /* The places row: one row of 64px town shields (walk page end, bottom of every stop and checkpoint panel), name small beneath. */
@@ -5326,6 +5328,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-list--enter .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + 280ms) both; }
 @media (prefers-reduced-motion: reduce) {
   .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
+}
+/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. */
+@media (prefers-reduced-motion: no-preference) {
+  .walk-list--enter > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
+  /* An open walk's stops slide up into place the same way. */
+  .walk-detail .walk-stop-item { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
 }
 .walk-thumb { flex: none; width: 56px; height: 56px; }
 .walk-thumb-svg { width: 100%; height: 100%; display: block; }
@@ -5406,11 +5414,11 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The stop's action is one 48px button: the check-in, or Next / Finish once the stop is reached. */
 .walk-nav-row { display: grid; gap: var(--space-2); }
 .walk-travel { margin: 0; }
+.walk-stop-heading .walk-chip { margin-top: var(--space-2); } /* the distance chip and the coin chip sit under "Stop N of M", beside the badge */
 .walk-trail { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-trail p { margin: 0; }
-/* "Starts at" and "Difficulty" read as a label over its value. */
-.walk-trail-start strong { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.walk-trail-status { color: var(--gold-ink); font-weight: 700; }
+.walk-trail-credit { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.walk-trail-credit p { margin: 0; }
 /* Stops are the shared Nearby tile (.nearest-item in .nearest-list) under a .detail-section-heading; only what is specific to a stop is set here. */
 .walk-stops { margin: var(--space-2) 0 0; }
 .walk-stop-item { position: relative; }
@@ -5514,6 +5522,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-text .walk-stop-name { font-weight: 800; white-space: normal; overflow-wrap: anywhere; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
+.walk-stop-info { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--space-2); background: var(--surface-soft); color: var(--muted); font-size: 0.9rem; line-height: 1.35; }
+.walk-stop-info-icon { flex: none; width: 20px; height: 20px; margin: 0; }
+.walk-stop-info-text { min-width: 0; overflow-wrap: anywhere; }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: 10px; align-items: stretch; }
@@ -5611,7 +5622,23 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .inspector-body:has(> .walk-stop-panel) { flex: 1; display: flex; flex-direction: column; }
 .walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
+.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); border-top: 1px solid var(--line); }
+/* Technical data and sources always close a checkpoint's panel, below the places row: the embedded tree facts dissolve into the body's
+   flex column so those two can be ordered after it. */
+.walk-stop-body > .tree-embedded { display: contents; }
+.walk-stop-body > .walk-places { order: 1; }
+.walk-stop-body > .tree-embedded > :is(.technical-details, .sources-block) { order: 2; }
+/* Entrance: when a stop or checkpoint loads, everything under the head (the head and progress bars never move) fades and rises in. Reuses
+   town-about-rise. */
+@media (prefers-reduced-motion: no-preference) {
+  .walk-stop-body > :not(.walk-stop-head) { animation: town-about-rise var(--motion-slow) var(--ease-out) both; }
+}
+/* A coin that can still be earned gently bulges; once earned (is-earned) it is still. One keyframes, static under reduced motion. */
+@keyframes walk-coin-pulse { 0%, 60%, 100% { transform: none; } 30% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-coin-state.is-pending .walk-coin-icon { animation: walk-coin-pulse calc(var(--motion-slow) * 8) var(--ease-in-out) infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .walk-coin-state.is-pending .walk-coin-icon { animation: none; } }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
@@ -5968,3 +5995,11 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .panel-header > .inspector-title-emoji :is(.town-sheet-icon, .inspector-title-link) { width: 100%; height: 100%; display: grid; place-items: center; }
 /* Header artwork always owns the shared 84px slot. Contain keeps transparent or unusually proportioned artwork from
    changing the title's position or making one panel feel visually heavier than another. */
+
+/* The one coin convention (walkCoinStateMarkup): a coin with a tick is earned, a plain coin is pending. */
+.walk-coin-state { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; align-self: center; }
+/* The coin and its "+N" sit on one centred line in every chip (header, card, checkpoint): the value wrapper is a flex row, so the coin never rides the text baseline. */
+.walk-chip .walk-chip-values:has(> .walk-coin-state), .walk-chip .walk-chip-values > strong:has(> .walk-coin-state), .walk-checkpoint-reward { align-items: center; gap: var(--space-1); }
+.walk-chip .walk-chip-values:has(> .walk-coin-state), .walk-chip .walk-chip-values > strong:has(> .walk-coin-state) { display: inline-flex; }
+.walk-coin-total-text { line-height: 1; }
+.walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
