@@ -5071,7 +5071,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, legacyIds: readLegacyCheckpoints()[walk.id] || [], placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
@@ -5133,7 +5133,7 @@ function walkCheckpointCoinsNow(walk) {
   if (!walkCheckpointsData) return 0;
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
-  return checkpointCoinsEarned(list, reached, walk.id);
+  return checkpointCoinsEarned(list, reached, walk.id, readLegacyCheckpoints()[walk.id] || []);
 }
 // The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
 function walkCheckpointCoinTotalFor(walk) {
@@ -5147,7 +5147,7 @@ function walkCheckpointsScreenHtml(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   const reward = walkRewardFor(walk);
-  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [] });
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [], legacyIds: readLegacyCheckpoints()[walk.id] || [] });
 }
 // Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
 function tickOpenWalkCheckpoints(latitude, longitude) {

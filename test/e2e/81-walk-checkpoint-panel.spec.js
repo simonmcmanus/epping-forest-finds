@@ -198,3 +198,49 @@ test.describe("walk checkpoint panel", () => {
     expect(await page.evaluate(() => { window.__headerObserver.disconnect(); return window.__headerDrops; }), "the compact header state is never cleared").toBe(0);
   });
 });
+
+// The walk page's checkpoint section for a trail walk. `reached` seeds checkpoints reached under the current rule: the legacy ledger
+// (ff-walk-checkpoints-legacy-v1) is seeded empty so none of them is counted at the old one-coin value.
+async function openTrailWalkPage(page, walkId, { reached = null } = {}) {
+  await page.clock.setFixedTime(FIXED_NOW);
+  await skipOnboarding(page);
+  if (reached) {
+    await page.addInitScript(([key, legacyKey, value]) => { localStorage.setItem(key, value); localStorage.setItem(legacyKey, "{}"); }, ["ff-walk-checkpoints-v1", "ff-walk-checkpoints-legacy-v1", JSON.stringify({ [walkId]: reached })]);
+  }
+  await mockCowApi(page);
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await gotoAndWaitForMap(page, `/walks/${walkId}`);
+  await page.waitForFunction(() => loadedWalks());
+  await waitForUiToSettle(page);
+}
+
+test.describe("walk page tree checkpoints", () => {
+  test("snapshot: walk page, verified tree checkpoint (10 coins earned)", async ({ page }) => {
+    await openTrailWalkPage(page, "golden-hill-trail", { reached: ["golden-hill-trail#3"] });
+    const row = page.locator('.walk-checkpoints [data-walk-checkpoint="3"]');
+    await expect(row).toContainText("10 coins earned");
+    await expect(row).toContainText("T-20828");
+    await row.scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-page-tree-checkpoint-reached.png");
+  });
+
+  test("snapshot: walk page, unreached tree checkpoint with tag, info and +10", async ({ page }) => {
+    await openTrailWalkPage(page, "golden-hill-trail");
+    const row = page.locator('.walk-checkpoints [data-walk-checkpoint="3"]');
+    await expect(row).toContainText("T-20828");
+    await expect(row).toContainText("Common Beech (Fagus sylvatica), girth 2.04 m.");
+    await expect(row.locator(".walk-checkpoint-offer")).toContainText("10");
+    await row.scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-page-tree-checkpoint-unreached.png");
+  });
+
+  test("snapshot: walk page, no tree checkpoints (no points to earn)", async ({ page }) => {
+    await openTrailWalkPage(page, "chestnut-trail");
+    await expect(page.getByText("This walk has no points to earn.")).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-page-no-points.png");
+  });
+});

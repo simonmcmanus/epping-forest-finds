@@ -310,3 +310,29 @@ test("walk page: a walk with no tree checkpoints says it has no points to earn",
   assert.doesNotMatch(text(walkDetailMarkup({ ...base, checkpointsLoaded: false, checkpointCoinTotal: 0 }, String)), /no points to earn/, "not said while checkpoints are still loading");
   assert.doesNotMatch(text(walkDetailMarkup({ ...base, checkpointsLoaded: true, checkpointCoinTotal: 20 }, String)), /no points to earn/);
 });
+
+test("a walker who reached a tree under the old rule keeps that coin, and a newly reached tree pays its points", () => {
+  const walkModule = require("../js/walks.js");
+  const walkCheckpoints = require("../js/walk-checkpoints.js");
+  const storage = memoryStorage();
+  const tree = (order, lat) => ({ walk: "oak-trail", order, lat, lon: 0, feature: { type: "veteran-tree", name: "Oak " + order, recordNumber: 100 + order, tag: "T-" + (100 + order), info: "An oak.", points: 10 } });
+  const all = { checkpoints: [tree(1, 51.6), tree(2, 51.7)] };
+  const list = checkpointsFor("oak-trail", all);
+  // Stored before the change: tree 1 reached, paid 1 coin then.
+  writeWalkCheckpoints({ "oak-trail": ["oak-trail#1"] }, storage);
+  const earned = () => {
+    const legacy = walkCheckpoints.readLegacyCheckpoints ? walkCheckpoints.readLegacyCheckpoints(storage)["oak-trail"] || [] : [];
+    return walkModule.checkpointCoinsEarned(list, readWalkCheckpoints(storage)["oak-trail"] || [], "oak-trail", legacy);
+  };
+  assert.equal(earned(), 1, "the earlier reach keeps its old value");
+  assert.deepEqual(tickWalkCheckpoints("oak-trail", { lat: 51.7, lon: 0 }, all, storage), ["oak-trail#2"]);
+  assert.equal(earned(), 11, "the new reach pays 10 on top");
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const rows = text(walkModule.walkCheckpointsMarkup({ id: "oak-trail" }, list, ["oak-trail#1", "oak-trail#2"], String, "", { legacyIds: ["oak-trail#1"] }));
+  assert.match(rows, /1 coin earned/);
+  assert.match(rows, /10 coins earned/);
+  // Start again forgets the old value: reaching that tree afresh pays 10.
+  resetWalkCheckpoints("oak-trail", storage);
+  tickWalkCheckpoints("oak-trail", { lat: 51.6, lon: 0 }, all, storage);
+  assert.equal(earned(), 10);
+});
