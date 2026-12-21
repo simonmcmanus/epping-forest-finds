@@ -3646,6 +3646,9 @@ function freePanEligible() {
   if (selectedCompassTarget()) {
     return Boolean(state.userLocation && !secondaryScreenActive() && !state.searchScreenOpen);
   }
+  // A selected place (no compass target) is free to roam too: the map stays where the reader put it, and the shared
+  // Recentre button brings it back. Walks and towns keep their own framing.
+  if (state.selected && state.userLocation && !secondaryScreenActive() && !walkScreen() && !townMapShowing()) return true;
   return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive());
 }
 
@@ -3937,7 +3940,7 @@ function recentreMap() {
 // A selected place takes every map gesture (wheel, trackpad pinch, two fingers) as free pan without a drag first,
 // so zooming it never refits it back, and the way back is offered.
 function selectedPlaceTakesGestures() {
-  return Boolean(selectedCompassTarget() && freePanEligible());
+  return Boolean(state.selected && freePanEligible());
 }
 
 // The Community screen draws no ring, so its map gestures zoom the map the same way: as free pan from the
