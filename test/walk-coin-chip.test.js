@@ -5,7 +5,7 @@ const walks = require("../js/walks.js");
 const esc = (s) => String(s).replace(/[&<>"]/g, "");
 const coin = '<img class="walk-coin-img" src="/coin.png" alt="">';
 const visible = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
-const chipOf = (html) => html.match(/<span class="walk-chip[^"]*walk-coin-chip[^"]*">[^]*?<\/span><\/span>/)[0];
+const chipOf = (html) => html.match(/<span class="walk-chip[^"]*walk-coin-chip[^"]*">[^]*?walk-coin-total-text">[^<]*<\/span><\/span><\/span>/)[0];
 const norm = (chip) => chip.replace(/ walk-(card-coin-total|coins-badge|checkpoint-reward)/, "");
 
 test("the coin chip reads the same on a walk card and the walk page for the same total and earned", () => {

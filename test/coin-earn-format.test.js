@@ -184,10 +184,10 @@ test("the walk tile and the stage page say how many of the walk's coins are earn
     assert.ok(visibleText(tile).includes(sentence), `tile with ${earned} earned says "${sentence}", got: ${visibleText(tile)}`);
     if (earned === 5) continue; // the earned badge already reads "5 coins earned"; the page shows the sentence only while coins remain
     const detail = context.walkDetailMarkup({ walk, progress, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 5, checkpointCoinsEarned: earned, stats: [] }, esc);
-    assert.ok(visibleText(detail).includes(sentence), `stage page with ${earned} earned says "${sentence}"`);
+    assert.ok(visibleText(detail).includes(`${earned} of 5`), `stage page with ${earned} earned says "${earned} of 5" in the coin chip`);
   }
   const done = context.walkDetailMarkup({ walk, progress, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 5, checkpointCoinsEarned: 5, stats: [] }, esc);
-  assert.match(visibleText(done), /5 coins earned/);
+  assert.match(visibleText(done), /5 of 5/);
   const one = context.walkCardMarkup(walk, progress, "", esc, { coinTotal: 1, coinsEarned: 0, coinIconHtml: "<img>" });
   assert.ok(!/could be earned/.test(visibleText(one)), "no sentence beside the coin chip when nothing is earned yet");
 });
