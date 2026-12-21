@@ -1,5 +1,5 @@
 /**
- * The one tab strip on every place, town and walk page: Places | Nearby | Walks, scrolling away with the list.
+ * The one tab strip on every place, town and walk page: Nearby | Places | Walks on the forest and About | Nearby | Walks on a town, scrolling away with the list.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -20,18 +20,18 @@ async function open(page, urlPath) {
 }
 
 const PAGES = [
-  { name: "the forest Places page", path: "/places/", current: "Places", hrefs: ["/places/", "/nearby", "/walks"] },
+  { name: "the forest Places page", path: "/places/", current: "Places", hrefs: ["/nearby", "/places/", "/walks"] },
   { name: "a town's About page", path: "/places/loughton/", current: "About", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "a town's Nearby page", path: "/places/loughton/nearby/", current: "Nearby", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
   { name: "a town's Walks page", path: "/places/loughton/walks/", current: "Walks", hrefs: ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"] },
-  { name: "the forest Walks page", path: "/walks", current: "Walks", hrefs: ["/places/", "/nearby", "/walks"] },
+  { name: "the forest Walks page", path: "/walks", current: "Walks", hrefs: ["/nearby", "/places/", "/walks"] },
 ];
 
-test.describe("the shared Places, Nearby and Walks tabs", () => {
+test.describe("the shared Nearby, Places and Walks tabs", () => {
   for (const one of PAGES) {
-    test(`${one.name} shows Places, Nearby, Walks in that order, with the current one marked`, async ({ page }) => {
+    test(`${one.name} shows its tabs in order (Nearby, Places, Walks on the forest; About, Nearby, Walks on a town), with the current one marked`, async ({ page }) => {
       await open(page, one.path);
-      await expect(strip(page).getByRole("link")).toHaveText([one.path === "/places/" || one.path === "/walks" ? "Places" : "About", "Nearby", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText(one.path === "/places/" || one.path === "/walks" ? ["Nearby", "Places", "Walks"] : ["About", "Nearby", "Walks"]);
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(one.current);
       await expect(strip(page).locator(".is-on")).toHaveText(one.current);
       expect(await strip(page).getByRole("link").evaluateAll((links) => links.map((a) => a.getAttribute("href")))).toEqual(one.hrefs);
@@ -95,7 +95,7 @@ test.describe("the shared Places, Nearby and Walks tabs", () => {
       await record(page);
       await page.locator("#inspectorBack").click();
       await expect(page).not.toHaveURL(/\/places\/loughton/);
-      await expect(strip(page).getByRole("link")).toHaveText(["Places", "Nearby", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText(["Nearby", "Places", "Walks"]);
       await expect.poll(() => page.evaluate(() => window.__tabRec.ghosts), "a change of place keeps the whole-screen ghost").toBeGreaterThan(0);
     });
   });

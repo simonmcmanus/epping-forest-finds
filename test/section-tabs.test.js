@@ -9,19 +9,19 @@ const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;
 const hrefs = { places: "/places/", nearby: "/nearby", walks: "/walks" };
 const linksOf = (html) => [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[2], m[1]]);
 
-test("the shared tab strip reads Places, Nearby, Walks and marks the current one", () => {
+test("the forest tab strip reads Nearby, Places, Walks (Nearby first) and marks the current one", () => {
   const html = sectionTabsMarkup({ current: "nearby", hrefs, label: "Epping Forest sections", escape });
-  assert.deepEqual(linksOf(html), [["Places", "/places/"], ["Nearby", "/nearby"], ["Walks", "/walks"]]);
+  assert.deepEqual(linksOf(html), [["Nearby", "/nearby"], ["Places", "/places/"], ["Walks", "/walks"]]);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
   assert.match(html, /is-on" href="\/nearby" data-town-tab="nearby" aria-current="page">Nearby</);
 });
 
 test("the shared tab strip leaves the Walks tab out when walks are off", () => {
   const html = sectionTabsMarkup({ current: "places", hrefs, label: "x", walks: false, escape });
-  assert.deepEqual(linksOf(html).map(([label]) => label), ["Places", "Nearby"]);
+  assert.deepEqual(linksOf(html).map(([label]) => label), ["Nearby", "Places"]);
 });
 
-test("a town page's first tab is About, at the town's own address", () => {
+test("a town page's strip reads About, Nearby, Walks, at the town's own addresses", () => {
   const html = townTabsMarkup({ slug: "loughton", name: "Loughton" }, "about", escape);
   assert.deepEqual(linksOf(html), [["About", "/places/loughton/"], ["Nearby", "/places/loughton/nearby/"], ["Walks", "/places/loughton/walks/"]]);
   assert.match(html, /aria-current="page">About</);
@@ -83,13 +83,13 @@ test("a quick second tab switch does not re-animate the previous slide's layer a
   try {
     const { installSectionTabSlide } = require("../js/section-tabs.js");
     const strip = new El("nav", { cls: ["town-tabs"] });
-    const tabs = ["places", "nearby", "walks"].map((key) => { const a = new El("a", { tab: key }); strip.appendChild(a); return a; });
-    tabs[0].setAttribute("aria-current", "page");
+    const tabs = ["nearby", "places", "walks"].map((key) => { const a = new El("a", { tab: key }); strip.appendChild(a); return a; });
+    tabs[1].setAttribute("aria-current", "page");
     body.appendChild(strip);
     const first = body.appendChild(new El("section", { id: "panel" }));
     installSectionTabSlide(body, { reducedMotion: () => false });
 
-    // Switch 1: Places -> Nearby. The old panel is replaced.
+    // Switch 1: Places -> Nearby (the tab to its left). The old panel is replaced.
     const switchTo = (index, oldPanel, newPanel) => {
       tabs.forEach((t, i) => (i === index ? t.setAttribute("aria-current", "page") : t.removeAttribute("aria-current")));
       oldPanel.remove();
@@ -97,7 +97,7 @@ test("a quick second tab switch does not re-animate the previous slide's layer a
       callback([{ removedNodes: [oldPanel] }]);
     };
     const second = new El("section", { id: "panel" });
-    switchTo(1, first, second);
+    switchTo(0, first, second);
     const layer1 = body.children.find((c) => c !== strip && c !== second);
     assert.ok(layer1, "the outgoing panel slides in a layer");
 
@@ -167,11 +167,11 @@ test("forest Places to Nearby is a tab switch under the one shared header title,
   const screen = (current, hrefs, scope = "") => {
     const root = new El("div");
     const strip = root.appendChild(new El("nav", { cls: ["town-tabs"], scope }));
-    hrefs.forEach((href, i) => strip.appendChild(new El("a", { tab: ["places", "nearby", "walks"][i], current: i === current, href })));
+    hrefs.forEach((href, i) => strip.appendChild(new El("a", { tab: ["nearby", "places", "walks"][i], current: i === current, href })));
     return root;
   };
-  const forest = (current) => screen(current, ["/places/", "/nearby", "/walks"], "forest");
-  const town = (current) => screen(current, ["/places/loughton/", "/places/loughton/nearby/", "/places/loughton/walks/"]);
+  const forest = (current) => screen(current, ["/nearby", "/places/", "/walks"], "forest");
+  const town = (current) => screen(current, ["/places/loughton/nearby/", "/places/loughton/", "/places/loughton/walks/"]);
   const titles = { before: "Epping Forest Finds", after: "Epping Forest Finds" };
   assert.equal(isSectionTabSwitch(forest(0), forest(1), titles), true, "same forest strip, same header title");
   assert.equal(isSectionTabSwitch(town(0), forest(0), { before: "Loughton", after: "Epping Forest Finds" }), false, "town to forest is a screen change");

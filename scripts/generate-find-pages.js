@@ -349,7 +349,7 @@ function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = nul
 }
 
 /**
- * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Places | Nearby | Walks strip, as the live
+ * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Nearby | Places | Walks strip, as the live
  * screen does (js/section-tabs.js); the Walks tab is a live-only beta feature, so the static page leaves it out.
  */
 function staticFilterRailHtml(rules, options) {

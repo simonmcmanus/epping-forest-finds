@@ -5645,7 +5645,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
 
-/* The tab strip shared by every place, town and walk page: Places | Nearby | Walks along the top of the panel body, each its own address.
+/* The tab strip shared by every place, town and walk page: Nearby | Places | Walks along the top of the panel body, each its own address.
    It scrolls away with the list (never pinned), and so does the filter rail below it. */
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's top (--panel-pad-top) and 16px side padding are cancelled). */

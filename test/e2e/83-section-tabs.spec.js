@@ -1,5 +1,5 @@
 /**
- * The shared Places | Nearby | Walks tabs (js/section-tabs.js): the forest places page, a town page,
+ * The shared Nearby | Places | Walks tabs (js/section-tabs.js): the forest places page, a town page,
  * the forest-wide Nearby screen and /walks. Not sticky: it scrolls away with the content.
  */
 
@@ -22,11 +22,11 @@ test.describe("the shared section tabs", () => {
     ["/walks", "Walks", "/places/"],
     ["/places/loughton/", "About", "/places/loughton/"],
   ]) {
-    test(`${path} shows Places | Nearby | Walks with ${current} current`, async ({ page }) => {
+    test(`${path} shows ${path === "/places/loughton/" ? "About | Nearby | Walks" : "Nearby | Places | Walks"} with ${current} current`, async ({ page }) => {
       await open(page, path);
-      await expect(strip(page).getByRole("link")).toHaveText([path === "/places/loughton/" ? "About" : "Places", "Nearby", "Walks"]);
+      await expect(strip(page).getByRole("link")).toHaveText(path === "/places/loughton/" ? ["About", "Nearby", "Walks"] : ["Nearby", "Places", "Walks"]);
       await expect(strip(page).locator("[aria-current='page']")).toHaveText(current);
-      await expect(strip(page).getByRole("link").first()).toHaveAttribute("href", places);
+      await expect(strip(page).getByRole("link").nth(path === "/places/loughton/" ? 0 : 1)).toHaveAttribute("href", places);
     });
   }
 
