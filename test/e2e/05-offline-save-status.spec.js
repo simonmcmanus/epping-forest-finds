@@ -211,7 +211,7 @@ test.describe("Saved for offline: first-time toast", () => {
     await expect(page.locator("#offlineSavedBanner")).toBeVisible();
     await expect(page.locator("#offlineSavedBanner")).toContainText("The map now works without signal.");
     // Freeze the fake clock so the 8 s auto-close cannot fire mid-capture on a slow runner.
-    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 50));
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
