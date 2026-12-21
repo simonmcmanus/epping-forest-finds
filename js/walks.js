@@ -608,7 +608,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", justReachedStopIndex = null }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -643,7 +643,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
-    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${credit}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${otherWalksHtml || ""}${credit}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its

@@ -417,31 +417,31 @@ test.describe("generated find/nearby pages", () => {
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     });
 
-    test("asking for location from a /nearby/<slug>/ landing replaces the list with a requesting state", async ({ page }) => {
+    test("asking for location from a /nearby/<slug>/ landing keeps the list and adds a finding-your-location line above it", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      // A request that never answers, so the requesting state stays on screen to be asserted.
+      // A request that never answers, so the line stays on screen to be asserted.
       await page.evaluate(() => {
         navigator.geolocation.getCurrentPosition = () => {};
         locateUser({ initial: false });
       });
-      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
-      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     });
 
-    test("a late data refresh does not replace the requesting state with the list while the location request is pending", async ({ page }) => {
+    test("a late data refresh keeps the finding-your-location line above the list while the location request is pending", async ({ page }) => {
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
       await page.evaluate(() => {
         navigator.geolocation.getCurrentPosition = () => {};
         locateUser({ initial: false });
       });
-      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+      await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
       // What a dataset or tree chunk arriving late does: ask Nearby to draw itself again.
       await page.evaluate(() => { selectOverview(); });
       await page.waitForTimeout(700);
-      await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
-      await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     });
 
     test("refusing location on a /nearby/<slug>/ landing restores the default High Beach list", async ({ page }) => {
@@ -451,7 +451,7 @@ test.describe("generated find/nearby pages", () => {
         navigator.geolocation.getCurrentPosition = (_ok, error) => error({ code: 1, message: "User denied" });
         locateUser({ initial: false });
       });
-      await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+      await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       expect(await page.evaluate(() => state.userLocation && state.userLocation.isDefault === true)).toBe(true);
     });

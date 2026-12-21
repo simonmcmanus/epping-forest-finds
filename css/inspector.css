@@ -66,9 +66,8 @@
   border-radius: 8px;
 }
 
-/* The Nearby list's own "requesting your location" state (showNearbyLocatingState, js/inspector.js):
-   replaces the list while a reader's location request is pending. The ring reuses step-spin from
-   css/loading.css, the same turn the boot checklist's loading step uses. */
+/* A status line with a spinner where a list is not there yet (nearbyLoadingHtml, js/inspector.js: a town's places still loading).
+   The ring reuses step-spin from css/loading.css. */
 .nearby-locating {
   display: flex;
   align-items: center;
@@ -96,6 +95,37 @@
   .nearby-locating-spinner {
     animation-duration: 3.3s;
   }
+}
+
+/* The Nearby list's "finding your location" line (nearbyLocatingLineHtml, js/inspector.js): one small, muted line above the
+   list while a location request is pending. The list below it never goes away. After 8 s the slow variant adds a hint and
+   two buttons (.button, .button-ghost) under the words. */
+.nearby-locating-inline {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.nearby-locating-inline--slow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.nearby-locating-inline--slow p {
+  margin: 0;
+}
+
+.nearby-locating-hint {
+  font-size: 0.85rem;
+}
+
+.nearby-locating-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 /* The Nearby list's loading skeleton (nearbySkeletonHtml, js/inspector.js): shown from first paint until

@@ -1867,8 +1867,8 @@ function drawTownChoiceNames(ctx) {
 // (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
 const TOWN_BADGE_ASPECT = 63 / 96;
 const TOWN_LABEL_TIERS = {
-  chip: { pill: 31, font: 17, badge: 44, overlap: 13, padL: 18, padR: 13, reach: 28, blur: 10 },
-  compact: { pill: 24, font: 13, badge: 34, overlap: 10, padL: 14, padR: 10, reach: 24, blur: 8 },
+  chip: { pill: 31, font: 17, badge: 52, overlap: 16, padL: 18, padR: 13, reach: 28, blur: 10 },
+  compact: { pill: 24, font: 13, badge: 40, overlap: 12, padL: 14, padR: 10, reach: 24, blur: 8 },
 };
 const TOWN_LABEL_PAD = 14; // css px of transparent room around a cached label for its shadow
 function townBadgeSrc(town, tier, dpr) {
@@ -1906,9 +1906,19 @@ function townLabelSprite(box, spot, tier, dpr) {
   c.lineJoin = "round";
   const right = spot.side !== "left";
   const badgeX = pad + (right || !spot.named ? 0 : w - box.badgeWidth);
+  // A soft white-gold halo lifts the badge off the map in both themes. It is painted first, so the name pill covers it and the halo never
+  // tints the pill's fill. It is baked into this cached sprite, so it costs nothing per frame.
+  if (image) {
+    c.save();
+    c.shadowColor = MP.townBadgeGlow;
+    c.shadowBlur = 12 * dpr;
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.restore();
+  }
   if (spot.named) {
     const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
-    const pillY = pad + h - 2 * dpr - pillH;
+    const pillY = pad + (h - pillH) / 2; // the pill's middle is the badge's middle
     const pillX = right ? pad + box.badgeWidth - overlap : pad;
     const pillW = w - box.badgeWidth + overlap;
     c.beginPath();
@@ -1926,20 +1936,24 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
     if ("letterSpacing" in c) c.letterSpacing = "0px";
     c.textAlign = "left";
-    c.textBaseline = "middle";
+    c.textBaseline = "alphabetic";
     c.fillStyle = MP.townLabelInk;
-    const textX = right ? pad + box.badgeWidth + tier.padL * dpr : pad + tier.padR * dpr;
-    c.fillText(box.town.name, textX, pillY + pillH / 2 + 0.5 * dpr);
+    // Centre the drawn glyphs (not the font's line box) in the stretch of pill the badge leaves clear, so the room above and below, and left and right, is equal.
+    const ink = c.measureText(box.town.name);
+    const regionX = right ? pad + box.badgeWidth : pad;
+    const regionW = w - box.badgeWidth;
+    // Each ink metric falls back to the advance width / font-size approximation when a browser does not provide it, so the name always draws.
+    const fontPx = tier.font * dpr;
+    const inkLeft = Number.isFinite(ink.actualBoundingBoxLeft) ? ink.actualBoundingBoxLeft : 0;
+    const inkRight = Number.isFinite(ink.actualBoundingBoxRight) ? ink.actualBoundingBoxRight : ink.width;
+    const inkAscent = Number.isFinite(ink.actualBoundingBoxAscent) ? ink.actualBoundingBoxAscent : fontPx * 0.72;
+    const inkDescent = Number.isFinite(ink.actualBoundingBoxDescent) ? ink.actualBoundingBoxDescent : 0;
+    const textX = regionX + (regionW - (inkLeft + inkRight)) / 2 + inkLeft;
+    const textY = pillY + pillH / 2 + (inkAscent - inkDescent) / 2;
+    c.fillText(box.town.name, textX, textY);
   }
   const badgeOnlyHot = hot && !spot.named;
   if (image) {
-    // A soft white-gold halo lifts the badge off the map in both themes. It is baked into this cached sprite, so it costs nothing per frame.
-    c.save();
-    c.shadowColor = MP.townBadgeGlow;
-    c.shadowBlur = 12 * dpr;
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.restore();
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;

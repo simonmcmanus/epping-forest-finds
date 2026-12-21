@@ -648,10 +648,18 @@
       classes: [".nearby-skeleton", ".nearby-skel-row", ".nearby-skel-icon", ".nearby-skel-line"], source: "js/inspector.js nearbySkeletonHtml()",
       note: "Rows shimmer until position and data settle (still under reduced motion).",
     });
+    const rows = `<ul class="nearest-list nearby-skel-list">${[74, 58].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("")}</ul>`;
     demo("states", {
-      title: "Loading: locating",
-      html: frame(`<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Finding your location...</p></div>`),
-      classes: [".nearby-locating", ".nearby-locating-spinner"], source: "js/inspector.js nearbyLoadingHtml()",
+      title: "Loading: finding your location",
+      html: frame(`<p class="nearby-locating-inline" role="status">Finding your location…</p>${rows}`),
+      classes: [".nearby-locating-inline"], source: "js/inspector.js nearbyLocatingLineHtml()",
+      note: "One muted line above the list while a location request is pending. The list below it stays on screen.",
+    });
+    demo("states", {
+      title: "Loading: finding your location, still looking",
+      html: frame(`<div class="nearby-locating-inline nearby-locating-inline--slow"><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is allowed for this site and switched on for your device. Or continue to see places near High Beach.</p><div class="nearby-locating-actions"><button class="button" type="button">Try again</button><button class="button button-ghost" type="button">Continue without location</button></div></div>${rows}`),
+      classes: [".nearby-locating-inline--slow", ".nearby-locating-hint", ".nearby-locating-actions", ".button", ".button-ghost"], source: "js/inspector.js nearbyLocatingLineHtml()",
+      note: "After 8 s with no answer the same line says it is still looking. Try again asks again; Continue without location stops the request. The list stays on screen throughout.",
     });
     const steps = ["Places &amp; landmarks", "Paths &amp; trails", "Forest boundaries"].map((label, i) => `<li class="loading-step ${["done", "active", "pending"][i]}"><span class="step-icon" aria-hidden="true"></span><span class="step-label">${label}</span></li>`).join("");
     demo("states", {
