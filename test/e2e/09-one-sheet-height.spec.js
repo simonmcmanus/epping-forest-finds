@@ -74,7 +74,7 @@ test.describe("one resting sheet height", () => {
     expect(await settledSheetHeight(page), "a screen change returns to the default").toBe(rest);
   });
 
-  // The Epping Forest panel's tab strip (Places | Nearby | Walks) is never clipped at the foot of the sheet, on a tall and a short phone.
+  // The Epping Forest panel's tab strip (Nearby | Places | Walks) is never clipped at the foot of the sheet, on a tall and a short phone.
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
     for (const path of ["/places", "/nearby"]) {
       for (const located of [false, true]) {

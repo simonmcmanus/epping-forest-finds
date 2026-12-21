@@ -149,7 +149,8 @@ test.describe("Category landing without a real location", () => {
     for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + i * 10, from.y + i * 8, { steps: 3 });
     await page.mouse.up();
     // The pan must have taken effect before the late data arrives.
-    await expect.poll(() => page.evaluate(() => state.viewport.tx), { timeout: 10000 }).not.toBe(framed.tx);
+    // The map slides along the axis the framed places leave free (a frame that fills the width only pans up and down).
+    await expect.poll(() => page.evaluate(({ tx, ty }) => state.viewport.tx !== tx || state.viewport.ty !== ty, { tx: framed.tx, ty: framed.ty }), { timeout: 10000 }).toBe(true);
     await waitForUiToSettle(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
     // A late dataset adds a place far outside the framed box, as trees or places arriving after boot do.
@@ -263,9 +264,6 @@ test.describe("Zooming from a category survey into a place", () => {
     await startCameraTrace(page);
     const tapFirstRow = async () => {
       await page.evaluate(() => { window.__cameraTrace = []; });
-      // Going Back can leave a filter-rail category panel open over the list on a phone: close it like a user would.
-      const peekClose = page.locator('[data-rail-act="peek-close"]');
-      if (await peekClose.isVisible()) await peekClose.click();
       await page.locator("#inspectorBody .nearest-item").first().click();
       await expect.poll(() => cameraMoves(page).then((moves) => moves.filter((m) => m.kind === "tween").length)).toBeGreaterThan(0);
       await waitForUiToSettle(page);
@@ -455,4 +453,66 @@ test.describe("A survey never tilts", () => {
       expect(await page.evaluate(() => state.renderedTiltRotateXDeg || 0)).toBe(0);
     });
   }
+});
+
+test.describe("Back from a place on a category landing", () => {
+  test("the category panel is closed so a nearby item can be tapped straight away", async ({ page }) => {
+    await openLanding(page, "/nearby/food/");
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.locator("#inspectorBack").click();
+    await expect.poll(() => page.evaluate(() => !state.selected)).toBe(true);
+    await waitForUiToSettle(page);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+  });
+});
+
+test.describe("Refit after the routing graph is ready", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("a refit that would land on the scale the camera already has starts no camera tween", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openLanding(page, "/nearby/pubs/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+    await waitForUiToSettle(page);
+    // The graph finishing runs this refit; the camera is already framed, so it must not move.
+    await startCameraTrace(page);
+    await page.evaluate(() => { window.__cameraTrace = []; refitSelectionAfterRoutingGraphReady(); });
+    await waitForUiToSettle(page);
+    const moves = await cameraMoves(page);
+    expect(moves.filter((m) => m.kind === "tween" && Math.abs(Math.log(m.toScale / m.fromScale)) < 0.001), "no tween at an unchanged scale").toEqual([]);
+  });
+
+  test("a refit at the scale the camera already has still glides when the centre has to move", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openLanding(page, "/nearby/pubs/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+    await waitForUiToSettle(page);
+    // Settle the camera on the fit first, so the next refit lands on the scale it already has.
+    await page.evaluate(() => ensureUserAndSelectionVisible({ animate: false, force: true }));
+    await waitForUiToSettle(page);
+    await startCameraTrace(page);
+    // Move the framing sideways without touching the zoom, so the selection and the user fall off the edge.
+    await page.evaluate(() => {
+      window.__cameraTrace = [];
+      state.viewport.tx += visibleCanvasRect().width;
+      refitSelectionAfterRoutingGraphReady();
+    });
+    await waitForUiToSettle(page);
+    const moves = await cameraMoves(page);
+    expect(moves.filter((m) => m.kind === "tween" && Math.abs(Math.log(m.toScale / m.fromScale)) < 0.001).length, "a tween runs although the scale is unchanged").toBeGreaterThan(0);
+    const inView = await page.evaluate(() => {
+      const rect = visibleCanvasRect();
+      const screen = worldToScreen(selectedCompassTarget().point);
+      return screen.x >= rect.x && screen.x <= rect.x + rect.width && screen.y >= rect.y && screen.y <= rect.y + rect.height;
+    });
+    expect(inView, "the selection is back in view").toBe(true);
+  });
 });

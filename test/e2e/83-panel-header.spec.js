@@ -49,7 +49,8 @@ function measureHeader() {
     paddingTop: parseFloat(css.paddingTop),
     paddingBottom: parseFloat(css.paddingBottom),
     iconCentre: icon ? icon.top + icon.height / 2 : null,
-    textCentre: (title.top + (subtitle ? subtitle.bottom : title.bottom)) / 2,
+    // A title too wide to sit beside the back chip drops under it (data-crumb="stacked"); the icon then spans the chip row and the title rows.
+    textCentre: ((header.dataset.crumb === "stacked" && header.querySelector(":scope > .town-crumb") ? header.querySelector(":scope > .town-crumb").getBoundingClientRect().top : title.top) + (subtitle ? subtitle.bottom : title.bottom)) / 2,
     hasSignOut: Boolean(header.querySelector(".community-signout:not([hidden])")),
     subtitleBottom: subtitle ? subtitle.bottom : null,
     pictureBottom: (() => { const pic = header.querySelector(".inspector-title-emoji:not([hidden]) .app-icon, .inspector-title-emoji:not([hidden]) img"); return pic ? pic.getBoundingClientRect().bottom : null; })(),

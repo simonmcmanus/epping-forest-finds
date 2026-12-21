@@ -6759,6 +6759,294 @@
         }
       ],
       "has_more_detail_links": true
+    },
+    {
+      "id": "wanstead-george-cherry-pie-inscription",
+      "name": "The George, Wanstead: the 1752 cherry-pie inscription",
+      "aliases": [
+        "The George Wanstead cherry pie",
+        "Wanstead cherry pie stone"
+      ],
+      "type": "historic pub inscription",
+      "area": "Wanstead High Street",
+      "category": [
+        "pub history",
+        "inscription",
+        "local history",
+        "Wanstead"
+      ],
+      "coordinates": {
+        "latitude": 51.57609,
+        "longitude": 0.02841,
+        "accuracy": "approximate: OpenStreetMap point for the pub at 159 High Street, London E11 2RL (mapped as The George and Dragon). The inscribed slab is set into the side of the pub; its exact spot is not recorded here."
+      },
+      "location_precision": "building_level",
+      "location_description": "Side wall of The George public house, High Street, Wanstead.",
+      "story": "A slab set into the side of The George carries a rhyming verse dated 1752 that begins \"In Memory of Ye Cherry Pey\" and records a pie that cost half a guinea. It was kept from an older pub building on the site; the present building dates from 1903, and Wikipedia says there has been a pub here since at least 1716. Several local tales explain it, including workmen fined half a guinea for stealing a cherry pie, but the most likely explanation given is a feast held by the 1752 landlord, with the monstrous pies that were a feature of 18th-century Essex country festivals.",
+      "historical_status": "The 1752 date and verse are recorded on the slab. Which explanation is right is not settled; the landlord's feast is described as the most likely.",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on Wanstead (section on The George public house), which was opened for this record. The pub address is taken from the OpenStreetMap point in data/local-landmarks-food.geojson (way/1337211309); that point is named The George and Dragon in OpenStreetMap while the Wikipedia article calls the pub The George, so the match is by the 159 High Street address and is not independently confirmed. Not listed as a plaque scheme item, so no plaque object.",
+      "confidence": "medium: the inscription and its history are confirmed by the Wikipedia page; the pub location comes from an OpenStreetMap point",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Wanstead"
+      ],
+      "external_links": [
+        {
+          "title": "Wikipedia: Wanstead",
+          "url": "https://en.wikipedia.org/wiki/Wanstead",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "wanstead-park-pound-telescope-1717",
+      "name": "James Pound's long telescope in Wanstead Park (1717)",
+      "aliases": [
+        "Pound and Bradley at Wanstead",
+        "Huygens object-glass Wanstead"
+      ],
+      "type": "science history",
+      "area": "Wanstead Park",
+      "category": [
+        "science",
+        "astronomy",
+        "local history",
+        "Wanstead"
+      ],
+      "coordinates": {
+        "latitude": 51.5676,
+        "longitude": 0.0403,
+        "accuracy": "approximate: Wikipedia's coordinate for Wanstead Park as a whole. Sources say only that the telescope was set up in the park, not where."
+      },
+      "location_precision": "rough_area",
+      "location_description": "Somewhere in Wanstead Park, the former grounds of Wanstead House.",
+      "story": "James Pound became rector of Wanstead in 1707. In 1717 the Royal Society lent him Huygens's 123-foot focal-length object-glass, which he set up in Wanstead Park. He used it to observe the five known moons of Saturn, and his measurements were later used by Halley and by Newton in the third edition of the Principia. He trained his nephew James Bradley, and the two made many observations together, including the opposition of Mars in 1719 and the transit of Mercury on 29 October 1723.",
+      "historical_status": "Documented astronomical history; the exact position of the telescope in the park is not given in the source.",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on Wanstead (Astronomy section); Wanstead Park's coordinate and its status as a Grade II* registered park managed by the City of London Corporation come from the Wikipedia article on Wanstead Park. Both pages were opened for this record.",
+      "confidence": "medium: the history is confirmed by the Wikipedia page; the location is only the park as a whole",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Wanstead",
+        "https://en.wikipedia.org/wiki/Wanstead_Park"
+      ],
+      "external_links": [
+        {
+          "title": "Wikipedia: Wanstead",
+          "url": "https://en.wikipedia.org/wiki/Wanstead",
+          "type": "reference_source"
+        },
+        {
+          "title": "Wikipedia: Wanstead Park",
+          "url": "https://en.wikipedia.org/wiki/Wanstead_Park",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "leytonstone-hitchcock-mosaics",
+      "name": "Hitchcock mosaics, Leytonstone station",
+      "aliases": [
+        "Alfred Hitchcock mosaics",
+        "Leytonstone tube station mosaics"
+      ],
+      "type": "public art / film history",
+      "area": "Leytonstone station entrance corridors",
+      "category": [
+        "public art",
+        "film and television",
+        "Alfred Hitchcock",
+        "local history",
+        "Leytonstone"
+      ],
+      "coordinates": {
+        "latitude": 51.5683,
+        "longitude": 0.0083,
+        "accuracy": "approximate: Wikipedia's coordinate for Leytonstone tube station; the mosaics are in its entrance corridors."
+      },
+      "location_precision": "building_level",
+      "location_description": "Entrance corridors of Leytonstone Underground station (Central line), Church Lane / High Road Leytonstone.",
+      "story": "Alfred Hitchcock was born at 517 High Road, Leytonstone, on 13 August 1899. To mark 100 years since his birth, 17 mosaics were installed in the entrance corridors of Leytonstone tube station. They were made in vitreous glass tesserae by Greenwich Mural Workshop, needed some 80,000 tiles and took seven months, with the final installation in April 2001. Wikipedia's Leytonstone article gives the unveiling as May 2001.",
+      "historical_status": "Documented public artwork; installed April 2001 and unveiled May 2001 according to the two sources.",
+      "notes": "Verified 2026-12-20 from The Joy of Shards page on the mosaics (opened) and the Wikipedia articles on Leytonstone and Leytonstone tube station (opened). The station's coordinate is from the Wikipedia station article. This is a station artwork, not a plaque.",
+      "confidence": "high for the mosaics and dates (two pages opened); approximate for the exact position inside the station",
+      "sources": [
+        "http://www.thejoyofshards.co.uk/london/hitch/",
+        "https://en.wikipedia.org/wiki/Leytonstone",
+        "https://en.wikipedia.org/wiki/Leytonstone_tube_station"
+      ],
+      "external_links": [
+        {
+          "title": "The Joy of Shards: Hitchcock mosaics, Leytonstone",
+          "url": "http://www.thejoyofshards.co.uk/london/hitch/",
+          "type": "reference_source"
+        },
+        {
+          "title": "Wikipedia: Leytonstone",
+          "url": "https://en.wikipedia.org/wiki/Leytonstone",
+          "type": "reference_source"
+        },
+        {
+          "title": "Wikipedia: Leytonstone tube station",
+          "url": "https://en.wikipedia.org/wiki/Leytonstone_tube_station",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "woodford-anti-air-war-memorial",
+      "osm_id": "node/5398965157",
+      "name": "Anti-Air War Memorial, Woodford Green",
+      "aliases": [
+        "Anti-Abyssinian War Memorial",
+        "Sylvia Pankhurst memorial Woodford"
+      ],
+      "type": "memorial / peace history",
+      "area": "High Road, Woodford Green",
+      "category": [
+        "memorial",
+        "peace history",
+        "Sylvia Pankhurst",
+        "local history",
+        "Woodford"
+      ],
+      "coordinates": {
+        "latitude": 51.61696,
+        "longitude": 0.0257,
+        "accuracy": "Wikipedia coordinate for the memorial, which matches the OpenStreetMap memorial point at 51.61696, 0.02572 (node/5398965157)."
+      },
+      "location_precision": "gps_precise",
+      "location_description": "The memorial stands in High Road, Woodford Green.",
+      "story": "The socialist suffragist Sylvia Pankhurst commissioned and erected the memorial in 1935 as a protest against war in the air. It is described as Britain's first anti-war memorial and is Grade II listed. It was unveiled on 20 October 1935 by R. P. Zaphiro of the Imperial Ethiopian Legation, vandalised on its first night and later stolen; a replacement by the designer Eric Benfield was unveiled on 4 July 1936. One inscription dedicates it to those who in 1932 upheld the right to use bombing aeroplanes. It was refurbished in 2014.",
+      "historical_status": "Documented; listed Grade II (National Heritage List for England entry 1081040, as given by Wikipedia).",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on the Anti-Air War Memorial, which was opened for this record. Linked by osm_id to the OpenStreetMap memorial node/5398965157 (Anti-Air War Memorial, heritage=2): same name, and its point is within a metre of the Wikipedia coordinate, so the map shows one place, not two.",
+      "confidence": "high: facts and coordinate agree between the opened Wikipedia page and the OpenStreetMap point",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial"
+      ],
+      "external_links": [
+        {
+          "title": "Wikipedia: Anti-Air War Memorial",
+          "url": "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "theydon-bois-avenue-of-trees",
+      "name": "The Avenue of Trees, Loughton Lane, Theydon Bois",
+      "aliases": [
+        "Theydon Bois oak avenue",
+        "Theydon avenue"
+      ],
+      "type": "landscape history",
+      "area": "Loughton Lane, beside Theydon Green",
+      "category": [
+        "trees",
+        "landscape",
+        "local history",
+        "Theydon Bois"
+      ],
+      "coordinates": {
+        "latitude": 51.6713,
+        "longitude": 0.1034,
+        "accuracy": "approximate: Wikipedia's coordinate for the village, beside the Green. The avenue lines Loughton Lane there; no exact start or end point was checked."
+      },
+      "location_precision": "rough_area",
+      "location_description": "Oaks lining Loughton Lane at the edge of Theydon Green.",
+      "story": "The avenue of oak trees on Loughton Lane is widely regarded as the village's most iconic landmark. The oaks were planted in the 1830s, reputedly to celebrate Queen Victoria's accession. A survey commissioned by the City of London, which is responsible for the Green, found that four trees had to be felled, and a new line of trees was planted in late 2010 set back from the old row so that it will eventually take over. Some of the new trees have been sponsored as memorials.",
+      "historical_status": "The 1830s planting is documented; the link to Queen Victoria's accession is described as reputed.",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on Theydon Bois (The Avenue of Trees section), opened for this record. The position is approximate.",
+      "confidence": "medium: one page opened; the exact position along the lane is not pinned",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Theydon_Bois"
+      ],
+      "external_links": [
+        {
+          "title": "Wikipedia: Theydon Bois",
+          "url": "https://en.wikipedia.org/wiki/Theydon_Bois",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "epping-weekly-market-1253",
+      "name": "Epping's Monday market (since 1253)",
+      "aliases": [
+        "Epping market",
+        "Epping High Street market"
+      ],
+      "type": "market town history",
+      "area": "High Street, Epping",
+      "category": [
+        "market",
+        "royal grant",
+        "local history",
+        "Epping"
+      ],
+      "coordinates": {
+        "latitude": 51.7004,
+        "longitude": 0.1087,
+        "accuracy": "approximate: Wikipedia's coordinate for Epping town. The market is held along the High Street; no pitch position was checked."
+      },
+      "location_precision": "rough_area",
+      "location_description": "High Street, Epping.",
+      "story": "In 1253 King Henry III conveyed the right to hold a weekly market in Epping Street (then Epping Heath), which helped establish the town as a centre of trade. The weekly market is held each Monday, and the sale of cattle in the High Street continued until 1961.",
+      "historical_status": "Documented in the Wikipedia article on Epping.",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on Epping, Essex, opened for this record. The position is the town-level coordinate.",
+      "confidence": "medium: one page opened; position is the town centre",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Epping,_Essex"
+      ],
+      "external_links": [
+        {
+          "title": "Wikipedia: Epping, Essex",
+          "url": "https://en.wikipedia.org/wiki/Epping,_Essex",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
+    },
+    {
+      "id": "epping-high-street-coaching-inns",
+      "name": "Epping High Street coaching inns",
+      "aliases": [
+        "The George and Dragon and The Black Lion, Epping",
+        "Epping stagecoach trade"
+      ],
+      "type": "coaching history",
+      "area": "High Street, Epping",
+      "category": [
+        "coaching inns",
+        "pubs",
+        "transport history",
+        "local history",
+        "Epping"
+      ],
+      "coordinates": {
+        "latitude": 51.69959,
+        "longitude": 0.11235,
+        "accuracy": "approximate: OpenStreetMap point for The George and Dragon pub on the High Street (node/533981744 in data/local-landmarks-food.geojson). The Black Lion is not separately placed."
+      },
+      "location_precision": "building_level",
+      "location_description": "High Street, Epping, around The George and Dragon.",
+      "story": "Up to 25 stagecoaches and mailcoaches a day passed through Epping on the way from London to Norwich, Cambridge and Bury St Edmunds, and in the early 19th century 26 coaching inns lined the High Street. Two survive as pubs today, The George and Dragon and The Black Lion. The railways ended the coach traffic and the town declined, reviving after the line from Loughton reached Epping in 1865.",
+      "historical_status": "Documented in the Wikipedia article on Epping.",
+      "notes": "Verified 2026-12-20 from the Wikipedia article on Epping, Essex, opened for this record. That article names the two surviving inns; the pub position is from the OpenStreetMap point already in the landmark data.",
+      "confidence": "medium: one page opened; the position is a single pub point",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Epping,_Essex"
+      ],
+      "external_links": [
+        {
+          "title": "Wikipedia: Epping, Essex",
+          "url": "https://en.wikipedia.org/wiki/Epping,_Essex",
+          "type": "reference_source"
+        }
+      ],
+      "has_more_detail_links": true
     }
   ],
   "version": "v14_external_links",

@@ -367,6 +367,58 @@ test.describe("town category pages", () => {
     expect(without.painted / Math.max(1, without.inView)).toBeLessThan(0.1);
   });
 
+  test("the town's edge is dimmed outside its border while the town shows, and a drag on the map removes the dim until the drag lets go", async ({ page }) => {
+    await openLive(page, PUBS);
+    await settleMapIconsAndDraw(page);
+    // Mean brightness of the map just outside the town's border and just inside it, read from the canvas where the sheet does not cover it.
+    const brightness = () => page.evaluate(() => {
+      const town = loadedTownBySlug("loughton");
+      const canvas = els.canvas;
+      const ctx = canvas.getContext("2d");
+      const scale = state.canvasMotion.scale;
+      const rect = els.inspector.getBoundingClientRect();
+      const sample = (lon, lat) => {
+        const p = worldToScreen(projectLonLat(lon, lat));
+        const x = Math.round(p.x * scale);
+        const y = Math.round(p.y * scale);
+        if (x < 3 || y < 3 || x > canvas.width - 3 || y > canvas.height - 3) return null;
+        if (p.y >= rect.top - 4 && p.x >= rect.left && p.x <= rect.right) return null;
+        const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
+        return (r + g + b) / 3;
+      };
+      const [minLon, minLat, maxLon, maxLat] = town.bounds;
+      const outside = [];
+      const inside = [];
+      for (let i = 1; i <= 9; i += 1) {
+        // Points ring the town's bounds, a step beyond them: outside the border whatever its shape.
+        const f = i / 10;
+        for (const [lon, lat] of [[minLon - 0.02 * f, minLat + (maxLat - minLat) * f], [maxLon + 0.02 * f, minLat + (maxLat - minLat) * f]]) {
+          const v = sample(lon, lat);
+          if (v != null) outside.push(v);
+        }
+        const v = sample(town.centre.lon + 0.0004 * (i - 5), town.centre.lat + 0.0003 * (i - 5));
+        if (v != null) inside.push(v);
+      }
+      const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+      return { outside: mean(outside), inside: mean(inside), outsideCount: outside.length, insideCount: inside.length };
+    });
+    const dimmed = await brightness();
+    expect(dimmed.outsideCount).toBeGreaterThan(4);
+    expect(dimmed.insideCount).toBeGreaterThan(4);
+    // The dim darkens everything outside the border, so the outside reads darker than the town itself.
+    expect(dimmed.outside).toBeLessThan(dimmed.inside * 0.9);
+    // Dragging the map fades the edge away, as it does on Nearby, and it comes back once the drag lets go.
+    const box = await page.evaluate(() => { const r = els.canvas.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+    const startX = box.x + box.width * 0.2;
+    const startY = box.y + box.height * 0.25;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 60, startY + 25, { steps: 8 });
+    await expect.poll(async () => (await brightness()).outside).toBeGreaterThan(dimmed.outside * 1.05);
+    await page.mouse.up();
+    await expect.poll(async () => (await brightness()).outside).toBeLessThan(dimmed.outside * 1.02);
+  });
+
   test.describe("while towns.json is on its way or cannot be read", () => {
     test("a town category with no generated page shows a loading line, not 'No nearby shops found.', then the town's empty state", async ({ page }) => {
       let release;
@@ -432,26 +484,26 @@ test.describe("town category pages", () => {
     });
   });
 
-  test("snapshot: town category loading, High Beach shops while towns.json is on its way", async ({ page }) => {
+  test("snapshot: town category loading, Loughton shops while towns.json is on its way", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.route("**/data/towns.json", () => new Promise(() => {}));
-    await openEarly(page, "/places/high-beach/shops/");
+    await openEarly(page, "/places/loughton/shops/");
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
     await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
-    await expect(page).toHaveScreenshot("town-category-loading-high-beach-shops.png");
+    await expect(page).toHaveScreenshot("town-category-loading-loughton-shops.png");
   });
 
-  test("snapshot: town category places pending, High Beach shops while a place file is on its way", async ({ page }) => {
+  test("snapshot: town category places pending, Loughton shops while a place file is on its way", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route("**/data/local-landmarks-food.geojson", async (route) => { await gate; await route.continue(); });
-    await openEarly(page, "/places/high-beach/shops/");
-    await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in High Beach");
+    await openEarly(page, "/places/loughton/shops/");
+    await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in Loughton");
     await expect(page.locator("#inspectorBody")).not.toContainText("No shops found");
-    await expect(page).toHaveScreenshot("town-category-places-pending-high-beach-shops.png");
+    await expect(page).toHaveScreenshot("town-category-places-pending-loughton-shops.png");
     release();
-    await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 
   test("snapshot: town Nearby page, Loughton, as a visitor with no script reads it", async ({ browser, baseURL, page }) => {
@@ -488,12 +540,12 @@ test.describe("town category pages", () => {
     await expect(page).toHaveScreenshot("town-category-loughton-pubs.png");
   });
 
-  test("snapshot: town category empty, High Beach shops", async ({ page }) => {
+  test("snapshot: town category, High Beach shops within the ward", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
-    await expect(page.locator("#inspectorBody .empty")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("town-category-empty-high-beach-shops.png");
+    await expect(page).toHaveScreenshot("town-category-high-beach-shops.png");
   });
 });

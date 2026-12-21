@@ -21,6 +21,10 @@ let interactiveDataChangeNotifier = null;
 // (each arrival re-arms it) with a maximum wait so a long burst still refreshes.
 const OVERVIEW_REFRESH_DEBOUNCE_MS = 150;
 const OVERVIEW_REFRESH_MAX_WAIT_MS = 400;
+// Places that arrive one after another over a slow network (landmarks, folklore, events) each used to rebuild the
+// Nearby list on its own. Once the list is showing, a longer trailing wait lets a burst of arrivals share one rebuild.
+const OVERVIEW_REFRESH_BATCH_DEBOUNCE_MS = 900;
+const OVERVIEW_REFRESH_BATCH_MAX_WAIT_MS = 2000;
 let overviewRefreshTimer = null;
 let overviewRefreshFirstAt = 0;
 function overviewRefreshPending() {
@@ -30,11 +34,18 @@ function cancelOverviewRefreshAfterData() {
   clearTimeout(overviewRefreshTimer);
   overviewRefreshTimer = null;
 }
+// True once the Nearby list is on screen: the late arrivals batch only then, so the first list still shows at once.
+function overviewNearestListShowing() {
+  return Boolean(document.querySelector("#inspectorBody .nearest-list.overview-list"));
+}
 function scheduleOverviewRefreshAfterData() {
   const now = Date.now();
   if (!overviewRefreshTimer) overviewRefreshFirstAt = now;
   clearTimeout(overviewRefreshTimer);
-  const wait = Math.max(0, Math.min(OVERVIEW_REFRESH_DEBOUNCE_MS, overviewRefreshFirstAt + OVERVIEW_REFRESH_MAX_WAIT_MS - now));
+  const batching = typeof overviewNearestListShowing === "function" && overviewNearestListShowing();
+  const debounce = batching ? OVERVIEW_REFRESH_BATCH_DEBOUNCE_MS : OVERVIEW_REFRESH_DEBOUNCE_MS;
+  const maxWait = batching ? OVERVIEW_REFRESH_BATCH_MAX_WAIT_MS : OVERVIEW_REFRESH_MAX_WAIT_MS;
+  const wait = Math.max(0, Math.min(debounce, overviewRefreshFirstAt + maxWait - now));
   overviewRefreshTimer = setTimeout(() => {
     overviewRefreshTimer = null;
     // A group the reader expanded since the dataset arrived is theirs: a refresh would collapse it.
@@ -121,6 +132,8 @@ function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places" || key === "paths" || key === "roads") && status !== "loading") refreshOpenSearchResults();
+  // A town category page frames the places it lists, which are known only now: check the frame (js/app.js townFrameOffScreen).
+  if (key === "places" && status === "done" && typeof townFrameScope === "function" && townFrameScope()) scheduleTownFrameCheck();
   const el = document.querySelector(`[data-load-step="${key}"]`);
   if (!el) return;
   el.classList.remove("pending", "loading", "done", "error");

@@ -247,6 +247,28 @@ test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS wa
   }
 });
 
+test("Leytonstone covers the whole of Leytonstone: the Leytonstone, Cann Hall, Grove Green and Cathall wards, as one outline", () => {
+  const towns = loadTowns(ROOT);
+  const leytonstone = towns.find((t) => t.slug === "leytonstone");
+  // One point well inside each ward, away from the shared edges.
+  const wards = { "Leytonstone": [0.009, 51.5683], "Cann Hall": [0.011, 51.5574], "Grove Green": [-0.004, 51.5643], "Cathall": [-0.0015, 51.5586] };
+  for (const [ward, [lon, lat]] of Object.entries(wards)) {
+    assert.equal(townForPoint(towns, lon, lat).slug, "leytonstone", `${ward} ward is in Leytonstone`);
+  }
+  // Neighbouring towns' wards stay theirs: Wanstead Village, Leyton (Lea Bridge Road) and Forest (Whipps Cross Road, Walthamstow side).
+  assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
+  assert.equal(townForPoint(towns, -0.0200, 51.5650), null, "Leyton is not Leytonstone");
+  assert.equal(townForPoint(towns, 0.0, 51.5790), null, "the Forest ward (Walthamstow side) is not Leytonstone");
+  assert.equal(leytonstone.border.length - 1, 51, "one outline of the four wards, shared edges dissolved");
+  assert.deepEqual(leytonstone.bounds, [-0.011188, 51.549923, 0.021523, 51.575302]);
+  assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
+});
+
+test("the Willow Trail start (Connaught Water) resolves to High Beach through the town lookup", () => {
+  const towns = loadTowns(ROOT);
+  assert.equal(townForPoint(towns, 0.025054, 51.637367).slug, "high-beach");
+});
+
 test("the Loughton station is in Loughton and an Epping High Street point is not", () => {
   const towns = loadTowns(ROOT);
   assert.equal(townForPoint(towns, 0.0553234, 51.6412266).slug, "loughton");
@@ -705,11 +727,14 @@ test("the map camera frames the same area as before the ward-union borders", () 
     chingford: [-0.030625, 51.612125, 0.030625, 51.650375],
     woodford: [-0.011778, 51.584375, 0.065625, 51.623375],
     wanstead: [0.005731, 51.558875, 0.055528, 51.584375],
-    leytonstone: [-0.013125, 51.553625, 0.032644, 51.583625],
   };
   for (const [slug, frame] of Object.entries(before)) {
     const town = loadTowns().find((t) => t.slug === slug);
     assert.deepEqual(town.cameraBounds || town.bounds, frame, `${slug} camera frame is unchanged`);
   }
+  // Leytonstone's old frame, widened to take in its southern wards so its town page shows the whole town.
+  const ley = loadTowns().find((t) => t.slug === "leytonstone");
+  assert.deepEqual(ley.cameraBounds, [-0.013125, 51.549923, 0.032644, 51.583625]);
+  assert.ok(ley.cameraBounds[0] <= ley.bounds[0] && ley.cameraBounds[1] <= ley.bounds[1] && ley.cameraBounds[2] >= ley.bounds[2] && ley.cameraBounds[3] >= ley.bounds[3], "Leytonstone's camera frame covers all of its bounds");
   assert.ok(extent.every(Number.isFinite));
 });

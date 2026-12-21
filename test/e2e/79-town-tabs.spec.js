@@ -1,5 +1,5 @@
 /**
- * The town page's tabs (Places | Nearby | Walks), leaving a town, and the towns page.
+ * The town page's tabs (About | Nearby | Walks), leaving a town, and the towns page.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -936,7 +936,7 @@ test.describe("the forest-wide towns map", () => {
     await expect(page.locator("#inspectorBody .nearest-item:not(.town-row)"), "no places list, only the town rows").toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-walks"), "no walk cards: the Walks tab holds the walks").toHaveCount(0);
     await panel.locator('[data-forest-town="epping"]').click();
-    await expect(page).toHaveURL(/\/places\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/(\?radius=[\d.]+)?$/);
     await expect(page.locator(TITLE)).toContainText("Epping");
   });
 
@@ -1034,7 +1034,7 @@ test.describe("town page tabs", () => {
       await page.locator("#nearbyToggle").click();
       await expect(page).toHaveURL(/\/nearby(\?.*)?$/);
       await expect(page.locator(TITLE), "the forest-wide screens carry the forest title").toHaveText("Epping Forest Finds");
-      // The forest-wide Nearby screen has the same Places | Nearby | Walks strip, with Nearby current and the forest-wide addresses.
+      // The forest-wide Nearby screen has the same Nearby | Places | Walks strip, with Nearby current and the forest-wide addresses.
       await expect(page.locator("#inspectorBody .town-tabs [aria-current='page']")).toHaveText("Nearby");
       await expect(page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Places" })).toHaveAttribute("href", "/places/");
     }
@@ -1304,9 +1304,13 @@ test.describe("the town sheet's height and header picture", () => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
         const icon = rect(".town-sheet-icon .app-icon");
         const title = rect(".inspector-title-copy");
-        return Math.abs((icon.top + icon.bottom) / 2 - (title.top + title.bottom) / 2);
+        // A name too wide to sit beside the "back to Epping Forest" chip drops under it (data-crumb="stacked"); the picture then
+        // spans the chip row and the name rows, so it is centred on that whole block. Beside the chip it is centred on the name block.
+        const stacked = document.querySelector(".inspector-title-section").dataset.crumb === "stacked";
+        const top = stacked ? rect(".inspector-title-section > .town-crumb").top : title.top;
+        return Math.abs((icon.top + icon.bottom) / 2 - (top + title.bottom) / 2);
       });
-      expect(gap, "icon centre vs the name and tagline block").toBeLessThanOrEqual(2);
+      expect(gap, "icon centre vs the chip (when stacked) and the name and tagline block").toBeLessThanOrEqual(2);
     });
   }
 });
@@ -1715,7 +1719,7 @@ test.describe("the places page (/places/)", () => {
     await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
     await expect(page.locator("#inspectorBody")).not.toContainText("veteran trees");
     await expect(page.locator("#inspectorBody")).not.toContainText("free offline map");
-    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Places", "Nearby", "Walks"]);
+    await expect(page.locator("#inspectorBody .town-tab")).toHaveText(["Nearby", "Places", "Walks"]);
     await expect(page.locator("#inspectorBody .town-tab.is-on")).toHaveText("Places");
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     expect(await page.locator("[data-forest-town]").count()).toBeGreaterThan(3);
@@ -1766,7 +1770,7 @@ test.describe("Leytonstone's frame in 2D", () => {
   test("choosing Leytonstone from the forest page shows the whole of it too", async ({ page }) => {
     await open(page, "/places/");
     await page.evaluate(() => chooseTown("leytonstone"));
-    await expect(page).toHaveURL(/\/places\/leytonstone\/?$/);
+    await expect(page).toHaveURL(/\/places\/leytonstone\/?(\?radius=[\d.]+)?$/);
     await settleCamera(page);
     await waitForUiToSettle(page);
     const report = await leytonstoneInFrame(page);

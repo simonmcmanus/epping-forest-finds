@@ -90,7 +90,7 @@ const APP_EMPTY_STATE =
   '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
 const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
-const APP_INSPECTOR_TITLE = '<h2 id="inspectorTitle">Epping Forest Finds</h2>';
+const APP_INSPECTOR_TITLE = '<h1 id="inspectorTitle">Epping Forest Finds</h1>';
 const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
 // The header that carries a back chip. A short title is drawn centred beside the chip ("inline"), a long one below it ("stacked");
 // js/inspector.js fitTownCrumb measures the real lines and corrects this length guess once the app boots.
@@ -121,7 +121,7 @@ function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, 
   // header and rail the same height before and after boot, so nothing jumps.
   html = replaceOnce(html, '<aside id="inspector" class="inspector">', '<aside id="inspector" class="inspector nearby-overview">', "inspector nearby-overview class");
   // An empty heading is the plain bare-/nearby case, whose live title is the product name (selectOverview, js/inspector.js).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h2 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? escapeHtml(heading) : "Epping Forest Finds"}</h2>`, "inspector title placeholder");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE, `<h1 id="inspectorTitle">${titleText ? escapeHtml(titleText) : heading ? escapeHtml(heading) : "Epping Forest Finds"}</h1>`, "inspector title placeholder");
   html = replaceOnce(html, APP_INSPECTOR_TYPE, `<p id="inspectorType" class="type">${typeHtml === null ? escapeHtml(typeLine) : typeHtml}</p>`, "inspector type placeholder");
   return html;
 }
@@ -349,7 +349,7 @@ function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = nul
 }
 
 /**
- * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Places | Nearby | Walks strip, as the live
+ * The forest-wide Nearby pages (/nearby and its category pages) open with the shared Nearby | Places | Walks strip, as the live
  * screen does (js/section-tabs.js); the Walks tab is a live-only beta feature, so the static page leaves it out.
  */
 function staticFilterRailHtml(rules, options) {
@@ -974,11 +974,10 @@ function markServerRenderedTown(html, town) {
   return replaceOnce(html, '<div id="inspectorBody" class="inspector-body">', `<div id="inspectorBody" class="inspector-body" data-server-rendered-town="${escapeHtml(town.slug)}">`, "inspector body marker");
 }
 
-/** The town pages' one h1 is the panel title the live app keeps in place (css/inspector.css styles #inspectorTitle by id too). */
+/** Every generated page's one h1 is the panel title (app.html's #inspectorTitle, which the live app keeps in place); fails the build if that stops being true. */
 function titleAsH1(html) {
-  const pattern = /<h2 id="inspectorTitle">([^]*?)<\/h2>/g;
-  if ((html.match(pattern) || []).length !== 1) throw new Error("[generate-find-pages] expected exactly one inspector title to make the page's h1");
-  return html.replace(pattern, (_match, text) => `<h1 id="inspectorTitle">${text}</h1>`);
+  if ((html.match(/<h1[\s>]/g) || []).length !== 1 || !/<h1 id="inspectorTitle">/.test(html)) throw new Error("[generate-find-pages] expected exactly one h1, the inspector title");
+  return html;
 }
 
 /** A meta description of at most 160 characters that ends on a whole sentence: `full` when it fits, else the shorter `fallback`. */
@@ -1044,7 +1043,7 @@ function renderTownHubPage(appHtml, context) {
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
   // class, so the header is the same height before and after boot.
   html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");
-  html = replaceOnce(html, `<h2 id="inspectorTitle">${escapeHtml(heading)}</h2>`, `<h2 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h2>`, "town sheet name");
+  html = replaceOnce(html, `<h1 id="inspectorTitle">${escapeHtml(heading)}</h1>`, `<h1 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h1>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
   html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${forestCrumbMarkup()}`, "town page forest crumb");

@@ -922,7 +922,7 @@ test.describe("Settings Your access", () => {
   });
 });
 
-test.describe("?nuke=true URL parameter", () => {
+test.describe("?nuke URL parameter", () => {
   // Stubbed before the app boots so the safe update check can be observed. The log lives in
   // sessionStorage and therefore survives any navigation caused by an applied update.
   test.beforeEach(async ({ page }) => {
@@ -945,7 +945,7 @@ test.describe("?nuke=true URL parameter", () => {
         const serviceWorker = navigator.serviceWorker;
         const controller = { postMessage: (message) => {
           record(`message:${message.type}`);
-          if (message.type === "SYNC_DATA") {
+          if (message.type === "SYNC_DATA" && !window.__nukeSyncSilent) {
             setTimeout(() => serviceWorker.dispatchEvent(new MessageEvent("message", {
               data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: !window.__nukeSyncFails, changed: 0, failed: 0 },
             })), 0);
@@ -963,7 +963,7 @@ test.describe("?nuke=true URL parameter", () => {
   });
 
   test("refreshes the app after a complete data download and returns to the URL without the flag", async ({ page }) => {
-    await page.goto("/nearby?nuke=true&show=trees");
+    await page.goto("/nearby?nuke=all&show=trees");
     await page.waitForFunction(
       () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").length > 0,
       null,
@@ -981,7 +981,7 @@ test.describe("?nuke=true URL parameter", () => {
 
   test("keeps the cached app and worker when the data download fails", async ({ page }) => {
     await page.addInitScript(() => { window.__nukeSyncFails = true; });
-    await page.goto("/nearby?nuke=true&show=trees");
+    await page.goto("/nearby?nuke=all&show=trees");
     await page.waitForFunction(
       () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("message:SYNC_DATA"),
       null,
@@ -995,6 +995,110 @@ test.describe("?nuke=true URL parameter", () => {
     expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
   });
 
+  const REFRESH_NOTICE = "We couldn't update the app just now, so you're still on the version you had. Try again when you have a better connection.";
+
+  test("tells the reader the app was not updated when the data download times out, then clears on a reload", async ({ page }) => {
+    // The worker never answers, so only the 20 second timeout can end the wait; the fake clock
+    // jumps it rather than the test sleeping.
+    await page.addInitScript(() => { window.__nukeSyncSilent = true; });
+    await page.clock.install();
+    await page.goto("/nearby?nuke=all");
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("message:SYNC_DATA"));
+    await page.clock.fastForward(20_000);
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveText(REFRESH_NOTICE);
+    expect(new URL(page.url()).pathname).toBe("/nearby");
+    await notice.click();
+    await expect(notice).toBeHidden();
+    await page.reload();
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    await expect(notice).toBeHidden();
+  });
+
+  test("says nothing about the update when the refresh succeeded", async ({ page }) => {
+    await setup(page, "/nearby?nuke=all");
+    // setup() resolves only once boot has finished, which is when the notice would have been shown.
+    expect(new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#refreshNotice")).toBeHidden();
+  });
+
+  test("the app not updated notice can be dismissed with Escape", async ({ page }) => {
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    // A fake clock keeps the six second auto dismiss from hiding the notice before Escape does.
+    await page.clock.install();
+    await page.goto("/nearby?nuke=all");
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    await expect(notice).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(notice).toBeHidden();
+  });
+
+  test("snapshot: app not updated notice", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    await page.clock.install();
+    await page.goto("/nearby?nuke=all");
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await waitForUiToSettle(page);
+    // Freeze the clock so the few-second auto dismiss cannot fire mid-capture.
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 50);
+    await expect(notice).toBeVisible();
+    await expect(page).toHaveScreenshot("app-not-updated-notice.png", { fullPage: false });
+  });
+
+  test("default ?nuke=true keeps stored data and cookies and skips the data download", async ({ page }) => {
+    await page.goto("/nearby");
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    await page.evaluate(() => {
+      localStorage.setItem("nuke-sentinel", "1");
+      document.cookie = "nuke-sentinel=1; path=/";
+    });
+    await page.goto("/nearby?nuke=true&show=trees");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    const left = await page.evaluate(() => ({
+      storage: localStorage.getItem("nuke-sentinel"),
+      cookie: document.cookie.includes("nuke-sentinel"),
+    }));
+    expect(left.storage).toBe("1");
+    expect(left.cookie).toBe(true);
+  });
+
+  test("default ?nuke=true does not wait for a data download, so a slow connection cannot hold it up", async ({ page }) => {
+    // The worker never answers a data download; the light refresh must finish regardless, with no
+    // 20 second wait and no "not updated" notice.
+    await page.addInitScript(() => { window.__nukeSyncSilent = true; });
+    await page.goto("/nearby?nuke=true");
+    await page.waitForFunction(
+      () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("unregistered"),
+      null,
+      { timeout: 5_000 }
+    );
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    await expect(page.locator("#refreshNotice")).toBeHidden();
+  });
+
+  test("default ?nuke=true removes the app shell and worker but keeps the data cache", async ({ page }) => {
+    await page.goto("/nearby?nuke=true");
+    await page.waitForFunction(
+      () => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("unregistered"),
+      null,
+      { timeout: 20_000 }
+    );
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    const log = await page.evaluate(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]"));
+    expect(log).toContain("deleted:forest-finds-app-v99");
+    expect(log).toContain("unregistered");
+    expect(log).not.toContain("deleted:forest-finds-data-v9");
+    expect(log).not.toContain("deleted:another-apps-cache-v1");
+  });
+
   test("forgets stored data and cookies so the next visit is a brand-new user", async ({ page }) => {
     await page.goto("/nearby");
     await expect(page.locator("#settingsToggle")).toBeVisible();
@@ -1002,7 +1106,7 @@ test.describe("?nuke=true URL parameter", () => {
       localStorage.setItem("nuke-sentinel", "1");
       document.cookie = "nuke-sentinel=1; path=/";
     });
-    await page.goto("/nearby?nuke=true");
+    await page.goto("/nearby?nuke=all");
     await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
     await expect(page.locator("#settingsToggle")).toBeVisible();
     const left = await page.evaluate(() => ({
@@ -1012,14 +1116,21 @@ test.describe("?nuke=true URL parameter", () => {
     expect(left).toEqual({ storage: null, cookie: false });
   });
 
+  test("default ?nuke=true also returns to the page that was opened without the flag", async ({ page }) => {
+    await page.goto("/find/the-plume-of-feathers/?nuke=true&x=1#top");
+    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/find/the-plume-of-feathers/");
+    expect(new URL(page.url()).searchParams.has("nukeReturnPath")).toBe(false);
+  });
+
   test("returns to the page that was opened, not always Nearby", async ({ page }) => {
-    await page.goto("/settings?nuke=true&x=1");
+    await page.goto("/settings?nuke=all&x=1");
     await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
     await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/settings\/?$/);
     expect(new URL(page.url()).searchParams.get("x")).toBe("1");
     expect(new URL(page.url()).searchParams.has("nukeReturnPath")).toBe(false);
 
-    await page.goto("/find/the-plume-of-feathers/?nuke=true&x=1#top");
+    await page.goto("/find/the-plume-of-feathers/?nuke=all&x=1#top");
     await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
     await expect.poll(() => new URL(page.url()).pathname).toBe("/find/the-plume-of-feathers/");
     expect(new URL(page.url()).searchParams.get("x")).toBe("1");
@@ -1044,17 +1155,24 @@ test.describe("?nuke=true URL parameter", () => {
     ["a malformed percent escape", "/%zz"],
     ["no return path", null],
   ]) {
-    test(`falls back to Nearby for ${label}`, async ({ page, baseURL }) => {
-      const query = new URLSearchParams({ nuke: "true", x: "1" });
-      if (value !== null) query.set("nukeReturnPath", value);
-      await page.goto(`/nuke.html?${query}#top`);
-      await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
-      const url = new URL(page.url());
-      expect(url.hostname).toBe(new URL(baseURL).hostname);
-      expect(url.pathname).toBe("/nearby");
-      expect(url.searchParams.get("x")).toBe("1");
-      expect(url.searchParams.has("nukeReturnPath")).toBe(false);
-    });
+    for (const flag of ["true", "all"]) {
+      test(`falls back to Nearby for ${label} (nuke=${flag})`, async ({ page, baseURL }) => {
+        // The app tidies unknown query parameters once it has booted, so read the URL the recovery
+        // page redirected to rather than whatever the address bar settles on afterwards.
+        const landed = [];
+        page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) landed.push(frame.url()); });
+        const query = new URLSearchParams({ nuke: flag, x: "1" });
+        if (value !== null) query.set("nukeReturnPath", value);
+        await page.goto(`/nuke.html?${query}#top`);
+        await expect.poll(() => landed.some((href) => !new URL(href).pathname.startsWith("/nuke.html"))).toBe(true);
+        const url = new URL(landed.find((href) => !new URL(href).pathname.startsWith("/nuke.html")));
+        expect(url.hostname).toBe(new URL(baseURL).hostname);
+        expect(url.pathname).toBe("/nearby");
+        expect(url.searchParams.get("x")).toBe("1");
+        expect(url.searchParams.has("nuke")).toBe(false);
+        expect(url.searchParams.has("nukeReturnPath")).toBe(false);
+      });
+    }
   }
 
   test("a page without the flag clears nothing", async ({ page }) => {

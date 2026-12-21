@@ -1,20 +1,27 @@
-// The shared Places | Nearby | Walks tab strip: one markup function for every surface that shows it (the forest /places/ page,
+// The shared tab strip: Nearby | Places | Walks on the forest surfaces, About | Nearby | Walks on a town (its own order, TOWN_SECTION_TABS): one markup function for every surface that shows it (the forest /places/ page,
 // a town page and its Nearby and Walks tabs, the forest-wide /nearby screen and /walks). Each tab is a link (a tab is an address).
 // The homepage (index.html) is a separate marketing surface and mirrors this strip by hand in assets/home/home.css; a unit test keeps
 // its labels and addresses equal to this function's. The markup function is pure (no DOM, no network, no app state); installSectionTabSlide below is the one browser-side motion.
 
 const SECTION_TABS = [
+  { key: "nearby", label: "Nearby" },
   { key: "places", label: "Places" },
+  { key: "walks", label: "Walks" },
+];
+
+// A town's strip reads About | Nearby | Walks (About is the town's own page, key "places"), not the forest order.
+const TOWN_SECTION_TABS = [
+  { key: "places", label: "About" },
   { key: "nearby", label: "Nearby" },
   { key: "walks", label: "Walks" },
 ];
 
 /**
  * { current: "places" | "nearby" | "walks", hrefs: { places, nearby, walks }, label (the nav's aria-label), walks (false leaves the
- * Walks tab out), scope ("forest" marks the forest-wide strip, whose three screens are one place under different headers), escape (escapeHtml), extra (optional attributes for the Walks link) }.
+ * Walks tab out), tabs (the order: SECTION_TABS for the forest, TOWN_SECTION_TABS for a town), scope ("forest" marks the forest-wide strip, whose three screens are one place under different headers), escape (escapeHtml), extra (optional attributes for the Walks link) }.
  */
-function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "", placesLabel = "", scope = "" }) {
-  const tabs = SECTION_TABS.filter((tab) => walks || tab.key !== "walks").map((tab) => {
+function sectionTabsMarkup({ current, hrefs, label, walks = true, escape, walksAttrs = "", nearbyAttrs = "", placesAttrs = "", placesLabel = "", scope = "", tabs: order = SECTION_TABS }) {
+  const tabs = order.filter((tab) => walks || tab.key !== "walks").map((tab) => {
     const on = tab.key === current;
     const attrs = tab.key === "walks" ? walksAttrs : tab.key === "nearby" ? nearbyAttrs : on ? "" : placesAttrs;
     const extra = attrs ? ` ${attrs}` : "";
@@ -53,8 +60,8 @@ function isSectionTabSwitch(before, after, titles = null) {
   // The live header sits outside the screen (js/inspector.js captureScreenSnapshot keeps the outgoing title), so the app passes both titles.
   if (titles) return String(titles.before || "").trim() === String(titles.after || "").trim();
   const titleOf = (root) => {
-    // The h2 alone: the header also holds chips and buttons (Sign out) that differ per tab.
-    const title = root.querySelector && root.querySelector(".inspector-title-section h2");
+    // The h1 alone: the header also holds chips and buttons (Sign out) that differ per tab.
+    const title = root.querySelector && root.querySelector(".inspector-title-section h1");
     return title ? String(title.textContent || "").trim() : "";
   };
   return titleOf(before) === titleOf(after);
@@ -81,7 +88,6 @@ function barSlideKeyframes(from, stripRect, tabRect, inset) {
  */
 function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches } = {}) {
   if (!body || typeof MutationObserver !== "function") return null;
-  const order = SECTION_TABS.map((tab) => tab.key);
   const stripOf = () => Array.from(body.children).find((child) => child.classList && child.classList.contains("town-tabs")) || null;
   const keyOf = (strip) => {
     const on = strip && strip.querySelector("[aria-current]");
@@ -119,6 +125,8 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     }));
     const incoming = Array.from(body.children).filter((child) => child !== strip && !child.hasAttribute("data-tab-slide-layer") && child.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_PRECEDING);
     if (!outgoing.length || !incoming.length || typeof strip.animate !== "function") return;
+    // Direction follows the strip as drawn (the forest and town strips order their tabs differently).
+    const order = Array.from(strip.querySelectorAll("[data-town-tab]")).map((a) => a.getAttribute("data-town-tab"));
     const sign = order.indexOf(now) > order.indexOf(before) ? 1 : -1;
     const timing = { duration: typeof motionToken === "function" ? motionToken("--motion-slow", 280) : 280, easing: typeof motionToken === "function" ? motionToken("--ease-out", "cubic-bezier(0.2, 0.7, 0.2, 1)") : "cubic-bezier(0.2, 0.7, 0.2, 1)" };
     // The body is the layer's containing block; it is left positioned (never reset) so overlapping slides cannot lose it.
@@ -152,4 +160,4 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
   return observer;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, barGeometry, barSlideKeyframes, sectionTabsMarkup, installSectionTabSlide, isSectionTabSwitch };
+if (typeof module !== "undefined" && module.exports) module.exports = { SECTION_TABS, TOWN_SECTION_TABS, barGeometry, barSlideKeyframes, sectionTabsMarkup, installSectionTabSlide, isSectionTabSwitch };

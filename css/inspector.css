@@ -241,11 +241,14 @@
   }
 }
 
+.refresh-notice { cursor: pointer; }
+
 .nearby-anchor-bar[hidden] {
   display: none;
 }
 
-.nearby-anchor-bar-text {
+.nearby-anchor-bar-text,
+.refresh-notice-text {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -470,7 +473,7 @@
 }
 
 .inspector h2,
-.inspector h1#inspectorTitle {
+.inspector h1 {
   margin: 0;
   font-size: 1.25rem;
   line-height: 1.08;
@@ -2281,7 +2284,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .inspector h2,
-.inspector h1#inspectorTitle {
+.inspector h1 {
   font-weight: 750;
   letter-spacing: -0.035em;
 }
@@ -3623,6 +3626,26 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   cursor: pointer;
 }
 
+.update-banner button.update-banner-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+}
+
+.update-banner button.update-banner-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.update-banner button.update-banner-close:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
 .update-banner button:disabled {
   opacity: 0.7;
   cursor: default;
@@ -4144,6 +4167,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    and colour family. */
 .tree-guide-form { margin: var(--tree-inset) 0 0; }
 .tree-guide-form-note { margin: 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
+.tree-guide-offline-hint { margin: var(--tree-guide-row-gap) 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
+.tree-guide-offline-hint[hidden] { display: none; }
 .tree-guide-form-link { display: flex; align-items: center; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 44px; color: var(--forest-deep); font-size: var(--tree-guide-note-size); line-height: 1.4; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; -webkit-tap-highlight-color: transparent; }
 .tree-guide-form-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; border-radius: 3px; }
 /* Links: one full-width row each, label left and external-link glyph right. */
@@ -5096,7 +5121,7 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon .app-icon { width: var(--panel-icon); height: var(--panel-icon); }
 /* Panel header: the one header every inspector panel wears (Nearby, the Epping Forest places panel, the town sheet, Walks,
    a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
-   one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
+   one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h1, then the .type subtitle) and an
    optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
    (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon, copy and action are centred on one line. */
 .panel-header {
@@ -5313,16 +5338,21 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
 .walk-detail > .filter-rail { max-width: none; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
-/* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
-.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+/* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. Columns share the width but never go below their text ("1 hr 28 min" keeps its tile). */
+.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 8px; width: 100%; container-type: inline-size; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
-.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: normal; overflow-wrap: normal; word-break: normal; }
-/* On a narrow phone the three stat boxes shrink their icon, gap and padding so "3 stops" stays on one line. */
-@media (max-width: 380px) {
+.walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+/* On a phone (up to 430px) the three stat boxes shrink their icon, gap and padding so "3 stops" fits its tile on one line. */
+@media (max-width: 430px) {
   .walk-detail .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
+  .walk-stat-icon { width: 20px; height: 20px; }
+}
+/* The desktop panel is about 356px wide: when the row itself is that narrow the tiles use the same compact values, so "1 hr 28 min" stays inside it. */
+@container (max-width: 380px) {
+  .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
   .walk-stat-icon { width: 20px; height: 20px; }
 }
 /* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
@@ -5663,7 +5693,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-notice p { margin: 0 0 var(--space-2); font-weight: 700; }
 .town-notice p:last-child { margin: 0; }
 
-/* The tab strip shared by every place, town and walk page: Places | Nearby | Walks along the top of the panel body, each its own address.
+/* The tab strip shared by every place, town and walk page: Nearby | Places | Walks along the top of the panel body, each its own address.
    It scrolls away with the list (never pinned), and so does the filter rail below it. */
 .town-tabs {
   /* Flush: the strip runs edge to edge of the panel and meets the header (the body's top (--panel-pad-top) and 16px side padding are cancelled). */

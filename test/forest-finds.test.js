@@ -514,6 +514,7 @@ globalThis.__forestFindsTest = {
   nearbyPlacesByFilterWithinDistance,
   nearbyWaterFeaturesWithinDistance,
   toPathFeature,
+  toRoadFeature,
   extractWaterFeatures,
   overviewNearestHtml,
   walkingRadiusOff,
@@ -937,6 +938,7 @@ globalThis.__forestFindsTest = {
   clusterStackChipGeometry,
   clusterMorePlusGeometry,
   drawMapMarkers,
+  fadeMapPinsTo,
   drawClusterMarker,
   clusterTreeIconSrc,
   treeSpeciesIconPath,
@@ -2106,7 +2108,84 @@ test("the cluster tap's search is bounded in probes however many members the gro
   }
 });
 
-test("a cluster wholly outside the ring dims its face, count chip and footprint alike, and follows the ring and the All toggle", () => {
+test("once the map has settled every painted pin is at full alpha, and nothing is painted while it pans or zooms", () => {
+  const paintAlphas = (markers, options = {}) => {
+    const alpha = { value: 1 };
+    const painted = [];
+    const ctx = new Proxy({}, {
+      get(_, key) {
+        if (key === "globalAlpha") return alpha.value;
+        if (key === "measureText") return (text) => ({ width: String(text).length * 8 });
+        if (key === "createRadialGradient" || key === "createLinearGradient") return () => ({ addColorStop() {} });
+        return () => { painted.push({ name: String(key), alpha: alpha.value }); };
+      },
+      set(_, key, value) { if (key === "globalAlpha") alpha.value = value; return true; },
+    });
+    // A lone pin is artwork this fixture has no pictures for, so note the alpha it is handed to draw at.
+    const drawPin = app.swapGlobalFunction("drawItemPin", (pinCtx) => { painted.push({ name: "drawItemPin", alpha: pinCtx.globalAlpha }); });
+    try {
+      app.drawMapMarkers(ctx, markers, markerScreen, false, options);
+    } finally {
+      app.swapGlobalFunction("drawItemPin", drawPin);
+    }
+    return painted;
+  };
+  const inks = (painted) => painted.filter((c) => ["drawItemPin", "drawImage", "fill", "fillText", "stroke"].includes(c.name));
+  const pinAlphas = (painted) => inks(painted).map((c) => c.alpha);
+  const out1 = markerItem("tree", "o1", 40, 60).item;
+  const out2 = markerItem("tree", "o2", 44, 60).item;
+  const out3 = markerItem("tree", "o3", 48, 60).item;
+  const cow = markerItem("cow", "c1", 400, 400);
+  const lonePin = markerItem("tree", "t1", 700, 700);
+  const items = [{ type: "tree", item: out1 }, { type: "tree", item: out2 }, { type: "tree", item: out3 }, cow, lonePin];
+  const lookup = { ...markerLookup(items), outOfRadius: new Set([out1, out2, out3]) };
+  const markers = app.buildMapMarkers(lookup, markerScreen);
+  assert.equal(markers.length, 3, "fixture: one cluster outside the ring, a cow and a lone tree");
+  const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
+  const previousFilters = [...app.state.overviewFilters];
+  try {
+    app.fadeMapPinsTo(1, 0);
+    app.setOverviewFilters(["pubs"]);
+    const settled = paintAlphas(markers);
+    assert.ok(inks(settled).length > 0, "fixture: pins are painted once settled");
+    // The same markers painted with nothing dimming them: the settled alphas must not differ by a single call.
+    const dimmedPaint = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+    const outsideSet = lookup.outOfRadius;
+    lookup.outOfRadius = new Set();
+    app.setOverviewFilters([]);
+    const plainPaint = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+    lookup.outOfRadius = outsideSet;
+    app.setOverviewFilters(["pubs"]);
+    markers.forEach((marker, i) => {
+      const what = marker.items.length > 1 ? "a cluster outside the ring" : `a ${marker.itemType}${marker.itemType === "cow" ? " under a filter" : ""}`;
+      assert.ok(plainPaint[i].length > 0, `fixture: ${what} paints`);
+      // A few paint alphas drift a hair with the clock (ambient pin shading), so compare to a tolerance far under any dimming step.
+      assert.equal(dimmedPaint[i].length, plainPaint[i].length, `${what} paints the same shapes as when nothing dims it`);
+      dimmedPaint[i].forEach((a, j) => assert.ok(Math.abs(a - plainPaint[i][j]) < 0.05, `${what} is painted at the same full alpha as when nothing dims it (${dimmedPaint[i]} against ${plainPaint[i]})`));
+    });
+    assert.equal(app.groupOpacity(markers.find((m) => m.items.length > 1)), 1, "a cluster wholly outside the ring is not dimmed");
+
+    app.state.selected = { type: "tree", item: lonePin.item };
+    try {
+      assert.equal(app.markerOpacityFor("cow", cow.item), 1, "a selection sibling is drawn at full strength");
+      const siblings = paintAlphas(markers.filter((m) => m.items.length === 1 && m.items[0] === cow.item), { allowSelectionExit: true });
+      assert.ok(pinAlphas(siblings).length > 0 && pinAlphas(siblings).every((a) => a === 1), `a painted selection sibling is at full alpha (${pinAlphas(siblings)})`);
+    } finally {
+      app.state.selected = null;
+    }
+
+    app.fadeMapPinsTo(0, 0);
+    assert.equal(inks(paintAlphas(markers)).length, 0, "nothing is painted while the map pans or zooms");
+    app.fadeMapPinsTo(1, 0);
+    assert.ok(inks(paintAlphas(markers)).length > 0, "and the pins are back at rest once the motion ends");
+  } finally {
+    app.fadeMapPinsTo(1, 0);
+    app.setOverviewFilters(previousFilters);
+    app.swapGlobalFunction("activeIconLookup", original);
+  }
+});
+
+test("a cluster wholly outside the ring is painted at full strength, face, count chip and footprint alike, as one inside it", () => {
   const out1 = markerItem("tree", "o1", 40, 60).item;
   const out2 = markerItem("tree", "o2", 44, 60).item;
   const out3 = markerItem("tree", "o3", 48, 60).item;
@@ -2137,10 +2216,10 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     const chip = alphas(dimmed, ["fillText"]);
     assert.ok(footprint.length && chip.length, "fixture: the footprint and the count chip are painted");
     const fillCap = { light: app.FOOTPRINT_FILL_ALPHA, dark: app.FOOTPRINT_FILL_ALPHA_DARK };
-    assert.ok(footprint.some((a) => a > 0 && a < 0.7 * fillCap.light), `the footprint is painted at 0.6 of its usual faint fill (${footprint})`);
-    assert.ok(footprint.filter((a) => a >= 0.12 && a < 1).every((a) => a > 0.5 && a < 0.7), `and the face's fills at the dimmed alpha (${footprint})`);
+    assert.ok(footprint.some((a) => a >= 0.9 * fillCap.light && a <= 1.01 * fillCap.light), `the footprint is painted at its full faint fill (${footprint})`);
+    assert.ok(footprint.filter((a) => a >= 0.12).every((a) => a >= 0.9), `and the face's fills at full strength, not dimmed (${footprint})`);
     assert.ok(chip.every((a) => a === 1), `the count's white text stays at full strength so it keeps its contrast on the chip (${chip})`);
-    assert.ok(alphas(dimmed, ["drawImage", "stroke"]).some((a) => a > 0.5 && a < 0.7), "and so are the face's own strokes and images");
+    assert.ok(alphas(dimmed, ["drawImage", "stroke"]).every((a) => a >= 0.4), "and the face's own strokes and images are not dimmed");
     // The count chip follows the badge's fade, never the out-of-ring dimming: settled out of the ring it is full strength,
     // fading (a transition) it follows the fade alone, and an in-ring badge mid-fade is not boosted.
     // The chip's rectangle is the last fill before its count text; it and the text share one alpha.
@@ -2153,16 +2232,16 @@ test("a cluster wholly outside the ring dims its face, count chip and footprint 
     const settled = paint();
     assert.ok(alphas(settled, ["fillText"]).every((a) => a === 1) && chipFill(settled) === 1, "an in-ring settled badge is full strength");
     const faint = (calls) => Math.max(...alphas(calls, ["fill"]).filter((a) => a > 0 && a < fillCap.dark * 1.01));
-    const midway = (fillCap.light * 0.6 + fillCap.light) / 2;
-    assert.ok(faint(paint()) > midway, "a new ring that takes one member back in puts the cluster's footprint back to full strength");
+    const outsideFaint = faint(paint());
+    lookup.outOfRadius = new Set([out1, out2]);
+    assert.ok(Math.abs(faint(paint()) - outsideFaint) < 1e-9, "a cluster a ring takes a member of back in has the same footprint strength as one wholly outside it");
     lookup.outOfRadius = new Set([out1, out2, out3]);
-    assert.ok(faint(paint()) < midway, "and out again dims it again");
   } finally {
     app.swapGlobalFunction("activeIconLookup", original);
   }
 });
 
-test("a cluster wholly outside the walking ring is drawn quieter; one straddling it and a lone pin are not", () => {
+test("no cluster is dimmed for its place relative to the walking ring: outside, straddling or inside, and a lone pin", () => {
   const inside = markerItem("tree", "in", 0, 0).item;
   const out1 = markerItem("tree", "o1", 500, 0).item;
   const out2 = markerItem("tree", "o2", 510, 0).item;
@@ -2171,8 +2250,8 @@ test("a cluster wholly outside the walking ring is drawn quieter; one straddling
   const original = app.swapGlobalFunction("activeIconLookup", () => lookup);
   try {
     const outside = app.groupOpacity(groupOf([out1, out2]));
-    assert.ok(outside < 1 && outside >= 0.4, `wholly outside the ring: quieter but still legible (${outside})`);
-    assert.equal(app.groupOpacity(groupOf([inside, out1])), 1, "a group straddling the ring is a group you can reach: not dimmed");
+    assert.equal(outside, 1, "wholly outside the ring: at rest it is fully drawn, never half faded");
+    assert.equal(app.groupOpacity(groupOf([inside, out1])), 1, "a group straddling the ring is not dimmed");
     assert.equal(app.groupOpacity(groupOf([inside, markerItem("tree", "in2", 5, 0).item])), 1, "a group inside the ring is not dimmed");
     assert.equal(app.lonePinOpacity("tree", out1), 1, "a lone pin outside the ring is not dimmed");
   } finally {
@@ -9692,14 +9771,28 @@ test("search results are never dimmed by the active category filters", () => {
   const pub = app.state.landmarks.find((place) => place.id === "pub-1");
 
   app.setOverviewFilters(["cows"]);
-  assert.equal(app.markerOpacityFor("landmark", pub), 0.3, "off Search, a filtered-out category is dimmed as usual");
+  assert.equal(app.markerOpacityFor("landmark", pub), 0, "off Search, a filtered-out category is not drawn at all");
 
   app.state.searchScreenOpen = true;
   assert.equal(app.markerOpacityFor("landmark", pub), 1, "inside Search the same item is full strength");
   assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1);
 });
 
-test("with a place selected, other places and cows stay faintly drawn instead of vanishing, and filters still dim them", () => {
+test("a place the category filter does not match is not on the map: not in the pin set and not drawn", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const pub = app.state.landmarks.find((place) => place.id === "pub-1");
+  const shop = app.state.landmarks.find((place) => place.id === "shop-1");
+
+  app.setOverviewFilters(["pubs"]);
+  const lookup = app.buildNearbyIconLookup();
+  assert.ok(!lookup.landmark.has(shop), "a shop is not in the set clusters count when only pubs are filtered");
+  assert.equal(app.markerOpacityFor("landmark", shop), 0, "and it is not drawn if it ever reaches the draw pass");
+  assert.equal(app.markerOpacityFor("landmark", pub), 1, "a matching pub is drawn solid");
+});
+
+test("with a place selected, other places and cows stay fully drawn instead of vanishing", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   addSearchFixtures(app);
@@ -9708,11 +9801,12 @@ test("with a place selected, other places and cows stay faintly drawn instead of
   app.state.selected = { type: "landmark", item: selected };
   try {
     assert.equal(app.markerOpacityFor("landmark", selected), 1, "the selected place stays full strength");
-    assert.equal(app.markerOpacityFor("landmark", other), 0.45, "another place is drawn at the sibling strength");
-    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 0.45, "so is a cow");
+    assert.equal(app.markerOpacityFor("landmark", other), 1, "another place is drawn at full strength, not dimmed");
+    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1, "so is a cow");
     app.setOverviewFilters(["cows"]);
     app.state.selected = { type: "landmark", item: selected };
-    assert.ok(Math.abs(app.markerOpacityFor("landmark", other) - 0.45 * 0.3) < 1e-9, "a filtered-out place is dimmed further");
+    assert.equal(app.markerOpacityFor("landmark", other), 0, "a place the filter does not match is not drawn, with or without a selection");
+    assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1, "a cow is not dimmed by the filter");
   } finally {
     app.state.selected = null;
   }
@@ -13665,6 +13759,67 @@ test("a connector through a building is blocked, one beside it is not, and a pin
     // Starting 3m from the west wall and ending 3m past the east wall still runs through the house.
     assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - 13 / 69000), routingWorldPoint(51.6500, 0.0010 + 13 / 69000)), true,
       "beginning beside one wall and ending beside the other is still a walk through the house");
+    // A 1m shed with the ends 1.5m outside each wall is within reach of both walls but is still walked through.
+    app.state.buildingFeatures = [buildingFeatureAround(51.6500, 0.0010, 0.5)];
+    const shedLon = (0.5 + 1.5) / 111320 / Math.cos(51.65 * Math.PI / 180);
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0010 + shedLon)), true,
+      "a thin building cannot be crossed because both ends are near its walls");
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0000)), false,
+      "walking away from the shed is still free");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("a walk from a pin sitting on the wall of its own building is not refused because the way out runs through that building", () => {
+  // A pin is often a building centroid or a point on its outline, so it can land a few centimetres outside
+  // its own house. Every way onto the network from there then starts by crossing that house.
+  const house = buildingFeatureAround(51.6500, 0.0000, 10);
+  const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+  const path = routingFeature("footway", [[51.6490, 0.0004], [51.6510, 0.0004]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const pin = routingWorldPoint(51.6500, -dLon - 0.1 / 69000); // 0.1m west of the west wall; the path is east of the house
+  const to = routingWorldPoint(51.6508, 0.0004);
+  app.state.buildingFeatures = [house];
+  try {
+    const route = app.findRoutePoints(graph, pin, to, { ...routingOptions(), connectorBlocked: app.routeConnectorBlocked });
+    assert.ok(route, "a place on the wall of its own building still has a walking route");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("a walker standing well outside a building is still not routed through it", () => {
+  const house = buildingFeatureAround(51.6500, 0.0000, 10);
+  const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+  const path = routingFeature("footway", [[51.6490, 0.0004], [51.6510, 0.0004]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const walker = routingWorldPoint(51.6500, -dLon - 4 / 69000); // 4m west of the wall
+  const to = routingWorldPoint(51.6508, 0.0004);
+  app.state.buildingFeatures = [house];
+  try {
+    const route = app.findRoutePoints(graph, walker, to, { ...routingOptions(), connectorBlocked: app.routeConnectorBlocked, maxSnapMetres: 40 });
+    assert.equal(route, null, "the only way onto the path from here is through the house");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("the Gardeners Arms on York Hill has a walking route from the nearby road", () => {
+  // Real data: the pub's pin is 0.1m outside its own building, and every connector from it used to cross that building.
+  const root = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+  const roads = readJson("local-roads.geojson").features.map((f) => app.toRoadFeature(f)).filter(Boolean);
+  const paths = readJson("local-paths.geojson").features.map((f) => app.toPathFeature(f)).filter(Boolean);
+  const graph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+  app.state.buildingFeatures = readJson("local-environment-buildings.geojson").features.filter((f) => f && f.geometry && f.properties);
+  try {
+    const pub = routingWorldPoint(51.654488, 0.060058);
+    for (const [latitude, longitude] of [[51.6560, 0.0620], [51.6530, 0.0580], [51.6548, 0.0640]]) {
+      const route = app.findRoutePoints(graph, routingWorldPoint(latitude, longitude), pub,
+        { ...routingOptions(), connectorBlocked: app.routeConnectorBlocked });
+      assert.ok(route, `a walk from ${latitude},${longitude} to the Gardeners Arms exists`);
+    }
   } finally {
     app.state.buildingFeatures = [];
   }
@@ -25786,7 +25941,7 @@ test("a landmark picked from an expanded group leaves its group mates at zero op
     assert.equal(app.markerOpacityFor("landmark", a), 1, "the picked place is fully drawn");
     assert.equal(app.markerOpacityFor("landmark", b), 0, "a group mate is not drawn");
     assert.equal(app.markerOpacityFor("landmark", c), 0);
-    assert.equal(app.markerOpacityFor("landmark", outsider), 0.45, "places outside the group keep the ordinary selection dimming");
+    assert.equal(app.markerOpacityFor("landmark", outsider), 1, "places outside the group are drawn at full strength");
   } finally {
     app.state.selected = null;
     app.state.selectionCluster = null;
@@ -28055,7 +28210,7 @@ test("on the light map every kind's outline holds 3:1 against the ground in the 
     assert.ok(ratio(stroke, app.FOOTPRINT_STROKE_ALPHA) >= 3, `${kind}: in the ring ${ratio(stroke, app.FOOTPRINT_STROKE_ALPHA).toFixed(2)}:1`);
     assert.ok(ratio(stroke, app.footprintOutOfRingStrokeAlpha()) >= 2, `${kind}: out of the ring ${ratio(stroke, app.footprintOutOfRingStrokeAlpha()).toFixed(2)}:1`);
   }
-  assert.ok(app.footprintOutOfRingStrokeAlpha() < app.FOOTPRINT_STROKE_ALPHA, "outside the ring the outlines are still quieter than inside");
+  assert.equal(app.footprintOutOfRingStrokeAlpha(), app.FOOTPRINT_STROKE_ALPHA, "outside the ring the outlines are as strong as inside");
 });
 
 test("where two kinds' footprints overlap, the layer cuts the lower one out before painting the upper, so the ground is no darker than under one", () => {
