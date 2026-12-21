@@ -3192,6 +3192,8 @@ function townFrameOffScreen() {
   const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
   const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
   const slack = Math.min(rect.width, rect.height) * 0.04;
+  // A frame left much looser than the places it should hold (they arrived after the first fit): fit it again.
+  if (maxX - minX < rect.width * 0.5 && maxY - minY < rect.height * 0.5) return true;
   if (minX < rect.x - slack || maxX > rect.x + rect.width + slack || minY < rect.y - slack || maxY > rect.y + rect.height + slack) return true;
   // Centred on the available map: the town's middle sits on the middle of that area.
   return Math.hypot((minX + maxX) / 2 - (rect.x + rect.width / 2), (minY + maxY) / 2 - (rect.y + rect.height / 2)) > slack;
@@ -6001,8 +6003,30 @@ function setupTownHoverRows() {
 }
 
 // The points that frame a town: its drawn bounds, so the camera shows the whole town, centred, whoever is where.
-function townFitPoints(context) {
+// A town category page ("Pubs in Loughton") frames the places it lists, not the whole town: a handful of pubs in the middle of the parish
+// would otherwise be a patch too small on screen to show anything but one cluster. The frame is those places' box with a margin, never
+// smaller than TOWN_CATEGORY_FRAME_MIN_SHARE of the town in either direction and never outside the town.
+const TOWN_CATEGORY_FRAME_MARGIN = 0.18;
+const TOWN_CATEGORY_FRAME_MIN_SHARE = 0.3;
+function townCategoryFrameBounds(context) {
   const [west, south, east, north] = context.town.bounds;
+  if (context.def === TOWN_PLACES_DEF || townPlacesPending()) return [west, south, east, north];
+  const places = townScopePlaces(context).filter((place) => Number.isFinite(place.longitude) && Number.isFinite(place.latitude));
+  if (places.length < 2) return [west, south, east, north];
+  const lons = places.map((place) => place.longitude), lats = places.map((place) => place.latitude);
+  const grow = (low, high, townLow, townHigh) => {
+    const span = Math.max(high - low, (townHigh - townLow) * TOWN_CATEGORY_FRAME_MIN_SHARE) * (1 + 2 * TOWN_CATEGORY_FRAME_MARGIN);
+    let from = (low + high) / 2 - span / 2, to = (low + high) / 2 + span / 2;
+    if (from < townLow) { to += townLow - from; from = townLow; }
+    if (to > townHigh) { from -= to - townHigh; to = townHigh; }
+    return [Math.max(from, townLow), Math.min(to, townHigh)];
+  };
+  const [lonFrom, lonTo] = grow(Math.min(...lons), Math.max(...lons), west, east);
+  const [latFrom, latTo] = grow(Math.min(...lats), Math.max(...lats), south, north);
+  return [lonFrom, latFrom, lonTo, latTo];
+}
+function townFitPoints(context) {
+  const [west, south, east, north] = townCategoryFrameBounds(context);
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
