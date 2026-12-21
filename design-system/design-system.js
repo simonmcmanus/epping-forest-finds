@@ -347,8 +347,8 @@
   function radiusGestureLabel() {
     demo("radius-gesture-label", {
       title: "Radius label while pinching",
-      html: `<div class="ds-radius-gesture-stage"><span class="radius-gesture-label" aria-hidden="true">15 min walk</span></div>`,
-      classes: [".radius-gesture-label"], source: "js/nav.js updateRadiusGestureLabel(), css/map-ui.css",
+      html: `<div class="ds-radius-gesture-stage"><span class="radius-gesture-label" aria-hidden="true">15 min</span></div>`,
+      classes: [".radius-gesture-label"], source: "js/nav.js showRadiusGestureLabel(), css/map-ui.css",
       note: "Shows the radius being set, above the ring. It fades about a second after the gesture ends.",
     });
   }
