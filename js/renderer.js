@@ -1867,8 +1867,8 @@ function drawTownChoiceNames(ctx) {
 // (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
 const TOWN_BADGE_ASPECT = 63 / 96;
 const TOWN_LABEL_TIERS = {
-  chip: { pill: 31, font: 17, badge: 44, overlap: 13, padL: 18, padR: 13, reach: 28, blur: 10 },
-  compact: { pill: 24, font: 13, badge: 34, overlap: 10, padL: 14, padR: 10, reach: 24, blur: 8 },
+  chip: { pill: 31, font: 17, badge: 52, overlap: 16, padL: 18, padR: 13, reach: 28, blur: 10 },
+  compact: { pill: 24, font: 13, badge: 40, overlap: 12, padL: 14, padR: 10, reach: 24, blur: 8 },
 };
 const TOWN_LABEL_PAD = 14; // css px of transparent room around a cached label for its shadow
 function townBadgeSrc(town, tier, dpr) {
@@ -1918,7 +1918,7 @@ function townLabelSprite(box, spot, tier, dpr) {
   }
   if (spot.named) {
     const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
-    const pillY = pad + h - 2 * dpr - pillH;
+    const pillY = pad + (h - pillH) / 2; // the pill's middle is the badge's middle
     const pillX = right ? pad + box.badgeWidth - overlap : pad;
     const pillW = w - box.badgeWidth + overlap;
     c.beginPath();

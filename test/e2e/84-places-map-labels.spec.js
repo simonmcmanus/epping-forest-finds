@@ -43,7 +43,7 @@ test.describe("places map town names", () => {
       const c = sprite.getContext("2d");
       const { data, width, height } = c.getImageData(0, 0, sprite.width, sprite.height);
       const pad = TOWN_LABEL_PAD * dpr, pillH = tier.pill * dpr, badgeW = tier.badge * TOWN_BADGE_ASPECT * dpr;
-      const pillTop = pad + (height - 2 * pad) - 2 * dpr - pillH, pillBottom = pillTop + pillH;
+      const pillTop = pad + ((height - 2 * pad) - pillH) / 2, pillBottom = pillTop + pillH;
       let minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
       for (let y = Math.ceil(pillTop + 2 * dpr); y < pillBottom - 2 * dpr; y += 1) {
         for (let x = Math.ceil(pad + badgeW); x < width - pad - 4 * dpr; x += 1) {
@@ -75,6 +75,28 @@ test.describe("places map town names", () => {
     await openPlacesMap(page);
     const m = await measureNamedLabel(page);
     m.nearBadge.forEach((channel, i) => expect(Math.abs(channel - m.chip[i]), `label fill ${m.nearBadge} next to the badge against the chip colour ${m.chip}`).toBeLessThanOrEqual(3));
+  });
+
+  test("a town's badge is centred on its black name label, top to bottom", async ({ page }) => {
+    await openPlacesMap(page);
+    const m = await page.evaluate(() => {
+      const dpr = window.devicePixelRatio || 1;
+      const tier = TOWN_LABEL_TIERS[townLabelTierFor(visibleCanvasRect().width / dpr)];
+      // Only sprites drawn with the badge image loaded (the key's image flag), the widest of them.
+      const sprite = [..._townLabelSprites.entries()].filter(([key, c]) => key.split("|").slice(-2)[0] === "1" && c.width > (tier.badge + 60) * dpr).map(([, c]) => c).sort((a, b) => b.width - a.width)[0];
+      const { data, width, height } = sprite.getContext("2d").getImageData(0, 0, sprite.width, sprite.height);
+      const pad = TOWN_LABEL_PAD * dpr, badgeW = tier.badge * TOWN_BADGE_ASPECT * dpr;
+      const extent = (x0, x1) => {
+        let top = 1e9, bottom = -1;
+        for (let y = 0; y < height; y += 1) for (let x = Math.floor(x0); x < x1; x += 1) if (data[(y * width + x) * 4 + 3] > 200) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+        return { top, bottom, mid: (top + bottom) / 2 };
+      };
+      // Badge: its opaque rows left of the pill (the pill starts one overlap in from the badge's right edge). Pill: its opaque rows right of the badge.
+      const badge = extent(pad, pad + badgeW - tier.overlap * dpr - 1);
+      const pill = extent(pad + badgeW + 2 * dpr, pad + badgeW + 6 * dpr);
+      return { dpr, badge, pill };
+    });
+    expect(Math.abs(m.badge.mid - m.pill.mid), `badge spans ${m.badge.top}-${m.badge.bottom}, pill ${m.pill.top}-${m.pill.bottom} at ${m.dpr}x`).toBeLessThanOrEqual(1);
   });
 
   test("town names keep one size while the map zooms in and out", async ({ page }, testInfo) => {
