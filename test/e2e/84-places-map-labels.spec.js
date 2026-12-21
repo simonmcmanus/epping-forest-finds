@@ -82,8 +82,8 @@ test.describe("places map town names", () => {
     const m = await page.evaluate(() => {
       const dpr = window.devicePixelRatio || 1;
       const tier = TOWN_LABEL_TIERS[townLabelTierFor(visibleCanvasRect().width / dpr)];
-      // Only sprites drawn with the badge image loaded (the key's image flag), the widest of them.
-      const sprite = [..._townLabelSprites.entries()].filter(([key, c]) => key.split("|").slice(-2)[0] === "1" && c.width > (tier.badge + 60) * dpr).map(([, c]) => c).sort((a, b) => b.width - a.width)[0];
+      // Only right-side labels (badge on the left) drawn with the badge image loaded, the widest of them.
+      const sprite = [..._townLabelSprites.entries()].filter(([key, c]) => key.split("|").slice(-2)[0] === "1" && key.split("|")[2] === "right" && c.width > (tier.badge + 60) * dpr).map(([, c]) => c).sort((a, b) => b.width - a.width)[0];
       const { data, width, height } = sprite.getContext("2d").getImageData(0, 0, sprite.width, sprite.height);
       const pad = TOWN_LABEL_PAD * dpr, badgeW = tier.badge * TOWN_BADGE_ASPECT * dpr;
       const extent = (x0, x1) => {
