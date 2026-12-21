@@ -237,6 +237,34 @@ test.describe("walks beta guard", () => {
     expect(await page.evaluate(() => window.__loaderOnlineWatches), "more failures add no more watches").toBe(afterFirstFailure);
   });
 
+  test("the Walks list keeps its walks after a load-time popstate and after opening a walk then Back", async ({ page }) => {
+    // WebKit fires popstate as the page finishes loading, while the app is still booting.
+    await page.addInitScript(() => {
+      const fire = () => window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      document.addEventListener("DOMContentLoaded", fire);
+      window.addEventListener("load", fire);
+      let n = 0;
+      const timer = setInterval(() => { fire(); if (++n > 40) clearInterval(timer); }, 20);
+    });
+    await open(page, "/walks", { beta: true });
+    const cards = page.locator("#inspectorBody .walk-card");
+    await expect(cards.first()).toBeVisible();
+    const count = await cards.count();
+    // WebKit fires popstate on load with no navigation behind it.
+    await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate", { state: null })));
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/?$/);
+    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+    await expect(cards).toHaveCount(count);
+    await cards.filter({ hasText: "Save the forest" }).first().click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await page.goBack();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/?$/);
+    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+    await expect(cards).toHaveCount(count);
+  });
+
   test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {
     await open(page, "/walks/save-the-forest", { beta: true });
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
