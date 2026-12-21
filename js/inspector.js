@@ -2600,7 +2600,12 @@ function applyScreenTransition(direction, onDone) {
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
-  if (slideTarget) ghost.querySelector(progress).style.visibility = "hidden";
+  // The header (title, kicker, icon, back) and the progress row stay as they are too: neither is drawn on the outgoing copy, so
+  // nothing of them ghosts or drifts while the body slides (the copy keeps their space so the body stays where it was).
+  if (slideTarget) {
+    ghost.querySelector(progress).style.visibility = "hidden";
+    ghost.querySelectorAll(".inspector-title-section").forEach((node) => { node.style.visibility = "hidden"; });
+  }
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";
