@@ -1624,6 +1624,16 @@ function locateUser({ initial, preserveSelection = false }) {
 function retryNearbyLocation() {
   endNearbyHold();
   locateUser({ initial: false });
+  focusNearbyBodyAfterAction();
+}
+
+// The button that was pressed is gone once the state is redrawn, which would drop focus to the page. Put it on the first
+// place link, or on the locating line when there is no list yet. preventScroll keeps the map and the sheet where they are.
+function focusNearbyBodyAfterAction() {
+  const body = els.inspectorBody;
+  if (!body) return;
+  const target = body.querySelector(".nearest-item") || body.querySelector(".nearby-locating");
+  if (target) target.focus({ preventScroll: true });
 }
 
 // "Continue without location" gives up now and shows the High Beach list. A late fix still applies.
@@ -1637,6 +1647,8 @@ function continueWithoutLocation() {
     if (wasHolding && !state.userLocation) applyDefaultLocation();
     selectOverview();
   }
+  clearLoadingStatus("Still looking for your location\u2026");
+  focusNearbyBodyAfterAction();
   // Through the loading-status path, so it lands after the heading announcement that the screen change triggers.
   announceLoadingStatus("Showing places near High Beach.", "*");
 }

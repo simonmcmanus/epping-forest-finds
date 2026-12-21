@@ -359,6 +359,37 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-location-still-not-found.png");
   });
 
+  test("snapshot: Nearby, requesting your location", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    // The reader's own request, before the wait is up: the words alone, no way out yet.
+    await page.evaluate(() => {
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    const locating = page.locator("#inspectorBody .nearby-locating");
+    await expect(locating).toContainText("Requesting your location");
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-requesting-your-location.png");
+  });
+
+  test("snapshot: Nearby, places near High Beach after continuing without location", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    await page.evaluate(() => {
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await page.clock.runFor(9000);
+    await page.getByRole("button", { name: "Continue without location" }).click();
+    await page.clock.runFor(400);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorStatus")).toHaveText("Showing places near High Beach.");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-continued-without-location.png");
+  });
+
   test("snapshot: Nearby, static list on first paint", async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");

@@ -1113,7 +1113,7 @@ function nearbySkeletonHolding() {
 
 // A status line with the spinner, shown in place of a list that is not there yet.
 function nearbyLoadingHtml(text) {
-  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
+  return `<div class="nearby-locating" role="status" aria-live="polite" tabindex="-1"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
 }
 
 // After NEARBY_LOCATING_SLOW_MS without an answer the locating state says it is still looking and offers a way out.
@@ -1124,11 +1124,15 @@ let _nearbyLocatingSlow = false;
 let _nearbyLocatingSlowTimer = null;
 
 function nearbyLocatingHtml() {
-  if (!_nearbyLocatingSlow) return nearbyLoadingHtml("Requesting your location…");
+  if (!_nearbyLocatingSlow) {
+    // The slow line has left the screen: the status must not keep reading it.
+    clearLoadingStatus("Still looking for your location\u2026");
+    return nearbyLoadingHtml("Requesting your location…");
+  }
   // The words are announced through the persistent #inspectorStatus (a live region created with the list is not reliably read out),
   // so a button press never re-announces them.
   announceLoadingStatus("Still looking for your location\u2026", ".nearby-locating--slow");
-  return `<div class="nearby-locating nearby-locating--slow"><span class="nearby-locating-spinner" aria-hidden="true"></span><div class="nearby-locating-main"><div><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is on for this browser. Places near High Beach are shown until you have a fix.</p></div><div class="nearby-locating-actions"><button class="button" type="button" data-action="locating-retry">Try again</button><button class="button button-ghost" type="button" data-action="locating-skip">Continue without location</button></div></div></div>`;
+  return `<div class="nearby-locating nearby-locating--slow"><span class="nearby-locating-spinner" aria-hidden="true"></span><div class="nearby-locating-main"><div><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is allowed for this site and switched on for your device. Or continue to see places near High Beach.</p></div><div class="nearby-locating-actions"><button class="button" type="button" data-action="locating-retry">Try again</button><button class="button button-ghost" type="button" data-action="locating-skip">Continue without location</button></div></div></div>`;
 }
 
 // Starts the wait over (delayMs from now), or, with 0, makes the state slow at once (the boot hold has already waited).

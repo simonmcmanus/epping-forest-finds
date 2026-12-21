@@ -1695,7 +1695,10 @@ test.describe("A location request that nothing answers", () => {
 
     await page.clock.runFor(8100);
     await expect(locating).toContainText("Still looking for your location");
-    await expect(locating).toContainText("Places near High Beach are shown until you have a fix.");
+    await expect(locating).toContainText("Check that location is allowed for this site and switched on for your device. Or continue to see places near High Beach.");
+    // The words reach the screen reader through the persistent status line, on the reader's own request path too.
+    await page.clock.runFor(400);
+    await expect(page.locator("#inspectorStatus")).toHaveText("Still looking for your location\u2026");
     const buttons = locating.getByRole("button");
     await expect(buttons).toHaveText(["Try again", "Continue without location"]);
 
@@ -1721,6 +1724,57 @@ test.describe("A location request that nothing answers", () => {
     await page.evaluate((fix) => window.__answers[1].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
     await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
+  });
+
+  async function slowOwnRequest(page) {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await page.clock.runFor(8100);
+    await expect(page.locator("#inspectorBody .nearby-locating--slow")).toBeVisible();
+  }
+
+  test("keyboard: pressing Continue without location leaves focus inside the Nearby body, not on the page", async ({ page }) => {
+    await slowOwnRequest(page);
+    const skip = page.getByRole("button", { name: "Continue without location" });
+    await skip.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    const where = await page.evaluate(() => ({ body: document.activeElement === document.body, inside: !!document.activeElement.closest("#inspectorBody") }));
+    expect(where).toEqual({ body: false, inside: true });
+  });
+
+  test("keyboard: pressing Try again leaves focus inside the Nearby body, not on the page", async ({ page }) => {
+    await slowOwnRequest(page);
+    await page.getByRole("button", { name: "Try again" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    const where = await page.evaluate(() => ({ body: document.activeElement === document.body, inside: !!document.activeElement.closest("#inspectorBody") }));
+    expect(where).toEqual({ body: false, inside: true });
+  });
+
+  test("a fix arriving during the slow state clears the still-looking line from the status", async ({ page }) => {
+    await slowOwnRequest(page);
+    await page.clock.runFor(400);
+    await expect(page.locator("#inspectorStatus")).toHaveText("Still looking for your location\u2026");
+    await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorStatus")).not.toHaveText("Still looking for your location\u2026");
+  });
+
+  test("Try again clears the still-looking line from the status while it requests again", async ({ page }) => {
+    await slowOwnRequest(page);
+    await page.clock.runFor(400);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    await expect(page.locator("#inspectorStatus")).not.toHaveText("Still looking for your location\u2026");
   });
 
   test("the replaced request answering does not clear the new request's loading state", async ({ page }) => {
