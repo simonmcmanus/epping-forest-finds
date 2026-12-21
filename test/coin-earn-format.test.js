@@ -133,7 +133,7 @@ test("the walk tile and detail show the earn amount in the shared format", () =>
   assert.doesNotMatch(visibleText(detail), /to earn/);
 });
 
-test("the walk header total shows the shared pending coin with +N (never "N to earn"), and the tick once all earned", () => {
+test("the walk header total shows the shared pending coin with +N (never N to earn), and the tick once all earned", () => {
   const src = fs.readFileSync(path.join(root, "js/walks.js"), "utf8");
   const context = { console, Math, Number, String, document: { addEventListener() {} } };
   vm.createContext(context);
@@ -161,10 +161,10 @@ test("a pending checkpoint shows its pulsing coin in a +1 chip, and an away stop
   const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
   const cp = { order: 1, name: "Oak", feature: { type: "veteran-tree", recordNumber: 5 } };
   const panel = context.walkCheckpointPanelMarkup(walk, cp, false, esc, "<img>", { checkpoints: [cp] });
-  const chip = panel.match(/<span class="walk-chip[^"]*walk-checkpoint-reward[^"]*">([^]*?)<\/span><\/span>/);
-  assert.ok(chip, "the pending coin sits in a reward chip");
-  assert.match(chip[1], /walk-coin-state is-pending/);
-  assert.equal(visibleText(chip[0]).trim(), "+1");
+  const chip = panel.match(/<span class="walk-chip[^"]*walk-checkpoint-reward[^"]*">[^]*?walk-coin-total-text">\+1<\/span><\/span>/);
+  assert.ok(chip, "the pending coin sits in a +1 reward chip");
+  assert.match(chip[0], /walk-coin-state is-pending/);
+  assert.match(visibleText(chip[0]).trim(), /\+1$/);
   const stop = context.walkReachZoneMarkup({ name: "A" }, 3700, esc, true);
   assert.doesNotMatch(stop, /to check in|get within/);
 });
