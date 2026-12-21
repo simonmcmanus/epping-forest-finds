@@ -3537,6 +3537,12 @@ const CLUSTER_CELL_FACES = 4;
 const CLUSTER_FACE_OVER_PLACE_MERGES = false;
 const CLUSTER_MIN_CLUSTERS = 6;
 const CLUSTER_MAX_REFINEMENTS = 2;
+// The maps that spread a coarse layout into more clusters: the main map and an opened cluster's members, so a tapped
+// cluster of hundreds of places shows its own several clusters instead of one badge that a tap returns to. (Not a what-if
+// probe of a tapped group, which must answer for the grid the live map uses, nor search results.)
+function refinesClusterGrid(memoryKey) {
+  return memoryKey === "main" || memoryKey === "expanded";
+}
 // Clusters are per kind: inside a cell each kind of place gets its own cluster (badge, count and coverage of only its own
 // members), so the map shows where trees are dense apart from where food or shops are. A kind is a coarse group of the
 // categories the face already tells apart (see clusterKindOf). Each kind has a fixed slot in a 3x3 sub-grid of the
@@ -5029,11 +5035,11 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // enough to hold a whole small view (or a patch that is all one kind) is tried again at half the width, up to
   // CLUSTER_MAX_REFINEMENTS times, each finer grid kept only when it shows more clusters. The common case (enough
   // clusters already) pays nothing. (Not for a what-if probe of a tapped group's own members, whose few clusters say
-  // nothing about the live map: the probe must answer for the grid the live map uses. Nor for an opened cluster's members or search results, which are a narrowed view that taps zoom through.)
+  // nothing about the live map: the probe must answer for the grid the live map uses. Nor for search results, a narrowed view that taps zoom through.)
   // The level remembered is the one before any refinement, so a build with memory and a fresh one settle alike.
   const baseLevel = cellLevel;
   const shown = (layout) => layout.groups.filter((g) => g.members.length).length;
-  for (let refined = 0; !countsOnly && memoryKey === "main" && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
+  for (let refined = 0; !countsOnly && refinesClusterGrid(memoryKey) && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
     const finer = layoutAt(cellWidth / 2);
     if (shown(finer) <= shown({ groups })) break;
     ({ groups, placedAnchors, cutAny } = finer);
@@ -5044,7 +5050,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // cells that are all within a face of each other merge again. Then place faces by spacing instead of by cell: seeds are
   // picked a face apart (each the member farthest from those already picked, starting from the one lowest in the world, so
   // a pan changes nothing), and every member joins its nearest seed. The faces cannot overlap by construction.
-  if (!countsOnly && memoryKey === "main" && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
+  if (!countsOnly && refinesClusterGrid(memoryKey) && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
     const spreadGroups = spacedClusterGroups(nodes, chains, dpr, margin);
     if (spreadGroups) {
       const merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
@@ -5149,6 +5155,7 @@ const CLUSTER_TAP_VERIFY_LIMIT = 1500;
 const CLUSTER_TAP_SEARCH_STEPS = 6;
 const CLUSTER_TAP_VERIFY_STEPS = 1;
 const CLUSTER_TAP_VERIFY_BUMP = 1.5;
+const CLUSTER_TAP_RECHECK_STEPS = 6;
 const clusterTapStats = { probes: 0, verifies: 0 };
 
 function clusterTapSample(byType, limit) {
@@ -5241,6 +5248,13 @@ function clusterTapScale(group, minScale, maxScale, { largestShare = 0.6, margin
     }
   } else {
     scale = Math.min(maxScale, scale * margin);
+    // How a dense group splits is not smooth in scale (one chain of overlapping pins can hold most of it at one scale and
+    // fall apart at the next), so the bisection can land on a scale where most of it is still one marker. Check that
+    // scale against every member and step past it, a bounded number of times, so a tap never shows the same cluster again.
+    for (let i = 0; i < CLUSTER_TAP_RECHECK_STEPS && scale < maxScale; i += 1) {
+      if (shareAt(full, scale, () => { clusterTapStats.verifies += 1; }) <= goal) break;
+      scale = Math.min(maxScale, scale * CLUSTER_TAP_VERIFY_BUMP);
+    }
   }
   return scale;
 }

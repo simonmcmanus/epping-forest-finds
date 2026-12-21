@@ -29122,6 +29122,59 @@ test("town trees: a Waltham Forest protected tree shows its address and the date
   assert.doesNotMatch(bare.description, /Address|Order made/);
 });
 
+// Tree-lined streets of 15-45 trees a few metres apart, as a town's street trees are laid out.
+function streetTreeGroup(seedStart) {
+  let seed = seedStart;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const items = [];
+  const streets = 8 + Math.floor(rnd() * 8);
+  for (let st = 0; st < streets; st += 1) {
+    const lon0 = 0.012 * rnd(), lat0 = 51.55 + 0.012 * rnd(), ang = rnd() * Math.PI, len = 15 + Math.floor(rnd() * 30);
+    for (let i = 0; i < len; i += 1) items.push({ id: `s${st}-${i}`, commonName: "Oak", point: app.projectLonLat(lon0 + Math.cos(ang) * i * 0.00012, lat0 + Math.sin(ang) * i * 0.00008) });
+  }
+  return items;
+}
+
+test("tapping a dense cluster of street trees zooms to where no cluster holds most of them", () => {
+  setUpWheelNearby(app);
+  for (const [seedStart, base] of [[77, 6500], [71, 6500], [5, 3000], [20, 3000]]) {
+    const items = streetTreeGroup(seedStart);
+    app.state.baseFitScale = base;
+    const group = { items, itemsByType: { tree: items } };
+    const scale = app.clusterTapScale(group, base, app.clusterTapScaleCeiling());
+    assert.ok(scale > base, `the tap zooms in (${seedStart})`);
+    app.state.clusterExpanded = group;
+    try {
+      app.resetMarkerGroupMemory();
+      const built = app.groupMapMarkers({ tree: items }, (p) => ({ x: p.x * scale, y: p.y * scale }), "expanded", false);
+      const largest = Math.max(...built.map((m) => m.items.length));
+      assert.ok(built.length > 1, `${items.length} trees: the opened cluster shows several markers (${built.length})`);
+      assert.ok(largest <= items.length * 0.6, `${items.length} trees: none holds most of them (${largest} of ${items.length})`);
+    } finally {
+      app.state.clusterExpanded = null;
+    }
+  }
+});
+
+const SCALE = 10000;
+test("an opened cluster of many trees shows as many clusters as the same trees on the main map", () => {
+  setUpWheelNearby(app);
+  const items = streetTreeGroup(77);
+  app.state.baseFitScale = 6500;
+  const sizes = (key) => {
+    app.resetMarkerGroupMemory();
+    app.state.clusterExpanded = key === "expanded" ? { items, itemsByType: { tree: items } } : null;
+    try {
+      return app.groupMapMarkers({ tree: items }, (p) => ({ x: p.x * SCALE, y: p.y * SCALE }), key, false).map((m) => m.items.length).sort((a, b) => b - a);
+    } finally {
+      app.state.clusterExpanded = null;
+    }
+  };
+  const main = sizes("main"), expanded = sizes("expanded");
+  assert.ok(main.length > 1, `the main map spreads the trees over several clusters (${main.length})`);
+  assert.deepEqual(expanded, main, "and so does the opened cluster");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
