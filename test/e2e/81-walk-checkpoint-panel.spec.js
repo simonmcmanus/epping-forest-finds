@@ -136,6 +136,40 @@ test.describe("walk checkpoint panel", () => {
     await expect(page).toHaveScreenshot("walk-checkpoint-tree-reached.png");
   });
 
+  // The Common Beech (register 20828) of golden-hill-trail checkpoint 3 stands at 51.6625759, 0.055712; the fix is a fixed position fixture.
+  const BEECH = { latitude: 51.6625759, longitude: 0.055712 };
+  const metresNorth = (m) => ({ latitude: BEECH.latitude + m / 111320, longitude: BEECH.longitude, accuracy: 5 });
+
+  test.describe("Verify card on a tree checkpoint", () => {
+    test.describe("near the tree", () => {
+      test.use({ geolocation: metresNorth(4), permissions: ["geolocation"] });
+      test("snapshot: walk page, tree checkpoint with Verify card (near)", async ({ page }) => {
+        await openCheckpoint(page, "golden-hill-trail", 3);
+        await expect(page.locator(".walk-checkpoint-panel .community-verify")).toHaveCount(1);
+        await expect(page.locator('.walk-checkpoint-panel [data-community-target="tree:20828"]')).toHaveCount(1);
+        await expect(page.locator(".walk-checkpoint-panel .community-verify")).toBeVisible();
+        await expect(page.locator('.walk-checkpoint-panel [data-action="community-goto-check"]')).toHaveCount(0);
+        await settleMapIconsAndDraw(page);
+        await expect(page).toHaveScreenshot("walk-checkpoint-tree-verify-near.png");
+      });
+    });
+
+    test.describe("on the route, away from the tree", () => {
+      test.use({ geolocation: metresNorth(30), permissions: ["geolocation"] });
+      test("snapshot: walk page, tree checkpoint with Verify card (far, walk within 10m)", async ({ page }) => {
+        await openCheckpoint(page, "golden-hill-trail", 3);
+        const panel = page.locator(".walk-checkpoint-panel");
+        await expect(panel.locator(".community-verify")).toHaveCount(1);
+        await expect(panel.locator("[data-community-target]")).toHaveCount(1);
+        await expect(panel.locator(".community-verify")).toBeVisible();
+        await expect(panel).toContainText("Walk within 10m");
+        await expect(panel.locator('[data-action="community-goto-check"]')).toHaveCount(0);
+        await settleMapIconsAndDraw(page);
+        await expect(page).toHaveScreenshot("walk-checkpoint-tree-verify-far.png");
+      });
+    });
+  });
+
   test("snapshot: a trail walk's screen scrolled to its Checkpoints and Places", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await skipOnboarding(page);
@@ -154,12 +188,12 @@ test.describe("walk checkpoint panel", () => {
   test("Start again on a finished trail walk also clears its ticked checkpoints and the coins they earned", async ({ page }) => {
     await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, ["ff-walk-progress-v1", { "golden-hill-trail": { reached: [0], startedAt: 1, completedAt: 2 } }]);
     await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"] });
-    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-earned")).toContainText("Coin earned");
+    await expect(page.locator(".walk-checkpoint-panel").getByRole("img", { name: "Coin earned" })).toBeVisible();
     await page.locator("[data-walk-checkpoint-back]").click();
     await page.getByRole("button", { name: "Start again" }).click();
     await page.getByRole("button", { name: "Yes, start again" }).click();
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
-    await expect(page.getByText("Coin earned")).toHaveCount(0);
+    await expect(page.getByRole("img", { name: "Coin earned" })).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("ff-walk-checkpoints-v1"))).not.toContain("golden-hill-trail#3");
   });
 
