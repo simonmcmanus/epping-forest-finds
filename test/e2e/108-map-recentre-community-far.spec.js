@@ -20,7 +20,9 @@ async function openCommunityFar(page) {
   await waitForUiToSettle(page);
   // The "too far away" notice sits over the map's top corner: the reader has read it.
   const notice = page.getByRole("button", { name: "OK", exact: true });
-  if (await notice.isVisible()) await notice.click();
+  await expect(notice).toBeVisible();
+  await notice.click();
+  await expect(notice).toBeHidden();
   await waitForCameraAtRest(page);
 }
 
@@ -57,6 +59,16 @@ async function dragMap(page) {
   await page.mouse.up();
 }
 
+// A wheel at a point the map canvas itself is under (no card or notice over it), then the pill must be there.
+async function wheelOverMap(page) {
+  await hideAsks(page);
+  const box = await page.locator("#mapCanvas").boundingBox();
+  const at = { x: box.x + box.width / 2, y: box.y + box.height * 0.2 };
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, at), "the map canvas is under the wheel").toBe("mapCanvas");
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, -300);
+}
+
 test.describe("Community far from the forest", () => {
   test.beforeEach(async ({ page }) => { await openCommunityFar(page); });
 
@@ -79,10 +91,7 @@ test.describe("Community far from the forest", () => {
   });
 
   test("a wheel zoom also offers the way back", async ({ page }) => {
-    await hideAsks(page);
-    const box = await page.locator("#mapCanvas").boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + 40);
-    await page.mouse.wheel(0, -300);
+    await wheelOverMap(page);
     await expect(page.locator(PILL)).toBeVisible();
   });
 
@@ -91,5 +100,47 @@ test.describe("Community far from the forest", () => {
     await expect(page.locator(PILL)).toBeVisible();
     await waitForUiToSettle(page);
     await expect(page).toHaveScreenshot("community-far-back-to-high-beach.png");
+  });
+});
+
+// The same pill on the walk and the town: each moved by a real drag. A selected place has no state of its own to snapshot:
+// the stand-in location counts as a fix, so its map free-pans and the round Recentre control applies, never this pill.
+async function openState(page, name) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await gotoAndWaitForMap(page, name === "walk" ? "/walks/golden-hill-trail" : "/places/loughton/");
+  await page.waitForFunction(() => loadedWalks() && loadedTowns());
+  await waitForUiToSettle(page);
+  await waitForCameraAtRest(page);
+}
+
+const STATES = [
+  { name: "walk", back: "Back to the walk" },
+  { name: "town", back: "Back to Loughton" },
+];
+
+test.describe("Back pill on a walk and a town", () => {
+  test.use({ geolocation: undefined, permissions: [] });
+  for (const { name, back } of STATES) {
+    test(`snapshot: ${name} with the map moved and ${back}`, async ({ page }) => {
+      await openState(page, name);
+      await expect(page.locator(PILL)).toBeHidden();
+      await dragMap(page);
+      await expect(page.locator(PILL)).toBeVisible();
+      await expect(page.locator(PILL)).toHaveAccessibleName(back);
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`back-pill-${name}.png`);
+    });
+  }
+});
+
+test.describe("The pill needs no further frame", () => {
+  test("a wheel that moves the map shows Back to High Beach on the spot", async ({ page }) => {
+    await openCommunityFar(page);
+    await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+    await wheelOverMap(page);
+    await expect(page.locator(PILL)).toBeVisible();
   });
 });

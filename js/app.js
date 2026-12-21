@@ -2635,6 +2635,9 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   if (!assumeInspectorOpen && _overlapRectCache !== undefined) return _overlapRectCache;
   // The settled footprint is a clone-insert-measure-remove (settledExpandedInspectorRect): a full layout flush. A zoom
   // gesture refits the camera every frame, so it reads that footprint once and holds it until the gesture ends.
+  // The held rect cannot go stale mid-gesture: the sheet's height is explicit (default or the reader's dragged height,
+  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a radius pinch leaves
+  // its settled footprint as it was. A resize clears it (resizeCanvas).
   const holdingForGesture = assumeInspectorOpen && typeof zoomGestureLive === "function" && zoomGestureLive();
   if (holdingForGesture && _gestureSettledOverlapRect !== undefined) return _gestureSettledOverlapRect;
 
@@ -5502,6 +5505,8 @@ function markMapMovedAway() {
   markSurveyCameraMoved();
   const policy = mapGesturePolicyNow();
   if ((policy.screen === "community" || policy.screen === "place") && !freePanEligible()) state.homeMovedFor = state.selected;
+  // The walk and town marks are made above, before homeMovedFor: show the pill for whichever applies now, not on the next frame.
+  syncWalkBackButton();
 }
 
 // Where the single "back" pill (#walkBackButton) leads for the screen on show, or null while the map is at home:

@@ -3,17 +3,16 @@
 // Pure: no DOM, no state. js/nav.js builds the facts (mapGestureFacts) and asks; it holds the gesture mechanics.
 //
 //   zoom   "radius": a pinch or wheel resizes the walking radius (with or without a fix); "camera": it zooms the map.
-//   pan    "free": a drag is a free pan (no snap-back) while the camera is anchored on the reader; "plain": a drag just moves the map.
 //   takes  true: every gesture is a free pan from the first touch while the anchored camera allows it (no drag first).
-//   home   what the Recentre control goes back to (null: nothing to go back to).
+// Where a screen's Recentre goes back to is the screen's own framing (mapHomePill, js/app.js), not held here.
 // There are no zoom buttons on any screen.
 const MAP_GESTURE_RULES = {
-  town: { zoom: "camera", pan: "plain", takes: false, home: "town" },
-  walk: { zoom: "camera", pan: "plain", takes: false, home: "walk" },
-  community: { zoom: "camera", pan: "free", takes: true, home: "forest" },
-  place: { zoom: "camera", pan: "free", takes: true, home: "place" },
-  survey: { zoom: "camera", pan: "plain", takes: false, home: null },
-  nearby: { zoom: "radius", pan: "free", takes: false, home: "ring" },
+  town: { zoom: "camera", takes: false },
+  walk: { zoom: "camera", takes: false },
+  community: { zoom: "camera", takes: true },
+  place: { zoom: "camera", takes: true },
+  survey: { zoom: "camera", takes: false },
+  nearby: { zoom: "radius", takes: false },
 };
 
 // Which row of the table the screen on show is. Order matters: the first that holds wins.

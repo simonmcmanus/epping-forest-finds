@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MAP_GESTURE_RULES, mapGestureScreen, mapGesturePolicy } = require("../js/map-gestures.js");
+const { mapGestureScreen, mapGesturePolicy } = require("../js/map-gestures.js");
 
 const none = { townMap: false, community: false, walk: false, selected: false, survey: false };
 
@@ -20,8 +20,4 @@ test("a town wins over everything, then Community, then a walk, then a place", (
   assert.equal(mapGestureScreen({ ...none, community: true, walk: true, selected: true }), "community");
   assert.equal(mapGestureScreen({ ...none, walk: true, selected: true }), "walk");
   assert.equal(mapGestureScreen({ ...none, selected: true, survey: true }), "place");
-});
-
-test("every screen that can move away from home names where Recentre goes back to", () => {
-  for (const screen of ["town", "walk", "community", "place", "nearby"]) assert.ok(MAP_GESTURE_RULES[screen].home, screen);
 });
