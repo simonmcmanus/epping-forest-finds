@@ -737,7 +737,7 @@ test.describe("Nearby category strip", () => {
     await expect(page.locator('#inspectorBody .rail-ico[aria-expanded="true"]')).toHaveCount(0);
   });
 
-  test("closing a place opened from a /nearby/food/ landing brings the landing's card back", async ({ page }) => {
+  test("closing a place opened from a /nearby/food/ landing brings the landing's card back, except on a phone where Back closes it", async ({ page }) => {
     await setup(page, "/nearby/food/");
     await expect(card(page)).toHaveAttribute("data-rail-peek", "food");
     await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
@@ -745,6 +745,13 @@ test.describe("Nearby category strip", () => {
     await page.locator("#inspectorBack").click();
     await expect(page).toHaveURL(/\/nearby\/food\/?$/);
     await expect(rail(page)).toBeVisible();
+    // On a phone the open category panel would cover the list the reader is coming back to, so the arrival closes it (#1162,
+    // spec-data-rendering.md "Nearby filter rail"); wider screens derive the landing's card again.
+    if (page.viewportSize().width <= 760) {
+      await expect(card(page), "on a phone the arrival closes the landing's card").toHaveCount(0);
+      await expect(page.locator('#inspectorBody .rail-ico[aria-expanded="true"]')).toHaveCount(0);
+      return;
+    }
     await expect(card(page), "closing the place re-derives the landing's card, as Back does").toHaveAttribute("data-rail-peek", "food");
     await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "true");
   });
