@@ -3055,12 +3055,15 @@ function leaveSelectionBeyondMapReach() {
   if (mapSetupModalActive()) {
     // First-run setup is open over the map: applyRoute would dismiss it, which a place going missing must not do.
     // Clear the selection and show Nearby behind the dialog, writing no history.
+    // The dialog is the filters screen: its address (/nearby/filter) stays, so the flag is kept through the Nearby redraw.
+    const setupIsFiltersScreen = Boolean(state.filterScreenOpen);
     routeApplyDepth += 1;
     try {
       clearSelectionForNearby();
       state.clusterZoomed = false;
       exitClusterExpansion();
       selectOverview(false);
+      state.filterScreenOpen = setupIsFiltersScreen;
     } finally {
       routeApplyDepth -= 1;
     }
