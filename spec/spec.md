@@ -802,7 +802,7 @@ If enriched named-tree data exists, include:
 - folklore/historical notes
 - source links
 
-For the common species a bundled "How to identify" card (bark, leaf, buds and fruit cues, with outbound links) is shown under the "Help verify this tree" community check box; no card when the species is unrecognised (see spec-data-rendering.md, Tree Details).
+For the common species a bundled "How to identify" card (bark, leaf, buds and fruit cues, with outbound links) is shown under the "Help verify this tree" community check box; no card when the species is unrecognised (see spec-data-rendering.md, Tree Details). While the device is offline (`navigator.onLine` false, updated on the online/offline events) a hint beside the outside links says "Offline: these links open when you're back online."; it is hidden when online.
 
 ### Place details
 

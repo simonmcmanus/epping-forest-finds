@@ -776,7 +776,7 @@ function treeGuideHtml(tree) {
   // Native <details>, closed by default. The summary is the title row (label, species, the Explore/Close pill) over a lead strip (the photo
   // stack and the one-line hook), and its text is its accessible name ("How to identify Common Beech Explore ..."): the pill's visible word is in the name (label in name, WCAG 2.5.3), and only the visible one, because CSS hides the other with visibility. No heading inside: unreliable for
   // screen readers. Open, the lead strip is collapsed and the first cue row takes its place (see treeGuideToggleAnimated).
-  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml()}<ul class="tree-guide-links">${links}</ul></div></details>`;
+  return `<details class="tree-guide" data-guide="${guide.key}"><summary class="tree-guide-summary"><span class="tree-guide-summary-head"><span class="tree-guide-summary-text"><span class="tree-guide-label">How to identify</span><strong class="tree-guide-name">${escapeHtml(guide.name)}</strong></span><span class="tree-guide-toggle"><span class="tree-guide-toggle-open">Explore</span><span class="tree-guide-toggle-close">Close</span></span></span><span class="tree-guide-lead">${treeGuideStackHtml(guide)}<span class="tree-guide-summary-hook">${escapeHtml(guide.hook)}</span></span></summary><div class="tree-guide-body"><ul class="tree-guide-cues">${cues}</ul><p class="tree-guide-species"><i>${escapeHtml(guide.latin)}</i></p>${formHtml}${treeGuideCreditsHtml()}<ul class="tree-guide-links">${links}</ul><p class="tree-guide-form-note tree-guide-offline-hint" role="status"${typeof navigator !== "undefined" && navigator.onLine === false ? "" : " hidden"}>Offline: these links open when you're back online.</p></div></details>`;
 }
 
 // Larger text (any root font over the usual 16px): the header's hook is not clamped, so the words are never cut off (the clamp is sized for
@@ -796,4 +796,14 @@ if (typeof window !== "undefined" && window.addEventListener) {
     largeTextFrame = requestAnimationFrame(() => { largeTextFrame = null; treeGuideSyncLargeText(); });
   };
   for (const name of ["resize", "orientationchange", "pageshow"]) window.addEventListener(name, queueLargeTextCheck);
+}
+
+// The outside links (Woodland Trust, Heritage Trust) need a connection, so the hint beside them shows only while the device is offline.
+function treeGuideSyncOfflineHint() {
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  document.querySelectorAll(".tree-guide-offline-hint").forEach((hint) => { hint.hidden = !offline; });
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("online", treeGuideSyncOfflineHint);
+  window.addEventListener("offline", treeGuideSyncOfflineHint);
 }

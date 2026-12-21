@@ -2714,6 +2714,34 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-expanded.png", { fullPage: false });
   });
 
+  test("the card says its outside links need a connection only while the device is offline", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    const hint = guide.getByText("Offline: these links open when you're back online.");
+    await expect(hint).toBeHidden();
+    await page.context().setOffline(true);
+    await expect(hint).toBeVisible();
+    await page.context().setOffline(false);
+    await expect(hint).toBeHidden();
+  });
+
+  test("snapshot: tree detail, how to identify card expanded, offline links hint", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expandGuide(guide);
+    await waitForGuidePhotos(guide.locator(".tree-guide-body"));
+    await page.context().setOffline(true);
+    const hint = guide.getByText("Offline: these links open when you're back online.");
+    await expect(hint).toBeVisible();
+    await hint.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    await expect(hint).toBeInViewport();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("tree-detail-how-to-identify-offline-hint.png", { fullPage: false });
+  });
+
   test("snapshot: tree detail, how to identify card expanded, links", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, BEECH);
