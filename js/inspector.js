@@ -1507,7 +1507,7 @@ function fitTownCrumb() {
   const chip = crumb.getBoundingClientRect();
   const range = document.createRange();
   range.selectNodeContents(title);
-  const gap = 8;
+  const gap = 4;
   const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
   if (collides) section.dataset.crumb = "stacked";
 }
