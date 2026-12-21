@@ -264,6 +264,9 @@ a.nearest-item {
 }
 
 .nearest-excluded .nearest-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   width: auto;
   padding: 0 var(--space-5);
   border-color: var(--chip-outline);
@@ -273,6 +276,12 @@ a.nearest-item {
   cursor: pointer;
   touch-action: manipulation;
   transition: background-color var(--motion-base) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+}
+
+.nearest-excluded .nearest-more-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 @media (hover: hover) {

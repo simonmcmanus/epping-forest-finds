@@ -28,6 +28,8 @@ test.describe("Nearby excluded-results line", () => {
     await expect(line).toContainText(/Excluded [\d,]+ results? that didn't match your filters\./);
     const button = line.getByRole("button", { name: /^Show everything, including [\d,]+ excluded results?$/ });
     await expect(button).toBeVisible();
+    await expect(button.locator("svg[aria-hidden='true']")).toBeVisible();
+    expect((await button.innerText()).trim()).toBe("Show everything");
     expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
     expect(await page.locator("#inspectorBody .nearest-list > li:last-child").evaluate((li) => li.classList.contains("nearest-excluded"))).toBe(true);
     const before = await page.locator("#inspectorBody .nearest-list > li:not(.nearest-excluded)").count();

@@ -7023,7 +7023,10 @@ test("Nearby ends with an excluded-results line and a Show everything button whe
   const text = visibleTextOf(html);
   assertShowsText(html, "Near tree");
   assert.match(text, /Excluded 2 results that didn't match your filters\./, "counts the hidden in-radius items, not the far cow");
-  assert.match(html, /<button type="button"[^>]*data-nearby-show-everything[^>]*aria-label="Show everything, including 2 excluded results"[^>]*>Show everything\.<\/button>/);
+  const button = html.match(/<button type="button"[^>]*data-nearby-show-everything[^>]*aria-label="Show everything, including 2 excluded results"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(button, "the button keeps its accessible name");
+  assert.match(button[1], /<svg[^>]*aria-hidden="true"[^>]*focusable="false"/, "the button carries a decorative icon");
+  assert.equal(visibleTextOf(button[1]).trim(), "Show everything", "the visible label has no trailing full stop");
   assert.ok(html.lastIndexOf("Excluded 2") > html.lastIndexOf("Near tree"), "the line is the last row of the list");
 });
 
