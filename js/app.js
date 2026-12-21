@@ -5077,7 +5077,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex) }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), checkpointsLoaded: !!walkCheckpointsData, shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.

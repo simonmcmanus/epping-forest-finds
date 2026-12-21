@@ -585,7 +585,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute) {
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", justReachedStopIndex = null }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", justReachedStopIndex = null, checkpointsLoaded = false }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -617,6 +617,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     : `<p class="walk-detail-summary">${escape(summary)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
+    `${checkpointsLoaded && !(checkpointCoinTotal > 0) ? `<p class="walk-detail-note walk-no-points">This walk has no points to earn.</p>` : ""}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}</article>`;
@@ -645,26 +646,39 @@ function checkpointTitleText(cp) {
 
 // A checkpoint's own panel, opened by a tap on its row: its number and name, then the same yellow "Did you know" box a stop shows.
 // A checkpoint earns its coin only when it is a veteran tree with a register record (the one a walker can verify).
+// The points a checkpoint pays: a veteran tree that carries feature.points (a verifiable register tree), else 0.
+function checkpointPoints(cp) {
+  const feature = cp && cp.feature;
+  const points = feature && feature.type === "veteran-tree" ? Number(feature.points) : 0;
+  return Number.isFinite(points) && points > 0 ? points : 0;
+}
 function checkpointEarnsCoin(cp) {
-  return !!(cp && cp.feature && cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
+  return checkpointPoints(cp) > 0;
 }
 
 // The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
 function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
   if (!Array.isArray(checkpoints)) return 0;
-  return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
+  return checkpoints.filter((cp) => (reachedIds || []).includes(walkId + "#" + cp.order)).reduce((sum, cp) => sum + checkpointPoints(cp), 0);
 }
 
 /** How many coins a walk's checkpoints can pay in all (the most checkpointCoinsEarned can count): the tile and the stage page both show this one number. */
 function walkCheckpointCoinTotal(checkpoints) {
-  return Array.isArray(checkpoints) ? checkpoints.filter(checkpointEarnsCoin).length : 0;
+  return Array.isArray(checkpoints) ? checkpoints.reduce((sum, cp) => sum + checkpointPoints(cp), 0) : 0;
 }
 
 // The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.
 function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
   if (!checkpointEarnsCoin(cp)) return '<span class="walk-stop-done">Reached</span>';
   const coin = coinIconHtml ? '<span class="walk-checkpoint-coin" aria-hidden="true">' + coinIconHtml + "</span>" : "";
-  return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">Coin earned</span></span>';
+  return '<span class="walk-checkpoint-earned">' + coin + '<span class="walk-checkpoint-earned-text">' + escape(walkCoinsPhrase(checkpointPoints(cp))) + ' earned</span></span>';
+}
+
+// A tree checkpoint's tag (T-<record number>) and its one factual sentence, on its row.
+function checkpointTagInfoMarkup(cp, escape) {
+  const feature = (cp && cp.feature) || {};
+  if (!feature.tag && !feature.info) return "";
+  return `<span class="walk-stop-fact nearest-meta">${feature.tag ? `<strong>${escape(feature.tag)}</strong>` : ""}${feature.tag && feature.info ? " " : ""}${feature.info ? escape(feature.info) : ""}</span>`;
 }
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
@@ -687,7 +701,7 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     },
     badge: walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num walk-stop-badge", "eager", justReachedIds.includes(`${walk.id}#${cp.order}`)),
     title: checkpointTitleText(cp),
-    sub: `Checkpoint ${cp.order}`,
+    sub: `Checkpoint ${cp.order}${cp.feature && cp.feature.tag ? ` \u00b7 ${cp.feature.tag}` : ""}`,
     headExtra: `${reached && checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}`,
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     // A tree with its register record shows the tree page's facts (girth included), so the girth fact box would only repeat them.
@@ -735,7 +749,8 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHt
     return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
-      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
+      `${checkpointTagInfoMarkup(cp, escape)}` +
+      `${reached ? checkpointReachedMarkup(cp, escape, coinIconHtml) : checkpointEarnsCoin(cp) ? `<span class="walk-checkpoint-offer">${walkEarnHtml(checkpointPoints(cp), coinIconHtml)}</span>` : ""}</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Checkpoints</h3>` +
     `<ol class="nearest-list related-cards walk-stops">${items}</ol></section>`;
@@ -1004,6 +1019,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkCheckpointsMarkup,
     walkCheckpointPanelMarkup,
     checkpointCoinsEarned,
+    checkpointPoints,
     walkCheckpointCoinTotal,
     checkpointFactText,
     walkStatTiles,

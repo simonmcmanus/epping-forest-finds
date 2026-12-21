@@ -165,9 +165,9 @@ test("checkpoints: no walk loses a checkpoint, and they run in walking order", (
   }
 });
 
-test("checkpoints: a tree checkpoint is a real register tree named for it, close to the route, and the only kind that earns a coin", () => {
+test("checkpoints: a tree checkpoint is a real register tree named for it, close to the route, and only one with points earns", () => {
   const { checkpointCoinsEarned } = require("../js/walks.js");
-  const earns = (cp) => checkpointCoinsEarned([cp], [checkpointId(cp)], cp.walk) === 1;
+  const earns = (cp) => checkpointCoinsEarned([cp], [checkpointId(cp)], cp.walk) > 0;
   let trees = 0;
   for (const cp of data.checkpoints) {
     const f = cp.feature;
@@ -175,7 +175,7 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
       trees++;
       assert.ok(f.recordNumber && f.name && f.name !== "Veteran tree", `${checkpointId(cp)} is named by its tree`);
       assert.ok(f.treeOffsetM <= 40, `${checkpointId(cp)} tree is ${f.treeOffsetM} m from the route`);
-      assert.ok(earns(cp));
+      assert.equal(earns(cp), cp.feature.points > 0, `${checkpointId(cp)} earns exactly when it carries points`);
     } else {
       assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
     }
@@ -277,4 +277,36 @@ test("checkpoint panel: no header shield, the places row is the last thing in th
   assert.doesNotMatch(html, /walk-stop-town/, "no shield in the header");
   assert.ok(html.endsWith(placesHtml + "</div></article>"), "the row is pinned at the bottom of the panel body");
   assert.match(html, /<a class="walk-place-item" href="\/places\/loughton\/" aria-label="Loughton town page">/);
+});
+
+test("tree checkpoint row: shows its tag, info and points, and a reached tree earns those points", () => {
+  const { walkCheckpointsMarkup, checkpointCoinsEarned, walkCheckpointCoinTotal } = require("../js/walks.js");
+  const walk = { id: "oak-trail" };
+  const tree = { walk: walk.id, order: 2, feature: { type: "veteran-tree", name: "Oak", recordNumber: 21515, tag: "T-21515", info: "Oak (Quercus robur), girth 5.1 m.", points: 10 } };
+  const corner = { walk: walk.id, order: 1, feature: { type: "corner" } };
+  const plainTree = { walk: walk.id, order: 3, feature: { type: "veteran-tree", name: "Beech", recordNumber: 5 } };
+  const list = [corner, tree, plainTree];
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  assert.equal(walkCheckpointCoinTotal(list), 10, "only the tree with points counts, at its own points");
+  assert.equal(checkpointCoinsEarned(list, []), 0);
+  assert.equal(checkpointCoinsEarned(list, ["oak-trail#1", "oak-trail#2", "oak-trail#3"], walk.id), 10);
+  const before = text(walkCheckpointsMarkup(walk, list, [], String));
+  assert.match(before, /T-21515/);
+  assert.match(before, /Oak \(Quercus robur\), girth 5\.1 m\./);
+  assert.match(before, /10/, "the points on offer are shown");
+  assert.doesNotMatch(before, /earned/);
+  const after = text(walkCheckpointsMarkup(walk, list, ["oak-trail#2"], String));
+  assert.match(after, /T-21515/);
+  assert.match(after, /10 coins earned/);
+  assert.doesNotMatch(after, /T-5\b/);
+});
+
+test("walk page: a walk with no tree checkpoints says it has no points to earn", () => {
+  const { walkDetailMarkup } = require("../js/walks.js");
+  const walk = { id: "w", name: "W", stops: [{ name: "A" }] };
+  const base = { walk, progress: { status: "not-started", reached: [], count: 0 }, summary: "", startLine: "", coinIconHtml: "", stats: [] };
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  assert.match(text(walkDetailMarkup({ ...base, checkpointsLoaded: true, checkpointCoinTotal: 0 }, String)), /This walk has no points to earn\./);
+  assert.doesNotMatch(text(walkDetailMarkup({ ...base, checkpointsLoaded: false, checkpointCoinTotal: 0 }, String)), /no points to earn/, "not said while checkpoints are still loading");
+  assert.doesNotMatch(text(walkDetailMarkup({ ...base, checkpointsLoaded: true, checkpointCoinTotal: 20 }, String)), /no points to earn/);
 });
