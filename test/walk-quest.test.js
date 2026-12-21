@@ -168,8 +168,9 @@ test("the walks list has no Walk progress banner: coins are shown on each walk's
 test("a walk card with no stop touched says how many coins could be earned on that walk", () => {
   const checkpoints = require("../data/walk-checkpoints.json");
   const { checkpointsFor } = require("../js/walk-checkpoints.js");
-  const target = WALKS.find((candidate) => walksLib.walkCheckpointCoinTotal(checkpointsFor(candidate.id, checkpoints)) > 0);
-  const total = walksLib.walkCheckpointCoinTotal(checkpointsFor(target.id, checkpoints));
+  const target = walk("save-the-forest");
+  const total = walksLib.walkCheckpointCoinTotal(checkpointsFor("golden-hill-trail", checkpoints));
+  assert.ok(total > 0, "the real trail has coins to earn");
   const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const tile = walksLib.walkCardMarkup(target, none(target), "s", esc, { coinTotal: total, coinsEarned: 0 });
   assert.match(text(tile), new RegExp(`${total} ${total === 1 ? "coin" : "coins"} could be earned on this walk`));
