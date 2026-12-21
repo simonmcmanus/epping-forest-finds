@@ -134,8 +134,8 @@ test("the stop panel offers I'm here until it is reached, then Next: <stop>; the
 test("away from a stop the panel says how far instead of offering I'm here; with no location it asks for it", () => {
   const forest = walk("save-the-forest");
   const panel = (distanceMetres) => walksLib.walkStopPanelMarkup({ walk: forest, stopIndex: 1, progress: partway(forest, [0]), iconHtml: "", distanceMetres }, esc);
-  assert.match(panel(420), /420 m away · get within 75 m to check in/);
-  assert.match(panel(1830), /1\.8 km away/);
+  assert.doesNotMatch(panel(420), /get within|to check in/, "the travel chip says the distance; no guidance line");
+  assert.match(panel(420), /data-walk-zone="away"/);
   assert.doesNotMatch(panel(420), /data-walk-reach/);
   assert.match(panel(null), /Use my location to check in/);
   assert.doesNotMatch(panel(null), /data-walk-reach/);

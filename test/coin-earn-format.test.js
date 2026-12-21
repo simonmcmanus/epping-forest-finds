@@ -125,13 +125,15 @@ test("the walk tile and detail show the earn amount in the shared format", () =>
   const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
   const tile = context.walkCardMarkup(walk, { status: "not-started", reached: [] }, "", esc, { coinTotal: 3, coinIconHtml: "<img>" });
   assert.match(tile, /walk-coin-state is-pending/);
-  assert.match(visibleText(tile), /3 to earn/);
+  assert.match(visibleText(tile), /\+3/);
+  assert.doesNotMatch(visibleText(tile), /to earn/);
   const detail = context.walkDetailMarkup({ walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 3, checkpointCoinsEarned: 1, stats: [] }, esc);
   assert.match(detail, /walk-coin-state is-pending/);
-  assert.match(visibleText(detail), /3 to earn/);
+  assert.match(visibleText(detail), /\+3/);
+  assert.doesNotMatch(visibleText(detail), /to earn/);
 });
 
-test("the walk header total shows the shared pending coin, not a bare +N, and the tick once all earned", () => {
+test("the walk header total shows the shared pending coin with +N (never "N to earn"), and the tick once all earned", () => {
   const src = fs.readFileSync(path.join(root, "js/walks.js"), "utf8");
   const context = { console, Math, Number, String, document: { addEventListener() {} } };
   vm.createContext(context);
@@ -143,8 +145,26 @@ test("the walk header total shows the shared pending coin, not a bare +N, and th
   const pending = context.walkDetailMarkup({ ...base, checkpointCoinsEarned: 0 }, esc);
   const badge = pending.split("walk-coins-badge")[1].split("</section>")[0];
   assert.match(badge, /walk-coin-state is-pending/);
-  assert.match(badge, /16 to earn/);
-  assert.doesNotMatch(badge, /\+16/);
+  assert.match(badge, /\+16/);
+  assert.doesNotMatch(badge, /to earn/);
   const done = context.walkDetailMarkup({ ...base, checkpointCoinsEarned: 16 }, esc);
   assert.match(done.split("walk-coins-badge")[1], /walk-coin-state is-earned/);
+});
+
+test("a pending checkpoint shows its pulsing coin in a +1 chip, and an away stop panel drops the check-in guidance", () => {
+  const src = fs.readFileSync(path.join(root, "js/walks.js"), "utf8");
+  const context = { console, Math, Number, String, document: { addEventListener() {} } };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, "js/points-currency.js"), "utf8"), context);
+  vm.runInContext(src, context);
+  const esc = (s) => String(s).replace(/[&<>"]/g, "");
+  const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
+  const cp = { order: 1, name: "Oak", feature: { type: "veteran-tree", recordNumber: 5 } };
+  const panel = context.walkCheckpointPanelMarkup(walk, cp, false, esc, "<img>", { checkpoints: [cp] });
+  const chip = panel.match(/<span class="walk-chip[^"]*walk-checkpoint-reward[^"]*">([^]*?)<\/span><\/span>/);
+  assert.ok(chip, "the pending coin sits in a reward chip");
+  assert.match(chip[1], /walk-coin-state is-pending/);
+  assert.equal(visibleText(chip[0]).trim(), "+1");
+  const stop = context.walkReachZoneMarkup({ name: "A" }, 3700, esc, true);
+  assert.doesNotMatch(stop, /to check in|get within/);
 });

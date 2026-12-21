@@ -502,9 +502,14 @@ function walkEarnHtml(n, coinIconHtml = "", options = {}) {
   return `<span class="points-earn" role="img" aria-label="earn ${n} ${Number(n) === 1 ? "coin" : "coins"}">${coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : ""}+${n}</span>`;
 }
 
-/** What a walk can still earn, in the shared coin convention: the pending coin (walkCoinStateMarkup), then "N to earn". */
+/** What is still to earn, in the shared coin convention: the pending coin (walkCoinStateMarkup), then "+N". */
 function walkPendingTotalHtml(n, coinIconHtml = "") {
-  return `${walkCoinStateMarkup("pending", coinIconHtml)}<span class="walk-coin-total-text">${n} to earn</span>`;
+  return `${walkCoinStateMarkup("pending", coinIconHtml)}<span class="walk-coin-total-text">+${n}</span>`;
+}
+
+/** The same "+N" with its pending coin as a chip of its own (a checkpoint's header). */
+function walkCoinChipMarkup(n, coinIconHtml = "") {
+  return `<span class="walk-chip walk-chip--ready walk-checkpoint-reward">${walkPendingTotalHtml(n, coinIconHtml)}</span>`;
 }
 
 function walkCoinIconMarkup(coinIconHtml) {
@@ -722,7 +727,7 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     title: checkpointTitleText(cp),
     sub: `Checkpoint ${cp.order}`,
     // The one coin convention (walkCoinStateMarkup): a coin with a tick once earned, a plain coin while pending, nothing for a bend.
-    headExtra: walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml),
+    headExtra: checkpointCoinState(cp, reached) === "pending" ? walkCoinChipMarkup(1, coinIconHtml) : walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml),
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     // A tree with its register record shows the tree page's facts (girth included), so the girth fact box would only repeat them.
     body: `${treeDetailsHtml || walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${verifyHtml || ""}${placesHtml || ""}`,
@@ -867,8 +872,8 @@ function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true, wasInRange
   if (state === "nolocation") {
     return `<span class="walk-here" data-walk-here data-walk-zone="nolocation"><button class="walk-btn walk-btn-primary" type="button" data-walk-share-location>Use my location to check in</button></span>`;
   }
-  const text = `${metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(1, Math.round(metres))} m`} away \u00b7 get within ${WALK_STOP_RANGE_METRES} m to check in`;
-  return `<span class="walk-here walk-away" data-walk-here data-walk-zone="away">${escape(text)}</span>`;
+  // Out of range: the travel chip beside the badge already says how far, so there is no guidance line (the control stays so it can swap to I'm here).
+  return `<span class="walk-here walk-away" data-walk-here data-walk-zone="away"></span>`;
 }
 
 /** What #walkLive says when the check-in state changes (not on every distance change); "" for no announcement. */
@@ -1019,6 +1024,7 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary }, e
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
   walkCoinStateMarkup,
+  walkCoinChipMarkup,
   checkpointCoinState,
     walksRegistry,
     walkStopBadgeMarkup,
