@@ -243,23 +243,52 @@ a.nearest-item {
   font-weight: 700;
 }
 
-/* The foot of a filtered Nearby list (nearbyExcludedRowHtml, js/app.js): the count on its own line in the muted ink
-   of .nearest-beyond-label, then a full-width left-aligned "Show everything" button. No card chrome on the row.
-   Only this row's button is restyled; .nearest-more-btn stays as the town "Show N more" button has it. */
+/* The foot of a filtered Nearby list (nearbyExcludedRowHtml, js/app.js): a quiet, centred caption (the count, in the muted ink of
+   .nearest-beyond-label) over one pill button, the shape and outline of a rail chip, so it reads as the list's own control and not a
+   second card. The generous --space-5 above separates it from the last row; no card chrome on the row. Only this row's button is
+   restyled; .nearest-more-btn stays as the town "Show N more" button has it. */
 .nearest-excluded {
-  display: block;
-  padding-top: var(--space-3);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4) var(--space-2);
+  text-align: center;
 }
 
 .nearest-excluded .source-note {
-  margin: 0 0 var(--space-2);
-  text-wrap: pretty;
+  margin: 0;
+  max-width: 30ch;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-wrap: balance;
 }
 
 .nearest-excluded .nearest-more-btn {
-  display: block;
-  padding: var(--space-2) var(--space-4);
-  text-align: left;
+  width: auto;
+  padding: 0 var(--space-5);
+  border-color: var(--chip-outline);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.9375rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--motion-base) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .nearest-excluded .nearest-more-btn:hover {
+    border-color: var(--chip-outline-hover);
+    background: var(--hover-surface);
+  }
+}
+
+.nearest-excluded .nearest-more-btn:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nearest-excluded .nearest-more-btn { transition: none; }
+  .nearest-excluded .nearest-more-btn:active { transform: none; }
 }
 
 .nearest-kind {

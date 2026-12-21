@@ -4003,8 +4003,8 @@ function overviewItemsForActiveFilter() {
 
 // Items the list could hold with every category on, counted by the list's own machinery (per-filter scan, the same dedupe, reported-here
 // trees) so "Show everything" reveals exactly the number the excluded line states.
-function everythingInRadiusCount(latitude, longitude, maxMetres) {
-  const keys = getActivePointFilterKeys(new Set(everythingFilterKeys()));
+function everythingInRadiusCount(latitude, longitude, maxMetres, filterKeys = everythingFilterKeys()) {
+  const keys = getActivePointFilterKeys(new Set(filterKeys));
   const entries = [];
   for (const filterKey of keys) entries.push(...inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres));
   const unique = uniqueSortedOverviewEntries(entries);
@@ -4017,11 +4017,17 @@ let _hiddenByFiltersCache = null;
 function overviewHiddenByFiltersCount() {
   const origin = stableNearbyOrigin();
   if (!origin) return 0;
-  const shown = overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length;
+  const maxMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  // A category landing lists the whole category at any distance, so its rows are not flagged out of radius: count the active
+  // matches inside the walk by the same scan, so what "Show everything" adds is still measured against the same ring.
+  const survey = categoryLandingSurvey();
+  const shown = survey
+    ? everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres, state.overviewFilters)
+    : overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length;
   const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
-  const key = `${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}|${shown}`;
+  const key = `${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}|${shown}|${survey}`;
   if (_hiddenByFiltersCache && _hiddenByFiltersCache.key === key && overviewItemsDatasetsUnchanged(_hiddenByFiltersCache)) return _hiddenByFiltersCache.count;
-  const total = everythingInRadiusCount(origin.latitude, origin.longitude, walkingDistanceToMetres(state.walkingDistanceMinutes));
+  const total = everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres);
   _hiddenByFiltersCache = {
     key,
     count: Math.max(0, total - shown),
@@ -6182,8 +6188,10 @@ if (typeof history !== "undefined" && typeof window !== "undefined" && typeof wi
       };
     }
   }
-  window.addEventListener("popstate", refreshAddress);
-  window.addEventListener("hashchange", refreshAddress);
+  // Capture, so the address copy is fresh before the app's own popstate handler redraws the list from it (a Back that
+  // redrew first read the address of the place just left and drew the list as the ring list, not the category survey).
+  window.addEventListener("popstate", refreshAddress, true);
+  window.addEventListener("hashchange", refreshAddress, true);
 }
 function categoryLandingSurvey() {
   // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
@@ -6914,7 +6922,8 @@ function overviewSummaryHtml(withTreesLoading = true) {
 // The last row of the Nearby walking-radius list when the category filters leave things out: how many, and a button that
 // clears the filters (showEverythingFromNearbyList). Nothing for a town or survey list, a clicked cluster, no filters, or a full set.
 function nearbyExcludedRowHtml(townScope) {
-  if (townScope || state.clusterExpanded || walkingRadiusOff() || !state.overviewFilters.length) return "";
+  // A category landing (the survey) counts: it is the first list a reader opens a category into.
+  if (townScope || state.clusterExpanded || walksPageSurvey() || !state.overviewFilters.length) return "";
   if (everythingFilterKeys().every((key) => state.overviewFilters.includes(key))) return "";
   const hidden = overviewHiddenByFiltersCount();
   if (hidden < 1) return "";

@@ -104,6 +104,34 @@ test.describe("Nearby excluded-results line", () => {
     await expect(page.locator(EXCLUDED)).toHaveCount(0);
   });
 
+  test("a category landing opened fresh ends with the excluded line, with no tap-and-back needed", async ({ page }) => {
+    // /nearby/nature is the Nature survey: the first render of the list, straight after load.
+    await setup(page, "/nearby/nature");
+    await waitForUiToSettle(page);
+    const line = page.locator(EXCLUDED);
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeVisible();
+    await expect(line).toContainText(/Excluded [\d,]+ results? that didn't match your filters\./);
+    await line.getByRole("button", { name: /^Show everything, including [\d,]+ excluded results?$/ }).click();
+    await expect(line).toHaveCount(0);
+    expect(await page.evaluate(() => state.overviewFilters.length === everythingFilterKeys().length)).toBe(true);
+    expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
+  test("a category landing keeps the excluded line, with the same count, after opening a place and pressing Back", async ({ page }) => {
+    await setup(page, "/nearby/nature");
+    await waitForUiToSettle(page);
+    await expect(page.locator(EXCLUDED)).toHaveCount(1);
+    const before = await page.locator(EXCLUDED).innerText();
+    await page.locator("#inspectorBody .nearest-list .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(false);
+    await waitForUiToSettle(page);
+    await expect(page.locator(EXCLUDED)).toHaveCount(1);
+    expect(await page.locator(EXCLUDED).innerText()).toBe(before);
+  });
+
   test("snapshot: nearby list foot, excluded results line", async ({ page }) => {
     await narrowToTrees(page);
     await page.locator(EXCLUDED).scrollIntoViewIfNeeded();
