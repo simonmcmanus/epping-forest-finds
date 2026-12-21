@@ -610,7 +610,7 @@ function normalizeTownTrees(data) {
       }
       return {
         id: item.id,
-        name: protectedTree ? "Protected tree" : (commonName || latinName || "Town tree"),
+        name: protectedTree ? "Protected tree" : (treeUmbrellaName(latinName) || commonName || latinName || "Town tree"),
         commonName,
         latinName,
         description: facts.length ? `${facts.join(". ")}.` : null,

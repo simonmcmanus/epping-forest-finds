@@ -28835,14 +28835,17 @@ test("a veteran-tree checkpoint panel shows the tree page's tag number, age, mon
   assert.match(html, /data-walk-checkpoint-back/, "the panel keeps its back button and progress bars");
 });
 
-test("town trees: a tree with a species is titled by its common name, drawn with the species leaf, and lists the Latin name beneath", () => {
-  const [oak, plane, ashleaf, bare] = app.normalizeTownTrees({ trees: [
+test("town trees: a tree with a species is titled by the umbrella name veteran trees use (Oak, Beech), drawn with the species leaf, and lists the Latin name beneath", () => {
+  const [oak, plane, ashleaf, bare, beech] = app.normalizeTownTrees({ trees: [
     { id: "osm:leytonstone:10", source: "osm", town: "leytonstone", lat: 51.562, lon: 0.005, species: "Quercus robur", commonName: "Pedunculate Oak", latinName: "Quercus robur", speciesSource: "gla" },
     { id: "osm:leytonstone:11", source: "osm", town: "leytonstone", lat: 51.563, lon: 0.005, species: "Platanus hispanica", commonName: "London Plane", latinName: "Platanus hispanica" },
     { id: "osm:leytonstone:12", source: "osm", town: "leytonstone", lat: 51.564, lon: 0.005, species: "Acer negundo", commonName: "Ashleaf Maple", latinName: "Acer negundo" },
     { id: "osm:leytonstone:13", source: "osm", town: "leytonstone", lat: 51.565, lon: 0.005 },
+    { id: "osm:leytonstone:14", source: "osm", town: "leytonstone", lat: 51.566, lon: 0.005, species: "Fagus sylvatica", commonName: "Common Beech", latinName: "Fagus sylvatica" },
   ] });
-  assert.equal(oak.name, "Pedunculate Oak");
+  assert.equal(oak.name, "Oak");
+  assert.equal(beech.name, "Beech");
+  assert.match(oak.description, /Latin name: Quercus robur\./);
   assert.equal(oak.categoryLabel, "Town tree");
   assert.match(oak.description, /^In Leytonstone\. /);
   assert.match(oak.description, /Latin name: Quercus robur/);

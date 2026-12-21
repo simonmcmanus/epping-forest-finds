@@ -466,6 +466,24 @@ const TREE_SPECIES_ICON_TOKENS = [
   { tokens: ["wild service", "sorbus torminalis"], icon: "tree-wild-service" },
 ];
 
+// The umbrella name the app uses for veteran trees of each genus (the leaf-icon species above), so a
+// town tree reads "Oak" rather than "Pedunculate Oak". The Latin name is listed beneath it. A species
+// with no umbrella name keeps its GLA common name. "Sorbus torminalis" is matched as a species because
+// the other Sorbus (whitebeam, rowan) are not wild service trees.
+const TREE_UMBRELLA_NAMES = {
+  quercus: "Oak",
+  fagus: "Beech",
+  carpinus: "Hornbeam",
+  ilex: "Holly",
+  fraxinus: "Ash",
+  "sorbus torminalis": "Wild service",
+};
+
+function treeUmbrellaName(latinName) {
+  const words = String(latinName || "").trim().toLowerCase().split(/\s+/);
+  return TREE_UMBRELLA_NAMES[`${words[0]} ${words[1] || ""}`.trim()] || TREE_UMBRELLA_NAMES[words[0]] || null;
+}
+
 // --- Tag normalization ---
 
 // Called for every tag of every place on load, over a small vocabulary, so results are memoised.
