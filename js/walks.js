@@ -492,6 +492,11 @@ function walkKickerText(walk, townName) {
   return ["Walk", tag, townName].filter(Boolean).join(" · ");
 }
 
+/** The "\u2039 Walks" back pill in a walk's header (the same pill a town page uses): a plain link to the Walks list, opened in place by js/nav.js. */
+function walksCrumbMarkup(escape) {
+  return `<div class="town-crumb"><a class="town-crumb-link" href="/walks" aria-label="Back to Walks"><span aria-hidden="true">\u2039 ${escape("Walks")}</span></a></div>`;
+}
+
 function walkLabelMarkup(stop, escape) {
   const label = walkStopLabel(stop);
   return label ? `<span class="walk-stop-label">${escape(label)}</span>` : "";
@@ -554,8 +559,7 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
  */
 function trailWalkBodyMarkup(walk, escape) {
   if (!walk.routeKind) return "";
-  const highlights = Array.isArray(walk.highlights) && walk.highlights.length ? `<p class="walk-trail-highlights">${walk.highlights.map((item) => escape(item)).join(" \u00b7 ")}</p>` : "";
-  const inner = `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}${highlights}` +
+  const inner = `${walk.terrain ? `<p class="walk-trail-terrain">${escape(walk.terrain)}</p>` : ""}` +
     `${walk.routeNote ? `<p class="walk-trail-route-note">${escape(walk.routeNote)}</p>` : ""}`;
   return inner ? `<div class="walk-trail">${inner}</div>` : "";
 }
@@ -1051,6 +1055,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkProgressMarkup,
     walkCardMarkup,
     walkPlacesMarkup,
+    walksCrumbMarkup,
     walkCardMarkupMemoised,
     walkColourFor,
     WALK_COLOURS,

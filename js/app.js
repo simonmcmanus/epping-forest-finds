@@ -5294,6 +5294,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   else {
     setInspectorSelectionChrome({ emoji: appIconHtml(walk.icon, "app-icon title-icon walk-title-icon"), showBack: true });
     walkChromeId = walk.id;
+    syncTownCrumb(walksCrumbMarkup(escapeHtml));
   }
   els.inspectorTools.hidden = true;
   const kicker = walkKickerText(walk, walkTownName(walk));

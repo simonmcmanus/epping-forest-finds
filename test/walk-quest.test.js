@@ -351,3 +351,17 @@ test("a walk stop's places list is headed Places", () => {
   const html = walksLib.walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], String);
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Places<\/h3><ul/);
 });
+
+test("a trail walk's page shows no plain list of its place names (the badge Places list covers them)", () => {
+  const trail = { ...WALKS[0], routeKind: "trail", highlights: ["Wanstead Flats", "Hainault Forest", "Bell Common"] };
+  const html = walksLib.walkDetailMarkup({ walk: trail, progress: none(trail), summary: "", stats: [], checkpointsHtml: "" }, esc);
+  assert.doesNotMatch(html, /walk-trail-highlights/);
+  assert.equal(html.includes(trail.highlights.join(" \u00b7 ")), false, "the joined place names are not printed");
+});
+
+test("a walk's header offers a back link to the Walks list", () => {
+  const html = walksLib.walksCrumbMarkup(esc);
+  assert.match(html, /class="town-crumb"/);
+  assert.match(html, /href="\/walks"/);
+  assert.match(html, /aria-label="Back to Walks"/);
+});
