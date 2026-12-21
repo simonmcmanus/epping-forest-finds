@@ -421,7 +421,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const chipBadge = (html) => `<span class="walk-chip-icon" aria-hidden="true">${html}</span>`;
   const coinTotal = Number(extra.coinTotal) || 0;
   const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
-    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkEarnHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
+    (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkPendingTotalHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
@@ -500,6 +500,11 @@ function walkLabelMarkup(stop, escape) {
 function walkEarnHtml(n, coinIconHtml = "", options = {}) {
   if (typeof pointsCurrencyEarnHtml === "function") return pointsCurrencyEarnHtml(n, { ...options, coinHtml: coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : "" });
   return `<span class="points-earn" role="img" aria-label="earn ${n} ${Number(n) === 1 ? "coin" : "coins"}">${coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : ""}+${n}</span>`;
+}
+
+/** What a walk can still earn, in the shared coin convention: the pending coin (walkCoinStateMarkup), then "N to earn". */
+function walkPendingTotalHtml(n, coinIconHtml = "") {
+  return `${walkCoinStateMarkup("pending", coinIconHtml)}<span class="walk-coin-total-text">${n} to earn</span>`;
 }
 
 function walkCoinIconMarkup(coinIconHtml) {
@@ -601,7 +606,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   const difficultyChip = walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "";
   if (checkpointCoinTotal > 0) {
     const all = coinsEarned >= checkpointCoinTotal;
-    const main = all ? `${walkCoinStateMarkup("earned", coinIconHtml)}<span class="walk-chip-values"><strong>${escape(walkCoinsPhrase(checkpointCoinTotal))} earned</strong>` : `<span class="walk-chip-values"><strong>${walkEarnHtml(checkpointCoinTotal, coinIconHtml)}</strong>`;
+    const main = all ? `${walkCoinStateMarkup("earned", coinIconHtml)}<span class="walk-chip-values"><strong>${escape(walkCoinsPhrase(checkpointCoinTotal))} earned</strong>` : `<span class="walk-chip-values"><strong>${walkPendingTotalHtml(checkpointCoinTotal, coinIconHtml)}</strong>`;
     const side = !all && coinsEarned ? `${coinsEarned} earned so far` : "";
     badge = `<span class="walk-chip walk-chip--ready walk-coins-badge">${main}${side ? ` <span class="walk-coins-note">${escape(side)}</span>` : ""}</span></span>`;
   }

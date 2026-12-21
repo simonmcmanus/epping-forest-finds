@@ -124,9 +124,26 @@ test("the walk tile and detail show the earn amount in the shared format", () =>
   const esc = (s) => String(s).replace(/[&<>"]/g, "");
   const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
   const tile = context.walkCardMarkup(walk, { status: "not-started", reached: [] }, "", esc, { coinTotal: 3, coinIconHtml: "<img>" });
-  assert.match(tile, /aria-label="earn 3 coins"/);
-  assert.doesNotMatch(visibleText(tile), /coins/);
+  assert.match(tile, /walk-coin-state is-pending/);
+  assert.match(visibleText(tile), /3 to earn/);
   const detail = context.walkDetailMarkup({ walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 3, checkpointCoinsEarned: 1, stats: [] }, esc);
-  assert.match(detail, /aria-label="earn 3 coins"/);
-  assert.doesNotMatch(visibleText(detail), /to earn/);
+  assert.match(detail, /walk-coin-state is-pending/);
+  assert.match(visibleText(detail), /3 to earn/);
+});
+
+test("the walk header total shows the shared pending coin, not a bare +N, and the tick once all earned", () => {
+  const context = { console, Math, Number, String, document: { addEventListener() {} } };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, "js/points-currency.js"), "utf8"), context);
+  vm.runInContext(src, context);
+  const esc = (s) => String(s).replace(/[&<>"]/g, "");
+  const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
+  const base = { walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 16, stats: [] };
+  const pending = context.walkDetailMarkup({ ...base, checkpointCoinsEarned: 0 }, esc);
+  const badge = pending.match(/walk-coins-badge[^]*?<\/span><\/span>/)[0];
+  assert.match(badge, /walk-coin-state is-pending/);
+  assert.match(badge, /16 to earn/);
+  assert.doesNotMatch(badge, /\+16/);
+  const done = context.walkDetailMarkup({ ...base, checkpointCoinsEarned: 16 }, esc);
+  assert.match(done.match(/walk-coins-badge[^]*?<\/span><\/span>/)[0], /walk-coin-state is-earned/);
 });
