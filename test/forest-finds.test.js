@@ -705,6 +705,7 @@ globalThis.__forestFindsTest = {
   walkingRadiusLimitOpacity,
   nearbyUserCone,
   selectOverview,
+  showEverythingFromNearbyList,
   ensureOverviewTargetsVisible,
   townFrameScope,
   beginTownFrame,
@@ -7003,6 +7004,51 @@ test("no out-of-radius label when every nearby row is inside the walking radius"
 
   assertShowsText(html, "Near tree");
   assertLacksText(html, "Outside the", "nothing is outside the radius, so nothing is labelled");
+});
+
+function excludedLineFixture(filters) {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 10;
+  app.state.overviewFilters = filters;
+  app.state.trees.push({ id: "t1", commonName: "Near tree", ...makePoint(app, 0.002, 0) });
+  app.state.cows.push({ serialNo: "c1", ...makePoint(app, 0.003, 0) });
+  app.state.cows.push({ serialNo: "c2", ...makePoint(app, 0.004, 0) });
+  app.state.cows.push({ serialNo: "far-cow", ...makePoint(app, 0.5, 0) });
+}
+
+test("Nearby ends with an excluded-results line and a Show everything button when the filters hide results", () => {
+  excludedLineFixture(["trees"]);
+  const html = app.overviewNearestHtml();
+  const text = visibleTextOf(html);
+  assertShowsText(html, "Near tree");
+  assert.match(text, /Excluded 2 results that didn't match your filters\./, "counts the hidden in-radius items, not the far cow");
+  assert.match(html, /<button type="button"[^>]*data-nearby-show-everything[^>]*aria-label="Show everything, including 2 excluded results"[^>]*>Show everything\.<\/button>/);
+  assert.ok(html.lastIndexOf("Excluded 2") > html.lastIndexOf("Near tree"), "the line is the last row of the list");
+});
+
+test("Nearby shows no excluded line when nothing is hidden, with no filters, or with every category on", () => {
+  excludedLineFixture(["trees", "cows"]);
+  assertLacksText(app.overviewNearestHtml(), "Excluded", "every in-radius item is listed");
+  excludedLineFixture([]);
+  assertLacksText(app.overviewNearestHtml(), "Excluded", "no filters means nothing is excluded");
+  excludedLineFixture(app.everythingFilterKeys());
+  assertLacksText(app.overviewNearestHtml(), "Excluded", "the full set already shows everything");
+});
+
+test("Show everything clears the filters, saves them as Everything and returns the list to its top", () => {
+  excludedLineFixture(["trees"]);
+  const scroller = { scrollTop: 400 };
+  const hadQuery = Object.getOwnPropertyDescriptor(app.els.inspector, "querySelector");
+  app.els.inspector.querySelector = (selector) => selector === ".inspector-scroll" ? scroller : null;
+  try {
+    app.showEverythingFromNearbyList();
+  } finally {
+    if (hadQuery) Object.defineProperty(app.els.inspector, "querySelector", hadQuery); else delete app.els.inspector.querySelector;
+  }
+  assert.deepEqual(app.state.overviewFilters, app.everythingFilterKeys());
+  assert.equal(scroller.scrollTop, 0, "the list is back at its top");
+  assertLacksText(app.overviewNearestHtml(), "Excluded");
 });
 
 test("a frame drawn for a visitor on the map paints the walking-radius ring on the harness canvas", () => {
