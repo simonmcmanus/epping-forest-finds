@@ -111,6 +111,12 @@ function treeTagLabel(tree) {
   return text;
 }
 
+// A tree can be verified only when it carries a real tag: not null, empty, "0" or the register's "No Tag" text.
+function treeIsTagged(tree) {
+  const tag = treeTagLabel(tree);
+  return Boolean(tag) && !/^no\s*tag/i.test(tag);
+}
+
 function treeDisplayName(tree) {
   if (!tree) return "Unknown tree";
   return tree.commonName || treeTagLabel(tree) || "Veteran tree";

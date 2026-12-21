@@ -28849,6 +28849,19 @@ test("on a town page the reader's radar cone is drawn larger than the 80 m cone,
   assert.ok(elsewhere < onTown / 2, `off a town the cone stays the plain 80 m (${elsewhere} vs ${onTown})`);
 });
 
+test("an untagged tree checkpoint on a walk page shows no Verify card, a tagged one does", () => {
+  const phone = loadAppForTests();
+  phone.communityTreeCheckHtml = () => '<div class="community-check">Verify</div>';
+  const cp = { feature: { type: "veteran-tree", recordNumber: 1 } };
+  const tree = { recordNumber: 1, commonName: "Hornbeam", latitude: 51.65, longitude: 0.04, location: { wgs84: { latitude: 51.65, longitude: 0.04 }, britishNationalGrid: {} } };
+  for (const tagNumber of ["0", null, "", "No Tag"]) {
+    phone.state.trees = [{ ...tree, tagNumber }];
+    assert.doesNotMatch(phone.walkCheckpointTreeHtml(cp), /community-check/, `tag ${JSON.stringify(tagNumber)} is not verifiable`);
+  }
+  phone.state.trees = [{ ...tree, tagNumber: "20074" }];
+  assert.match(phone.walkCheckpointTreeHtml(cp), /community-check/);
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");

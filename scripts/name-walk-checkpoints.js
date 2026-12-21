@@ -25,6 +25,8 @@ const path = require("path");
 const DATA = path.join(__dirname, "..", "data");
 const FILE = path.join(DATA, "walk-checkpoints.json");
 const TREE_DETOUR_M = 40;
+// A tree checkpoint whose tree has no tag cannot be verified: it is swapped for the nearest tagged tree within this detour.
+const TAGGED_DETOUR_M = 60;
 const MAX_GAP_M = 1500;
 const MIN_SPACING_M = 150;
 const LANDMARK_RADIUS_M = 150;
@@ -85,6 +87,9 @@ function registerTrees() {
     for (const t of JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")).trees || []) {
       const w = t.location && t.location.wgs84;
       const common = (t.commonName || "").trim();
+      // Only a tagged tree can be verified, so only a tagged tree is a checkpoint (not null, empty, "0" or "No Tag").
+      const tag = t.tagNumber == null ? "" : String(t.tagNumber).trim();
+      if (!tag || Number(tag) === 0 || /^no\s*tag/i.test(tag)) continue;
       if (!w || !t.recordNumber || !(named.get(t.recordNumber) || common) || /dead|lost|fallen|felled/i.test(t.status || "")) continue;
       out.push({
         lon: w.longitude, lat: w.latitude, recordNumber: t.recordNumber, latin: t.latinName || null, common,
@@ -124,6 +129,17 @@ function nearestVertex(route, pt) {
   return best;
 }
 
+// The turn (degrees, 0-180) of the route at a vertex, from the bearings of the segments either side.
+function turnAt(route, i) {
+  const a = route[Math.max(0, i - 1)];
+  const b = route[i];
+  const c = route[Math.min(route.length - 1, i + 1)];
+  const bearing = (p, q) => Math.atan2((q[0] - p[0]) * Math.cos((p[1] * Math.PI) / 180), q[1] - p[1]);
+  let d = Math.abs(((bearing(b, c) - bearing(a, b)) * 180) / Math.PI) % 360;
+  if (d > 180) d = 360 - d;
+  return Math.round(d);
+}
+
 function addTreeCheckpoints(doc, routes, trees) {
   const walks = [...new Set(doc.checkpoints.map((cp) => cp.walk))];
   const out = [];
@@ -139,12 +155,33 @@ function addTreeCheckpoints(doc, routes, trees) {
     const pad = 0.002;
     // Trees near the route, each with the route vertex nearest to it (the checkpoint's position) and the detour to the tree.
     const near = [];
+    const wide = [];
     for (const t of trees) {
       if (t.lon < bbox[0] - pad || t.lon > bbox[2] + pad || t.lat < bbox[1] - pad || t.lat > bbox[3] + pad) continue;
       const v = nearestVertex(route, [t.lon, t.lat]);
+      if (v.d <= TAGGED_DETOUR_M) wide.push({ t, i: v.i, d: v.d, along: along[v.i] });
       if (v.d <= TREE_DETOUR_M) near.push({ t, i: v.i, d: v.d, along: along[v.i] });
     }
     const used = new Set(list.filter((cp) => cp.feature.recordNumber).map((cp) => cp.feature.recordNumber));
+    // A tree checkpoint whose tree is not a tagged register tree (so cannot be verified) takes the nearest tagged tree beside the
+    // route nearby, else it falls back to a corner where the walker passes.
+    const taggedIds = new Set(trees.map((t) => t.recordNumber));
+    for (const cp of list) {
+      if (cp.feature.type !== "veteran-tree" || taggedIds.has(cp.feature.recordNumber)) continue;
+      const here = nearestVertex(route, [cp.lon, cp.lat]).i;
+      const c = wide
+        .filter((n) => !used.has(n.t.recordNumber) && Math.abs(n.along - along[here]) <= MAX_GAP_M)
+        .sort((a, b) => a.d - b.d || a.t.recordNumber - b.t.recordNumber)[0];
+      if (c) {
+        used.add(c.t.recordNumber);
+        cp.lat = route[c.i][1];
+        cp.lon = route[c.i][0];
+        cp.alongM = Math.round(c.along);
+        cp.feature = treeFeature(c.t, c.d);
+      } else {
+        cp.feature = { type: "corner", turnDeg: turnAt(route, here) };
+      }
+    }
     // A corner with a tree beside it becomes that tree's checkpoint (the position stays where the walker passes).
     for (const cp of list) {
       if (cp.feature.type !== "corner") continue;

@@ -174,7 +174,7 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
     if (f.type === "veteran-tree") {
       trees++;
       assert.ok(f.recordNumber && f.name && f.name !== "Veteran tree", `${checkpointId(cp)} is named by its tree`);
-      assert.ok(f.treeOffsetM <= 40, `${checkpointId(cp)} tree is ${f.treeOffsetM} m from the route`);
+      assert.ok(f.treeOffsetM <= 60, `${checkpointId(cp)} tree is ${f.treeOffsetM} m from the route`);
       assert.ok(earns(cp));
     } else {
       assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
