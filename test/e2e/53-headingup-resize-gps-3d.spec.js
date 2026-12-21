@@ -197,6 +197,22 @@ function useFrameClock(page) {
   });
 }
 
+/**
+ * Counts time in drawn map frames: from here performance.now() advances 64 ms for each frame the app draws, and
+ * not at all between them. useFrameClock still moves with the browser's animation frames, so a starved 3D draw
+ * that lands several browser frames after the heading was lost finds the ease already well under way (the cone
+ * nearly faded before its second sampled frame). Here the first frames drawn after the loss are always the first
+ * 64 ms steps of the ease, however slow the machine.
+ */
+function useDrawClock(page) {
+  return page.evaluate(() => {
+    let now = performance.now();
+    performance.now = () => now;
+    const drawn = window.draw;
+    window.draw = function (...args) { now += 64; return drawn.apply(this, args); };
+  });
+}
+
 const backToNorthUp = (page) => page.waitForFunction(
   () => state.renderedNavigationHeading == null && state.headingUpEntryAnim == null && !Number.isFinite(state.compassHeading),
   null, { polling: "raf", timeout: 10000 },
@@ -1063,7 +1079,7 @@ test("when the heading is lost the selected place's compass arrow turns with the
 
 test("when the heading is lost the radar cone fades out with the map's turn instead of vanishing on the first frame", async ({ page }) => {
   await flatHeadingUp(page);
-  await useFrameClock(page);
+  await useDrawClock(page);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);

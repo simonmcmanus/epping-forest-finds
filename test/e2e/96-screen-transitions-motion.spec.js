@@ -65,9 +65,10 @@ async function collect(page) {
   return page.evaluate(() => window.__motion);
 }
 
-// Observable end of a slide: no ghost screen left and nothing animating inside the panel.
+// Observable end of a slide: no ghost screen left and no slide or fade still running inside the panel. An endless ambient glow
+// (the walk fact lightbulb) is decoration, not a slide, and never ends, so only animations that finish are waited for.
 async function waitForSlidesDone(page) {
-  await page.waitForFunction(() => !document.querySelector(".inspector-screen-ghost") && !document.querySelector("#inspector").getAnimations({ subtree: true }).some((a) => a.playState === "running"));
+  await page.waitForFunction(() => !document.querySelector(".inspector-screen-ghost") && !document.querySelector("#inspector").getAnimations({ subtree: true }).some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity));
   await waitForUiToSettle(page);
 }
 

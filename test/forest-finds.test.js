@@ -514,6 +514,7 @@ globalThis.__forestFindsTest = {
   nearbyPlacesByFilterWithinDistance,
   nearbyWaterFeaturesWithinDistance,
   toPathFeature,
+  toRoadFeature,
   extractWaterFeatures,
   overviewNearestHtml,
   walkingRadiusOff,
@@ -13688,6 +13689,67 @@ test("a connector through a building is blocked, one beside it is not, and a pin
     // Starting 3m from the west wall and ending 3m past the east wall still runs through the house.
     assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - 13 / 69000), routingWorldPoint(51.6500, 0.0010 + 13 / 69000)), true,
       "beginning beside one wall and ending beside the other is still a walk through the house");
+    // A 1m shed with the ends 1.5m outside each wall is within reach of both walls but is still walked through.
+    app.state.buildingFeatures = [buildingFeatureAround(51.6500, 0.0010, 0.5)];
+    const shedLon = (0.5 + 1.5) / 111320 / Math.cos(51.65 * Math.PI / 180);
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0010 + shedLon)), true,
+      "a thin building cannot be crossed because both ends are near its walls");
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0000)), false,
+      "walking away from the shed is still free");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("a walk from a pin sitting on the wall of its own building is not refused because the way out runs through that building", () => {
+  // A pin is often a building centroid or a point on its outline, so it can land a few centimetres outside
+  // its own house. Every way onto the network from there then starts by crossing that house.
+  const house = buildingFeatureAround(51.6500, 0.0000, 10);
+  const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+  const path = routingFeature("footway", [[51.6490, 0.0004], [51.6510, 0.0004]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const pin = routingWorldPoint(51.6500, -dLon - 0.1 / 69000); // 0.1m west of the west wall; the path is east of the house
+  const to = routingWorldPoint(51.6508, 0.0004);
+  app.state.buildingFeatures = [house];
+  try {
+    const route = app.findRoutePoints(graph, pin, to, { ...routingOptions(), connectorBlocked: app.routeConnectorBlocked });
+    assert.ok(route, "a place on the wall of its own building still has a walking route");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("a walker standing well outside a building is still not routed through it", () => {
+  const house = buildingFeatureAround(51.6500, 0.0000, 10);
+  const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+  const path = routingFeature("footway", [[51.6490, 0.0004], [51.6510, 0.0004]]);
+  const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);
+  const walker = routingWorldPoint(51.6500, -dLon - 4 / 69000); // 4m west of the wall
+  const to = routingWorldPoint(51.6508, 0.0004);
+  app.state.buildingFeatures = [house];
+  try {
+    const route = app.findRoutePoints(graph, walker, to, { ...routingOptions(), connectorBlocked: app.routeConnectorBlocked, maxSnapMetres: 40 });
+    assert.equal(route, null, "the only way onto the path from here is through the house");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("the Gardeners Arms on York Hill has a walking route from the nearby road", () => {
+  // Real data: the pub's pin is 0.1m outside its own building, and every connector from it used to cross that building.
+  const root = path.join(__dirname, "..", "data");
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
+  const roads = readJson("local-roads.geojson").features.map((f) => app.toRoadFeature(f)).filter(Boolean);
+  const paths = readJson("local-paths.geojson").features.map((f) => app.toPathFeature(f)).filter(Boolean);
+  const graph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+  app.state.buildingFeatures = readJson("local-environment-buildings.geojson").features.filter((f) => f && f.geometry && f.properties);
+  try {
+    const pub = routingWorldPoint(51.654488, 0.060058);
+    for (const [latitude, longitude] of [[51.6560, 0.0620], [51.6530, 0.0580], [51.6548, 0.0640]]) {
+      const route = app.findRoutePoints(graph, routingWorldPoint(latitude, longitude), pub,
+        { ...routingOptions(), connectorBlocked: app.routeConnectorBlocked });
+      assert.ok(route, `a walk from ${latitude},${longitude} to the Gardeners Arms exists`);
+    }
   } finally {
     app.state.buildingFeatures = [];
   }

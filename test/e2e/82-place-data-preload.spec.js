@@ -85,9 +85,10 @@ test("datasets that land in the same frame cause one overview rebuild and one bo
     window.calculateBounds = (...args) => { bounds += 1; return realBounds(...args); };
     // Eight datasets landing back to back, as the cached files do on an offline boot.
     for (let i = 0; i < 8; i += 1) refreshAfterLateData();
-    // Wait for the pass itself to run (the loader clears its pending pass when it does), then for the frame after it.
+    // Wait for the pass itself to run (the loader clears its pending pass when it does) and for the Nearby refresh it queues
+    // (a trailing debounce, so the burst is rebuilt once after it), then for the frame after.
     await new Promise((resolve) => {
-      const poll = () => (dataChangePass === null ? requestAnimationFrame(() => resolve()) : setTimeout(poll, 10));
+      const poll = () => (dataChangePass === null && !overviewRefreshPending() ? requestAnimationFrame(() => resolve()) : setTimeout(poll, 10));
       poll();
     });
     window.selectOverview = realOverview;

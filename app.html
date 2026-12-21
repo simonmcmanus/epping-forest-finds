@@ -207,6 +207,10 @@
           <span class="nearby-anchor-bar-text">Showing places near where you tapped</span>
           <button class="walk-chip walk-chip-btn" type="button" data-action="reset-nearby-anchor"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span class="nearby-anchor-reset-label">Use my location</span></button>
         </div>
+        <!-- Shown once after ?nuke=true when the app could not be refreshed (showRefreshNotice, js/nav.js). Tap to dismiss. -->
+        <div id="refreshNotice" class="nearby-anchor-bar refresh-notice" role="status" hidden>
+          <span class="refresh-notice-text">We couldn't update the app just now, so you're still on the version you had. Try again when you have a better connection.</span>
+        </div>
         <!-- The single, non-blocking permission ask (showConsentBanner, js/app.js): location,
              cookies and compass from one tap. It floats over the map, outside the Nearby panel --
              boot moves it to <body> (floatConsentPrompts), so it never pushes the list down. -->
@@ -247,7 +251,7 @@
             <div class="inspector-title-section panel-header">
               <span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>
               <div class="inspector-title-copy">
-                <h2 id="inspectorTitle">Epping Forest Finds</h2>
+                <h1 id="inspectorTitle">Epping Forest Finds</h1>
                 <p id="inspectorType" class="type"></p>
               </div>
               <!-- Header action slot: stays hidden on Nearby (its radius pill is in the body); Community uses the corner for Sign out. -->

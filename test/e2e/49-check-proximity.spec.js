@@ -1263,7 +1263,8 @@ test.describe("Check chip and near cue layout on phones", () => {
     await page.goBack();
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.locator(CARD).locator(".community-mine")).toContainText("You reported: Verified here");
-    await page.waitForFunction(() => document.getAnimations().length === 0);
+    // A finished animation that holds its end state (fill: forwards, as the chip's expand does) stays listed for good: wait for none still moving.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState === "finished"));
     const g = await page.evaluate(() => {
       const card = document.querySelector("#inspectorBody .community-check");
       const shown = (el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.display !== "none" && cs.visibility !== "hidden" && r.height > 0; };

@@ -68,6 +68,9 @@
       // The cached app and worker are removed only when that download completed in full
       // (ok === true); on a failure or the 20 second timeout they are kept, so an offline or
       // slow connection never costs the reader their working offline shell.
+      // When the refresh did not happen, the app is told once through sessionStorage (cleared above, so
+      // this is the only value in it) and shows a notice after the redirect.
+      let refreshFailed = false;
       const controller = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
       if (controller) {
         const synced = await new Promise((resolve) => {
@@ -92,6 +95,7 @@
           }
         });
         if (synced) await clearCachedApp();
+        else refreshFailed = true;
       } else {
         // There is no active worker to refresh on a first visit or after a failed registration,
         // so there is no download to wait for and any abandoned cache is simply removed.
@@ -116,6 +120,9 @@
           }
         }
       } catch {}
+      if (refreshFailed) {
+        try { sessionStorage.setItem("nuke-refresh-failed", "1"); } catch {}
+      }
       current.pathname = returnPath;
       current.searchParams.delete("nuke");
       current.searchParams.delete("nukeReturnPath");

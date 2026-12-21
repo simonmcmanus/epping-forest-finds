@@ -998,6 +998,7 @@ function drawFrame() {
       drawOverviewDetail(ctx);
     }
   }
+  drawTownEdgeDimming(ctx);
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);
@@ -2998,9 +2999,8 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
-function walkingRingRadiusOpacity(now = performance.now()) {
-  const target = walkingRadiusOff() || townFrameScope() ? 0 : 1;
-  const fade = _ringAllFade;
+// One fade per wash: eases its opacity towards the target it is given, over RING_FADE_MS (or at once under reduced motion).
+function easedRingOpacity(fade, target, now) {
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;
   if (fade.to !== target) {
@@ -3014,8 +3014,62 @@ function walkingRingRadiusOpacity(now = performance.now()) {
   return current;
 }
 
+function easedRingFadeInProgress(fade, now) {
+  return fade.duration > 0 && now - fade.startedAt < fade.duration;
+}
+
+function walkingRingRadiusOpacity(now = performance.now()) {
+  return easedRingOpacity(_ringAllFade, walkingRadiusOff() || townFrameScope() ? 0 : 1, now);
+}
+
 function walkingRingRadiusFadeInProgress(now = performance.now()) {
-  return _ringAllFade.duration > 0 && now - _ringAllFade.startedAt < _ringAllFade.duration;
+  return easedRingFadeInProgress(_ringAllFade, now);
+}
+
+// The town's edge gets the same wash the Nearby radius puts round the walkable circle: everything outside the town's
+// border is dimmed, the inside stays clear, so the reader's focus stays on the town. It is drawn with the town border
+// (drawTownBorder) and uses the walking wash's own colour, so light and dark follow the map palette. It fades in when a
+// town view opens and fades out with the same free-pan fade as the Nearby ring, so panning away and recentring
+// remove and restore it exactly as they do on Nearby.
+const _townEdgeFade = { from: 0, to: 0, startedAt: 0, duration: 0 };
+
+function townEdgeDimWanted() {
+  if (!townFrameScope() || state.townChoosing) return false;
+  if (typeof communityScreenOpen === "function" && communityScreenOpen()) return false;
+  return !hasRealSelection();
+}
+
+// While the reader drags or pinches the town map the edge wash steps back, as the Nearby ring does in a free pan. A town
+// map never enters free pan (freePanEligible is for the Nearby screen), so it follows the gesture itself and fades back in
+// once the gesture lets go.
+function townEdgeOpacity(now = performance.now()) {
+  const moving = Boolean(state.dragging || state.freePanPinch);
+  return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() && !moving ? 1 : 0, now);
+}
+
+function drawTownEdgeDimming(ctx) {
+  const now = performance.now();
+  const opacity = townEdgeOpacity(now) * walkingRingOpacity(now);
+  if (easedRingFadeInProgress(_townEdgeFade, now) || walkingRingFadeInProgress(now)) requestDraw();
+  if (!(opacity > 0.004)) return;
+  const scope = townFrameScope();
+  if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 3) return;
+  const ring = townBorderWorld(scope.town.border);
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * Math.min(1, opacity);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+  for (let index = 0; index < ring.count; index += 1) {
+    const point = environmentVertexToScreen(ring.flat, index);
+    if (index === 0) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = MP.walkingDim;
+  ctx.fill("evenodd");
+  ctx.restore();
+  ctx.globalAlpha = alpha;
 }
 
 function drawWalkingRadius(ctx) {
@@ -3098,7 +3152,10 @@ const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
 // a connector through a house is not a walk anyone can take. A building that holds one of the ends
 // is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
-// somewhere. Buildings that have not loaded yet block nothing.
+// somewhere. An end within ROUTE_OWN_BUILDING_METRES (2m) of a wall counts the same, because a pin on an
+// outline can land just outside its own house, but only when just one end is that close: with both ends
+// within 2m of the same building's walls (a 1m shed with an end 2m outside each wall) the connector is a
+// walk through it, so it stays blocked. Buildings that have not loaded yet block nothing.
 function routeConnectorBlocked(a, b) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
@@ -3106,6 +3163,8 @@ function routeConnectorBlocked(a, b) {
     minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
     minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
+  // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
+  const tolerance = ROUTE_OWN_BUILDING_METRES / (111320 * Math.cos(unprojectPoint(a).latitude * Math.PI / 180));
   const inner = {
     a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
     b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
@@ -3116,10 +3175,29 @@ function routeConnectorBlocked(a, b) {
       const ring = polygon[0];
       if (!ring || ring.length < 6) continue;
       if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
+      // A pin is often a building's centroid or a point on its outline, so it can sit a few centimetres
+      // outside its own house; every way out then starts by crossing that house. An end this close to a wall
+      // belongs to the building, the same as one inside it, unless both ends are, which is a walk across it.
+      if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
       // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
       // read as touching that wall.
       if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
     }
+  }
+  return false;
+}
+
+const ROUTE_OWN_BUILDING_METRES = 2;
+
+function routePointNearRing(ring, p, tolerance) {
+  const limitSq = tolerance * tolerance;
+  const n = ring.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const ax = ring[j * 2], ay = ring[j * 2 + 1], dx = ring[i * 2] - ax, dy = ring[i * 2 + 1] - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
+    const ex = p.x - ax - dx * t, ey = p.y - ay - dy * t;
+    if (ex * ex + ey * ey <= limitSq) return true;
   }
   return false;
 }
@@ -4214,6 +4292,50 @@ function reanchorGroup(nodes, live, grid, cell, index, threshold, budget) {
   return false;
 }
 
+// The chains as one cluster per face-sized spot (see groupMapMarkers): per chain and kind, seeds a face apart chosen
+// farthest-first from the member lowest in the world, every member joining its nearest seed. A kind with one member, or
+// where every member is within a face of the first, stays as it is. Null when no chain has more than one member.
+function spacedClusterGroups(nodes, chains, dpr, margin) {
+  const faceW = MARKER_REACH_X * 2 * dpr + margin, faceH = MARKER_REACH_Y * dpr + margin;
+  const groups = [];
+  let any = false;
+  for (const { root, members } of chains) {
+    if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
+    const byKind = new Map();
+    for (const i of members) { const list = byKind.get(nodes[i].kind); if (list) list.push(i); else byKind.set(nodes[i].kind, [i]); }
+    for (const part of byKind.values()) {
+      if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
+      any = true;
+      const apart = (a, b) => Math.max(Math.abs(nodes[a].sp.x - nodes[b].sp.x) / faceW, Math.abs(nodes[a].sp.y - nodes[b].sp.y) / faceH);
+      let first = part[0];
+      for (const i of part) {
+        const p = nodes[i].item.point, q = nodes[first].item.point;
+        if (p.x < q.x || (p.x === q.x && p.y < q.y)) first = i;
+      }
+      const seeds = [first];
+      const nearest = part.map((i) => apart(i, first));
+      for (;;) {
+        let far = -1, farDistance = 1;
+        for (let k = 0; k < part.length; k++) if (nearest[k] > farDistance) { farDistance = nearest[k]; far = k; }
+        if (far < 0) break;
+        seeds.push(part[far]);
+        for (let k = 0; k < part.length; k++) nearest[k] = Math.min(nearest[k], apart(part[k], part[far]));
+      }
+      const owned = seeds.map(() => []);
+      for (const i of part) {
+        let best = 0, bestDistance = Infinity;
+        seeds.forEach((seed, k) => { const d = apart(i, seed); if (d < bestDistance) { bestDistance = d; best = k; } });
+        owned[best].push(i);
+      }
+      owned.forEach((list, k) => {
+        list.sort((a, b) => a - b);
+        groups.push({ members: list, seed: list.length > 1 ? seeds[k] : list[0], cut: true });
+      });
+    }
+  }
+  return any ? groups : null;
+}
+
 // Merges, until no two painted markers overlap, every pair of groups where one came from a cut (or an earlier merge):
 // a face placed in one cell can reach a face or a pin in the next, and nothing painted may sit under another
 // painted marker. Each round a group merges with its lowest-ranked overlapping neighbour; past the round limit
@@ -4900,6 +5022,21 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
     ({ groups, placedAnchors, cutAny } = finer);
     cellLevel -= 1;
     cellWidth /= 2;
+  }
+  // A compact patch (a town's ten pubs, trees in one clump) can still be one cluster after the grid has been halved, because
+  // cells that are all within a face of each other merge again. Then place faces by spacing instead of by cell: seeds are
+  // picked a face apart (each the member farthest from those already picked, starting from the one lowest in the world, so
+  // a pan changes nothing), and every member joins its nearest seed. The faces cannot overlap by construction.
+  if (!countsOnly && memoryKey === "main" && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
+    const spreadGroups = spacedClusterGroups(nodes, chains, dpr, margin);
+    if (spreadGroups) {
+      const merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
+      if (shown({ groups: merged }) > shown({ groups })) {
+        groups = merged;
+        placedAnchors = new Map();
+        cellWidth = 0;
+      }
+    }
   }
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
@@ -6644,12 +6781,14 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
     // no-location state colliding on one constant "none".
     return `none|${state.overviewFilters.join(",")}`;
   }
+  // The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
+  const townKey = typeof townCategoryScope === "function" && townCategoryScope() ? townCategoryScope().town.slug : "";
   // The radius is part of the key on every screen now, Filters/Settings/Report included: their
   // highlighted set is the in-radius one, so a ring resized from any of them has to invalidate
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
