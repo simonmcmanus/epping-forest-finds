@@ -2842,9 +2842,8 @@ function filterMarkerOpacityFor(kind, item) {
     return 1;
   }
 
-  if (kind === "cow") {
-    return isSubfilterActive("cows") ? 1 : 0.5;
-  }
+  // Cows are not dimmed by a filter: at rest a pin is fully drawn or not drawn, never half faded.
+  if (kind === "cow") return 1;
 
   const activePlaceFilters = getActivePlaceFilterKeys();
   if (!activePlaceFilters.length) return 0.3;
