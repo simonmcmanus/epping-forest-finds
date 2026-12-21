@@ -5074,7 +5074,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex) }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -5082,6 +5082,17 @@ function walkNearbyHtml(walk) {
   const start = walk.start || walk.stops[0];
   if (!start) return "";
   return nearbySectionsHtml({ latitude: start.lat, longitude: start.lon, name: start.name });
+}
+
+// The foot of the walk overview: up to three other walks nearest this one's start (the walks list's own tiles), then a link to
+// every walk, so a reader on a walk can jump to a neighbour or get back to the list.
+function walkOtherWalksHtml(walk) {
+  if (!walksEnabled()) return "";
+  const start = walk.start || walk.stops[0];
+  const pool = (typeof loadedWalks === "function" && loadedWalks()) || [];
+  const others = start ? walksByStartDistance(pool.filter((item) => item.id !== walk.id && !isStartOnlyWalk(item)), { latitude: start.lat, longitude: start.lon }, distanceMetres, null).slice(0, 3) : [];
+  const list = others.length ? `<section class="walk-other-walks" aria-labelledby="walk-other-walks-heading"><h3 class="detail-section-heading" id="walk-other-walks-heading">Other walks nearby</h3><ul class="walk-list">${others.map(({ walk: other }) => walkCardTileHtml(other)).join("")}</ul></section>` : "";
+  return `${list}${listCtaMarkup({ href: "/walks", label: "Show all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" })}`;
 }
 
 // The places the walk goes through: standard place tiles on the walk page (heading), a row of town shields at the bottom of every stop and checkpoint panel: the towns the walk goes through, the starting town first, each linking to that town's place page.
