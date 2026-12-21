@@ -126,6 +126,22 @@ test.describe("Radius gesture with a location fix", () => {
     await expect(page.locator("#radiusGestureHint")).toBeHidden();
   });
 
+  test("the pinch hint is readable: it sits on the map, clear of the Nearby panel", async ({ page }) => {
+    await trackpadPinch(page);
+    await expect(page.locator("#radiusGestureHint")).toBeVisible();
+    const hint = await page.locator("#radiusGestureLabel").boundingBox();
+    const panel = await page.locator("#inspector").boundingBox();
+    expect(hint).not.toBeNull();
+    const overlaps = hint.x < panel.x + panel.width && hint.x + hint.width > panel.x
+      && hint.y < panel.y + panel.height && hint.y + hint.height > panel.y;
+    expect(overlaps, "the hint should not sit under the Nearby panel").toBe(false);
+    // The label is pointer-events: none, so hit-testing cannot see it: check it is on the map, inside the viewport.
+    const viewport = page.viewportSize();
+    expect(hint.x).toBeGreaterThanOrEqual(0);
+    expect(hint.x + hint.width).toBeLessThanOrEqual(viewport.width);
+    expect(hint.y).toBeGreaterThanOrEqual(0);
+  });
+
   test("snapshot: radius label while pinching", async ({ page }) => {
     await markHintSeen(page);
     await page.reload();

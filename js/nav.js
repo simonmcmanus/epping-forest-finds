@@ -2860,9 +2860,45 @@ function placeRadiusGestureLabel() {
   const hasRing = geometry && Number.isFinite(geometry.center.x) && Number.isFinite(geometry.center.y) && Number.isFinite(geometry.radiusPx);
   const x = hasRing ? geometry.center.x : width / 2;
   const top = hasRing ? geometry.center.y - geometry.radiusPx - 12 : 72;
-  const half = Math.min(width / 2, 140);
+  // Half the label as drawn (the hint line makes it wider than the minutes alone), so the whole label stays on the map.
+  const half = Math.min(width / 2, (label.offsetWidth || 280) / 2);
   label.style.left = `${Math.round(clamp(x, half, width - half))}px`;
   label.style.top = `${Math.round(clamp(top, 72, Math.max(72, height * 0.5)))}px`;
+  keepRadiusGestureLabelClearOfPanel();
+  // The hint line and fonts can change the label size a frame later, so the fit runs again once laid out.
+  requestAnimationFrame(keepRadiusGestureLabelClearOfPanel);
+}
+
+// The Nearby panel is a card over the map (a column on a desktop, a sheet on a phone). A ring that sits under it
+// would put the label behind it, so the label moves to the open part of the map: the middle of the strip left of a
+// side card, or just above a sheet. Then it is kept inside the map's edges, measured as drawn.
+function keepRadiusGestureLabelClearOfPanel() {
+  const label = els.radiusGestureLabel;
+  const card = els.inspector;
+  const stage = els.mapStage;
+  if (!label || !card || !stage || label.hidden) return;
+  const stageRect = stage.getBoundingClientRect();
+  const cardRect = card.getBoundingClientRect();
+  if (!stageRect.width || !cardRect.width || !cardRect.height) return;
+  const overlapsCard = () => {
+    const box = label.getBoundingClientRect();
+    return box.right > cardRect.left && box.left < cardRect.right && box.bottom > cardRect.top && box.top < cardRect.bottom;
+  };
+  if (overlapsCard()) {
+    if (cardRect.left > stageRect.left + stageRect.width / 2) {
+      label.style.left = `${Math.round((cardRect.left - stageRect.left) / 2)}px`;
+    } else {
+      label.style.top = `${Math.round(cardRect.top - stageRect.top - 8)}px`;
+    }
+  }
+  // Nudge sideways so the whole label is on the map as it is drawn.
+  const box = label.getBoundingClientRect();
+  let dx = 0;
+  if (box.left < stageRect.left + 8) dx = stageRect.left + 8 - box.left;
+  else if (box.right > stageRect.right - 8) dx = stageRect.right - 8 - box.right;
+  if (dx) label.style.left = `${Math.round((parseFloat(label.style.left) || 0) + dx)}px`;
+  const top = label.getBoundingClientRect().top;
+  if (top < stageRect.top + 8) label.style.top = `${Math.round((parseFloat(label.style.top) || 0) + (stageRect.top + 8 - top))}px`;
 }
 
 function showRadiusGestureLabel(minutes) {
