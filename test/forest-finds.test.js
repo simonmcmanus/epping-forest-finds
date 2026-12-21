@@ -12391,6 +12391,24 @@ test("the inspector back arrow returns to Nearby when the app was opened straigh
   assert.equal(app.state.filterScreenOpen, false, "so the arrow returns to Nearby rather than leaving the site");
 });
 
+test("the inspector back arrow on a walk opened by a link goes up to the Walks list, never to Nearby", () => {
+  resetData(app);
+  resetRouter(app, "/walks/golden-hill-trail");
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  const realOpen = app.swapGlobalFunction("openWalksPage", () => { opened += 1; });
+  let opened = 0;
+  try {
+    app.state.selected = { type: "walk", walkId: "golden-hill-trail" };
+    assert.equal(app.canGoBackInApp(), false, "a link opened in a fresh tab has nothing of this app's behind it");
+    app.navigateBack();
+    assert.equal(opened, 1, "Back opens the Walks list the walk belongs to");
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.swapGlobalFunction("openWalksPage", realOpen);
+    app.state.selected = null;
+  }
+});
+
 test("selecting something other than a tree or a place names it in the URL instead of clearing it", () => {
   resetData(app);
   resetRouter(app);
