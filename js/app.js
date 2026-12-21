@@ -802,14 +802,17 @@ async function revealMapCenteredOnUser() {
 }
 
 
-// ?nuke=true clears exactly what Settings' "Refresh both" clears, then returns to the same URL
+// ?nuke=all clears exactly what Settings' "Refresh both" clears (plus storage); ?nuke=true only
+// refreshes the app code and keeps data and storage. Both then return to the same URL
 // without the flag. The flag is stripped before refreshCachedState reloads the page: otherwise the
 // reload would land back on ?nuke=true and wipe everything again, forever. Online, boot must pause
 // while the clear is in flight or the normal route setup can rewrite the URL before reload. Offline
 // there is nothing to clear, so the flag is simply dropped and boot carries on as normal.
 function nukeIfRequested() {
   const url = new URL(window.location.href);
-  if (url.searchParams.get("nuke") !== "true") return false;
+  // "true" refreshes app code only; "all" is the full reset (nuke.html decides which from the URL).
+  const nuke = url.searchParams.get("nuke");
+  if (nuke !== "true" && nuke !== "all") return false;
 
   // A stale service worker can serve this app shell before the current app code is available.
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
@@ -4009,6 +4012,46 @@ function overviewItemsForActiveFilter() {
   return storeOverviewItemsCache(cacheKey, scanned.entries);
 }
 
+// Items the list could hold with every category on, counted by the list's own machinery (per-filter scan, the same dedupe, reported-here
+// trees) so "Show everything" reveals exactly the number the excluded line states.
+function everythingInRadiusCount(latitude, longitude, maxMetres, filterKeys = everythingFilterKeys()) {
+  const keys = getActivePointFilterKeys(new Set(filterKeys));
+  const entries = [];
+  for (const filterKey of keys) entries.push(...inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres));
+  const unique = uniqueSortedOverviewEntries(entries);
+  return (keys.includes("trees") ? withReportedHereEntries(unique, latitude, longitude, maxMetres) : unique).length;
+}
+
+// How many in-radius items the active category filters leave out of the Nearby list: everything inside the walking radius
+// minus the active matches (fallback rows from outside the radius never count). Memoised on what the list's own scan is keyed on.
+let _hiddenByFiltersCache = null;
+function overviewHiddenByFiltersCount() {
+  const origin = stableNearbyOrigin();
+  if (!origin) return 0;
+  const maxMetres = walkingDistanceToMetres(state.walkingDistanceMinutes);
+  // A category landing lists the whole category at any distance, so its rows are not flagged out of radius: count the active
+  // matches inside the walk by the same scan, so what "Show everything" adds is still measured against the same ring.
+  const survey = categoryLandingSurvey();
+  // The survey's shown count is a full in-radius scan, so it is taken only on a memo miss (it is a function of the key's inputs);
+  // the non-survey count reads the list's own cached entries, which is cheap, and stays in the key.
+  const listShown = survey ? null : overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length;
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  const key = `${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}|${listShown}|${survey}`;
+  if (_hiddenByFiltersCache && _hiddenByFiltersCache.key === key && overviewItemsDatasetsUnchanged(_hiddenByFiltersCache)) return _hiddenByFiltersCache.count;
+  const shown = survey ? everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres, state.overviewFilters) : listShown;
+  const total = everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres);
+  _hiddenByFiltersCache = {
+    key,
+    count: Math.max(0, total - shown),
+    trees: state.trees,
+    cows: state.cows,
+    landmarks: state.landmarks,
+    paths: state.paths,
+    waterFeatures: state.waterFeatures,
+  };
+  return _hiddenByFiltersCache.count;
+}
+
 // The scan behind a free-panned map's pins (state.panReach). settlePan (js/nav.js) runs it once the map
 // has stopped, as a timer task, so the first draw after a settle only reads it; buildFullNearbyIconLookup
 // (js/renderer.js) asks for it through panReachScanEntries, which scans again (as it always did) when what
@@ -4038,83 +4081,8 @@ function panReachScanEntries(reach) {
   return entries;
 }
 
-// The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
-// of a point, nearest first, with the nearest few of any filter that has none marked outOfRadius.
-// The list scans around the browse origin at the walking radius; the pins of a free-panned map
-// scan around what is on screen (panReachEntries). Pure: no cache, no state written.
-function scanOverviewItemsAround(latitude, longitude, maxMetres) {
-  const hasFilters = state.overviewFilters.length > 0;
-  if (hasFilters) {
-    const activePointFilters = getActivePointFilterKeys();
-    if (!activePointFilters.length) {
-      return { entries: [], outsideRadiusFallback: false };
-    }
-    const selectedEntries = [];
-    const filterTypesWithResults = new Set();
-
-    for (const filterKey of activePointFilters) {
-      let entriesForFilter = [];
-
-      if (filterKey === "trees") {
-        entriesForFilter = nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
-          kind: "tree",
-          type: "tree",
-          item: tree,
-          metres,
-        }));
-      } else if (filterKey === "cows") {
-        entriesForFilter = nearbyCowsWithinDistance(latitude, longitude, maxMetres).map(({ cow, metres }) => ({
-          kind: "cow",
-          type: "cow",
-          item: cow,
-          metres,
-        }));
-      } else if (filterKey === "waymarked_trails") {
-        entriesForFilter = nearbyWaymarkedPathsWithinDistance(latitude, longitude, maxMetres).map(({ path, metres }) => ({
-          kind: "waymarked_trails",
-          type: "path",
-          item: path,
-          metres,
-        }));
-      } else if (filterKey === "ponds_streams") {
-        entriesForFilter = nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres).map(({ water, metres }) => ({
-          kind: "ponds_streams",
-          type: "water",
-          item: water,
-          metres,
-        }));
-      } else {
-        entriesForFilter = nearbyPlacesByFilterWithinDistance(latitude, longitude, (place) => matchesPlaceFilter(place, filterKey), maxMetres).map(({ place, metres }) => ({
-          kind: filterKey,
-          type: "landmark",
-          item: place,
-          metres,
-        }));
-      }
-
-      if (entriesForFilter.length > 0) {
-        selectedEntries.push(...entriesForFilter);
-        filterTypesWithResults.add(filterKey);
-      } else {
-        // No items within radius for this filter - add nearest 3 as fallback.
-        // outOfRadiusFilterKey records *which* filter went unanswered: entry.kind is the item's
-        // own kind ("tree" for the "trees" filter), so it cannot be matched back to a filter key
-        // on its own, and the camera reveal below needs exactly that mapping.
-        const fallbackEntries = nearestOverviewEntriesForFilter(filterKey, latitude, longitude, 3);
-        for (const entry of fallbackEntries) {
-          entry.outOfRadius = true;
-          entry.outOfRadiusFilterKey = filterKey;
-          selectedEntries.push(entry);
-        }
-      }
-    }
-
-    const uniqueEntries = uniqueSortedOverviewEntries(selectedEntries);
-    const sortedEntries = activePointFilters.includes("trees") ? withReportedHereEntries(uniqueEntries, latitude, longitude, maxMetres) : uniqueEntries;
-    const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
-    return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
-  }
-
+// Every item inside the walking radius, whatever the filters, nearest first (the filterless list, and the total the "excluded" line counts against).
+function everythingEntriesAround(latitude, longitude, maxMetres) {
   const entries = [];
   entries.push(
     ...nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
@@ -4156,7 +4124,91 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
       metres,
     }))
   );
-  const sortedEntries = withReportedHereEntries(entries.sort((a, b) => a.metres - b.metres), latitude, longitude, maxMetres);
+  return withReportedHereEntries(entries.sort((a, b) => a.metres - b.metres), latitude, longitude, maxMetres);
+}
+
+// The in-radius matches of one point filter, nearest first. The one place a filter key turns into a scan, shared by the list's
+// own scan and the excluded line's total.
+function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres) {
+  if (filterKey === "trees") {
+    return nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
+      kind: "tree",
+      type: "tree",
+      item: tree,
+      metres,
+    }));
+  } else if (filterKey === "cows") {
+    return nearbyCowsWithinDistance(latitude, longitude, maxMetres).map(({ cow, metres }) => ({
+      kind: "cow",
+      type: "cow",
+      item: cow,
+      metres,
+    }));
+  } else if (filterKey === "waymarked_trails") {
+    return nearbyWaymarkedPathsWithinDistance(latitude, longitude, maxMetres).map(({ path, metres }) => ({
+      kind: "waymarked_trails",
+      type: "path",
+      item: path,
+      metres,
+    }));
+  } else if (filterKey === "ponds_streams") {
+    return nearbyWaterFeaturesWithinDistance(latitude, longitude, maxMetres).map(({ water, metres }) => ({
+      kind: "ponds_streams",
+      type: "water",
+      item: water,
+      metres,
+    }));
+  } else {
+    return nearbyPlacesByFilterWithinDistance(latitude, longitude, (place) => matchesPlaceFilter(place, filterKey), maxMetres).map(({ place, metres }) => ({
+      kind: filterKey,
+      type: "landmark",
+      item: place,
+      metres,
+    }));
+  }
+}
+
+// The scan behind the Nearby list and the map pins: every match of the active filters within maxMetres
+// of a point, nearest first, with the nearest few of any filter that has none marked outOfRadius.
+// The list scans around the browse origin at the walking radius; the pins of a free-panned map
+// scan around what is on screen (panReachEntries). Pure: no cache, no state written.
+function scanOverviewItemsAround(latitude, longitude, maxMetres) {
+  const hasFilters = state.overviewFilters.length > 0;
+  if (hasFilters) {
+    const activePointFilters = getActivePointFilterKeys();
+    if (!activePointFilters.length) {
+      return { entries: [], outsideRadiusFallback: false };
+    }
+    const selectedEntries = [];
+    const filterTypesWithResults = new Set();
+
+    for (const filterKey of activePointFilters) {
+      const entriesForFilter = inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres);
+
+      if (entriesForFilter.length > 0) {
+        selectedEntries.push(...entriesForFilter);
+        filterTypesWithResults.add(filterKey);
+      } else {
+        // No items within radius for this filter - add nearest 3 as fallback.
+        // outOfRadiusFilterKey records *which* filter went unanswered: entry.kind is the item's
+        // own kind ("tree" for the "trees" filter), so it cannot be matched back to a filter key
+        // on its own, and the camera reveal below needs exactly that mapping.
+        const fallbackEntries = nearestOverviewEntriesForFilter(filterKey, latitude, longitude, 3);
+        for (const entry of fallbackEntries) {
+          entry.outOfRadius = true;
+          entry.outOfRadiusFilterKey = filterKey;
+          selectedEntries.push(entry);
+        }
+      }
+    }
+
+    const uniqueEntries = uniqueSortedOverviewEntries(selectedEntries);
+    const sortedEntries = activePointFilters.includes("trees") ? withReportedHereEntries(uniqueEntries, latitude, longitude, maxMetres) : uniqueEntries;
+    const hasAnyFallback = sortedEntries.some(entry => entry.outOfRadius);
+    return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
+  }
+
+  const sortedEntries = everythingEntriesAround(latitude, longitude, maxMetres);
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
     return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
@@ -5074,7 +5126,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex) }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -5082,6 +5134,17 @@ function walkNearbyHtml(walk) {
   const start = walk.start || walk.stops[0];
   if (!start) return "";
   return nearbySectionsHtml({ latitude: start.lat, longitude: start.lon, name: start.name });
+}
+
+// The foot of the walk overview: up to three other walks nearest this one's start (the walks list's own tiles), then a link to
+// every walk, so a reader on a walk can jump to a neighbour or get back to the list.
+function walkOtherWalksHtml(walk) {
+  if (!walksEnabled()) return "";
+  const start = walk.start || walk.stops[0];
+  const pool = (typeof loadedWalks === "function" && loadedWalks()) || [];
+  const others = start ? walksByStartDistance(pool.filter((item) => item.id !== walk.id && !isStartOnlyWalk(item)), { latitude: start.lat, longitude: start.lon }, distanceMetres, null).slice(0, 3) : [];
+  const list = others.length ? `<section class="walk-other-walks" aria-labelledby="walk-other-walks-heading"><h3 class="detail-section-heading" id="walk-other-walks-heading">Other walks nearby</h3><ul class="walk-list">${others.map(({ walk: other }) => walkCardTileHtml(other)).join("")}</ul></section>` : "";
+  return `${list}${listCtaMarkup({ href: "/walks", label: "Show all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" })}`;
 }
 
 // The places the walk goes through: standard place tiles on the walk page (heading), a row of town shields at the bottom of every stop and checkpoint panel: the towns the walk goes through, the starting town first, each linking to that town's place page.
@@ -6150,8 +6213,10 @@ if (typeof history !== "undefined" && typeof window !== "undefined" && typeof wi
       };
     }
   }
-  window.addEventListener("popstate", refreshAddress);
-  window.addEventListener("hashchange", refreshAddress);
+  // Capture, so the address copy is fresh before the app's own popstate handler redraws the list from it (a Back that
+  // redrew first read the address of the place just left and drew the list as the ring list, not the category survey).
+  window.addEventListener("popstate", refreshAddress, true);
+  window.addEventListener("hashchange", refreshAddress, true);
 }
 function categoryLandingSurvey() {
   // Asked several times a frame, so the path and query are only re-read when what they depend on changes.
@@ -6879,6 +6944,49 @@ function overviewSummaryHtml(withTreesLoading = true) {
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
+// How many places of a town the category filters leave out of its list: everything the Everything set lists in that town
+// (the same town scan, so Show everything reveals exactly this many) minus the rows the active filters list. Memoised on the town,
+// the filters and the place data.
+let _townHiddenCache = null;
+function townHiddenByFiltersCount(townScope, shown) {
+  const key = `${townScope.town.slug}|${state.overviewFilters.join(",")}|${shown}`;
+  if (_townHiddenCache && _townHiddenCache.key === key && _townHiddenCache.landmarks === state.landmarks && _townHiddenCache.trees === state.trees
+    && _townHiddenCache.cows === state.cows && _townHiddenCache.paths === state.paths && _townHiddenCache.waterFeatures === state.waterFeatures) return _townHiddenCache.count;
+  const everything = { town: townScope.town, def: TOWN_PLACES_DEF, filterKeys: everythingFilterKeys().filter((filterKey) => !WALK_FILTER_KEYS.has(filterKey)) };
+  const total = townScopeEntries(everything, townScope.town.centre.lat, townScope.town.centre.lon).length;
+  _townHiddenCache = { key, count: Math.max(0, total - shown), landmarks: state.landmarks, trees: state.trees, cows: state.cows, paths: state.paths, waterFeatures: state.waterFeatures };
+  return _townHiddenCache.count;
+}
+
+// The last row of the Nearby walking-radius list when the category filters leave things out: how many, and a button that
+// clears the filters (showEverythingFromNearbyList). Also the foot of a town category list (counted over the whole town). Nothing for a clicked cluster, no filters, or a full set.
+function nearbyExcludedRowHtml(townScope, townShown = 0) {
+  // A category landing (the survey) counts: it is the first list a reader opens a category into.
+  if (state.clusterExpanded || walksPageSurvey() || !state.overviewFilters.length) return "";
+  if (everythingFilterKeys().every((key) => state.overviewFilters.includes(key))) return "";
+  const hidden = townScope ? townHiddenByFiltersCount(townScope, townShown) : overviewHiddenByFiltersCount();
+  if (hidden < 1) return "";
+  const count = formatCount(hidden);
+  const noun = hidden === 1 ? "result" : "results";
+  return `<li class="nearest-more nearest-excluded"><p class="source-note">Excluded ${count} ${noun} that didn't match your filters.</p><button type="button" class="nearest-more-btn" data-nearby-show-everything aria-label="Show everything, including ${count} excluded ${noun}"><svg class="nearest-more-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>Show everything</button></li>`;
+}
+
+// "Show everything": every category back on (the saved set, as the rail's own picks are) and the list back at its top.
+function showEverythingFromNearbyList() {
+  const hadFocus = Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-nearby-show-everything]"));
+  // A deliberate tap: the redraw lands now, even straight after a scroll, so the reset below acts on the new list.
+  overviewRefreshNow = true;
+  try { setOverviewFilters(everythingFilterKeys(), { persist: true }); } finally { overviewRefreshNow = false; }
+  const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+  if (scroller) scroller.scrollTop = 0;
+  // The button went with the old list: a keyboard reader lands on the first row of the restored one (else the rail), still at the top.
+  if (!hadFocus || !els.inspectorBody) return;
+  const row = els.inspectorBody.querySelector(".nearest-list > li:not(.nearest-more):not([aria-hidden]) :is(button, a)");
+  const target = row || els.inspectorBody.querySelector(".filter-rail button");
+  // After the key's own events: focus moved during Enter's keydown would let its keypress activate the row.
+  if (target) setTimeout(() => { if (target.isConnected) target.focus({ preventScroll: true }); if (scroller) scroller.scrollTop = 0; }, 0);
+}
+
 function overviewPlacesListHtml() {
   // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.
   lastOverviewRailHtml = state.walksPage && walksListActive() ? "" : filterRailHtml();
@@ -6971,7 +7079,7 @@ function overviewPlacesListHtml() {
   const moreHtml = moreLeft > 0
     ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
     : "";
-  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml;
+  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.length);
 
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
