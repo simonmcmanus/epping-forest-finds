@@ -5361,16 +5361,22 @@ function keepWalkSegments(kept) {
     && keptBars[0].getAttributeNames().some((name) => name.startsWith("data-walk-") && freshBars[0].hasAttribute(name));
   if (!sameKind) return;
   const fromIndex = Number(keptMarker.dataset.index);
+  // Only what differs is written: a bar that is not changing stage is not touched at all (no attribute churn across the whole row).
+  const syncAttrs = (from, to, keep) => {
+    const wanted = to.getAttributeNames().filter(keep);
+    from.getAttributeNames().filter((name) => keep(name) && !to.hasAttribute(name)).forEach((name) => from.removeAttribute(name));
+    wanted.forEach((name) => { if (from.getAttribute(name) !== to.getAttribute(name)) from.setAttribute(name, to.getAttribute(name)); });
+  };
   keptBars.forEach((bar, i) => {
     const next = freshBars[i];
-    bar.className = next.className;
-    bar.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.removeAttribute(name));
-    next.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.setAttribute(name, next.getAttribute(name)));
+    if (bar.className !== next.className) bar.className = next.className;
+    syncAttrs(bar, next, (name) => name.startsWith("data-walk-") || name.startsWith("aria-"));
   });
-  keptStrip.setAttribute("aria-label", freshStrip.getAttribute("aria-label") || "");
-  keptMarker.className = freshMarker.className;
-  keptMarker.dataset.index = freshMarker.dataset.index;
-  keptMarker.style.cssText = freshMarker.style.cssText;
+  const label = freshStrip.getAttribute("aria-label") || "";
+  if (keptStrip.getAttribute("aria-label") !== label) keptStrip.setAttribute("aria-label", label);
+  if (keptMarker.className !== freshMarker.className) keptMarker.className = freshMarker.className;
+  if (keptMarker.dataset.index !== freshMarker.dataset.index) keptMarker.dataset.index = freshMarker.dataset.index;
+  if (keptMarker.style.cssText !== freshMarker.style.cssText) keptMarker.style.cssText = freshMarker.style.cssText;
   fresh.replaceWith(kept);
   const toIndex = Number(keptMarker.dataset.index);
   if (fromIndex !== toIndex && !prefersReducedMotion()) {
