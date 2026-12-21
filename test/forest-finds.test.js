@@ -7027,6 +7027,29 @@ test("Nearby ends with an excluded-results line and a Show everything button whe
   assert.ok(html.lastIndexOf("Excluded 2") > html.lastIndexOf("Near tree"), "the line is the last row of the list");
 });
 
+function nearbyResultRowCount(html) {
+  return queryHtmlAll(html, ".nearest-list > li").length - queryHtmlAll(html, ".nearest-excluded").length;
+}
+
+test("the excluded count equals what Show everything reveals, when a place fits no filter and a cow is listed twice", () => {
+  excludedLineFixture(["trees"]);
+  app.state.cows.push({ serialNo: "c1", ...makePoint(app, 0.003, 0) }); // the same cow twice
+  app.state.landmarks.push({ id: "odd", name: "Odd thing", category: "no-such-category", ...makePoint(app, 0.0025, 0) });
+  const before = app.overviewNearestHtml();
+  const stated = Number(/Excluded (\d+) results? that/.exec(visibleTextOf(before))[1]);
+  const rowsBefore = nearbyResultRowCount(before);
+  app.showEverythingFromNearbyList();
+  const rowsAfter = nearbyResultRowCount(app.overviewNearestHtml());
+  assert.equal(rowsAfter - rowsBefore, stated, "Show everything reveals exactly the number the line states");
+});
+
+test("exactly one hidden result reads \"Excluded 1 result\"", () => {
+  excludedLineFixture(["trees"]);
+  app.state.cows.splice(1);
+  const text = visibleTextOf(app.overviewNearestHtml());
+  assert.match(text, /Excluded 1 result that didn't match your filters\./);
+});
+
 test("Nearby shows no excluded line when nothing is hidden, with no filters, or with every category on", () => {
   excludedLineFixture(["trees", "cows"]);
   assertLacksText(app.overviewNearestHtml(), "Excluded", "every in-radius item is listed");

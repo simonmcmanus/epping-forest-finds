@@ -37,6 +37,8 @@ test.describe("Nearby excluded-results line", () => {
     expect(await page.evaluate(() => state.overviewFilters.length === everythingFilterKeys().length)).toBe(true);
     expect(await page.locator("#inspectorBody .nearest-list > li").count()).toBeGreaterThanOrEqual(before);
     expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest("#inspectorBody .nearest-list > li")))).toBe(true);
+    expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
   });
 
   test("no excluded line when every category is on", async ({ page }) => {
@@ -52,6 +54,6 @@ test.describe("Nearby excluded-results line", () => {
     await expect(page.locator(EXCLUDED)).toContainText("Excluded");
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot(`nearby-excluded-results-${test.info().project.name}.png`);
+    await expect(page).toHaveScreenshot("nearby-excluded-results.png");
   });
 });
