@@ -130,7 +130,7 @@ test.describe("walk checkpoint panel", () => {
 
   test("snapshot: checkpoint panel, a veteran tree reached with the coin-earned line", async ({ page }) => {
     await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"] });
-    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-earned")).toContainText("Coin earned");
+    await expect(page.locator(".walk-checkpoint-panel").getByRole("img", { name: "Coin earned" })).toBeVisible();
     await expect(page.locator(".walk-checkpoint-panel .tree-facts")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-checkpoint-tree-reached.png");
@@ -154,12 +154,12 @@ test.describe("walk checkpoint panel", () => {
   test("Start again on a finished trail walk also clears its ticked checkpoints and the coins they earned", async ({ page }) => {
     await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, ["ff-walk-progress-v1", { "golden-hill-trail": { reached: [0], startedAt: 1, completedAt: 2 } }]);
     await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"] });
-    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-earned")).toContainText("Coin earned");
+    await expect(page.locator(".walk-checkpoint-panel").getByRole("img", { name: "Coin earned" })).toBeVisible();
     await page.locator("[data-walk-checkpoint-back]").click();
     await page.getByRole("button", { name: "Start again" }).click();
     await page.getByRole("button", { name: "Yes, start again" }).click();
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
-    await expect(page.getByText("Coin earned")).toHaveCount(0);
+    await expect(page.getByRole("img", { name: "Coin earned" })).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem("ff-walk-checkpoints-v1"))).not.toContain("golden-hill-trail#3");
   });
 

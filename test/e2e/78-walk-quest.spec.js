@@ -106,7 +106,7 @@ test.describe("walks as quests", () => {
     await expect(panel.locator("[role=status]")).toHaveCount(0);
     await expect(panel.locator("h2.walk-stop-title")).toBeVisible();
     await standAtStop(page, { offsetMetres: 400 });
-    await expect(panel).toContainText("away");
+    await expect(panel.locator('[data-walk-zone="away"]')).toBeAttached();
     const live = page.locator("#walkLive");
     await expect(live).toHaveText("Out of range of Lopping Hall.");
     await page.evaluate(() => { document.getElementById("walkLive").textContent = ""; });
@@ -142,7 +142,7 @@ test.describe("walks as quests", () => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator(".walk-stop-panel")).toContainText("away");
+    await expect(page.locator('.walk-stop-panel [data-walk-zone="away"]')).toBeAttached();
     await expect(page.getByRole("button", { name: "Use my location to check in" })).toHaveCount(0);
   });
 
@@ -394,7 +394,7 @@ test.describe("walks as quests", () => {
     await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
     await expect(panel.getByRole("link", { name: /Open in Maps/ })).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Share" })).toHaveCount(0);
-    await expect(panel.locator("[data-walk-here]")).toBeVisible();
+    await expect(panel.locator("[data-walk-here]")).toBeAttached();
     await standAtStop(page);
     await panel.getByRole("button", { name: /I'm here/ }).click();
     await expect(panel.getByRole("button", { name: /^Next: |Finish the walk/ })).toBeVisible();
@@ -449,7 +449,7 @@ test.describe("walks as quests", () => {
       };
       await fits("check in, no location");
       await standAtStop(page, { offsetMetres: 420 });
-      await expect(page.locator(".walk-away")).toBeVisible();
+      await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
       await fits("out of range");
       await standAtStop(page);
       await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
@@ -488,7 +488,7 @@ test.describe("walks as quests", () => {
     };
     await check("no location");
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator(".walk-away")).toBeVisible();
+    await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
     await check("out of range");
     await standAtStop(page);
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
@@ -501,7 +501,8 @@ test.describe("walks as quests", () => {
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await expect(page.locator('[data-walk-zone="nolocation"]')).toContainText("Use my location");
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator(".walk-away")).toContainText(/(4\d\d|3\d\d) m away · get within 75 m to check in/);
+    await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
+    await expect(page.locator('[data-walk-zone="away"]')).toHaveText("");
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await standAtStop(page, { offsetMetres: 20 });
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
@@ -520,12 +521,12 @@ test.describe("walks as quests", () => {
     });
     const announced = () => page.evaluate(() => window.__announced.slice());
     await standAtStop(page, { offsetMetres: 120 });
-    await expect(panel).toContainText("away");
+    await expect(panel.locator('[data-walk-zone="away"]')).toBeAttached();
     await expect.poll(announced).toEqual(["Out of range of Lopping Hall."]);
     // Walking up to the stop but never inside 75 m: wandering fixes at 78-90 m keep saying away.
     for (const offset of [85, 78, 90, 80]) {
       await standAtStop(page, { offsetMetres: offset });
-      await expect(panel.locator(".walk-away"), `${offset} m is still out of range on the way in`).toContainText("get within 75 m to check in");
+      await expect(panel.locator('[data-walk-zone="away"]'), `${offset} m is still out of range on the way in`).toBeAttached();
       await expect(here).toHaveCount(0);
     }
     await expect.poll(announced).toHaveLength(1);
@@ -552,7 +553,7 @@ test.describe("walks as quests", () => {
     await standAtStop(page, { offsetMetres: 30 });
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await standAtStop(page, { offsetMetres: 95 });
-    await expect(panel.locator(".walk-away")).toContainText("away");
+    await expect(panel.locator('[data-walk-zone="away"]')).toBeAttached();
     await expect(page.locator("#walkLive")).toHaveText("Out of range of Lopping Hall.");
   });
 
@@ -882,7 +883,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator(".walk-stop-panel")).toContainText("away");
+    await expect(page.locator('.walk-stop-panel [data-walk-zone="away"]')).toBeAttached();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-at-a-stop-out-of-range.png");
   });

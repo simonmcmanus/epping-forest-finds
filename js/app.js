@@ -5220,7 +5220,12 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsFailures = 0;
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
-    else if (data && document.querySelector(".walk-card")) refreshAfterLateData();
+    else if (data && document.querySelector(".walk-card")) {
+      // A whole-screen slide still running (Back to the Walks list) is not cut short by the redraw: the figures fill in as it lands.
+      const redraw = () => { if (document.querySelector(".walk-card")) refreshAfterLateData(); };
+      if (typeof screenSlideRunning === "function" && screenSlideRunning()) setTimeout(redraw, motionToken("--motion-slow", 280) + 60);
+      else redraw();
+    }
   }).catch(() => {
     walkCheckpointsRequested = false;
     walkCheckpointsFailures += 1;
@@ -7551,6 +7556,8 @@ function syncNearbySunsetLine() {
 // empty Nearby state.
 function redrawRestoredWalksList() {
   if (!walksPageShowing() || !isOverviewScreenActive()) return;
+  // The route pass has just slid the list in (Back from a walk): drawing it again would cancel that slide, and it is already fresh.
+  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return;
   overviewRefreshNow = true;
   try { selectOverview(); } finally { overviewRefreshNow = false; }
 }
