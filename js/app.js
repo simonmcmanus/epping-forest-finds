@@ -5998,9 +5998,9 @@ function setupTownHoverRows() {
   });
 }
 
-// The points that frame a town: its cameraBounds (else its bounds), so the camera shows the whole town whoever is where.
+// The points that frame a town: its drawn bounds, so the camera shows the whole town, centred, whoever is where.
 function townFitPoints(context) {
-  const [west, south, east, north] = context.town.cameraBounds || context.town.bounds;
+  const [west, south, east, north] = context.town.bounds;
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
