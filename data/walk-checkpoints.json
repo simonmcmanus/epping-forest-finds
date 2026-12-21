@@ -273,15 +273,15 @@
    "order": 4,
    "lat": 51.68244,
    "lon": 0.08046,
-   "alongM": 5494,
+   "alongM": 5486,
    "feature": {
     "type": "veteran-tree",
     "name": "Common Beech",
     "latin": "Fagus sylvatica",
-    "recordNumber": 17034,
+    "recordNumber": 10267,
     "named": null,
-    "treeOffsetM": 21,
-    "girthMetres": 2
+    "treeOffsetM": 34,
+    "girthMetres": 3.2
    }
   },
   {
@@ -308,12 +308,12 @@
    "alongM": 7394,
    "feature": {
     "type": "veteran-tree",
-    "name": "Common Beech",
-    "latin": "Fagus sylvatica",
-    "recordNumber": 11714,
+    "name": "Hornbeam",
+    "latin": "Carpinus betulus",
+    "recordNumber": 13302,
     "named": null,
-    "treeOffsetM": 12,
-    "girthMetres": 0
+    "treeOffsetM": 25,
+    "girthMetres": 3.3
    }
   },
   {
@@ -495,12 +495,12 @@
    "alongM": 9784,
    "feature": {
     "type": "veteran-tree",
-    "name": "Hornbeam",
-    "latin": "Carpinus betulus",
-    "recordNumber": 21738,
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 20467,
     "named": null,
-    "treeOffsetM": 7,
-    "girthMetres": 1.6
+    "treeOffsetM": 20,
+    "girthMetres": 3.25
    }
   },
   {
@@ -570,17 +570,17 @@
   {
    "walk": "epping-forest-big-walk",
    "order": 10,
-   "lat": 51.65504,
-   "lon": 0.03529,
-   "alongM": 14865,
+   "lat": 51.65558,
+   "lon": 0.03504,
+   "alongM": 14920,
    "feature": {
     "type": "veteran-tree",
-    "name": "Quercus robur",
-    "latin": "Quercus robur",
-    "recordNumber": 21365,
+    "name": "Fagus sylvatica",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 21378,
     "named": null,
-    "treeOffsetM": 21,
-    "girthMetres": 2.2
+    "treeOffsetM": 36,
+    "girthMetres": 2.7
    }
   },
   {
@@ -684,15 +684,15 @@
    "order": 17,
    "lat": 51.6824,
    "lon": 0.08015,
-   "alongM": 20792,
+   "alongM": 20776,
    "feature": {
     "type": "veteran-tree",
     "name": "Common Beech",
     "latin": "Fagus sylvatica",
-    "recordNumber": 17034,
+    "recordNumber": 10267,
     "named": null,
-    "treeOffsetM": 20,
-    "girthMetres": 2
+    "treeOffsetM": 21,
+    "girthMetres": 3.2
    }
   },
   {
@@ -725,17 +725,17 @@
   {
    "walk": "london-loop-section-19",
    "order": 2,
-   "lat": 51.63234,
-   "lon": 0.03503,
-   "alongM": 1863,
+   "lat": 51.63264,
+   "lon": 0.03426,
+   "alongM": 1799,
    "feature": {
     "type": "veteran-tree",
     "name": "English Oak",
     "latin": "Quercus robur",
-    "recordNumber": 22012,
+    "recordNumber": 19461,
     "named": null,
-    "treeOffsetM": 6,
-    "girthMetres": 3.7
+    "treeOffsetM": 25,
+    "girthMetres": 3.75
    }
   },
   {

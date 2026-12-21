@@ -297,3 +297,21 @@ test("checkpoint panel: no header shield, the places row is the last thing in th
   assert.ok(html.endsWith(placesHtml + "</div></article>"), "the row is pinned at the bottom of the panel body");
   assert.match(html, /<a class="walk-place-item" href="\/places\/loughton\/" aria-label="Loughton town page">/);
 });
+
+test("data file: a veteran-tree checkpoint stands at a tree with a tag, bar the few with no tagged tree on the route", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "..", "data", "trees");
+  const tagged = new Set();
+  for (const f of fs.readdirSync(dir).filter((n) => /^chunk-/.test(n))) {
+    for (const t of JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).trees) {
+      const tag = String(t.tagNumber ?? t.nationalDatabaseTagNumber ?? "").trim();
+      if (tag && Number(tag) !== 0 && !/^no tag$/i.test(tag)) tagged.add(t.recordNumber);
+    }
+  }
+  // No tagged register tree stands near these stretches of route, so they keep the tree they had (see data/README.md).
+  const noTaggedTree = new Set([21515, 20725, 22524, 22358]);
+  for (const cp of data.checkpoints.filter((c) => c.feature.type === "veteran-tree")) {
+    assert.ok(tagged.has(cp.feature.recordNumber) || noTaggedTree.has(cp.feature.recordNumber), `${cp.walk} checkpoint ${cp.order} is at a tagged tree`);
+  }
+});
