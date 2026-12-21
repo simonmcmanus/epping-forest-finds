@@ -511,6 +511,15 @@ test("a connector across a house is refused and the route starts from the road t
   assert.ok(open.route.some((_, i) => i && blocked(toWorld(open.route[i - 1]), toWorld(open.route[i]))), "fixture: the unguarded route does cross the house");
 });
 
+test("a pin 0.1m outside its own building leaves it, but a walker 1.5m outside is not walked through it", () => {
+  const blocked = makeConnectorBlocked(HOUSE);
+  const [west] = HOUSE.features[0].geometry.coordinates[0].map(([lon]) => lon).sort((a, b) => a - b);
+  const metre = 1 / (111320 * Math.cos(51.65 * Math.PI / 180));
+  const east = toWorld([0.0510, 51.65]);
+  assert.equal(blocked(toWorld([west - 0.1 * metre, 51.65]), east), false, "a pin 0.1m outside its own wall reaches the far side, as in the app");
+  assert.equal(blocked(toWorld([west - 1.5 * metre, 51.65]), east), true, "a walker 1.5m outside is not routed through the house");
+});
+
 test("a stop whose only nearby road is behind a house has no route to it, rather than a line through the house", () => {
   const blocked = makeConnectorBlocked(HOUSE);
   const walk = { stops: [stopAt("Garden", 0.0494, 51.6501), stopAt("Far road", 0.0508, 51.651)] };
