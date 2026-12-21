@@ -2486,6 +2486,26 @@ function cancelNearbyAnchorBarExit(bar) {
   if (bar.classList) bar.classList.remove("is-leaving");
 }
 
+// The one-off notice after ?nuke=true could not refresh the app (nuke.html leaves "nuke-refresh-failed"
+// in sessionStorage). It is read once and removed, so a reload never repeats it; it goes after a few
+// seconds or on a tap.
+function showRefreshNotice() {
+  const notice = els.refreshNotice;
+  let failed = false;
+  try {
+    failed = sessionStorage.getItem("nuke-refresh-failed") === "1";
+    sessionStorage.removeItem("nuke-refresh-failed");
+  } catch {}
+  if (!notice || !failed) return;
+  const dismiss = () => {
+    clearTimeout(notice._dismissTimer);
+    hideNearbyAnchorBar(notice);
+  };
+  notice.addEventListener("click", dismiss, { once: true });
+  notice.hidden = false;
+  notice._dismissTimer = setTimeout(dismiss, 6000);
+}
+
 // Shows/hides #nearbyAnchorBar, the way back from a browsed spot. It lives in the inspector
 // chrome rather than inside the Nearby list's own HTML because Filters, Settings and Report all
 // keep drawing the walking-radius circle around the browse anchor behind them (see

@@ -998,6 +998,7 @@ function drawFrame() {
       drawOverviewDetail(ctx);
     }
   }
+  drawTownEdgeDimming(ctx);
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
   drawWalkingRadius(ctx);
@@ -2998,9 +2999,8 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
 
-function walkingRingRadiusOpacity(now = performance.now()) {
-  const target = walkingRadiusOff() || townFrameScope() ? 0 : 1;
-  const fade = _ringAllFade;
+// One fade per wash: eases its opacity towards the target it is given, over RING_FADE_MS (or at once under reduced motion).
+function easedRingOpacity(fade, target, now) {
   const t = fade.duration ? clamp((now - fade.startedAt) / fade.duration, 0, 1) : 1;
   const current = fade.from + (fade.to - fade.from) * t;
   if (fade.to !== target) {
@@ -3014,8 +3014,62 @@ function walkingRingRadiusOpacity(now = performance.now()) {
   return current;
 }
 
+function easedRingFadeInProgress(fade, now) {
+  return fade.duration > 0 && now - fade.startedAt < fade.duration;
+}
+
+function walkingRingRadiusOpacity(now = performance.now()) {
+  return easedRingOpacity(_ringAllFade, walkingRadiusOff() || townFrameScope() ? 0 : 1, now);
+}
+
 function walkingRingRadiusFadeInProgress(now = performance.now()) {
-  return _ringAllFade.duration > 0 && now - _ringAllFade.startedAt < _ringAllFade.duration;
+  return easedRingFadeInProgress(_ringAllFade, now);
+}
+
+// The town's edge gets the same wash the Nearby radius puts round the walkable circle: everything outside the town's
+// border is dimmed, the inside stays clear, so the reader's focus stays on the town. It is drawn with the town border
+// (drawTownBorder) and uses the walking wash's own colour, so light and dark follow the map palette. It fades in when a
+// town view opens and fades out with the same free-pan fade as the Nearby ring, so panning away and recentring
+// remove and restore it exactly as they do on Nearby.
+const _townEdgeFade = { from: 0, to: 0, startedAt: 0, duration: 0 };
+
+function townEdgeDimWanted() {
+  if (!townFrameScope() || state.townChoosing) return false;
+  if (typeof communityScreenOpen === "function" && communityScreenOpen()) return false;
+  return !hasRealSelection();
+}
+
+// While the reader drags or pinches the town map the edge wash steps back, as the Nearby ring does in a free pan. A town
+// map never enters free pan (freePanEligible is for the Nearby screen), so it follows the gesture itself and fades back in
+// once the gesture lets go.
+function townEdgeOpacity(now = performance.now()) {
+  const moving = Boolean(state.dragging || state.freePanPinch);
+  return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() && !moving ? 1 : 0, now);
+}
+
+function drawTownEdgeDimming(ctx) {
+  const now = performance.now();
+  const opacity = townEdgeOpacity(now) * walkingRingOpacity(now);
+  if (easedRingFadeInProgress(_townEdgeFade, now) || walkingRingFadeInProgress(now)) requestDraw();
+  if (!(opacity > 0.004)) return;
+  const scope = townFrameScope();
+  if (!scope || !Array.isArray(scope.town.border) || scope.town.border.length < 3) return;
+  const ring = townBorderWorld(scope.town.border);
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * Math.min(1, opacity);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, state.canvasLogicalWidth, state.canvasLogicalHeight);
+  for (let index = 0; index < ring.count; index += 1) {
+    const point = environmentVertexToScreen(ring.flat, index);
+    if (index === 0) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = MP.walkingDim;
+  ctx.fill("evenodd");
+  ctx.restore();
+  ctx.globalAlpha = alpha;
 }
 
 function drawWalkingRadius(ctx) {
@@ -3098,7 +3152,10 @@ const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
 // a connector through a house is not a walk anyone can take. A building that holds one of the ends
 // is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
-// somewhere. Buildings that have not loaded yet block nothing.
+// somewhere. An end within ROUTE_OWN_BUILDING_METRES (2m) of a wall counts the same, because a pin on an
+// outline can land just outside its own house, but only when just one end is that close: with both ends
+// within 2m of the same building's walls (a 1m shed with an end 2m outside each wall) the connector is a
+// walk through it, so it stays blocked. Buildings that have not loaded yet block nothing.
 function routeConnectorBlocked(a, b) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
@@ -3106,6 +3163,8 @@ function routeConnectorBlocked(a, b) {
     minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x),
     minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
+  // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
+  const tolerance = ROUTE_OWN_BUILDING_METRES / (111320 * Math.cos(unprojectPoint(a).latitude * Math.PI / 180));
   const inner = {
     a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
     b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
@@ -3116,10 +3175,29 @@ function routeConnectorBlocked(a, b) {
       const ring = polygon[0];
       if (!ring || ring.length < 6) continue;
       if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
+      // A pin is often a building's centroid or a point on its outline, so it can sit a few centimetres
+      // outside its own house; every way out then starts by crossing that house. An end this close to a wall
+      // belongs to the building, the same as one inside it, unless both ends are, which is a walk across it.
+      if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
       // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
       // read as touching that wall.
       if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
     }
+  }
+  return false;
+}
+
+const ROUTE_OWN_BUILDING_METRES = 2;
+
+function routePointNearRing(ring, p, tolerance) {
+  const limitSq = tolerance * tolerance;
+  const n = ring.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const ax = ring[j * 2], ay = ring[j * 2 + 1], dx = ring[i * 2] - ax, dy = ring[i * 2 + 1] - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
+    const ex = p.x - ax - dx * t, ey = p.y - ay - dy * t;
+    if (ex * ex + ey * ey <= limitSq) return true;
   }
   return false;
 }

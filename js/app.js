@@ -846,6 +846,7 @@ async function boot() {
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
+  showRefreshNotice();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
@@ -12222,6 +12223,11 @@ function formatWalkTime(metres) {
   return mins > 0 ? `~${hours} hr ${mins} mins walk` : `~${hours} hr walk`;
 }
 
+// How long .walk-chip--enter stays on the chip: its child values animation runs to 620ms (240ms delay + 380ms,
+// css/inspector.css), and removing the parent class earlier would cut that animation short. Reduced motion has no
+// animation, so the timer clears the class there too.
+const WALK_CHIP_ENTER_MS = 640;
+
 // Rewrites the walking figure only when its markup changes. A live refresh that changes nothing used to
 // replace the chip node anyway, detaching it under the reader's tap, a measure or a running animation.
 function setLiveWalkFigure(pill, html) {
@@ -12263,7 +12269,15 @@ function updateSelectedDetailFields() {
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
     const changed = setLiveWalkFigure(distancePill, arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres));
-    if (changed && isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
+    if (changed && isFirstFigure) {
+      // The entrance clips its own overflow while the chip opens out, which also clips the chip's 44px hit area
+      // (its ::after). Drop the class once the open-out has run, so the chip keeps its tap target.
+      const entering = distancePill.querySelector(".walk-chip--ready");
+      if (entering) {
+        entering.classList.add("walk-chip--enter");
+        setTimeout(() => entering.classList.remove("walk-chip--enter"), WALK_CHIP_ENTER_MS);
+      }
+    }
   }
   updateCowTimeAgoField();
 }
