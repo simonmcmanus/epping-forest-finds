@@ -699,7 +699,7 @@ function filterKindIconSlug(kind) {
 function landmarkIconSlug(place) {
   const check = (tags) => tags.some((t) => hasPlaceTag(place, t));
   if (check(["gate", "entrance", "stile", "kissing_gate", "cycle_barrier", "lift_gate", "swing_gate", "cattle_grid", "fence"])) return "gate";
-  if (check(["town_tree"])) return "tree";
+  if (check(["town_tree"])) return treeSpeciesIconSlug(place.commonName, place.latinName) || "tree";
   if (check(["bench"])) return "landmark-bench";
   if (check(["toilets"])) return "landmark-toilets";
   if (check(["drinking_water", "water_well"])) return "landmark-drinking-water";
@@ -799,10 +799,16 @@ function townButtonIconName(signpost) {
   return noPost && iconPath(noPost) ? noPost : signpost || null;
 }
 
-function treeSpeciesIconPath(commonName, latinName) {
+function treeSpeciesIconSlug(commonName, latinName) {
   const text = `${commonName || ""} ${latinName || ""}`.toLowerCase();
-  const match = TREE_SPECIES_ICON_TOKENS.find((m) => m.tokens.some((t) => text.includes(t)));
-  return match ? iconPath(match.icon) : null;
+  // Whole words only, so "Ashleaf Maple" is not an ash.
+  const match = TREE_SPECIES_ICON_TOKENS.find((m) => m.tokens.some((t) => new RegExp(`\\b${t}\\b`).test(text)));
+  return match && iconPath(match.icon) ? match.icon : null;
+}
+
+function treeSpeciesIconPath(commonName, latinName) {
+  const slug = treeSpeciesIconSlug(commonName, latinName);
+  return slug ? iconPath(slug) : null;
 }
 
 function treeSpeciesIconHtml(commonName, latinName, className = "app-icon tree-species-icon") {

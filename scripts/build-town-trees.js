@@ -73,6 +73,8 @@ function osmTree(row) {
   if (row.denotation) tree.denotation = row.denotation;
   const species = row.species || row["species:en"];
   if (species) tree.species = species;
+  if (row.species) tree.latinName = row.species;
+  if (species && row["species:en"]) tree.commonName = row["species:en"];
   if (species && row.species_source === "gla") tree.speciesSource = "gla";
   if (row["genus:en"]) tree.genus = row["genus:en"];
   return tree;

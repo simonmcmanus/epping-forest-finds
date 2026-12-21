@@ -592,6 +592,8 @@ function normalizeTownTrees(data) {
       if (latitude == null || longitude == null || !item.id) return null;
       const protectedTree = item.source === "waltham-forest";
       const facts = [];
+      const commonName = !protectedTree && item.commonName ? String(item.commonName) : null;
+      const latinName = !protectedTree && item.latinName ? String(item.latinName) : null;
       const townName = townTreeTownName(item.town);
       if (townName) facts.push(`In ${townName}`);
       if (protectedTree) {
@@ -603,11 +605,14 @@ function normalizeTownTrees(data) {
         if (orderMade) facts.push(`Order made ${orderMade}`);
       } else {
         if (item.leafType) facts.push(`${item.leafType.charAt(0).toUpperCase()}${item.leafType.slice(1)} tree`);
-        if (item.species) facts.push(`Species: ${item.species}`);
+        if (latinName) facts.push(`Latin name: ${latinName}`);
+        else if (item.species && !commonName) facts.push(`Species: ${item.species}`);
       }
       return {
         id: item.id,
-        name: protectedTree ? "Protected tree" : "Town tree",
+        name: protectedTree ? "Protected tree" : (commonName || latinName || "Town tree"),
+        commonName,
+        latinName,
         description: facts.length ? `${facts.join(". ")}.` : null,
         category: "town_tree",
         categoryTags: ["town_tree"],

@@ -28835,6 +28835,26 @@ test("a veteran-tree checkpoint panel shows the tree page's tag number, age, mon
   assert.match(html, /data-walk-checkpoint-back/, "the panel keeps its back button and progress bars");
 });
 
+test("town trees: a tree with a species is titled by its common name, drawn with the species leaf, and lists the Latin name beneath", () => {
+  const [oak, plane, ashleaf, bare] = app.normalizeTownTrees({ trees: [
+    { id: "osm:leytonstone:10", source: "osm", town: "leytonstone", lat: 51.562, lon: 0.005, species: "Quercus robur", commonName: "Pedunculate Oak", latinName: "Quercus robur", speciesSource: "gla" },
+    { id: "osm:leytonstone:11", source: "osm", town: "leytonstone", lat: 51.563, lon: 0.005, species: "Platanus hispanica", commonName: "London Plane", latinName: "Platanus hispanica" },
+    { id: "osm:leytonstone:12", source: "osm", town: "leytonstone", lat: 51.564, lon: 0.005, species: "Acer negundo", commonName: "Ashleaf Maple", latinName: "Acer negundo" },
+    { id: "osm:leytonstone:13", source: "osm", town: "leytonstone", lat: 51.565, lon: 0.005 },
+  ] });
+  assert.equal(oak.name, "Pedunculate Oak");
+  assert.equal(oak.categoryLabel, "Town tree");
+  assert.match(oak.description, /^In Leytonstone\. /);
+  assert.match(oak.description, /Latin name: Quercus robur/);
+  assert.equal(app.placeIconSlug(oak), "tree-english-oak");
+  assert.equal(app.treeSpeciesIconPath(oak.commonName, oak.latinName), app.ICON_PATHS["tree-english-oak"]);
+  assert.equal(plane.name, "London Plane");
+  assert.match(plane.description, /Latin name: Platanus hispanica/);
+  assert.equal(app.placeIconSlug(plane), "tree", "a species with no leaf artwork keeps the generic tree");
+  assert.equal(app.placeIconSlug(ashleaf), "tree", "Ashleaf Maple is not an ash");
+  assert.equal(bare.name, "Town tree");
+});
+
 test("town trees: an OpenStreetMap tree reads as a Town tree and a Waltham Forest one as a Protected tree, drawn with the tree icon", () => {
   const trees = app.normalizeTownTrees({ trees: [
     { id: "osm:1", source: "osm", town: "wanstead", lat: 51.575, lon: 0.028, leafType: "broadleaved", species: "Quercus robur" },
