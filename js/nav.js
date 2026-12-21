@@ -1524,7 +1524,7 @@ function leaveTownForNearby() {
 }
 
 function setupFilterPanelHandlers() {
-  // The one slide between the Places | Nearby | Walks tabs, for every panel that has the strip (js/section-tabs.js).
+  // The one slide between the Nearby | Places | Walks tabs, for every panel that has the strip (js/section-tabs.js).
   if (typeof installSectionTabSlide === "function") installSectionTabSlide(els.inspectorBody);
   if (els.nearbyToggle) {
     els.nearbyToggle.addEventListener("click", (event) => {
@@ -4289,7 +4289,7 @@ function isBottomSheetLayout() {
     || window.matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 500px)").matches;
 }
 
-// The town sheet keeps one height on all its tabs (About, Nearby, Walks): the sheet's ordinary footprint, or the height the reader dragged it to.
+// The town sheet keeps one height on all its tabs (Nearby, About, Walks): the sheet's ordinary footprint, or the height the reader dragged it to.
 // Choosing a filter no longer grows it, so a tab never differs in height from the one beside it.
 
 function setupInspectorDragResize() {

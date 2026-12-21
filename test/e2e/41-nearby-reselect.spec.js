@@ -224,7 +224,8 @@ async function turnCompass(page, fromDeg, toDeg, frames = 60) {
 
 // While a card holds the floating slot (the location and cookies ask or the 3D offer, depending on what this visitor has
 // answered) the Nearby sheet keeps its height (css/map-ui.css). Answer whichever
-// card is up, as a reader does (a second may follow the first), until the slot has been empty for a few reads.
+// card is up, as a reader does (a second may follow the first), until the slot has been empty for 1.5 s of steady reads. (Fixed 100 ms reads: the default intervals back off to 1 s, so a slow
+// decline click used up the 5 s poll budget before enough quiet reads could be taken.)
 async function answerCardsInTheSlot(page) {
   const card = page.locator("#consentBanner");
   let quietReads = 0;
@@ -235,8 +236,8 @@ async function answerCardsInTheSlot(page) {
       return false;
     }
     quietReads += 1;
-    return quietReads >= 5;
-  }, { message: "every card in the slot is answered" }).toBe(true);
+    return quietReads >= 15;
+  }, { message: "every card in the slot is answered", intervals: [100] }).toBe(true);
 }
 
 // The Nearby ring fit for the layout the reader has now. setup() hides the first-run card after boot,

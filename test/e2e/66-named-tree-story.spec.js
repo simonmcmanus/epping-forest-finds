@@ -53,12 +53,22 @@ test.describe("Named tree story", () => {
   });
 
   test("Bedford's Oak opens without a story when the story file stalls, without holding the trees back", async ({ page }) => {
-    let requestedAt = 0;
-    let gaveUpAfter = 0;
-    await page.route("**/data/named-trees.json", () => { requestedAt = Date.now(); /* never answered */ });
-    page.on("requestfailed", (request) => {
-      if (request.url().endsWith("/data/named-trees.json")) gaveUpAfter = Date.now() - requestedAt;
+    // Playwright raises no `requestfailed` for an aborted request whose route was never answered, so the page's own
+    // fetch is watched instead: the moment its signal aborts is the moment the app abandons the story file.
+    await page.exposeFunction("recordStoryGiveUp", (ms) => { gaveUpAfter = ms; });
+    await page.addInitScript(() => {
+      const realFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input.url;
+        if (String(url).endsWith("data/named-trees.json") && init && init.signal) {
+          const startedAt = Date.now();
+          init.signal.addEventListener("abort", () => window.recordStoryGiveUp(Date.now() - startedAt));
+        }
+        return realFetch(input, init);
+      };
     });
+    let gaveUpAfter = 0;
+    await page.route("**/data/named-trees.json", () => { /* never answered */ });
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.goto(`/nearby#tree=${BEDFORDS_OAK_HASH}`);

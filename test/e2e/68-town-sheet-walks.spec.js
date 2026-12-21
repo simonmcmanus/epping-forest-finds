@@ -40,7 +40,7 @@ test.describe("town sheet and walks", () => {
     await open(page, "/places/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
     await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
-    // The Walks tab of the town's Places | Nearby | Walks strip is the current one (the rail has no Walks chip).
+    // The Walks tab of the town's About | Nearby | Walks strip is the current one (the rail has no Walks chip).
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
     const titles = await page.locator("#inspectorBody .walk-card-title").allTextContents();

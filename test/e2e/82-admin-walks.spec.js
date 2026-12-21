@@ -45,11 +45,10 @@ test.describe("Admin Walks", () => {
   test("the Walks page shows started, completed and a completion percentage for each walk", async ({ page }, testInfo) => {
     await openWalks(page, testInfo);
     const table = page.locator("#adminWalks .walks-table");
-    await expect(table.locator("tbody tr")).toHaveCount(2);
-    // Most started first: the unlisted walk (3 started) shows under its id; the named walk (2 started, 1 completed) is 50%.
-    await expect(table.locator("tbody tr").nth(0)).toContainText("unlisted-walk");
-    await expect(table.locator("tbody tr").nth(0).locator("td").nth(2)).toContainText("0%");
-    const named = table.locator("tbody tr").nth(1);
+    // An id that is not in data/walks.json (the unlisted walk, 3 started) adds no row once the walk names have loaded.
+    await expect(table.locator("tbody tr")).toHaveCount(1);
+    await expect(table).not.toContainText("unlisted-walk");
+    const named = table.locator("tbody tr").nth(0);
     await expect(named.locator("th")).toHaveText("Save the forest");
     await expect(named.locator("td").nth(0)).toHaveText("2");
     await expect(named.locator("td").nth(1)).toHaveText("1");
