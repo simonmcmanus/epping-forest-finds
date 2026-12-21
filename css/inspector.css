@@ -241,11 +241,14 @@
   }
 }
 
+.refresh-notice { cursor: pointer; }
+
 .nearby-anchor-bar[hidden] {
   display: none;
 }
 
-.nearby-anchor-bar-text {
+.nearby-anchor-bar-text,
+.refresh-notice-text {
   display: flex;
   align-items: center;
   gap: 8px;

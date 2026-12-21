@@ -846,6 +846,7 @@ async function boot() {
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
+  showRefreshNotice();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
