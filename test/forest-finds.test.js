@@ -13639,6 +13639,13 @@ test("a connector through a building is blocked, one beside it is not, and a pin
     // Starting 3m from the west wall and ending 3m past the east wall still runs through the house.
     assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - 13 / 69000), routingWorldPoint(51.6500, 0.0010 + 13 / 69000)), true,
       "beginning beside one wall and ending beside the other is still a walk through the house");
+    // A 1m shed with the ends 1.5m outside each wall is within reach of both walls but is still walked through.
+    app.state.buildingFeatures = [buildingFeatureAround(51.6500, 0.0010, 0.5)];
+    const shedLon = (0.5 + 1.5) / 111320 / Math.cos(51.65 * Math.PI / 180);
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0010 + shedLon)), true,
+      "a thin building cannot be crossed because both ends are near its walls");
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0000)), false,
+      "walking away from the shed is still free");
   } finally {
     app.state.buildingFeatures = [];
   }

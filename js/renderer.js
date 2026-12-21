@@ -3098,7 +3098,10 @@ const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
 // a connector through a house is not a walk anyone can take. A building that holds one of the ends
 // is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
-// somewhere. Buildings that have not loaded yet block nothing.
+// somewhere. An end within ROUTE_OWN_BUILDING_METRES (2m) of a wall counts the same, because a pin on an
+// outline can land just outside its own house, but only when just one end is that close: with both ends
+// within 2m of the same building's walls (a 1m shed with an end 2m outside each wall) the connector is a
+// walk through it, so it stays blocked. Buildings that have not loaded yet block nothing.
 function routeConnectorBlocked(a, b) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
@@ -3120,8 +3123,8 @@ function routeConnectorBlocked(a, b) {
       if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
       // A pin is often a building's centroid or a point on its outline, so it can sit a few centimetres
       // outside its own house; every way out then starts by crossing that house. An end this close to a wall
-      // belongs to the building, the same as one inside it.
-      if (routePointNearRing(ring, a, tolerance) || routePointNearRing(ring, b, tolerance)) continue;
+      // belongs to the building, the same as one inside it, unless both ends are, which is a walk across it.
+      if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
       // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
       // read as touching that wall.
       if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
