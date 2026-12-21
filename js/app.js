@@ -12222,8 +12222,10 @@ function formatWalkTime(metres) {
   return mins > 0 ? `~${hours} hr ${mins} mins walk` : `~${hours} hr walk`;
 }
 
-// The open-out length of .walk-chip--enter (css/inspector.css, 420ms).
-const WALK_CHIP_ENTER_MS = 420;
+// How long .walk-chip--enter stays on the chip: its child values animation runs to 620ms (240ms delay + 380ms,
+// css/inspector.css), and removing the parent class earlier would cut that animation short. Reduced motion has no
+// animation, so the timer clears the class there too.
+const WALK_CHIP_ENTER_MS = 640;
 
 // Rewrites the walking figure only when its markup changes. A live refresh that changes nothing used to
 // replace the chip node anyway, detaching it under the reader's tap, a measure or a running animation.
