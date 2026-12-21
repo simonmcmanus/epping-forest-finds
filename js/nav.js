@@ -996,15 +996,18 @@ function showOfflineSavedToastOnce() {
   banner.setAttribute("aria-live", "polite");
   banner.innerHTML = '<span class="update-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>'
     + '<span class="update-banner-text"><strong>Saved for offline</strong><span>The map now works without signal.</span></span>'
-    + '<button type="button">Got it</button>';
+    + '<button type="button" class="update-banner-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
   document.body.appendChild(banner);
+  // Never takes focus and never blocks: it fades out by itself, and the X closes it sooner.
+  let autoCloseTimer = null;
   const close = () => {
+    clearTimeout(autoCloseTimer);
     banner.classList.remove("is-visible");
     banner.classList.add("is-exiting");
     setTimeout(() => banner.remove(), 260);
   };
   banner.querySelector("button").addEventListener("click", close);
-  setTimeout(close, 8000);
+  autoCloseTimer = setTimeout(close, 8000);
   requestAnimationFrame(() => banner.classList.add("is-visible"));
 }
 
@@ -1449,6 +1452,8 @@ function setupInspectorHandlers() {
       navigateInApp("/places/", "back");
       return;
     }
+    // On a phone the open category panel would cover the list the reader is coming back to, so the arrival closes it.
+    if (isBottomSheetLayout() && canGoBackInApp()) state.railCloseCardOnArrival = true;
     navigateBack();
   });
 
@@ -2484,6 +2489,29 @@ function cancelNearbyAnchorBarExit(bar) {
   bar._leaveHandler = null;
   bar._leaveTimer = null;
   if (bar.classList) bar.classList.remove("is-leaving");
+}
+
+// The one-off notice after ?nuke=true could not refresh the app (nuke.html leaves "nuke-refresh-failed"
+// in sessionStorage). It is read once and removed, so a reload never repeats it; it goes after a few
+// seconds, on a tap or on Escape.
+function showRefreshNotice() {
+  const notice = els.refreshNotice;
+  let failed = false;
+  try {
+    failed = sessionStorage.getItem("nuke-refresh-failed") === "1";
+    sessionStorage.removeItem("nuke-refresh-failed");
+  } catch {}
+  if (!notice || !failed) return;
+  const onKey = (event) => { if (event.key === "Escape") dismiss(); };
+  const dismiss = () => {
+    clearTimeout(notice._dismissTimer);
+    document.removeEventListener("keydown", onKey);
+    hideNearbyAnchorBar(notice);
+  };
+  notice.addEventListener("click", dismiss, { once: true });
+  document.addEventListener("keydown", onKey);
+  notice.hidden = false;
+  notice._dismissTimer = setTimeout(dismiss, 6000);
 }
 
 // Shows/hides #nearbyAnchorBar, the way back from a browsed spot. It lives in the inspector

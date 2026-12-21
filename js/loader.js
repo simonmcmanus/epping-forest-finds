@@ -121,6 +121,8 @@ function setLoadStep(key, status, count) {
   loadStepStatus.set(key, status);
   // A finished or failed tree or place layer changes what Search can find (its loading note too).
   if ((key === "trees" || key === "places" || key === "paths" || key === "roads") && status !== "loading") refreshOpenSearchResults();
+  // A town category page frames the places it lists, which are known only now: check the frame (js/app.js townFrameOffScreen).
+  if (key === "places" && status === "done" && typeof townFrameScope === "function" && townFrameScope()) scheduleTownFrameCheck();
   const el = document.querySelector(`[data-load-step="${key}"]`);
   if (!el) return;
   el.classList.remove("pending", "loading", "done", "error");

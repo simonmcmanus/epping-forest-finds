@@ -4292,6 +4292,50 @@ function reanchorGroup(nodes, live, grid, cell, index, threshold, budget) {
   return false;
 }
 
+// The chains as one cluster per face-sized spot (see groupMapMarkers): per chain and kind, seeds a face apart chosen
+// farthest-first from the member lowest in the world, every member joining its nearest seed. A kind with one member, or
+// where every member is within a face of the first, stays as it is. Null when no chain has more than one member.
+function spacedClusterGroups(nodes, chains, dpr, margin) {
+  const faceW = MARKER_REACH_X * 2 * dpr + margin, faceH = MARKER_REACH_Y * dpr + margin;
+  const groups = [];
+  let any = false;
+  for (const { root, members } of chains) {
+    if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
+    const byKind = new Map();
+    for (const i of members) { const list = byKind.get(nodes[i].kind); if (list) list.push(i); else byKind.set(nodes[i].kind, [i]); }
+    for (const part of byKind.values()) {
+      if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
+      any = true;
+      const apart = (a, b) => Math.max(Math.abs(nodes[a].sp.x - nodes[b].sp.x) / faceW, Math.abs(nodes[a].sp.y - nodes[b].sp.y) / faceH);
+      let first = part[0];
+      for (const i of part) {
+        const p = nodes[i].item.point, q = nodes[first].item.point;
+        if (p.x < q.x || (p.x === q.x && p.y < q.y)) first = i;
+      }
+      const seeds = [first];
+      const nearest = part.map((i) => apart(i, first));
+      for (;;) {
+        let far = -1, farDistance = 1;
+        for (let k = 0; k < part.length; k++) if (nearest[k] > farDistance) { farDistance = nearest[k]; far = k; }
+        if (far < 0) break;
+        seeds.push(part[far]);
+        for (let k = 0; k < part.length; k++) nearest[k] = Math.min(nearest[k], apart(part[k], part[far]));
+      }
+      const owned = seeds.map(() => []);
+      for (const i of part) {
+        let best = 0, bestDistance = Infinity;
+        seeds.forEach((seed, k) => { const d = apart(i, seed); if (d < bestDistance) { bestDistance = d; best = k; } });
+        owned[best].push(i);
+      }
+      owned.forEach((list, k) => {
+        list.sort((a, b) => a - b);
+        groups.push({ members: list, seed: list.length > 1 ? seeds[k] : list[0], cut: true });
+      });
+    }
+  }
+  return any ? groups : null;
+}
+
 // Merges, until no two painted markers overlap, every pair of groups where one came from a cut (or an earlier merge):
 // a face placed in one cell can reach a face or a pin in the next, and nothing painted may sit under another
 // painted marker. Each round a group merges with its lowest-ranked overlapping neighbour; past the round limit
@@ -4978,6 +5022,21 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
     ({ groups, placedAnchors, cutAny } = finer);
     cellLevel -= 1;
     cellWidth /= 2;
+  }
+  // A compact patch (a town's ten pubs, trees in one clump) can still be one cluster after the grid has been halved, because
+  // cells that are all within a face of each other merge again. Then place faces by spacing instead of by cell: seeds are
+  // picked a face apart (each the member farthest from those already picked, starting from the one lowest in the world, so
+  // a pan changes nothing), and every member joins its nearest seed. The faces cannot overlap by construction.
+  if (!countsOnly && memoryKey === "main" && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
+    const spreadGroups = spacedClusterGroups(nodes, chains, dpr, margin);
+    if (spreadGroups) {
+      const merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
+      if (shown({ groups: merged }) > shown({ groups })) {
+        groups = merged;
+        placedAnchors = new Map();
+        cellWidth = 0;
+      }
+    }
   }
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
@@ -6719,12 +6778,14 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
     // no-location state colliding on one constant "none".
     return `none|${state.overviewFilters.join(",")}`;
   }
+  // The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
+  const townKey = typeof townCategoryScope === "function" && townCategoryScope() ? townCategoryScope().town.slug : "";
   // The radius is part of the key on every screen now, Filters/Settings/Report included: their
   // highlighted set is the in-radius one, so a ring resized from any of them has to invalidate
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone

@@ -349,6 +349,8 @@ const state = {
   // In memory only: the rail stays unfolded for this visit after a category landing's card overrode the fold,
   // even once that card is closed (railIsCollapsed). Cleared with every fresh arrival (resetRailVisit).
   railVisitUnfold: false,
+  // Set by the phone's Back arrow so the next route arrival closes the category card rather than deriving it from the landing path.
+  railCloseCardOnArrival: false,
   overviewExpandedGroups: (() => {
     try {
       const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
@@ -846,6 +848,7 @@ async function boot() {
   initSelectedIconMotion();
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
+  showRefreshNotice();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
   initRouter();
@@ -1387,6 +1390,9 @@ const LOCATION_FAST_SNAP_METRES = 150;
 // How close counts as arrived, in projected units -- comfortably sub-metre, so the ease
 // lands on the fix rather than crawling at it forever.
 const LOCATION_GLIDE_EPSILON = 1e-7;
+// Close enough to the fix for the Nearby list's distances and arrows to be drawn for it: about two metres, reached
+// in a few seconds instead of the eight or so the ease needs to land to a centimetre. The list is refreshed once then.
+const LOCATION_GLIDE_LIST_SETTLE = 2e-5;
 
 function applyLocationFix(position, { preserveSelection = false } = {}) {
   const { latitude, longitude, accuracy, speed } = position.coords;
@@ -3192,6 +3198,8 @@ function townFrameOffScreen() {
   const minX = Math.min(...points.map((p) => p.x)), maxX = Math.max(...points.map((p) => p.x));
   const minY = Math.min(...points.map((p) => p.y)), maxY = Math.max(...points.map((p) => p.y));
   const slack = Math.min(rect.width, rect.height) * 0.04;
+  // A frame left much looser than the places it should hold (they arrived after the first fit): fit it again.
+  if (maxX - minX < rect.width * 0.5 && maxY - minY < rect.height * 0.5) return true;
   if (minX < rect.x - slack || maxX > rect.x + rect.width + slack || minY < rect.y - slack || maxY > rect.y + rect.height + slack) return true;
   // Centred on the available map: the town's middle sits on the middle of that area.
   return Math.hypot((minX + maxX) / 2 - (rect.x + rect.width / 2), (minY + maxY) / 2 - (rect.y + rect.height / 2)) > slack;
@@ -3199,7 +3207,8 @@ function townFrameOffScreen() {
 function refitTownFrameIfOff() {
   if (!state.dataLoaded || !isOverviewScreenActive()) return;
   if (state.dragging || state.freePanPinch || state.zoomChase || state.freePan || manualCameraOverrideActive()) return;
-  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  // A camera move still running (the first fit, easing in): look again once it has landed, not never.
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) { if (townFrameScope()) scheduleTownFrameCheck(); return; }
   // A sheet the reader has collapsed to see the map is left collapsed (the fit below would open it).
   if (els.inspector && els.inspector.classList.contains("minimized")) return;
   const scope = townFrameScope();
@@ -6001,8 +6010,33 @@ function setupTownHoverRows() {
 }
 
 // The points that frame a town: its drawn bounds, so the camera shows the whole town, centred, whoever is where.
-function townFitPoints(context) {
+// A town category page ("Pubs in Loughton") frames the places it lists, not the whole town: a handful of pubs in the middle of the parish
+// would otherwise be a patch too small on screen to show anything but one cluster. The frame is those places' box with a margin, never
+// smaller than TOWN_CATEGORY_FRAME_MIN_SHARE of the town in either direction and never outside the town.
+const TOWN_CATEGORY_FRAME_MARGIN = 0.18;
+const TOWN_CATEGORY_FRAME_MIN_SHARE = 0.3;
+function townCategoryFrameBounds(context) {
   const [west, south, east, north] = context.town.bounds;
+  // The places the list shows now (the route's category while the rail still shows exactly it, else the town under a plain
+  // "Places" heading, which frames the whole town): changing the rail never leaves places off screen.
+  const scope = townCategoryScope();
+  if (!scope || scope.def === TOWN_PLACES_DEF || townPlacesPending()) return [west, south, east, north];
+  const places = townScopePlaces(scope).filter((place) => Number.isFinite(place.longitude) && Number.isFinite(place.latitude));
+  if (places.length < 2) return [west, south, east, north];
+  const lons = places.map((place) => place.longitude), lats = places.map((place) => place.latitude);
+  const grow = (low, high, townLow, townHigh) => {
+    const span = Math.max(high - low, (townHigh - townLow) * TOWN_CATEGORY_FRAME_MIN_SHARE) * (1 + 2 * TOWN_CATEGORY_FRAME_MARGIN);
+    let from = (low + high) / 2 - span / 2, to = (low + high) / 2 + span / 2;
+    if (from < townLow) { to += townLow - from; from = townLow; }
+    if (to > townHigh) { from -= to - townHigh; to = townHigh; }
+    return [Math.max(from, townLow), Math.min(to, townHigh)];
+  };
+  const [lonFrom, lonTo] = grow(Math.min(...lons), Math.max(...lons), west, east);
+  const [latFrom, latTo] = grow(Math.min(...lats), Math.max(...lats), south, north);
+  return [lonFrom, latFrom, lonTo, latTo];
+}
+function townFitPoints(context) {
+  const [west, south, east, north] = townCategoryFrameBounds(context);
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 
@@ -6370,7 +6404,8 @@ function setRailGroupKey(key) {
 // `closeCard` is for a direct tap on the Nearby tab: the address still names the landing the render is about
 // to leave, so the card is closed outright rather than derived from that path.
 function resetRailVisit({ closeCard = false } = {}) {
-  state.nearbyRailGroupKey = closeCard ? null : undefined;
+  // The phone's Back arrow asks for the card to be closed on the arrival it starts (see applyRouteFromUrlNow, which clears the ask).
+  state.nearbyRailGroupKey = closeCard || state.railCloseCardOnArrival ? null : undefined;
   state.railVisitUnfold = false;
 }
 

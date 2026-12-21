@@ -34,7 +34,8 @@ test.describe("Named tree story", () => {
     await link.click();
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
     await expect(page.locator("#inspectorBody article.tree-detail")).toHaveCount(0); // the town page's royal card also wears .tree-detail, so the tree itself is the article
-    await setup(page, "/nearby#tree=r17397");
+    // A tree outside every town (the town borders now cover the whole of Leytonstone, so r17397 sits inside one).
+    await setup(page, "/nearby#tree=r20724");
     await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Located in" })).toHaveCount(0);
   });
