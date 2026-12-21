@@ -41,6 +41,23 @@ test.describe("Nearby excluded-results line", () => {
     expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
   });
 
+  test("Show everything tapped with focus elsewhere resets the filters and leaves focus where it was", async ({ page }) => {
+    await narrowToTrees(page);
+    const line = page.locator(EXCLUDED);
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeVisible();
+    // A pointer tap that never focused the button: focus rests on the document body.
+    await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await line.getByRole("button", { name: /^Show everything/ }).dispatchEvent("click");
+    await expect(line).toHaveCount(0);
+    expect(await page.evaluate(() => state.overviewFilters.length === everythingFilterKeys().length)).toBe(true);
+    expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
+    // The deferred focus move (a timer) must not fire for a tap that had no focus on the button.
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
   test("no excluded line when every category is on", async ({ page }) => {
     await page.evaluate(() => setOverviewFilters(everythingFilterKeys()));
     await waitForUiToSettle(page);

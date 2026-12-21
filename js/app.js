@@ -6936,7 +6936,7 @@ function showEverythingFromNearbyList() {
   const row = els.inspectorBody.querySelector(".nearest-list > li:not(.nearest-more):not([aria-hidden]) :is(button, a)");
   const target = row || els.inspectorBody.querySelector(".filter-rail button");
   // After the key's own events: focus moved during Enter's keydown would let its keypress activate the row.
-  if (target) setTimeout(() => { target.focus({ preventScroll: true }); if (scroller) scroller.scrollTop = 0; }, 0);
+  if (target) setTimeout(() => { if (target.isConnected) target.focus({ preventScroll: true }); if (scroller) scroller.scrollTop = 0; }, 0);
 }
 
 function overviewPlacesListHtml() {
