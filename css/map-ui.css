@@ -714,6 +714,11 @@ a.nearest-item {
   transition: opacity var(--motion-base) var(--ease-out);
 }
 
+.radius-gesture-label.is-on-ground {
+  /* Lying on the ground in 3D: js/nav.js writes a matrix3d that projects the box onto the ring's plane. */
+  transform-origin: 0 0;
+}
+
 .radius-gesture-label::after {
   content: "";
   position: absolute;

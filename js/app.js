@@ -578,6 +578,9 @@ const state = {
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
+// The sheet's settled footprint, held while a zoom gesture is live (inspectorCanvasOverlapRect); beginZoomGesture, endZoomGesture
+// and resizeCanvas drop it.
+let _gestureSettledOverlapRect = undefined;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
@@ -1877,8 +1880,18 @@ function cameraPoseMoved(a, b) {
     || Math.abs(a.tilt - b.tilt) > 0.1 || Math.abs(a.rotation - b.rotation) > 0.1;
 }
 
+// The per-frame start of the inspector footprint cache. A live zoom or radius gesture (zoomGestureLive, js/nav.js) keeps it
+// across frames: the sheet and the nav bar cannot move under the reader's fingers, and re-reading their boxes each frame
+// came straight after the frame's own style writes, so every pinch frame paid a forced layout (about two per frame).
+// beginZoomGesture drops it once, as the gesture starts, so the held footprint is one read at that moment.
+function dropFrameOverlapRect() {
+  if (typeof zoomGestureLive === "function" && zoomGestureLive()) return;
+  _overlapRectCache = undefined;
+}
+
 function resizeCanvas() {
   _overlapRectCache = undefined;
+  _gestureSettledOverlapRect = undefined;
   _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
@@ -2618,6 +2631,10 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   const navVisible = Boolean(els.inspectorActions) && !els.inspectorActions.hidden;
   if (!inspectorVisible && !navVisible) return null;
   if (!assumeInspectorOpen && _overlapRectCache !== undefined) return _overlapRectCache;
+  // The settled footprint is a clone-insert-measure-remove (settledExpandedInspectorRect): a full layout flush. A zoom
+  // gesture refits the camera every frame, so it reads that footprint once and holds it until the gesture ends.
+  const holdingForGesture = assumeInspectorOpen && typeof zoomGestureLive === "function" && zoomGestureLive();
+  if (holdingForGesture && _gestureSettledOverlapRect !== undefined) return _gestureSettledOverlapRect;
 
   // assumeInspectorOpen asks for the footprint the sheet is about to settle at, not the one it has
   // right now: a sheet that is expanding (or springing back from a dragged height) is mid-transition
@@ -2650,6 +2667,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
 
   if (overlapRight <= overlapLeft || overlapBottom <= overlapTop) {
     if (!assumeInspectorOpen) _overlapRectCache = null;
+    if (holdingForGesture) _gestureSettledOverlapRect = null;
     return null;
   }
 
@@ -2661,6 +2679,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
     height: (overlapBottom - overlapTop) * dpr,
   };
   if (!assumeInspectorOpen) _overlapRectCache = result;
+  if (holdingForGesture) _gestureSettledOverlapRect = result;
   return result;
 }
 
@@ -7913,7 +7932,7 @@ function startCompassSmoothing() {
   const tick = (timestamp) => {
     // Keep the watchdog timestamp until this frame completes or queues its successor.
     // A render error must leave evidence of the stranded handle so recovery can restart it.
-    _overlapRectCache = undefined;
+    dropFrameOverlapRect();
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
@@ -10590,7 +10609,7 @@ function prepareCanvasForDraw() {
   // set up by the last GPS fix (ingestLocationFix), so the camera, the fit, the route head
   // and the You marker all move together rather than stepping once a second.
   if (advanceLocationGlide()) requestDraw();
-  _overlapRectCache = undefined;
+  dropFrameOverlapRect();
   _tiltProjectionCache = undefined;
   // A pivot release left from a pan is only ever drawn through a tilt: with 3D off it is dropped.
   if (state.freePanPivotRelease && !tiltActive()) state.freePanPivotRelease = null;

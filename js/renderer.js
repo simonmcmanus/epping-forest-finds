@@ -3100,7 +3100,7 @@ function drawWalkingRadius(ctx) {
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
   // The live radius label follows the ring from the same geometry, in the same frame (js/nav.js placeRadiusGestureLabel).
-  if (typeof placeRadiusGestureLabel === "function") placeRadiusGestureLabel(center, radiusPx);
+  if (typeof placeRadiusGestureLabel === "function") placeRadiusGestureLabel(center, radiusPx, tilted);
 
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
