@@ -1964,6 +1964,7 @@ function setupSearchAndNavHandlers() {
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
+    if (event.target.closest("[data-nearby-show-everything]")) { showEverythingFromNearbyList(); return; }
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;

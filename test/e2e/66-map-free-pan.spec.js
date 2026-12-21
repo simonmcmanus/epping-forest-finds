@@ -3616,9 +3616,10 @@ test.describe("Map reach", () => {
       test(`a place opened by link and then dropped leaves Nearby in one animated move, with the address bar replaced (${timing})`, async ({ page }) => {
         const release = await openWithFarData(page, { path: placeLink("Zqtest Far Hut"), delayOutline: true });
         await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.name)).toBe("Zqtest Far Hut");
-        // boot() still moves the camera (reveal, fit after the location bound, heading retry) until its finally block
-        // clears routerBooting; the trace must start after that, not as soon as the linked place is selected.
+        // boot() still moves the camera (framing the link's place, the reveal, fit after the location bound, heading
+        // retry) until its finally block clears routerBooting; the trace must start after that, so only the drop is traced.
         await page.waitForFunction(() => routerBooting === false && state.viewportAnimationFrame == null);
+        await waitForUiToSettle(page);
         const historyLength = await page.evaluate(() => history.length);
         if (timing !== "after boot") await page.evaluate(() => { routerBooting = true; });
         await traceCamera(page);

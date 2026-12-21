@@ -13,7 +13,10 @@ permissions:
 concurrency:
   # A new push supersedes an older snapshot run. The resolver below also checks the head SHA,
   # so an already-running publisher cannot commit renders from an outdated PR revision.
-  group: visual-snapshot-publisher-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
+  # Every completed CI run triggers this workflow, including main's and cancelled ones, and the
+  # job skips unless the run was a pull_request run. Non-PR runs share one group, so a burst of
+  # main merges queues one pending publisher instead of one per CI completion.
+  group: visual-snapshot-publisher-${{ github.event.workflow_run.pull_requests[0].number || 'non-pr' }}
   cancel-in-progress: false
 
 jobs:
