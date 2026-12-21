@@ -253,9 +253,6 @@ a.nearest-item {
 
 .nearest-excluded .source-note {
   margin: 0 0 var(--space-2);
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
   text-wrap: pretty;
 }
 
