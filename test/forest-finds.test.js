@@ -10238,6 +10238,36 @@ test("choosing a search result opens the location the same way a map tap does", 
   assert.match(app.location.hash, /place=/, "and the selection is linkable like any other");
 });
 
+test("a town tree panel credits its source in the Sources block after the facts, not as a Source row", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const credit = "\u00a9 OpenStreetMap contributors";
+  app.state.landmarks.push(
+    { id: "tt-plane", name: "Quirkplane Tree", category: "town_tree", categoryTags: ["town_tree"], type: "London plane", sourceCredit: credit, ...makePoint(app, 0.0025, 0) },
+    { id: "pub-credit", name: "Quirkcredit Arms", category: "pub", categoryTags: ["pub"], type: "Pub", sourceCredit: "Credit for a pub", ...makePoint(app, 0.003, 0) },
+  );
+  app.openSearchScreen();
+  const open = (query) => {
+    const [result] = app.searchMapFeatures(query);
+    app.openSearchResult(result.type, result.key);
+    return app.els.inspectorBody.innerHTML;
+  };
+
+  const tree = open("quirkplane");
+  assert.ok(visibleTextOf(tree).includes(credit), "the town tree panel shows its credit");
+  const [block] = queryHtmlAll(tree, ".sources-block");
+  assert.ok(block, "the credit sits in a Sources block");
+  assert.equal(htmlNodeText(queryHtmlAll(tree, ".sources-block .detail-section-heading")[0]), "Sources");
+  assert.ok(htmlNodeText(block).includes(credit));
+  assert.ok(tree.indexOf("<dt>Type</dt>") < tree.indexOf('class="sources-block"'), "the Sources block comes after the facts");
+  assert.ok(!queryHtmlAll(tree, "dt").some((el) => htmlNodeText(el).trim() === "Source"), "no inline Source facts row");
+
+  const pub = open("quirkcredit");
+  assert.ok(visibleTextOf(pub).includes("Credit for a pub"), "another place keeps its Source row");
+  assert.equal(queryHtmlAll(pub, ".sources-block").length, 0, "and gets no Sources block for it");
+});
+
 test("choosing a findSlug business from search updates the URL before rendering", () => {
   resetSearchData(app);
   app.state.userLocation = makePoint(app, 0, 0);
