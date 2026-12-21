@@ -776,7 +776,7 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHt
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
       `${checkpointSublineText(cp) ? `<span class="walk-stop-fact nearest-meta">${escape(checkpointSublineText(cp))}</span>` : ""}` +
-      `${walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
+      `${checkpointCoinState(cp, reached) === "pending" ? walkCoinChipMarkup(1, coinIconHtml) : walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Checkpoints</h3>` +
     `<ol class="nearest-list related-cards walk-stops">${items}</ol></section>`;

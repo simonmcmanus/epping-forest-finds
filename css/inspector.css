@@ -5968,4 +5968,8 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 
 /* The one coin convention (walkCoinStateMarkup): a coin with a tick is earned, a plain coin is pending. */
 .walk-coin-state { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; align-self: center; }
+/* The coin and its "+N" sit on one centred line in every chip (header, card, checkpoint): the value wrapper is a flex row, so the coin never rides the text baseline. */
+.walk-chip .walk-chip-values:has(> .walk-coin-state), .walk-chip .walk-chip-values > strong:has(> .walk-coin-state), .walk-checkpoint-reward { align-items: center; gap: var(--space-1); }
+.walk-chip .walk-chip-values:has(> .walk-coin-state), .walk-chip .walk-chip-values > strong:has(> .walk-coin-state) { display: inline-flex; }
+.walk-coin-total-text { line-height: 1; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }

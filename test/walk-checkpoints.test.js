@@ -313,3 +313,10 @@ test("data file: a veteran-tree checkpoint stands at a tree with a tag", () => {
     assert.ok(tagged.has(cp.feature.recordNumber), `${cp.walk} checkpoint ${cp.order} is at a tagged tree`);
   }
 });
+
+test("checkpoint list: a pending tree checkpoint row shows its coin with +1 in the same chip", () => {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const list = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
+  const html = walkCheckpointsMarkup({ id: "epping-forest-big-walk" }, list.slice(0, 1), [], (v) => String(v));
+  assert.match(html, /<span class="walk-chip walk-chip--ready[^"]*">[^]*walk-coin-state is-pending[^]*\+1<\/span><\/span>/);
+});
