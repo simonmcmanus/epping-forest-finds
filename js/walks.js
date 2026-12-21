@@ -55,11 +55,27 @@ function loadedWalkById(id) {
  * The "On the <walk>" row on a place that is a stop of a walk: icon, title, "Stop N of M · X.X km · about N min", and the
  * stop's own label ("tradition, location approximate") whenever it has one. The whole tile is one link to the walk (/walks/<id>), named by its words; a chevron marks it as a link.
  */
+/** A count with its unit ("100 stops", "3 of 10 stops") as one element that never wraps between the number and the word. */
+function walkCountMarkup(text, escape) {
+  return `<span class="walk-card-count">${escape(text)}</span>`;
+}
+
+/** "3 of 10 stops" (or "All 10 stops" and Done) for "Your walks" on the Community page, count and unit kept together. */
+function walkProgressSummaryMarkup(progress, escape) {
+  const complete = progress.status === "complete";
+  return complete ? `${walkCountMarkup(`All ${progress.total} stops`, escape)} \u00b7 Done` : walkCountMarkup(`${progress.count} of ${progress.total} stops`, escape);
+}
+
+/** A summary line ("5 stops · 1.2 km") with its leading count and unit kept together. */
+function walkSummaryMarkup(summary, escape) {
+  return escape(summary).replace(/^(\d+ stops?)/, '<span class="walk-card-count">$1</span>');
+}
+
 function walkStopRowMarkup(walk, stopIndex, summaryAfterStops, iconHtml, escape) {
   const label = walkStopLabel(walk.stops[stopIndex]);
   return `<a class="place-walk-row" href="/walks/${encodeURIComponent(walk.id)}" data-walk-id="${escape(walk.id)}" data-walk-open="list">${iconHtml || ""}` +
     `<span class="place-walk-text"><span class="place-walk-title">On the ${escape(walk.title)}</span>` +
-    `<span class="place-walk-meta">Stop ${stopIndex + 1} of ${walk.stops.length}</span><span class="place-walk-meta">${escape(summaryAfterStops)}</span>` +
+    `<span class="place-walk-meta">${walkCountMarkup(`Stop ${stopIndex + 1} of ${walk.stops.length}`, escape)}</span><span class="place-walk-meta">${escape(summaryAfterStops)}</span>` +
     `${label ? `<span class="place-walk-label">${escape(label)}</span>` : ""}</span>` +
     `<span class="place-walk-chev" aria-hidden="true">›</span></a>`;
 }
@@ -440,7 +456,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
     `<span class="walk-card-foot">` +
     `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
-    `<span class="walk-card-meta">${escape(summary).replace(/^(\d+ stops?)/, '<span class="walk-card-count">$1</span>')}</span>${coinLine}${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
+    `<span class="walk-card-meta">${walkSummaryMarkup(summary, escape)}</span>${coinLine}${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
 
 // The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
@@ -646,7 +662,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // directly below the chips (a little more space above it).
   const figures = Array.isArray(stats) && stats.length
     ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
-    : `<p class="walk-detail-summary">${escape(summary)}</p>`;
+    : `<p class="walk-detail-summary">${walkSummaryMarkup(summary, escape)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
     `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
@@ -979,7 +995,7 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
   const nextRemaining = next ? Math.max(0, next.stops.length - ((nextProgress && nextProgress.count) || 0)) : 0;
   const nextCard = next
     ? `<button class="walk-card walk-complete-next" type="button" data-walk-open-next="${escape(next.id)}">${nextIconHtml || ""}` +
-      `<span class="walk-card-body"><span class="walk-card-title">${escape(next.title)}</span><span class="walk-card-meta">${nextRemaining} ${nextRemaining === 1 ? "stop" : "stops"} to go</span></span>` +
+      `<span class="walk-card-body"><span class="walk-card-title">${escape(next.title)}</span><span class="walk-card-meta">${walkCountMarkup(`${nextRemaining} ${nextRemaining === 1 ? "stop" : "stops"}`, escape)} to go</span></span>` +
       `${walkProgressMarkup(nextProgress, escape)}</button>`
     : "";
   const primary = next
@@ -1071,6 +1087,8 @@ if (typeof module !== "undefined" && module.exports) {
     isStartOnlyWalk,
     walkMapPreviewSvg,
     walkStopRowMarkup,
+    walkCountMarkup,
+    walkProgressSummaryMarkup,
     walkNextStopIndex,
     nextWalkAfter,
     walkKickerText,
