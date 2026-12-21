@@ -1684,7 +1684,8 @@ test.describe("A location request that nothing answers", () => {
     await gotoAndWaitForMap(page);
     await page.evaluate(() => {
       window.__requests = 0;
-      navigator.geolocation.getCurrentPosition = () => { window.__requests += 1; };
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => { window.__requests += 1; window.__answers.push({ ok, fail }); };
       els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
@@ -1711,6 +1712,34 @@ test.describe("A location request that nothing answers", () => {
     await locating.getByRole("button", { name: "Continue without location" }).click();
     await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    // The heading announcer rewrites the status 250 ms after a screen change; the message still stands after it.
+    await page.clock.runFor(400);
+    await expect(page.locator("#inspectorStatus")).toHaveText("Showing places near High Beach.");
+
+    // The first request was replaced by Try again, and it is the second one that was given up on. A late fix for it still draws the list.
+    expect(await page.evaluate(() => window.__answers.length)).toBe(2);
+    await page.evaluate((fix) => window.__answers[1].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
+  });
+
+  test("the replaced request answering does not clear the new request's loading state", async ({ page }) => {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await page.clock.runFor(8100);
+    await page.locator("#inspectorBody .nearby-locating").getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    expect(await page.evaluate(() => window.__answers.length)).toBe(2);
+    await page.evaluate(() => window.__answers[0].fail({ code: 2, message: "unavailable" }));
+    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
   });
 
   test("the Nearby list comes back instead of waiting for ever on the requesting-location state", async ({ page }) => {

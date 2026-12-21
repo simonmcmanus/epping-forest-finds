@@ -1637,8 +1637,8 @@ function continueWithoutLocation() {
     if (wasHolding && !state.userLocation) applyDefaultLocation();
     selectOverview();
   }
-  const status = document.getElementById("inspectorStatus");
-  if (status) status.textContent = "Showing places near High Beach.";
+  // Through the loading-status path, so it lands after the heading announcement that the screen change triggers.
+  announceLoadingStatus("Showing places near High Beach.", "*");
 }
 
 // Metres from the forest boundary, or null while the outline has not loaded.

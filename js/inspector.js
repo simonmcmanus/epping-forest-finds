@@ -1125,8 +1125,10 @@ let _nearbyLocatingSlowTimer = null;
 
 function nearbyLocatingHtml() {
   if (!_nearbyLocatingSlow) return nearbyLoadingHtml("Requesting your location…");
-  // Only the words sit in the live region, so a button press never re-announces them.
-  return `<div class="nearby-locating nearby-locating--slow"><span class="nearby-locating-spinner" aria-hidden="true"></span><div class="nearby-locating-main"><div role="status" aria-live="polite"><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is on for this browser. Places near High Beach are shown until you have a fix.</p></div><div class="nearby-locating-actions"><button class="button" type="button" data-action="locating-retry">Try again</button><button class="button button-ghost" type="button" data-action="locating-skip">Continue without location</button></div></div></div>`;
+  // The words are announced through the persistent #inspectorStatus (a live region created with the list is not reliably read out),
+  // so a button press never re-announces them.
+  announceLoadingStatus("Still looking for your location\u2026", ".nearby-locating--slow");
+  return `<div class="nearby-locating nearby-locating--slow"><span class="nearby-locating-spinner" aria-hidden="true"></span><div class="nearby-locating-main"><div><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is on for this browser. Places near High Beach are shown until you have a fix.</p></div><div class="nearby-locating-actions"><button class="button" type="button" data-action="locating-retry">Try again</button><button class="button button-ghost" type="button" data-action="locating-skip">Continue without location</button></div></div></div>`;
 }
 
 // Starts the wait over (delayMs from now), or, with 0, makes the state slow at once (the boot hold has already waited).
