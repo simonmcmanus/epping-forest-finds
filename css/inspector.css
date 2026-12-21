@@ -4147,7 +4147,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    and colour family. */
 .tree-guide-form { margin: var(--tree-inset) 0 0; }
 .tree-guide-form-note { margin: 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
-.tree-guide-offline-hint { margin-top: var(--tree-guide-row-gap); }
+.tree-guide-offline-hint { margin: var(--tree-guide-row-gap) 0 0; color: var(--muted); font-size: var(--tree-guide-note-size); line-height: 1.4; }
 .tree-guide-offline-hint[hidden] { display: none; }
 .tree-guide-form-link { display: flex; align-items: center; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 44px; color: var(--forest-deep); font-size: var(--tree-guide-note-size); line-height: 1.4; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; -webkit-tap-highlight-color: transparent; }
 .tree-guide-form-link:focus-visible { outline: 2px solid var(--forest); outline-offset: 1px; border-radius: 3px; }
