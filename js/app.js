@@ -349,6 +349,8 @@ const state = {
   // In memory only: the rail stays unfolded for this visit after a category landing's card overrode the fold,
   // even once that card is closed (railIsCollapsed). Cleared with every fresh arrival (resetRailVisit).
   railVisitUnfold: false,
+  // Set by the phone's Back arrow so the next route arrival closes the category card rather than deriving it from the landing path.
+  railCloseCardOnArrival: false,
   overviewExpandedGroups: (() => {
     try {
       const d = JSON.parse(localStorage.getItem(FILTER_STATE_KEY) || "null");
@@ -6371,7 +6373,8 @@ function setRailGroupKey(key) {
 // `closeCard` is for a direct tap on the Nearby tab: the address still names the landing the render is about
 // to leave, so the card is closed outright rather than derived from that path.
 function resetRailVisit({ closeCard = false } = {}) {
-  state.nearbyRailGroupKey = closeCard ? null : undefined;
+  // The phone's Back arrow asks for the card to be closed on the arrival it starts (see applyRouteFromUrlNow, which clears the ask).
+  state.nearbyRailGroupKey = closeCard || state.railCloseCardOnArrival ? null : undefined;
   state.railVisitUnfold = false;
 }
 

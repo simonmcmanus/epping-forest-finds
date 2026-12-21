@@ -1449,6 +1449,8 @@ function setupInspectorHandlers() {
       navigateInApp("/places/", "back");
       return;
     }
+    // On a phone the open category panel would cover the list the reader is coming back to, so the arrival closes it.
+    if (isBottomSheetLayout() && canGoBackInApp()) state.railCloseCardOnArrival = true;
     navigateBack();
   });
 
