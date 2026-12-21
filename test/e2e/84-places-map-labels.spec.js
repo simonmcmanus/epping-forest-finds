@@ -42,7 +42,7 @@ test.describe("places map town names", () => {
       const [ir, ig, ib] = probe.getImageData(0, 0, 1, 1).data;
       const c = sprite.getContext("2d");
       const { data, width, height } = c.getImageData(0, 0, sprite.width, sprite.height);
-      const pad = 14 * dpr, pillH = tier.pill * dpr, badgeW = tier.badge * (63 / 96) * dpr;
+      const pad = TOWN_LABEL_PAD * dpr, pillH = tier.pill * dpr, badgeW = tier.badge * TOWN_BADGE_ASPECT * dpr;
       const pillTop = pad + (height - 2 * pad) - 2 * dpr - pillH, pillBottom = pillTop + pillH;
       let minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
       for (let y = Math.ceil(pillTop + 2 * dpr); y < pillBottom - 2 * dpr; y += 1) {

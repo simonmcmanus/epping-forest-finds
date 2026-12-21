@@ -1942,9 +1942,14 @@ function townLabelSprite(box, spot, tier, dpr) {
     const ink = c.measureText(box.town.name);
     const regionX = right ? pad + box.badgeWidth : pad;
     const regionW = w - box.badgeWidth;
-    const inkW = ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight;
-    const textX = regionX + (regionW - inkW) / 2 + ink.actualBoundingBoxLeft;
-    const textY = pillY + pillH / 2 + (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2;
+    // Each ink metric falls back to the advance width / font-size approximation when a browser does not provide it, so the name always draws.
+    const fontPx = tier.font * dpr;
+    const inkLeft = Number.isFinite(ink.actualBoundingBoxLeft) ? ink.actualBoundingBoxLeft : 0;
+    const inkRight = Number.isFinite(ink.actualBoundingBoxRight) ? ink.actualBoundingBoxRight : ink.width;
+    const inkAscent = Number.isFinite(ink.actualBoundingBoxAscent) ? ink.actualBoundingBoxAscent : fontPx * 0.72;
+    const inkDescent = Number.isFinite(ink.actualBoundingBoxDescent) ? ink.actualBoundingBoxDescent : 0;
+    const textX = regionX + (regionW - (inkLeft + inkRight)) / 2 + inkLeft;
+    const textY = pillY + pillH / 2 + (inkAscent - inkDescent) / 2;
     c.fillText(box.town.name, textX, textY);
   }
   const badgeOnlyHot = hot && !spot.named;
