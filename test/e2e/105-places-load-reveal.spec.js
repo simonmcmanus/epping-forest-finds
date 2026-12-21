@@ -42,3 +42,34 @@ test("under reduced motion a direct /places/ load lands on the towns frame at on
   expect(frames.length).toBeGreaterThan(0);
   expect(Math.min(...frames) / final).toBeGreaterThan(0.999);
 });
+
+test("leaving a town for Epping Forest pans the map out from the town's own view, with no cut", async ({ page }) => {
+  // Motion on: the harness defaults to reduced motion, and a cut only exists when the camera is allowed to move.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await page.goto("/places/loughton/");
+  await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !state.viewportAnimationTo);
+  await waitForUiToSettle(page);
+  // Sample the camera on every frame from the click on, so a single-frame jump cannot hide between samples.
+  await page.evaluate(() => {
+    window.__backCamera = [];
+    const sample = () => {
+      window.__backCamera.push(state.viewport.scale);
+      if (window.__backCamera.length < 120) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.locator("#inspectorBack").click();
+  await expect(page).toHaveURL(/\/places\/?$/);
+  await page.waitForFunction(() => window.__backCamera.length >= 120 || (!state.viewportAnimationTo && window.__backCamera.length > 30));
+  const frames = await page.evaluate(() => window.__backCamera.slice());
+  // Consecutive frames never change the scale by more than 1.5x: an eased pan does not, a cut to another zoom does.
+  let largest = 1;
+  for (let index = 1; index < frames.length; index += 1) {
+    const ratio = Math.max(frames[index] / frames[index - 1], frames[index - 1] / frames[index]);
+    largest = Math.max(largest, ratio);
+  }
+  expect(largest).toBeLessThan(1.5);
+});
