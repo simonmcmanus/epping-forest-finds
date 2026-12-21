@@ -470,7 +470,7 @@
 }
 
 .inspector h2,
-.inspector h1#inspectorTitle {
+.inspector h1 {
   margin: 0;
   font-size: 1.25rem;
   line-height: 1.08;
@@ -2281,7 +2281,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 }
 
 .inspector h2,
-.inspector h1#inspectorTitle {
+.inspector h1 {
   font-weight: 750;
   letter-spacing: -0.035em;
 }
@@ -5096,7 +5096,7 @@ body.nearby-missing-open { overflow: hidden; }
 .town-sheet-icon .app-icon { width: var(--panel-icon); height: var(--panel-icon); }
 /* Panel header: the one header every inspector panel wears (Nearby, the Epping Forest places panel, the town sheet, Walks,
    a walk, a place or tree). It is the .inspector-title-section.panel-header element in app.html (the generators copy it), with
-   one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h2, then the .type subtitle) and an
+   one icon box (.inspector-title-emoji), one copy block (.inspector-title-copy: title h1, then the .type subtitle) and an
    optional action (.inspector-header-action, Nearby's radius pill). Spacing is the --space-* scale; the icon box is --panel-icon
    (84px, the walk badge size, for every panel) plus --space-2 above and below, so every header is the same height, just taller than the picture, and the rail below does not move. The icon, copy and action are centred on one line. */
 .panel-header {

@@ -959,3 +959,37 @@ test.describe("plaque pages", () => {
     await context.close();
   });
 });
+
+test("the page title is the one h1, on a generated page before boot and in the live app after it", async ({ browser, baseURL, page }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const staticPage = await context.newPage();
+  await staticPage.goto(baseURL + "/find/" + EXAMPLE_PUB.slug + "/");
+  await expect(staticPage.locator("h1")).toHaveCount(1);
+  const staticTitle = staticPage.locator("h1#inspectorTitle");
+  await expect(staticTitle).toBeVisible();
+  const staticText = (await staticTitle.textContent()).trim();
+  const titleStyle = (loc) => loc.evaluate((el) => { const s = getComputedStyle(el); return { fontSize: s.fontSize, fontWeight: s.fontWeight }; });
+  const staticStyle = await titleStyle(staticTitle);
+  // The page title must outrank an ordinary inspector heading (an h2 in the same panel), not shrink to it.
+  const h2Size = await staticPage.evaluate(() => {
+    const h2 = document.createElement("h2");
+    h2.textContent = "probe";
+    document.querySelector("#inspectorTitle").closest(".inspector").appendChild(h2);
+    return parseFloat(getComputedStyle(h2).fontSize);
+  });
+  expect(parseFloat(staticStyle.fontSize)).toBeGreaterThan(h2Size);
+  await context.close();
+
+  await skipOnboarding(page);
+  await gotoAndWaitForMap(page, "/find/" + EXAMPLE_PUB.slug + "/");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.locator("h1#inspectorTitle")).toHaveText(staticText);
+  expect(await titleStyle(page.locator("h1#inspectorTitle"))).toEqual(staticStyle);
+
+  // The live app's own screens (no generated page behind them) carry the same single h1.
+  await gotoAndWaitForMap(page, "/nearby/filter");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.locator("h1#inspectorTitle")).toBeVisible();
+  // The app shell's own panel heading is the reference: the generated page must not render its h1 smaller.
+  expect(await titleStyle(page.locator("h1#inspectorTitle"))).toEqual(staticStyle);
+});
