@@ -5552,6 +5552,22 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
+/* Technical data and sources always close a checkpoint's panel, below the places row: the embedded tree facts dissolve into the body's
+   flex column so those two can be ordered after it. */
+.walk-stop-body > .tree-embedded { display: contents; }
+.walk-stop-body > .walk-places { order: 1; }
+.walk-stop-body > .tree-embedded > :is(.technical-details, .sources-block) { order: 2; }
+/* Entrance: when a stop or checkpoint loads, everything under the head (the head and progress bars never move) fades and rises in. Reuses
+   town-about-rise. */
+@media (prefers-reduced-motion: no-preference) {
+  .walk-stop-body > :not(.walk-stop-head) { animation: town-about-rise var(--motion-slow) var(--ease-out) both; }
+}
+/* A coin that can still be earned gently bulges; once earned (is-earned) it is still. One keyframes, static under reduced motion. */
+@keyframes walk-coin-pulse { 0%, 60%, 100% { transform: none; } 30% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-coin-state.is-pending .walk-coin-icon { animation: walk-coin-pulse calc(var(--motion-slow) * 8) var(--ease-in-out) infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .walk-coin-state.is-pending .walk-coin-icon { animation: none; } }
 .walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
