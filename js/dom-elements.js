@@ -9,6 +9,7 @@ const els = {
   recentreMapButton: document.getElementById("recentreMapButton"),
   walkBackButton: document.getElementById("walkBackButton"),
   radiusGestureLabel: document.getElementById("radiusGestureLabel"),
+  radiusGestureIcon: document.getElementById("radiusGestureIcon"),
   radiusGestureValue: document.getElementById("radiusGestureValue"),
   radiusGestureHint: document.getElementById("radiusGestureHint"),
   compassArrow: document.getElementById("compassArrow"),

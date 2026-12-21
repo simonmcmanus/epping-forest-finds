@@ -2851,6 +2851,38 @@ function rememberRadiusPinchHint() {
   try { localStorage.setItem(RADIUS_PINCH_HINT_SEEN_KEY, "1"); } catch {}
 }
 
+// The label sits under the ring, on its bottom edge, and moves with it. Each move only writes its position: the
+// size and the panel's place are read once, when the label appears (measureRadiusGestureLabelOnce), so a pinch does
+// no layout reads per frame. A label that would sit under the Nearby panel is moved to the open part of the map.
+let radiusLabelSize = { width: 280, height: 76 };
+// The Nearby panel's place in the stage, read once when the label appears (no reads while a pinch runs):
+// a side card leaves the open strip on its left; a phone sheet leaves the strip above it.
+let radiusLabelPanel = null;
+// Where the map's logical canvas sits in the stage, as drawn: the canvas carries an overscan beyond the stage.
+let radiusLabelFrame = { x: 0, y: 0, scale: 1 };
+
+function measureRadiusGestureLabelOnce() {
+  const label = els.radiusGestureLabel;
+  const card = els.inspector;
+  const stage = els.mapStage;
+  radiusLabelPanel = null;
+  if (!label || label.hidden) return;
+  radiusLabelSize = { width: label.offsetWidth || radiusLabelSize.width, height: label.offsetHeight || radiusLabelSize.height };
+  if (!stage) return;
+  const stageRect = stage.getBoundingClientRect();
+  const canvasRect = els.canvas ? els.canvas.getBoundingClientRect() : null;
+  if (canvasRect && canvasRect.width && state.canvasLogicalWidth) {
+    radiusLabelFrame = { x: canvasRect.left - stageRect.left, y: canvasRect.top - stageRect.top, scale: canvasRect.width / state.canvasLogicalWidth };
+  }
+  if (!card || card.hidden) return;
+  const cardRect = card.getBoundingClientRect();
+  if (!stageRect.width || !cardRect.width || !cardRect.height) return;
+  const sideCard = cardRect.left > stageRect.left + stageRect.width / 2;
+  radiusLabelPanel = sideCard
+    ? { side: true, edge: cardRect.left - stageRect.left }
+    : { side: false, edge: cardRect.top - stageRect.top };
+}
+
 function placeRadiusGestureLabel() {
   const label = els.radiusGestureLabel;
   const width = state.canvasLogicalWidth;
@@ -2859,46 +2891,23 @@ function placeRadiusGestureLabel() {
   const geometry = typeof walkingRadiusScreenGeometry === "function" ? walkingRadiusScreenGeometry() : null;
   const hasRing = geometry && Number.isFinite(geometry.center.x) && Number.isFinite(geometry.center.y) && Number.isFinite(geometry.radiusPx);
   const x = hasRing ? geometry.center.x : width / 2;
-  const top = hasRing ? geometry.center.y - geometry.radiusPx - 12 : 72;
-  // Half the label as drawn (the hint line makes it wider than the minutes alone), so the whole label stays on the map.
-  const half = Math.min(width / 2, (label.offsetWidth || 280) / 2);
-  label.style.left = `${Math.round(clamp(x, half, width - half))}px`;
-  label.style.top = `${Math.round(clamp(top, 72, Math.max(72, height * 0.5)))}px`;
-  keepRadiusGestureLabelClearOfPanel();
-  // The hint line and fonts can change the label size a frame later, so the fit runs again once laid out.
-  requestAnimationFrame(keepRadiusGestureLabelClearOfPanel);
-}
-
-// The Nearby panel is a card over the map (a column on a desktop, a sheet on a phone). A ring that sits under it
-// would put the label behind it, so the label moves to the open part of the map: the middle of the strip left of a
-// side card, or just above a sheet. Then it is kept inside the map's edges, measured as drawn.
-function keepRadiusGestureLabelClearOfPanel() {
-  const label = els.radiusGestureLabel;
-  const card = els.inspector;
-  const stage = els.mapStage;
-  if (!label || !card || !stage || label.hidden) return;
-  const stageRect = stage.getBoundingClientRect();
-  const cardRect = card.getBoundingClientRect();
-  if (!stageRect.width || !cardRect.width || !cardRect.height) return;
-  const overlapsCard = () => {
-    const box = label.getBoundingClientRect();
-    return box.right > cardRect.left && box.left < cardRect.right && box.bottom > cardRect.top && box.top < cardRect.bottom;
-  };
-  if (overlapsCard()) {
-    if (cardRect.left > stageRect.left + stageRect.width / 2) {
-      label.style.left = `${Math.round((cardRect.left - stageRect.left) / 2)}px`;
-    } else {
-      label.style.top = `${Math.round(cardRect.top - stageRect.top - 8)}px`;
+  const below = hasRing ? geometry.center.y + geometry.radiusPx + 10 : height / 2;
+  const half = Math.min(width / 2, radiusLabelSize.width / 2);
+  const f = radiusLabelFrame;
+  // The ring's position is in logical pixels; the panel's edges are in stage pixels.
+  let left = f.x + clamp(x, half, width - half) * f.scale;
+  let top = f.y + clamp(below, 72, Math.max(72, height - radiusLabelSize.height - 8)) * f.scale;
+  if (radiusLabelPanel) {
+    const panelEdge = radiusLabelPanel.edge;
+    if (radiusLabelPanel.side) {
+      const openHalf = Math.min(panelEdge / 2, radiusLabelSize.width / 2);
+      if (left + radiusLabelSize.width / 2 > panelEdge) left = clamp(left, openHalf, panelEdge - openHalf);
+    } else if (top + radiusLabelSize.height > panelEdge - 8) {
+      top = panelEdge - 8 - radiusLabelSize.height;
     }
   }
-  // Nudge sideways so the whole label is on the map as it is drawn.
-  const box = label.getBoundingClientRect();
-  let dx = 0;
-  if (box.left < stageRect.left + 8) dx = stageRect.left + 8 - box.left;
-  else if (box.right > stageRect.right - 8) dx = stageRect.right - 8 - box.right;
-  if (dx) label.style.left = `${Math.round((parseFloat(label.style.left) || 0) + dx)}px`;
-  const top = label.getBoundingClientRect().top;
-  if (top < stageRect.top + 8) label.style.top = `${Math.round((parseFloat(label.style.top) || 0) + (stageRect.top + 8 - top))}px`;
+  label.style.left = `${Math.round(left)}px`;
+  label.style.top = `${Math.round(top)}px`;
 }
 
 function showRadiusGestureLabel(minutes) {
@@ -2907,14 +2916,21 @@ function showRadiusGestureLabel(minutes) {
   clearTimeout(radiusGestureLabelTimer);
   radiusGestureLabelTimer = null;
   label.classList.remove("is-leaving");
-  if (label.hidden) {
+  const appearing = label.hidden;
+  if (appearing) {
     const first = !radiusPinchHintSeen();
     if (els.radiusGestureHint) els.radiusGestureHint.hidden = !first;
     if (first) rememberRadiusPinchHint();
     label.hidden = false;
   }
-  // The walking figure the app uses everywhere else (inspector.js: "🚶 6 min"), so the label reads as walking time.
-  els.radiusGestureValue.textContent = `🚶 ${formatWalkingRadius(minutes)}`;
+  // The app's own walking picture, the one that marks walking distance everywhere (walking-large, inspector.js).
+  if (els.radiusGestureIcon && !els.radiusGestureIcon.firstChild) els.radiusGestureIcon.innerHTML = appIconHtml("walking-large", "app-icon radius-gesture-walk-icon");
+  els.radiusGestureValue.textContent = formatWalkingRadius(minutes);
+  // Measured once the text and icon are in, so the size is the label as drawn.
+  if (appearing) {
+    placeRadiusGestureLabel();
+    measureRadiusGestureLabelOnce();
+  }
   placeRadiusGestureLabel();
 }
 

@@ -73,7 +73,7 @@ test.describe("Radius gesture with no location fix", () => {
     await expect.poll(() => minutes(page)).toBeLessThan(before);
     // The label follows the ring's glide and settles on its final minutes.
     await expect.poll(() => page.evaluate(() => (
-      document.getElementById("radiusGestureValue").textContent === `🚶 ${formatWalkingRadius(state.walkingDistanceMinutes)}`
+      document.getElementById("radiusGestureValue").textContent === formatWalkingRadius(state.walkingDistanceMinutes)
     ))).toBe(true);
   });
 
@@ -140,6 +140,22 @@ test.describe("Radius gesture with a location fix", () => {
     expect(hint.x).toBeGreaterThanOrEqual(0);
     expect(hint.x + hint.width).toBeLessThanOrEqual(viewport.width);
     expect(hint.y).toBeGreaterThanOrEqual(0);
+  });
+
+  test("the radius label stays on one line, with the walking figure beside the minutes, even at three digits", async ({ page }) => {
+    await trackpadPinch(page);
+    await expect(radiusLabel(page)).toBeVisible();
+    await page.evaluate(() => showRadiusGestureLabel(100));
+    const figure = await page.locator(".radius-gesture-figure").boundingBox();
+    const icon = await page.locator("#radiusGestureIcon img").boundingBox();
+    const value = await page.locator("#radiusGestureValue").boundingBox();
+    const label = await radiusLabel(page).boundingBox();
+    expect(icon, "the walking picture is drawn").not.toBeNull();
+    // One line: the icon and the number share a row, and the figure is about one text line tall.
+    expect(Math.abs((icon.y + icon.height / 2) - (value.y + value.height / 2))).toBeLessThan(4);
+    expect(figure.height).toBeLessThan(40);
+    // The label is wider than its three-digit figure needs to wrap: its height is one figure plus the hint's padding only.
+    expect(label.height).toBeLessThan(120);
   });
 
   test("snapshot: radius label while pinching", async ({ page }) => {

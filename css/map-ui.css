@@ -698,7 +698,7 @@ a.nearest-item {
   z-index: 2;
   display: grid;
   justify-items: center;
-  max-width: 18rem;
+  white-space: nowrap;
   text-align: center;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
@@ -709,7 +709,7 @@ a.nearest-item {
   box-shadow: var(--shadow);
   font-weight: 700;
   pointer-events: none;
-  transform: translate(-50%, -100%);
+  transform: translateX(-50%);
   opacity: 1;
   transition: opacity var(--motion-base) var(--ease-out);
 }
@@ -725,6 +725,9 @@ a.nearest-item {
 .radius-gesture-value {
   font-size: 1.15rem;
   font-variant-numeric: tabular-nums;
+  min-width: 4.5em;
+  text-align: left;
+  white-space: nowrap;
   color: var(--tree);
 }
 
@@ -742,4 +745,16 @@ a.nearest-item {
   .radius-gesture-label {
     transition: none;
   }
+}
+
+.radius-gesture-figure {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.radius-gesture-walk-icon {
+  width: 1.4rem;
+  height: 1.4rem;
 }
