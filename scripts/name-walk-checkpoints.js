@@ -133,7 +133,7 @@ function nearestVertex(route, pt) {
 
 // A tree checkpoint whose tree has no tag (or is not in the tagged set) moves to the tagged tree that stands within TREE_DETOUR_M of
 // the route nearest where the old checkpoint was, keeping the walking order and MIN_SPACING_M from
-// its neighbours. When no tagged tree fits it is left as it is.
+// its neighbours. When no tagged tree fits the checkpoint is dropped: every tree checkpoint stands at a tagged tree.
 function retagUntagged(list, route, along, near, taggedNumbers, walk, unfixed) {
   const used = new Set(list.filter((cp) => cp.feature.recordNumber).map((cp) => cp.feature.recordNumber));
   list.sort((a, b) => a.alongM - b.alongM || a.order - b.order);
@@ -146,6 +146,7 @@ function retagUntagged(list, route, along, near, taggedNumbers, walk, unfixed) {
     const c = fits.sort(rank)[0];
     if (!c) {
       unfixed.push({ walk, order: cp.order, recordNumber: cp.feature.recordNumber });
+      cp.drop = true;
       return;
     }
     used.delete(cp.feature.recordNumber);
@@ -162,7 +163,7 @@ function addTreeCheckpoints(doc, routes, trees, taggedNumbers) {
   const out = [];
   for (const walk of walks) {
     const route = routes[walk];
-    const list = doc.checkpoints.filter((cp) => cp.walk === walk).sort((a, b) => a.order - b.order);
+    let list = doc.checkpoints.filter((cp) => cp.walk === walk).sort((a, b) => a.order - b.order);
     if (!route) {
       out.push(...list);
       continue;
@@ -184,6 +185,7 @@ function addTreeCheckpoints(doc, routes, trees, taggedNumbers) {
       if (v.d <= TREE_DETOUR_M) wide.push({ t, i: v.i, d: v.d, along: along[v.i] });
     }
     retagUntagged(list, route, along, wide, taggedNumbers, walk, doc.__unfixed);
+    list = list.filter((cp) => !cp.drop);
     const used = new Set(list.filter((cp) => cp.feature.recordNumber).map((cp) => cp.feature.recordNumber));
     // A corner with a tree beside it becomes that tree's checkpoint (the position stays where the walker passes).
     for (const cp of list) {
@@ -274,7 +276,7 @@ function run() {
   const routes = {};
   for (const w of [...readJson("walks.json").walks, ...readJson("walks-trails.json").walks]) if (Array.isArray(w.route)) routes[w.id] = w.route;
   addTreeCheckpoints(doc, routes, trees, taggedRecordNumbers());
-  if (doc.__unfixed.length) console.error("Tree checkpoints with no tagged tree to move to: " + JSON.stringify(doc.__unfixed));
+  if (doc.__unfixed.length) console.error("Dropped tree checkpoints with no tagged tree within reach: " + JSON.stringify(doc.__unfixed));
   delete doc.__unfixed;
   for (const cp of doc.checkpoints) if (cp.feature && cp.feature.type === "corner") delete cp.feature.name;
   const next = JSON.stringify(stripRules(buildNames(doc, landmarks, ways)), null, 1) + "\n";

@@ -7,41 +7,25 @@
   {
    "walk": "warlies-park-trail",
    "order": 1,
-   "lat": 51.69277,
-   "lon": 0.04858,
-   "alongM": 0,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "English Oak",
-    "latin": "Quercus robur",
-    "recordNumber": 21515,
-    "named": null,
-    "treeOffsetM": 23,
-    "girthMetres": 0
-   }
-  },
-  {
-   "walk": "warlies-park-trail",
-   "order": 2,
    "lat": 51.69676,
    "lon": 0.03891,
    "alongM": 939,
    "feature": {
     "type": "corner",
     "turnDeg": 64,
-    "name": "Checkpoint 2"
+    "name": "Checkpoint 1"
    }
   },
   {
    "walk": "warlies-park-trail",
-   "order": 3,
+   "order": 2,
    "lat": 51.69067,
    "lon": 0.05042,
    "alongM": 2866,
    "feature": {
     "type": "corner",
     "turnDeg": 92,
-    "name": "Checkpoint 3"
+    "name": "Checkpoint 2"
    }
   },
   {
@@ -183,22 +167,6 @@
   {
    "walk": "hornbeam-trail",
    "order": 1,
-   "lat": 51.58914,
-   "lon": 0.00569,
-   "alongM": 1858,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Hornbeam",
-    "latin": "Carpinus betulus",
-    "recordNumber": 20725,
-    "named": null,
-    "treeOffsetM": 5,
-    "girthMetres": 0
-   }
-  },
-  {
-   "walk": "hornbeam-trail",
-   "order": 2,
    "lat": 51.57429,
    "lon": 0.01507,
    "alongM": 5242,
@@ -442,38 +410,6 @@
   {
    "walk": "epping-forest-big-walk",
    "order": 2,
-   "lat": 51.5901,
-   "lon": 0.00673,
-   "alongM": 6486,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Hornbeam",
-    "latin": "Carpinus betulus",
-    "recordNumber": 22524,
-    "named": null,
-    "treeOffsetM": 17,
-    "girthMetres": 0
-   }
-  },
-  {
-   "walk": "epping-forest-big-walk",
-   "order": 3,
-   "lat": 51.60123,
-   "lon": 0.00886,
-   "alongM": 7900,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Hornbeam",
-    "latin": "Carpinus betulus",
-    "recordNumber": 22358,
-    "named": null,
-    "treeOffsetM": 5,
-    "girthMetres": 0
-   }
-  },
-  {
-   "walk": "epping-forest-big-walk",
-   "order": 4,
    "lat": 51.61332,
    "lon": 0.01033,
    "alongM": 9390,
@@ -489,7 +425,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 5,
+   "order": 3,
    "lat": 51.61648,
    "lon": 0.01118,
    "alongM": 9784,
@@ -505,7 +441,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 6,
+   "order": 4,
    "lat": 51.63063,
    "lon": 0.02019,
    "alongM": 11661,
@@ -521,7 +457,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 7,
+   "order": 5,
    "lat": 51.63336,
    "lon": 0.01816,
    "alongM": 12021,
@@ -537,7 +473,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 8,
+   "order": 6,
    "lat": 51.64349,
    "lon": 0.02495,
    "alongM": 13311,
@@ -553,7 +489,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 9,
+   "order": 7,
    "lat": 51.65004,
    "lon": 0.02866,
    "alongM": 14096,
@@ -569,7 +505,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 10,
+   "order": 8,
    "lat": 51.65558,
    "lon": 0.03504,
    "alongM": 14920,
@@ -585,7 +521,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 11,
+   "order": 9,
    "lat": 51.66279,
    "lon": 0.04107,
    "alongM": 16010,
@@ -601,7 +537,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 12,
+   "order": 10,
    "lat": 51.6646,
    "lon": 0.04842,
    "alongM": 16763,
@@ -617,7 +553,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 13,
+   "order": 11,
    "lat": 51.66257,
    "lon": 0.05469,
    "alongM": 17528,
@@ -633,7 +569,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 14,
+   "order": 12,
    "lat": 51.66575,
    "lon": 0.06112,
    "alongM": 18278,
@@ -649,7 +585,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 15,
+   "order": 13,
    "lat": 51.67023,
    "lon": 0.0696,
    "alongM": 19076,
@@ -665,7 +601,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 16,
+   "order": 14,
    "lat": 51.67676,
    "lon": 0.07457,
    "alongM": 19965,
@@ -681,7 +617,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 17,
+   "order": 15,
    "lat": 51.6824,
    "lon": 0.08015,
    "alongM": 20776,
@@ -697,7 +633,7 @@
   },
   {
    "walk": "epping-forest-big-walk",
-   "order": 18,
+   "order": 16,
    "lat": 51.69376,
    "lon": 0.11371,
    "alongM": 24266,

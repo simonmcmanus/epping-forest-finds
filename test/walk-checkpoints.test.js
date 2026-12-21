@@ -151,7 +151,7 @@ test("checkpoint names: a corner without a stored name still gets a plain number
 });
 
 const ORIGINAL_COUNTS = {
-  "warlies-park-trail": 3, "chestnut-trail": 4, "gifford-wood-trail": 2, "holly-trail": 3, "hornbeam-trail": 2, "lime-trail": 2,
+  "warlies-park-trail": 2, "chestnut-trail": 4, "gifford-wood-trail": 2, "holly-trail": 3, "hornbeam-trail": 1, "lime-trail": 2,
   "oak-trail": 6, "rowan-trail": 3, "willow-trail": 3, "epping-forest-big-walk": 14, "london-loop-section-19": 4,
   "london-loop-section-20": 8, "essex-way-epping-start": 7, "golden-hill-trail": 3,
 };
@@ -180,12 +180,12 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
       assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
     }
   }
-  assert.ok(trees >= 29, "no tree checkpoint was lost");
+  assert.ok(trees >= 25, "no tree checkpoint was lost");
 });
 
-test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had", () => {
+test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had, bar the two with no tagged tree", () => {
   const trees = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
-  assert.ok(trees.length >= 16, `the Big Walk lists ${trees.length} trees`);
+  assert.ok(trees.length >= 14, `the Big Walk lists ${trees.length} trees`);
 });
 
 test("checkpoint panel: a bend has no fact box and no filler text", () => {
@@ -298,7 +298,7 @@ test("checkpoint panel: no header shield, the places row is the last thing in th
   assert.match(html, /<a class="walk-place-item" href="\/places\/loughton\/" aria-label="Loughton town page">/);
 });
 
-test("data file: a veteran-tree checkpoint stands at a tree with a tag, bar the few with no tagged tree on the route", () => {
+test("data file: a veteran-tree checkpoint stands at a tree with a tag", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const dir = path.join(__dirname, "..", "data", "trees");
@@ -309,9 +309,7 @@ test("data file: a veteran-tree checkpoint stands at a tree with a tag, bar the 
       if (tag && Number(tag) !== 0 && !/^no tag$/i.test(tag)) tagged.add(t.recordNumber);
     }
   }
-  // No tagged register tree stands near these stretches of route, so they keep the tree they had (see data/README.md).
-  const noTaggedTree = new Set([21515, 20725, 22524, 22358]);
   for (const cp of data.checkpoints.filter((c) => c.feature.type === "veteran-tree")) {
-    assert.ok(tagged.has(cp.feature.recordNumber) || noTaggedTree.has(cp.feature.recordNumber), `${cp.walk} checkpoint ${cp.order} is at a tagged tree`);
+    assert.ok(tagged.has(cp.feature.recordNumber), `${cp.walk} checkpoint ${cp.order} is at a tagged tree`);
   }
 });
