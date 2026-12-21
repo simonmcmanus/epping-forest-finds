@@ -5241,12 +5241,25 @@ function scheduleWalkTrustCheck() {
 // The progress bars of the stage just rebuilt are replaced by the ones already on screen, brought up to date, so they never blink
 // between stages: only the yellow marker moves, sliding across with a transform (the shared slow motion, none for reduced motion).
 function keepWalkSegments(kept) {
-  const fresh = els.inspectorBody.querySelector(".walk-segments");
+  // A stop's progress row (back control, step arrows, bars) is kept whole: only the arrows' disabled state is brought up to date.
+  const isRow = kept.classList.contains("walk-segments-row");
+  const fresh = els.inspectorBody.querySelector(isRow ? ".walk-segments-row" : ".walk-segments");
   if (!fresh || fresh === kept) return;
-  const keptBars = Array.from(kept.querySelectorAll(".walk-segment"));
-  const freshBars = Array.from(fresh.querySelectorAll(".walk-segment"));
-  const keptMarker = kept.querySelector(".walk-segments-marker");
-  const freshMarker = fresh.querySelector(".walk-segments-marker");
+  const keptStrip = isRow ? kept.querySelector(".walk-segments") : kept;
+  const freshStrip = isRow ? fresh.querySelector(".walk-segments") : fresh;
+  if (!keptStrip || !freshStrip) return;
+  if (isRow) {
+    const arrows = Array.from(kept.querySelectorAll(".walk-step-arrow"));
+    const freshArrows = Array.from(fresh.querySelectorAll(".walk-step-arrow"));
+    const keptEnd = kept.querySelector(".walk-end");
+    const freshEnd = fresh.querySelector(".walk-end");
+    if (arrows.length !== freshArrows.length || Boolean(keptEnd) !== Boolean(freshEnd) || (keptEnd && keptEnd.outerHTML !== freshEnd.outerHTML)) return;
+    arrows.forEach((arrow, i) => { arrow.disabled = freshArrows[i].disabled; });
+  }
+  const keptBars = Array.from(keptStrip.querySelectorAll(".walk-segment"));
+  const freshBars = Array.from(freshStrip.querySelectorAll(".walk-segment"));
+  const keptMarker = keptStrip.querySelector(".walk-segments-marker");
+  const freshMarker = freshStrip.querySelector(".walk-segments-marker");
   const sameKind = keptBars.length && keptBars.length === freshBars.length && keptMarker && freshMarker
     && keptBars[0].getAttributeNames().some((name) => name.startsWith("data-walk-") && freshBars[0].hasAttribute(name));
   if (!sameKind) return;
@@ -5257,7 +5270,7 @@ function keepWalkSegments(kept) {
     bar.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.removeAttribute(name));
     next.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.setAttribute(name, next.getAttribute(name)));
   });
-  kept.setAttribute("aria-label", fresh.getAttribute("aria-label") || "");
+  keptStrip.setAttribute("aria-label", freshStrip.getAttribute("aria-label") || "");
   keptMarker.className = freshMarker.className;
   keptMarker.dataset.index = freshMarker.dataset.index;
   keptMarker.style.cssText = freshMarker.style.cssText;
@@ -5294,7 +5307,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   const walkColour = walkColourFor(walk);
   els.inspector.style.setProperty("--walk-colour", walkColour.light);
   els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
-  const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments") : null;
+  const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments-row, .walk-segments") : null;
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
   if (keptSegments) keepWalkSegments(keptSegments);
   walkAnnouncedZone = null;
