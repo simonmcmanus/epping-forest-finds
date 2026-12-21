@@ -1491,20 +1491,22 @@ function locateUser({ initial, preserveSelection = false }) {
     ? state.selected
     : null;
 
-  // A request that can change an empty Nearby list, or a landing's own list, shows a loading state in
-  // its place rather than leaving the list blank or unchanged until the fix arrives. A list already
-  // full of finds stays put. A refusal below restores the list.
+  // Nearby never stops showing content while a request runs. Without a real fix the list shows the High Beach default
+  // (the same one a refusal leaves), and one line above it says the request is pending (js/inspector.js
+  // nearbyLocatingLineHtml). The fix re-sorts the list in place; a refusal or giving up removes the line.
   // The reader's own request ends any boot hold: the fix that answers it must draw the list at once.
   if (!initial) endNearbyHold();
-  const landingRequest = !initial && isNearbyCategoryLandingPath() && isOverviewScreenActive();
-  const listIsEmpty = isOverviewScreenActive() && !els.inspectorBody?.querySelector(".nearest-item");
-  const showsLoadingState = landingRequest || listIsEmpty;
-  if (showsLoadingState) showNearbyLocatingState();
+  const showsLocatingLine = !initial && isOverviewScreenActive() && !hasRealLocation();
+  if (showsLocatingLine) {
+    if (!state.userLocation) applyDefaultLocation();
+    showNearbyLocatingState();
+  }
   setStatus(initial ? "Finding your location..." : "Getting your location...");
   // iOS only runs the compass prompt from a real tap, and the geolocation callback is not one, so ask
   // from this tap before the fix arrives. Non-iOS needs no gesture and is handled in the callback.
   if (!initial && compassPermissionCanBeRequested()) requestCompassPermissionIfNeeded({ fromGesture: true });
   setLocationRequestPending(true);
+  if (showsLocatingLine) selectOverview();
   // A request nothing answers (an undecided permission starts the browser's own timeout only once decided, and a page
   // restored from the back/forward cache has lost it) must not leave the "requesting" state on screen for ever.
   // It settles through the refusal path below, without the refusal's memory or message. A late answer still applies.
@@ -1517,10 +1519,7 @@ function locateUser({ initial, preserveSelection = false }) {
     clearTimeout(abandonTimer);
     if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
     setLocationRequestPending(false);
-    if (showsLoadingState && !hasRealLocation()) {
-      if (landingRequest) applyDefaultLocation();
-      selectOverview();
-    }
+    settleNearbyLocatingLine();
     syncSettingsLocationRow();
     setStatus(initial ? "Location was not available yet." : "Location access was not available.");
   };
@@ -1538,6 +1537,7 @@ function locateUser({ initial, preserveSelection = false }) {
       clearTimeout(abandonTimer);
       if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
       setLocationRequestPending(false);
+      clearNearbyLocatingLine();
       const shouldPreserveSelection = selectionToPreserve && state.selected === selectionToPreserve;
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
         preserveSelection: Boolean(shouldPreserveSelection),
@@ -1597,12 +1597,8 @@ function locateUser({ initial, preserveSelection = false }) {
       clearTimeout(abandonTimer);
       if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
       setLocationRequestPending(false);
-      // Back to the same default boot() uses when there is no fix: the High Beach list the landing
-      // showed before the request, rebuilt now that the loading state has replaced it.
-      if (showsLoadingState && !hasRealLocation()) {
-        if (landingRequest) applyDefaultLocation();
-        selectOverview();
-      }
+      // The default list is already on screen: only the "finding your location" line goes.
+      settleNearbyLocatingLine();
       const denied = error && error.code === 1;
       // Refused at the system dialog: remembered, so nothing asks again unprompted.
       if (denied) rememberLocationChoice("declined");
@@ -1618,9 +1614,16 @@ function locateUser({ initial, preserveSelection = false }) {
   );
 }
 
-// The two ways out of the Nearby list's "still looking" state (nearbyLocatingHtml, js/inspector.js).
-// "Try again" replaces the request in flight with a new one (locateUser supersedes it without redrawing the list),
-// so the state restarts at "Requesting your location".
+// Removes the inline locating line once its request has ended without a fix, and redraws the list without it.
+function settleNearbyLocatingLine() {
+  const wasOn = _nearbyLocatingLineOn;
+  clearNearbyLocatingLine();
+  if (wasOn && !hasRealLocation() && isOverviewScreenActive()) selectOverview();
+}
+
+// The two ways out of the Nearby list's "still looking" line (nearbyLocatingLineHtml, js/inspector.js).
+// "Try again" replaces the request in flight with a new one (locateUser supersedes it), so the line restarts at
+// "Finding your location..." above the same list.
 function retryNearbyLocation() {
   endNearbyHold();
   locateUser({ initial: false });
@@ -1632,7 +1635,7 @@ function retryNearbyLocation() {
 function focusNearbyBodyAfterAction() {
   const body = els.inspectorBody;
   if (!body) return;
-  const target = body.querySelector(".nearest-item") || body.querySelector(".nearby-locating");
+  const target = body.querySelector(".nearby-locating-inline") || body.querySelector(".nearest-item");
   if (target) target.focus({ preventScroll: true });
 }
 
@@ -1642,12 +1645,8 @@ function continueWithoutLocation() {
   endNearbyHold();
   if (abandonPendingLocationRequest) abandonPendingLocationRequest();
   else setLocationRequestPending(false);
-  const stillLocating = els.inspectorBody?.querySelector(".nearby-locating");
-  if (stillLocating && !hasRealLocation()) {
-    if (wasHolding && !state.userLocation) applyDefaultLocation();
-    selectOverview();
-  }
-  clearLoadingStatus("Still looking for your location\u2026");
+  if (wasHolding && !state.userLocation) applyDefaultLocation();
+  settleNearbyLocatingLine();
   focusNearbyBodyAfterAction();
   // Through the loading-status path, so it lands after the heading announcement that the screen change triggers.
   announceLoadingStatus("Showing places near High Beach.", "*");

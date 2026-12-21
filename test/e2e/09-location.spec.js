@@ -1560,10 +1560,10 @@ test.describe("permission revoked mid-session", () => {
   });
 });
 
-test.describe("Asking for location from an empty Nearby list", () => {
+test.describe("Asking for location from the Nearby list", () => {
   test.use({ permissions: ["geolocation"] });
 
-  test("shows a requesting-location state in place of the empty list until the fix arrives", async ({ page }) => {
+  test("shows the default list with a finding-your-location line above it until the fix arrives", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
@@ -1571,15 +1571,14 @@ test.describe("Asking for location from an empty Nearby list", () => {
     await page.evaluate(() => {
       window.__locationCallbacks = null;
       navigator.geolocation.getCurrentPosition = (success, error) => { window.__locationCallbacks = { success, error }; };
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
     await page.evaluate(() => window.__locationCallbacks.success({
       coords: { latitude: 51.6650, longitude: 0.0450, accuracy: 10 },
       timestamp: Date.now(),
     }));
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 
@@ -1596,6 +1595,69 @@ test.describe("Asking for location from an empty Nearby list", () => {
     await expect.poll(() => page.evaluate(() => state.compassPermission)).toBe("denied");
     await expect(page.locator("#locationGate")).toBeHidden();
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+});
+
+test.describe("Nearby keeps its list on screen while it looks for a location", () => {
+  test.use({ permissions: ["geolocation"] });
+
+  async function openWithUnansweredRequest(page) {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__answers = [];
+      navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
+      locateUser({ initial: false });
+    });
+  }
+  const items = (page) => page.locator("#inspectorBody .nearest-item");
+  const line = (page) => page.locator("#inspectorBody .nearby-locating-inline");
+
+  test("places stay visible straight away, after 8 s and after 20 s of no answer, and no locating block replaces them", async ({ page }) => {
+    await openWithUnansweredRequest(page);
+    await expect(items(page).first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await page.clock.runFor(8100);
+    await expect(line(page)).toContainText("Still looking for your location");
+    await expect(items(page).first()).toBeVisible();
+    await page.clock.runFor(13000);
+    await expect(items(page).first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+  });
+
+  test("the finding-your-location line sits above the list and is gone once a fix arrives", async ({ page }) => {
+    await openWithUnansweredRequest(page);
+    await expect(line(page)).toHaveText("Finding your location\u2026");
+    await expect(line(page)).toHaveAttribute("role", "status");
+    const above = await page.evaluate(() => document.querySelector("#inspectorBody .nearby-locating-inline").getBoundingClientRect().bottom <= document.querySelector("#inspectorBody .nearest-item").getBoundingClientRect().top + 1);
+    expect(above).toBe(true);
+    await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+    await expect(line(page)).toHaveCount(0);
+    await expect(items(page).first()).toBeVisible();
+  });
+
+  test("Continue without location keeps the list and removes the line; Try again keeps the list and restarts the line", async ({ page }) => {
+    await openWithUnansweredRequest(page);
+    await page.clock.runFor(8100);
+    await expect(line(page).getByRole("button")).toHaveText(["Try again", "Continue without location"]);
+    await line(page).getByRole("button", { name: "Try again" }).click();
+    await expect(line(page)).toHaveText("Finding your location\u2026");
+    await expect(items(page).first()).toBeVisible();
+    await page.clock.runFor(8100);
+    await line(page).getByRole("button", { name: "Continue without location" }).click();
+    await expect(line(page)).toHaveCount(0);
+    await expect(items(page).first()).toBeVisible();
+  });
+
+  test("a refusal keeps the list and says why", async ({ page }) => {
+    await openWithUnansweredRequest(page);
+    await expect(items(page).first()).toBeVisible();
+    await page.evaluate(() => window.__answers[0].fail({ code: 1, message: "User denied Geolocation" }));
+    await expect(line(page)).toHaveCount(0);
+    await expect(items(page).first()).toBeVisible();
+    await expect(page.getByText("Location is off")).toBeVisible();
   });
 });
 
@@ -1664,20 +1726,19 @@ test.describe("A location request that nothing answers", () => {
     // has lost its request: the callbacks never fire.
     await page.evaluate(() => {
       navigator.geolocation.getCurrentPosition = () => {};
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
   }
 
   test("the Nearby list comes back when the page is restored from the back/forward cache", async ({ page }) => {
     await startUnansweredRequest(page);
     await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
 
-  test("after a short wait the requesting state says it is still looking and offers a way out", async ({ page }) => {
+  test("after a short wait the finding-your-location line says it is still looking and offers a way out", async ({ page }) => {
     await page.clock.install();
     await skipOnboarding(page);
     await mockCowApi(page);
@@ -1686,11 +1747,10 @@ test.describe("A location request that nothing answers", () => {
       window.__requests = 0;
       window.__answers = [];
       navigator.geolocation.getCurrentPosition = (ok, fail) => { window.__requests += 1; window.__answers.push({ ok, fail }); };
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
-    const locating = page.locator("#inspectorBody .nearby-locating");
-    await expect(locating).toContainText("Requesting your location");
+    const locating = page.locator("#inspectorBody .nearby-locating-inline");
+    await expect(locating).toContainText("Finding your location");
     await expect(locating.getByRole("button")).toHaveCount(0);
 
     await page.clock.runFor(8100);
@@ -1706,14 +1766,14 @@ test.describe("A location request that nothing answers", () => {
     const before = await page.evaluate(() => window.__requests);
     await locating.getByRole("button", { name: "Try again" }).click();
     expect(await page.evaluate(() => window.__requests)).toBe(before + 1);
-    await expect(locating).toContainText("Requesting your location");
+    await expect(locating).toContainText("Finding your location");
     await expect(locating.getByRole("button")).toHaveCount(0);
     await page.clock.runFor(8100);
     await expect(locating).toContainText("Still looking for your location");
 
     // Continue without location gives up at once and shows the High Beach list.
     await locating.getByRole("button", { name: "Continue without location" }).click();
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     // The heading announcer rewrites the status 250 ms after a screen change; the message still stands after it.
     await page.clock.runFor(400);
@@ -1722,7 +1782,7 @@ test.describe("A location request that nothing answers", () => {
     // The first request was replaced by Try again, and it is the second one that was given up on. A late fix for it still draws the list.
     expect(await page.evaluate(() => window.__answers.length)).toBe(2);
     await page.evaluate((fix) => window.__answers[1].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
 
@@ -1734,11 +1794,10 @@ test.describe("A location request that nothing answers", () => {
     await page.evaluate(() => {
       window.__answers = [];
       navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
     await page.clock.runFor(8100);
-    await expect(page.locator("#inspectorBody .nearby-locating--slow")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline--slow")).toBeVisible();
   }
 
   test("keyboard: pressing Continue without location leaves focus inside the Nearby body, not on the page", async ({ page }) => {
@@ -1755,7 +1814,7 @@ test.describe("A location request that nothing answers", () => {
     await slowOwnRequest(page);
     await page.getByRole("button", { name: "Try again" }).focus();
     await page.keyboard.press("Enter");
-    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
     const where = await page.evaluate(() => ({ body: document.activeElement === document.body, inside: !!document.activeElement.closest("#inspectorBody") }));
     expect(where).toEqual({ body: false, inside: true });
   });
@@ -1765,7 +1824,7 @@ test.describe("A location request that nothing answers", () => {
     await page.clock.runFor(400);
     await expect(page.locator("#inspectorStatus")).toHaveText("Still looking for your location\u2026");
     await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorStatus")).not.toHaveText("Still looking for your location\u2026");
   });
 
@@ -1773,11 +1832,11 @@ test.describe("A location request that nothing answers", () => {
     await slowOwnRequest(page);
     await page.clock.runFor(400);
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
     await expect(page.locator("#inspectorStatus")).not.toHaveText("Still looking for your location\u2026");
   });
 
-  test("the replaced request answering does not clear the new request's loading state", async ({ page }) => {
+  test("the replaced request answering does not clear the new request's finding-your-location line", async ({ page }) => {
     await page.clock.install();
     await skipOnboarding(page);
     await mockCowApi(page);
@@ -1785,22 +1844,21 @@ test.describe("A location request that nothing answers", () => {
     await page.evaluate(() => {
       window.__answers = [];
       navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
     await page.clock.runFor(8100);
-    await page.locator("#inspectorBody .nearby-locating").getByRole("button", { name: "Try again" }).click();
-    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    await page.locator("#inspectorBody .nearby-locating-inline").getByRole("button", { name: "Try again" }).click();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
     expect(await page.evaluate(() => window.__answers.length)).toBe(2);
     await page.evaluate(() => window.__answers[0].fail({ code: 2, message: "unavailable" }));
-    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
   });
 
-  test("the Nearby list comes back instead of waiting for ever on the requesting-location state", async ({ page }) => {
+  test("the finding-your-location line goes instead of waiting for ever", async ({ page }) => {
     await page.clock.install();
     await startUnansweredRequest(page);
     await page.clock.fastForward(60 * 1000);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
 
@@ -1812,13 +1870,12 @@ test.describe("A location request that nothing answers", () => {
     await page.evaluate(() => {
       window.__answers = [];
       navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
     await page.clock.fastForward(60 * 1000);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
 
@@ -1829,17 +1886,16 @@ test.describe("A location request that nothing answers", () => {
     await gotoAndWaitForMap(page);
     await page.evaluate(() => {
       navigator.geolocation.getCurrentPosition = () => {};
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
     });
     await page.clock.fastForward(15 * 1000);
     await page.evaluate(() => locateUser({ initial: false }));
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
     // The first request's own limit passes; the second has only been waiting 6 s.
     await page.clock.fastForward(6 * 1000);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
     await page.clock.fastForward(20 * 1000);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
   });
 
   test("a late answer from a request a newer one replaced leaves the newer request's loading state alone", async ({ page }) => {
@@ -1849,15 +1905,14 @@ test.describe("A location request that nothing answers", () => {
     await page.evaluate(() => {
       window.__answers = [];
       navigator.geolocation.getCurrentPosition = (ok, fail) => window.__answers.push({ ok, fail });
-      els.inspectorBody.innerHTML = "";
       locateUser({ initial: false });
       locateUser({ initial: false });
     });
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
     await page.evaluate((fix) => window.__answers[0].ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
     await page.evaluate(() => window.__answers[0].fail({ code: 2, message: "late" }));
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toBeVisible();
   });
 
   test("a refusal that arrives after the request was given up on is still remembered", async ({ page }) => {
