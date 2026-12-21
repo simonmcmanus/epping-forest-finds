@@ -1,0 +1,32 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const walks = require("../js/walks.js");
+
+const esc = (s) => String(s).replace(/[&<>"]/g, "");
+const coin = '<img class="walk-coin-img" src="/coin.png" alt="">';
+const visible = (html) => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+const chipOf = (html) => html.match(/<span class="walk-chip[^"]*walk-coin-chip[^"]*">[^]*?<\/span><\/span>/)[0];
+const norm = (chip) => chip.replace(/ walk-(card-coin-total|coins-badge|checkpoint-reward)/, "");
+
+test("the coin chip reads the same on a walk card and the walk page for the same total and earned", () => {
+  const walk = { id: "w", name: "W", title: "W", stops: [{ name: "A" }], difficulty: "Easy" };
+  const prog = { status: "in-progress", reached: [] };
+  for (const earned of [0, 2, 5]) {
+    const card = walks.walkCardMarkup(walk, prog, "s", esc, { coinTotal: 5, coinsEarned: earned, coinIconHtml: coin });
+    const page = walks.walkDetailMarkup({ walk, progress: prog, summary: "s", startLine: "", coinIconHtml: coin, checkpointCoinTotal: 5, checkpointCoinsEarned: earned, stats: [] }, esc);
+    assert.equal(norm(chipOf(card)), norm(chipOf(page)), `same chip for earned ${earned}`);
+  }
+  assert.equal(visible(chipOf(walks.walkCoinChipHtml({ total: 5, coinIconHtml: coin }))), "+5");
+  assert.equal(visible(chipOf(walks.walkCoinChipHtml({ total: 5, earned: 2, coinIconHtml: coin }))), "2 of 5");
+});
+
+test("a tree checkpoint worth one coin shows +1 with the coin, the same chip as a walk total of one", () => {
+  const checkpoint = walks.walkCoinChipHtml({ total: 1, coinIconHtml: coin, className: "walk-checkpoint-reward" });
+  assert.equal(visible(checkpoint), "+1");
+  assert.match(checkpoint, /coin\.png/);
+  assert.equal(norm(checkpoint), norm(walks.walkCoinChipHtml({ total: 1, coinIconHtml: coin })));
+});
+
+test("no coin chip when the total is zero", () => {
+  assert.equal(walks.walkCoinChipHtml({ total: 0, coinIconHtml: coin }), "");
+});
