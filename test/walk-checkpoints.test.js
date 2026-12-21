@@ -83,7 +83,7 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.match(html, /<a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/nowhere\/"[^>]*>\s*<div class="nearest-content">/, "a town with no crest is still a tile");
   assert.equal((html.match(/<ul class="nearest-list related-cards">/g) || []).length >= 1 && !html.includes("walk-places-row"), true, "tiles, not the shield row");
   assert.ok(html.indexOf('class="walk-places"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
-  assert.ok(html.endsWith(partOfHtml + "</article>"), "the row ends the page");
+  assert.ok(html.indexOf(partOfHtml) > 0 && html.slice(html.indexOf(partOfHtml) + partOfHtml.length).startsWith('<div class="walk-trail-credit">'), "the row is followed only by the credit and Sources");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
   assert.match(html, /<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/, "heading shown: section named by it, heading not hidden");
   const panelRow = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
