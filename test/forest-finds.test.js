@@ -577,6 +577,7 @@ globalThis.__forestFindsTest = {
   findTreeByHashKey,
   treeDisplayName,
   walkCheckpointTreeHtml,
+  walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
   setOverviewFilters,
   loadStoredOverviewFilters,
@@ -705,6 +706,7 @@ globalThis.__forestFindsTest = {
   walkingRadiusLimitOpacity,
   nearbyUserCone,
   selectOverview,
+  showEverythingFromNearbyList,
   ensureOverviewTargetsVisible,
   townFrameScope,
   beginTownFrame,
@@ -5916,6 +5918,15 @@ test("filterKeysFromFindPath never mistakes the /nearby/filter or /nearby/search
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("/nearby/search")), [], "/nearby/search is a screen, not a category");
 });
 
+test("a /walks launch counts as its own arrival, so Nearby's location hold never gates the Walks list", () => {
+  app.location.search = "";
+  app.location.hash = "";
+  for (const pathname of ["/walks", "/walks/golden-hill-trail"]) {
+    app.location.pathname = pathname;
+    assert.equal(app.isLandingPageArrival(), true, `${pathname} shows walks, not the position-sorted Nearby list`);
+  }
+});
+
 test("isLandingPageArrival recognises a /nearby/<slug> path or a first-touch ?show= link, but not the plain Nearby screen", () => {
   app.location.pathname = "/nearby/pubs";
   app.location.search = "";
@@ -7081,6 +7092,77 @@ test("no out-of-radius label when every nearby row is inside the walking radius"
 
   assertShowsText(html, "Near tree");
   assertLacksText(html, "Outside the", "nothing is outside the radius, so nothing is labelled");
+});
+
+function excludedLineFixture(filters) {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 10;
+  app.state.overviewFilters = filters;
+  app.state.trees.push({ id: "t1", commonName: "Near tree", ...makePoint(app, 0.002, 0) });
+  app.state.cows.push({ serialNo: "c1", ...makePoint(app, 0.003, 0) });
+  app.state.cows.push({ serialNo: "c2", ...makePoint(app, 0.004, 0) });
+  app.state.cows.push({ serialNo: "far-cow", ...makePoint(app, 0.5, 0) });
+}
+
+test("Nearby ends with an excluded-results line and a Show everything button when the filters hide results", () => {
+  excludedLineFixture(["trees"]);
+  const html = app.overviewNearestHtml();
+  const text = visibleTextOf(html);
+  assertShowsText(html, "Near tree");
+  assert.match(text, /Excluded 2 results that didn't match your filters\./, "counts the hidden in-radius items, not the far cow");
+  const button = html.match(/<button type="button"[^>]*data-nearby-show-everything[^>]*aria-label="Show everything, including 2 excluded results"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(button, "the button keeps its accessible name");
+  assert.match(button[1], /<svg[^>]*aria-hidden="true"[^>]*focusable="false"/, "the button carries a decorative icon");
+  assert.equal(visibleTextOf(button[1]).trim(), "Show everything", "the visible label has no trailing full stop");
+  assert.ok(html.lastIndexOf("Excluded 2") > html.lastIndexOf("Near tree"), "the line is the last row of the list");
+});
+
+function nearbyResultRowCount(html) {
+  return queryHtmlAll(html, ".nearest-list > li").length - queryHtmlAll(html, ".nearest-excluded").length;
+}
+
+test("the excluded count equals what Show everything reveals, when a place fits no filter and a cow is listed twice", () => {
+  excludedLineFixture(["trees"]);
+  app.state.cows.push({ serialNo: "c1", ...makePoint(app, 0.003, 0) }); // the same cow twice
+  app.state.landmarks.push({ id: "odd", name: "Odd thing", category: "no-such-category", ...makePoint(app, 0.0025, 0) });
+  const before = app.overviewNearestHtml();
+  const stated = Number(/Excluded (\d+) results? that/.exec(visibleTextOf(before))[1]);
+  const rowsBefore = nearbyResultRowCount(before);
+  app.showEverythingFromNearbyList();
+  const rowsAfter = nearbyResultRowCount(app.overviewNearestHtml());
+  assert.equal(rowsAfter - rowsBefore, stated, "Show everything reveals exactly the number the line states");
+});
+
+test("exactly one hidden result reads \"Excluded 1 result\"", () => {
+  excludedLineFixture(["trees"]);
+  app.state.cows.splice(1);
+  const text = visibleTextOf(app.overviewNearestHtml());
+  assert.match(text, /Excluded 1 result that didn't match your filters\./);
+});
+
+test("Nearby shows no excluded line when nothing is hidden, with no filters, or with every category on", () => {
+  excludedLineFixture(["trees", "cows"]);
+  assertLacksText(app.overviewNearestHtml(), "Excluded", "every in-radius item is listed");
+  excludedLineFixture([]);
+  assertLacksText(app.overviewNearestHtml(), "Excluded", "no filters means nothing is excluded");
+  excludedLineFixture(app.everythingFilterKeys());
+  assertLacksText(app.overviewNearestHtml(), "Excluded", "the full set already shows everything");
+});
+
+test("Show everything clears the filters, saves them as Everything and returns the list to its top", () => {
+  excludedLineFixture(["trees"]);
+  const scroller = { scrollTop: 400 };
+  const hadQuery = Object.getOwnPropertyDescriptor(app.els.inspector, "querySelector");
+  app.els.inspector.querySelector = (selector) => selector === ".inspector-scroll" ? scroller : null;
+  try {
+    app.showEverythingFromNearbyList();
+  } finally {
+    if (hadQuery) Object.defineProperty(app.els.inspector, "querySelector", hadQuery); else delete app.els.inspector.querySelector;
+  }
+  assert.deepEqual(app.state.overviewFilters, app.everythingFilterKeys());
+  assert.equal(scroller.scrollTop, 0, "the list is back at its top");
+  assertLacksText(app.overviewNearestHtml(), "Excluded");
 });
 
 test("a frame drawn for a visitor on the map paints the walking-radius ring on the harness canvas", () => {
@@ -12474,6 +12556,24 @@ test("the inspector back arrow returns to Nearby when the app was opened straigh
   assert.equal(app.canGoBackInApp(), false, "a link opened in a fresh tab has nothing of this app's behind it");
   app.navigateBack();
   assert.equal(app.state.filterScreenOpen, false, "so the arrow returns to Nearby rather than leaving the site");
+});
+
+test("the inspector back arrow on a walk opened by a link goes up to the Walks list, never to Nearby", () => {
+  resetData(app);
+  resetRouter(app, "/walks/golden-hill-trail");
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  const realOpen = app.swapGlobalFunction("openWalksPage", () => { opened += 1; });
+  let opened = 0;
+  try {
+    app.state.selected = { type: "walk", walkId: "golden-hill-trail" };
+    assert.equal(app.canGoBackInApp(), false, "a link opened in a fresh tab has nothing of this app's behind it");
+    app.navigateBack();
+    assert.equal(opened, 1, "Back opens the Walks list the walk belongs to");
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.swapGlobalFunction("openWalksPage", realOpen);
+    app.state.selected = null;
+  }
 });
 
 test("selecting something other than a tree or a place names it in the URL instead of clearing it", () => {
@@ -28876,6 +28976,60 @@ test("a veteran-tree checkpoint panel shows the tree page's tag number, age, mon
   assert.match(plain(html), new RegExp(`Record number\\s*${record.recordNumber}`));
   assert.doesNotMatch(html, /walk-fact/, "the girth is in the tree facts, so the fact box would repeat it");
   assert.match(html, /data-walk-checkpoint-back/, "the panel keeps its back button and progress bars");
+});
+
+test("a checkpoint row shows the tree's Latin name as a subline, and none for a bend", () => {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const walk = { id: "w" };
+  const tree = { order: 1, feature: { type: "veteran-tree", name: "English Oak", latin: "Quercus robur", recordNumber: 1 } };
+  const bend = { order: 2, feature: { type: "corner" } };
+  const html = walkCheckpointsMarkup(walk, [tree, bend], [], (v) => String(v));
+  assert.match(html, /walk-stop-fact nearest-meta">Quercus robur</);
+  assert.equal((html.match(/walk-stop-fact/g) || []).length, 1, "a bend has no subline");
+});
+
+const treeHtml = (phone, tree) => {
+  phone.state.trees = [{ ...tree, latitude: tree.location.wgs84.latitude, longitude: tree.location.wgs84.longitude }];
+  return phone.walkCheckpointTreeHtml({ feature: { type: "veteran-tree", recordNumber: tree.recordNumber } });
+};
+
+test("a checkpoint tree with a girth of 0 shows no girth, and a real girth still shows", () => {
+  const phone = loadAppForTests();
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees[0];
+  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const zero = plain(treeHtml(phone, { ...record, girthMetres: 0 }));
+  assert.doesNotMatch(zero, /Girth/);
+  const real = plain(treeHtml(phone, { ...record, girthMetres: 5.2 }));
+  assert.match(real, /Girth\s*5\.2m/);
+});
+
+test("a checkpoint tree's comments appear above the monarch badge", () => {
+  const phone = loadAppForTests();
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees[0];
+  const html = treeHtml(phone, { ...record, girthMetres: 5.2, comments: "Hollow trunk with a split crown" });
+  const comments = html.indexOf("Hollow trunk with a split crown");
+  const badge = html.indexOf("tree-history-badge");
+  assert.ok(comments > -1 && badge > -1, "both render");
+  assert.ok(comments < badge, "comments come first");
+});
+
+test("a checkpoint of a register tree offers Verify this tree when the reader is near, and a bend or landmark offers none", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
+  const cp = list.find((item) => item.order === 3);
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
+  const phone = loadAppForTests();
+  const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
+  phone.state.trees = [tree];
+  phone.state.userLocation = makePoint(phone, tree.latitude, tree.longitude);
+  const panel = (item) => walkCheckpointPanelMarkup(walk, item, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(item), verifyHtml: phone.walkCheckpointVerifyHtml(item) });
+  const near = panel(cp);
+  assert.match(near, /community-check/, "the tree's check card is on the checkpoint panel");
+  assert.match(near, /data-status="VERIFIED"/, "a reader at the tree is offered the tree page's Verify button");
+  const bend = list.find((item) => item.feature.type !== "veteran-tree");
+  if (bend) assert.doesNotMatch(panel(bend), /community-check|data-status="VERIFIED"/, "a bend offers no verify");
+  assert.equal(phone.walkCheckpointVerifyHtml({ feature: { type: "landmark" } }), "", "a landmark offers no verify");
 });
 
 runRegisteredTests().catch((error) => {

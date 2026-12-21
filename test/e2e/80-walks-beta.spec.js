@@ -123,6 +123,19 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
+  test("the Walks list re-renders after a back-forward cache restore", async ({ page }) => {
+    // Simulates the bfcache restore (a stale empty Nearby state on /walks); it is not real Safari.
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await page.evaluate(() => {
+      els.inspectorBody.innerHTML = '<p class="empty">No nearby places found.</p>';
+    });
+    await expect(page.getByText("No nearby places found.")).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+  });
   test("a first visit straight to a town's Walks tab shows the coin chip on a walk with tree checkpoints", async ({ page }) => {
     // The checkpoints arrive after the list has drawn and everything else has settled, as on a slow connection.
     let releaseCheckpoints;
@@ -235,6 +248,34 @@ test.describe("walks beta guard", () => {
       await page.waitForFunction(() => walksRegistry.settled && !loadedWalks());
     }
     expect(await page.evaluate(() => window.__loaderOnlineWatches), "more failures add no more watches").toBe(afterFirstFailure);
+  });
+
+  test("the Walks list keeps its walks after a load-time popstate and after opening a walk then Back", async ({ page }) => {
+    // WebKit fires popstate as the page finishes loading, while the app is still booting.
+    await page.addInitScript(() => {
+      const fire = () => window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      document.addEventListener("DOMContentLoaded", fire);
+      window.addEventListener("load", fire);
+      let n = 0;
+      const timer = setInterval(() => { fire(); if (++n > 40) clearInterval(timer); }, 20);
+    });
+    await open(page, "/walks", { beta: true });
+    const cards = page.locator("#inspectorBody .walk-card");
+    await expect(cards.first()).toBeVisible();
+    const count = await cards.count();
+    // WebKit fires popstate on load with no navigation behind it.
+    await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate", { state: null })));
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/?$/);
+    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+    await expect(cards).toHaveCount(count);
+    await cards.filter({ hasText: "Save the forest" }).first().click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await page.goBack();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/?$/);
+    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+    await expect(cards).toHaveCount(count);
   });
 
   test("when the beta closes on an open walk screen the reader is back on Nearby and the address drops the walk", async ({ page }) => {

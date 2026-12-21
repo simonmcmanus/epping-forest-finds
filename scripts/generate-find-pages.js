@@ -92,10 +92,11 @@ const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h1 id="inspectorTitle">Epping Forest Finds</h1>';
 const APP_INSPECTOR_TITLE_SECTION = '<div class="inspector-title-section panel-header">';
-// The header that carries a back chip. A short title is drawn centred beside the chip ("inline"), a long one below it ("stacked");
-// js/inspector.js fitTownCrumb measures the real lines and corrects this length guess once the app boots.
-function crumbSection(heading) {
-  return APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="${String(heading).length <= 16 ? "inline" : "stacked"}">`);
+// The header that carries a back chip. A short title can sit beside the chip ("inline"), a long one goes below it ("stacked").
+// The static page has no script to measure the real line, so it always starts "stacked", which never overlaps the chip;
+// js/inspector.js fitTownCrumb measures once the app boots and may switch to "inline".
+function crumbSection() {
+  return APP_INSPECTOR_TITLE_SECTION.replace(">", ` data-crumb="stacked">`);
 }
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 
@@ -878,7 +879,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = inspectorHeadingHtml(html, rules, heading, countLine, heading);
   if (!nearby) html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon title-sign"), "town category header icon");
   // The breadcrumb is the first thing in the panel header, above the heading (the live app puts it in the same place).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${townCrumbHtml(town, rules)}`, "inspector title section");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection()}${townCrumbHtml(town, rules)}`, "inspector title section");
   html = customizeConsentBannerText(html, `Enable location to see how far each is from you and get walking directions`);
   return titleAsH1(html);
 }
@@ -1046,7 +1047,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, `<h1 id="inspectorTitle">${escapeHtml(heading)}</h1>`, `<h1 id="inspectorTitle"><span class="town-sheet-name">${escapeHtml(heading)}</span></h1>`, "town sheet name");
   html = replaceOnce(html, '<p id="inspectorType" class="type">', '<p id="inspectorType" class="type town-sheet-line">', "town sheet line class");
   // The town page's back pill to the whole forest, in the header's top-right corner as the live app draws it (syncTownCrumb).
-  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection(heading)}${forestCrumbMarkup()}`, "town page forest crumb");
+  html = replaceOnce(html, APP_INSPECTOR_TITLE_SECTION, `${crumbSection()}${forestCrumbMarkup()}`, "town page forest crumb");
   html = customizeConsentBannerText(html, `Enable location to see how far each place is from you`);
   return titleAsH1(markServerRenderedTown(html, town));
 }
