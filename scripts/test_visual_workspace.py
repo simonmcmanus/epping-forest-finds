@@ -64,6 +64,9 @@ class VisualWorkspaceTests(unittest.TestCase):
                 self.assertNotEqual(before.returncode, 0)
                 self.assertIn('dubious ownership', before.stderr)
                 for guard, script in setup_steps():
+                    # The fixture stands for a change that touches code, so the scope job's code guard holds.
+                    if guard == "needs.scope.outputs.code == 'true'":
+                        guard = None
                     if guard:
                         match = re.fullmatch(r"github.event_name == '([^']+)'", guard)
                         self.assertIsNotNone(match, f'Unsupported workflow guard: {guard}')
