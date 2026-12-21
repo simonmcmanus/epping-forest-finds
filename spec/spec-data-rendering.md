@@ -1356,6 +1356,8 @@ Filter groups (defined by `FILTER_GROUPS` in `js/categories.js`, the single sour
 | 📍 Locations | Churches, Education, Medical sites, Campsites |
 | ✨ Stories | Legends, Literature, Film & TV, Art |
 
+The History chip also lists any place whose `historic` or `heritage` property is set and not `no`, and any place flagged `historyChip: true` (`isHistoryCategory`, `js/categories.js`).
+
 Which places a subfilter matches is decided by `matchesPlaceFilter(place, filterKey)` and its
 `is*Category` predicates, which live in `js/categories.js` alongside the group definitions
 themselves. They are pure functions of a normalised place — no state, no DOM — so the weekly
