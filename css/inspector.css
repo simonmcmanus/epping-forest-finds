@@ -5624,7 +5624,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .inspector-body:has(> .walk-stop-panel) { flex: 1; display: flex; flex-direction: column; }
 .walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
 /* Technical data and sources always close a checkpoint's panel, below the places row: the embedded tree facts dissolve into the body's
    flex column so those two can be ordered after it. */
 .walk-stop-body > .tree-embedded { display: contents; }
