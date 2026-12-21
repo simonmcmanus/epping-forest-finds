@@ -325,3 +325,18 @@ test("a stop is only reported as saved when the browser kept it; blocked storage
   assert.equal(ok.saved, true);
   assert.equal(ok.count, 1);
 });
+
+test("a walk tile keeps the stop count and its unit together as one unbroken unit for 3, 10 and 100 stops", () => {
+  const css = require("fs").readFileSync(require("path").join(__dirname, "../css/inspector.css"), "utf8");
+  for (const n of [1, 3, 10, 100]) {
+    const stops = Array.from({ length: n }, (_, i) => ({ name: `Stop ${i}`, lat: 51.6, lon: 0.05 }));
+    const target = { id: "many", title: "Many", stops };
+    const summary = walksLib.walkSummaryText(target, 1200, 80);
+    const tile = walksLib.walkCardMarkup(target, none(target), summary, esc, {});
+    const unit = n === 1 ? "stop" : "stops";
+    const match = tile.match(/<span class="walk-card-count">([^<]*)<\/span>/);
+    assert.ok(match, `${n} stops: the count and unit sit in their own element`);
+    assert.equal(match[1], `${n} ${unit}`);
+  }
+  assert.match(css, /\.walk-card-count\s*\{[^}]*white-space:\s*nowrap/, "that element never wraps");
+});

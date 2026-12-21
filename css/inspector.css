@@ -5242,6 +5242,8 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 .walk-card-title, .walk-card-meta { padding-right: 92px; }
 .walk-card-title { font-weight: 800; font-size: 1.05rem; line-height: 1.25; }
 .walk-card-meta { color: var(--muted); font-size: 0.9rem; }
+/* "3 stops" stays on one line at any count (10, 100). */
+.walk-card-count { white-space: nowrap; }
 .walk-card-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
 /* The difficulty and coin chips on a card are the walk page's chips (.walk-chip, sized by the shared rule under "Walks as quests"). */
 /* The places row: one row of 64px town shields (walk page end, bottom of every stop and checkpoint panel), name small beneath. */

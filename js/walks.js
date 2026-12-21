@@ -430,7 +430,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
     `<span class="walk-card-foot">` +
     `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
-    `<span class="walk-card-meta">${escape(summary)}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
+    `<span class="walk-card-meta">${escape(summary).replace(/^(\d+ stops?)/, '<span class="walk-card-count">$1</span>')}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
 
 // The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
