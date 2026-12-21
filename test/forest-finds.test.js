@@ -577,6 +577,7 @@ globalThis.__forestFindsTest = {
   findTreeByHashKey,
   treeDisplayName,
   walkCheckpointTreeHtml,
+  walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
   setOverviewFilters,
   loadStoredOverviewFilters,
@@ -28938,6 +28939,25 @@ test("a checkpoint tree's comments appear above the monarch badge", () => {
   const badge = html.indexOf("tree-history-badge");
   assert.ok(comments > -1 && badge > -1, "both render");
   assert.ok(comments < badge, "comments come first");
+});
+
+test("a checkpoint of a register tree offers Verify this tree when the reader is near, and a bend or landmark offers none", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
+  const cp = list.find((item) => item.order === 3);
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
+  const phone = loadAppForTests();
+  const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
+  phone.state.trees = [tree];
+  phone.state.userLocation = makePoint(phone, tree.latitude, tree.longitude);
+  const panel = (item) => walkCheckpointPanelMarkup(walk, item, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(item), verifyHtml: phone.walkCheckpointVerifyHtml(item) });
+  const near = panel(cp);
+  assert.match(near, /community-check/, "the tree's check card is on the checkpoint panel");
+  assert.match(near, /data-status="VERIFIED"/, "a reader at the tree is offered the tree page's Verify button");
+  const bend = list.find((item) => item.feature.type !== "veteran-tree");
+  if (bend) assert.doesNotMatch(panel(bend), /community-check|data-status="VERIFIED"/, "a bend offers no verify");
+  assert.equal(phone.walkCheckpointVerifyHtml({ feature: { type: "landmark" } }), "", "a landmark offers no verify");
 });
 
 runRegisteredTests().catch((error) => {

@@ -5051,6 +5051,17 @@ function walkCheckpointTreeHtml(cp) {
   return tree ? treeCheckpointDetailsHtml(tree) : "";
 }
 
+// The tree page's own check card (community.js communityCardParts) for a checkpoint that earns a coin: its "Verify this tree" button
+// when the reader is within reach, the walk-to-it distance guidance when farther, and the verified state once they have. A bend or
+// landmark has no register record, so no card.
+function walkCheckpointVerifyHtml(cp) {
+  const feature = cp && cp.feature;
+  if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees) || typeof communityCardParts !== "function") return "";
+  const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
+  const parts = tree ? communityCardParts("tree", tree) : null;
+  return parts ? `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${parts.html}</div>` : "";
+}
+
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
   const pace = walkingDistanceToMetres(1);
@@ -5071,7 +5082,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
