@@ -226,11 +226,13 @@ function townTabPathFor(townSlug, tab) {
 /** The town page's tab strip (the shared js/section-tabs.js strip, town-scoped addresses). `current` is "about" (the town's own page, whose tab reads About), "nearby" or "walks". */
 function townTabsMarkup(town, current, escape, { walks = true } = {}) {
   const build = typeof sectionTabsMarkup === "function" ? sectionTabsMarkup : require("./section-tabs.js").sectionTabsMarkup;
+  const order = typeof TOWN_SECTION_TABS !== "undefined" ? TOWN_SECTION_TABS : require("./section-tabs.js").TOWN_SECTION_TABS;
   return build({
+    tabs: order,
     current: current === "about" ? "places" : current,
     hrefs: { places: townTabPathFor(town.slug, "about"), nearby: townTabPathFor(town.slug, "nearby"), walks: townTabPathFor(town.slug, "walks") },
     label: `${town.name} sections`,
-    // The town's own page is its About tab; the forest-wide strips call the same first tab Places.
+    // The town's own page is its About tab (first on a town strip); the forest-wide strips call the same tab Places.
     placesLabel: "About",
     walks,
     escape,

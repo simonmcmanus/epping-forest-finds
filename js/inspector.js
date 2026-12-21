@@ -1028,8 +1028,9 @@ let _serverRenderedTownsIndex = false;
 function serverRenderedNearbyListStillValid() {
   // The forest places view and the walks page replace the landing's static Nearby list (a Places or Walks tab tapped on /nearby).
   if (state.townChoosing || state.walksPage) return false;
-  // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above).
-  if (_serverRenderedTownsIndex) return onTownsPage();
+  // /places/'s towns list holds until the towns map opens (openTownPicker sets townChoosing, above) or a town is chosen
+  // from it (chooseTown renders before the address moves on, so the address alone still says /places/).
+  if (_serverRenderedTownsIndex) return onTownsPage() && !state.townSlug;
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
@@ -1506,7 +1507,7 @@ function fitTownCrumb() {
   const chip = crumb.getBoundingClientRect();
   const range = document.createRange();
   range.selectNodeContents(title);
-  const gap = 8;
+  const gap = 4;
   const collides = [...range.getClientRects()].some((line) => line.width > 0 && line.right > chip.left - gap && line.left < chip.right + gap && line.bottom > chip.top - 2 && line.top < chip.bottom + 2);
   if (collides) section.dataset.crumb = "stacked";
 }

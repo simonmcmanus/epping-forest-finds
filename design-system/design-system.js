@@ -280,15 +280,15 @@
     const strip = (current) => sectionTabsMarkup({ current, hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Sections", walks: true, escape: esc });
     const town = towns && towns[0];
     demo("section-tabs", {
-      title: "Places, Nearby, Walks",
-      html: `<div class="ds-cols">${["places", "nearby", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(strip(current))}</div>`).join("")}</div>`,
+      title: "Nearby, Places, Walks",
+      html: `<div class="ds-cols">${["nearby", "places", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(strip(current))}</div>`).join("")}</div>`,
       classes: [".town-tabs", ".town-tab", ".town-tab.is-on"], source: "js/section-tabs.js sectionTabsMarkup()", bare: true,
       note: "Tab motion: switching tabs slides the content under the strip and the active 3px bar (.town-tab.is-on::before) from the old tab to the new one (--motion-slow, --ease-out; barSlideKeyframes); the screen-level panel slide is skipped for a tab switch (isSectionTabSwitch), so the header and strip never move. Nothing moves under reduced motion.",
     });
     if (town) {
       demo("section-tabs", {
-        title: "A town page (About, Nearby, Walks)",
-        html: `<div class="ds-cols">${["about", "nearby", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(townTabsMarkup(town, current, esc))}</div>`).join("")}</div>`,
+        title: "A town page (Nearby, About, Walks)",
+        html: `<div class="ds-cols">${["nearby", "about", "walks"].map((current) => `<div class="ds-pair"><span class="ds-cap">current = ${current}</span>${frame(townTabsMarkup(town, current, esc))}</div>`).join("")}</div>`,
         classes: [".town-tabs", ".town-tab"], source: "js/towns.js townTabsMarkup()", bare: true,
       });
     }

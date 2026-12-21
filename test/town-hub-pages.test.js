@@ -242,7 +242,7 @@ test("every generated town page describes its social image for assistive technol
   }
 });
 
-test("the shared tab strip lists Places, Nearby, Walks in that order for a town and for the forest, and marks the current one", () => {
+test("the shared tab strip lists About, Nearby, Walks for a town and Nearby, Places, Walks for the forest, and marks the current one", () => {
   const { townTabsMarkup } = require("../js/towns.js");
   const { sectionTabsMarkup } = require("../js/section-tabs.js");
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -255,7 +255,7 @@ test("the shared tab strip lists Places, Nearby, Walks in that order for a town 
   assert.equal((on.match(/aria-current/g) || []).length, 1);
   assert.match(townTabsMarkup(town, "places", esc), /href="\/places\/loughton\/" data-town-tab="places" aria-current="page">About</);
   const forest = sectionTabsMarkup({ current: "places", hrefs: { places: "/places/", nearby: "/nearby", walks: "/walks" }, label: "Epping Forest sections", escape: esc });
-  assert.deepEqual(labels(forest), ["Places", "Nearby", "Walks"]);
+  assert.deepEqual(labels(forest), ["Nearby", "Places", "Walks"]);
   assert.match(forest, /href="\/places\/"[^>]*aria-current="page">Places</);
 });
 

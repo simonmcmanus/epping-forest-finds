@@ -3716,7 +3716,7 @@ test.describe("Map reach", () => {
     await expect.poll(() => page.evaluate(() => state.selected == null)).toBe(true);
     expect(await page.evaluate(() => mapSetupModalActive()), "the setup dialog is still open").toBe(true);
     expect(await page.evaluate(() => els.inspector.classList.contains("nearby-overview")), "Nearby is behind the dialog").toBe(true);
-    expect(await page.evaluate(() => `${location.pathname}${location.hash}`), "the dead place address is replaced").toBe("/nearby");
+    expect(await page.evaluate(() => `${location.pathname}${location.hash}`), "the dead place address is replaced").toBe("/nearby/filter");
     expect(await page.evaluate(() => history.length), "no history entry was added").toBe(historyLength);
   });
 });
