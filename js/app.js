@@ -2042,6 +2042,11 @@ function applyBoundsToViewport(bounds, options = {}) {
   const targetTx = focusRect.x + (viewportWidth - rangeX * targetScale) / 2 - bounds.minX * targetScale;
   const targetTy = focusRect.y + (viewportHeight - rangeY * targetScale) / 2 - bounds.minY * targetScale;
 
+  // A refit of a view that is already framed (the routing graph finishing) has nothing to zoom: leave the
+  // camera alone rather than glide a few pixels at the same scale.
+  if (options.animate && options.skipIfScaleUnchanged
+    && state.viewport.scale > 0 && Math.abs(Math.log(targetScale / state.viewport.scale)) < 0.001) return;
+
   if (options.animate) {
     moveCamera(
       { scale: targetScale, tx: targetTx, ty: targetTy },
@@ -10694,6 +10699,7 @@ function ensureUserAndSelectionVisible(options = {}) {
     animate: shouldAnimate,
     cinematic: Boolean(options.cinematic),
     deliberate: Boolean(options.deliberate),
+    skipIfScaleUnchanged: Boolean(options.skipIfScaleUnchanged),
     durationMs: options.durationMs || 800,
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
     maxScale: maxScale > 0 ? maxScale : undefined,
@@ -10752,7 +10758,7 @@ function refitSelectionAfterRoutingGraphReady() {
       alignHeadingUpNavigationViewport({ animate: true, durationMs: 520, force: true });
       return;
     }
-    ensureUserAndSelectionVisible({ animate: true, durationMs: 520 });
+    ensureUserAndSelectionVisible({ animate: true, durationMs: 520, skipIfScaleUnchanged: true });
   };
 
   run();

@@ -467,3 +467,23 @@ test.describe("Back from a place on a category landing", () => {
     await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
   });
 });
+
+test.describe("Refit after the routing graph is ready", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test("a refit that would land on the scale the camera already has starts no camera tween", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openLanding(page, "/nearby/pubs/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+    await waitForUiToSettle(page);
+    // The graph finishing runs this refit; the camera is already framed, so it must not move.
+    await startCameraTrace(page);
+    await page.evaluate(() => { window.__cameraTrace = []; refitSelectionAfterRoutingGraphReady(); });
+    await waitForUiToSettle(page);
+    const moves = await cameraMoves(page);
+    expect(moves.filter((m) => m.kind === "tween" && Math.abs(Math.log(m.toScale / m.fromScale)) < 0.001), "no tween at an unchanged scale").toEqual([]);
+  });
+});
