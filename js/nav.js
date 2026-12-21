@@ -996,15 +996,18 @@ function showOfflineSavedToastOnce() {
   banner.setAttribute("aria-live", "polite");
   banner.innerHTML = '<span class="update-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>'
     + '<span class="update-banner-text"><strong>Saved for offline</strong><span>The map now works without signal.</span></span>'
-    + '<button type="button">Got it</button>';
+    + '<button type="button" class="update-banner-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
   document.body.appendChild(banner);
+  // Never takes focus and never blocks: it fades out by itself, and the X closes it sooner.
+  let autoCloseTimer = null;
   const close = () => {
+    clearTimeout(autoCloseTimer);
     banner.classList.remove("is-visible");
     banner.classList.add("is-exiting");
     setTimeout(() => banner.remove(), 260);
   };
   banner.querySelector("button").addEventListener("click", close);
-  setTimeout(close, 8000);
+  autoCloseTimer = setTimeout(close, 8000);
   requestAnimationFrame(() => banner.classList.add("is-visible"));
 }
 
