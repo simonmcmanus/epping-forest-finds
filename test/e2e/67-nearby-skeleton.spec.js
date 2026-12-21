@@ -195,7 +195,10 @@ test.describe("Nearby loading hold", () => {
     await freezeAtPendingLocation(page);
     const skeleton = page.locator("#inspectorBody .nearby-skeleton");
     await expect(skeleton).toBeVisible();
-    await expect(skeleton).toHaveAttribute("aria-hidden", "true");
+    // The shapes are hidden from assistive tech; the one "Loading places..." line is what a screen reader meets.
+    await expect(skeleton.locator(".nearby-skel-rail")).toHaveAttribute("aria-hidden", "true");
+    await expect(skeleton.locator(".nearby-skel-list")).toHaveAttribute("aria-hidden", "true");
+    await expect(skeleton.locator(".sr-only")).toHaveText("Loading places\u2026");
     await expect(skeleton.locator("a, button, input, [tabindex]")).toHaveCount(0);
     await expect(page.locator("#inspectorType")).toHaveText("Explore the forest and its history");
   });
