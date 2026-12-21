@@ -2212,6 +2212,12 @@ function communitySectionHtml(tree) {
   return communityUsualSlotHtml(tree, "tree");
 }
 
+// The same check on a veteran-tree checkpoint of a walk page: both slots of the tree page (the top one holds the card
+// once the walker is within 10 m of the tree, the usual one otherwise), so the Verify button, its copy and its points are the tree page's own.
+function communityTreeCheckHtml(tree) {
+  return tree ? `${communityTopSlotHtml(tree)}${communityUsualSlotHtml(tree, "tree")}` : "";
+}
+
 // The panel slide clones the outgoing screen as an inert ghost (.inspector-screen-ghost). Nothing here ever
 // reads or changes it: every document-wide scan goes through these.
 function communityLiveAll(selector) {
